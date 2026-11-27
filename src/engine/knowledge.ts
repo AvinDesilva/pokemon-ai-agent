@@ -1,0 +1,237 @@
+// What the engine knows about each card: the card database first, then facts learned from the log
+// (observed damage, KO thresholds) as a fallback for cards outside the database.
+import type { ParsedLog } from './parser';
+import type { Snapshot, Mon } from './game';
+import { pokemon, canPay, type PokemonCard, type Attack } from './cards';
+
+export interface AttackInfo { name: string; damages: number[]; energyAtUse: number[] }
+
+export interface MonInfo {
+  name: string;
+  attacks: Record<string, AttackInfo>;
+  hpLower: number;
+  hpUpper?: number;
+  evolvesFrom?: string;
+  candyFrom?: string;
+  isBasic: boolean;
+  retreatFree?: boolean;
+}
+
+export interface Knowledge { mons: Record<string, MonInfo> }
+
+export function prizeValue(name: string): number {
+  const c = pokemon(name);
+  if (c) return c.pv;
+  if (/\bVMAX\b|^Mega .* ex$/i.test(name)) return 3;
+  if (/\bex\b|\bEX\b|\bV\b|\bVSTAR\b|\bGX\b/.test(name)) return 2;
+  return 1;
+}
+
+export function stageOf(k: Knowledge, name: string): number {
+  const c = pokemon(name);
+  if (c) return c.st;
+  let n = 0; let cur = name; const seen = new Set<string>();
+  while (k.mons[cur]?.evolvesFrom && !seen.has(cur)) { seen.add(cur); cur = k.mons[cur].evolvesFrom!; n++; }
+  if (n === 0 && k.mons[name]?.candyFrom) return 2;
+  return n;
+}
+
+export function evolvesFrom(k: Knowledge, name: string): string | undefined {
+  return pokemon(name)?.ef ?? k.mons[name]?.evolvesFrom;
+}
+
+/** For Rare Candy: the Basic this Stage 2 ultimately comes from. */
+export function basicOf(k: Knowledge, name: string): string | undefined {
+  const s1 = evolvesFrom(k, name);
+  return s1 ? evolvesFrom(k, s1) : k.mons[name]?.candyFrom;
+}
+
+export function isBasicPokemon(k: Knowledge, name: string): boolean {
+  const c = pokemon(name);
+  if (c) return c.st === 0;
+  return !!k.mons[name]?.isBasic && !k.mons[name]?.evolvesFrom && !k.mons[name]?.candyFrom;
+}
+
+function defaultHp(k: Knowledge, name: string): number {
+  const st = stageOf(k, name);
+  const pv = prizeValue(name);
+  if (pv >= 3) return 330;
+  if (pv === 2) return st >= 2 ? 320 : st === 1 ? 260 : 210;
+  return st >= 2 ? 150 : st === 1 ? 100 : 70;
+}
+
+export function hpEstimate(k: Knowledge, name: string): { hp: number; known: 'exact' | 'bounded' | 'guess' } {
+  const c = pokemon(name);
+  if (c?.hp) return { hp: c.hp, known: 'exact' };
+  const m = k.mons[name];
+  const d = defaultHp(k, name);
+  if (!m) return { hp: d, known: 'guess' };
+  if (m.hpUpper !== undefined && m.hpUpper - m.hpLower <= 10) return { hp: m.hpUpper, known: 'exact' };
+  let hp = d;
+  if (hp <= m.hpLower) hp = Math.ceil((m.hpLower + 10) / 10) * 10;
+  if (m.hpUpper !== undefined && hp > m.hpUpper) hp = m.hpUpper;
+  return { hp, known: m.hpUpper !== undefined || m.hpLower > 0 ? 'bounded' : 'guess' };
+}
+
+export function koChance(k: Knowledge, mon: Mon, dmg: number): number {
+  if (dmg <= 0) return 0;
+  const total = mon.damage + dmg;
+  const { hp, known } = hpEstimate(k, mon.name);
+  if (known === 'exact') return total >= hp ? 1 : 0;
+  const m = k.mons[mon.name];
+  if (m?.hpUpper !== undefined && total >= m.hpUpper) return 1;
+  if (m && total <= m.hpLower) return 0;
+  if (total >= hp) return known === 'guess' ? 0.7 : 0.9;
+  return total >= hp - 30 ? 0.2 : 0;
+}
+
+export interface AttackCtx { defender?: Mon; myBench?: number; oppBench?: number }
+
+/** Damage of a database attack, handling the common "+N for each ..." patterns. Null if we can't tell. */
+function dbDamage(card: PokemonCard, a: Attack, me: Mon, ctx: AttackCtx): number | null {
+  const base = parseInt(a.d, 10);
+  if (!a.d) return 0;
+  if (Number.isNaN(base)) return null;
+  let dmg = base;
+  const t = (a.t ?? '').toLowerCase();
+  const per = t.match(/(\d+) (?:more )?damage for each/);
+  if (a.d.endsWith('+') || a.d.endsWith('×') || a.d.endsWith('x')) {
+    const n = per ? +per[1] : base;
+    const defE = ctx.defender?.energy.length ?? 0;
+    let count: number | null = null;
+    if (/energy attached to both active/.test(t)) count = me.energy.length + defE;
+    else if (/energy attached to your opponent's active/.test(t)) count = defE;
+    else if (/energy attached to this pok/.test(t)) count = me.energy.length;
+    else if (/damage counter on your opponent's active/.test(t)) count = (ctx.defender?.damage ?? 0) / 10;
+    else if (/damage counter on this pok/.test(t)) count = me.damage / 10;
+    else if (/your benched pok/.test(t)) count = ctx.myBench ?? 0;
+    else if (/your opponent's benched pok/.test(t)) count = ctx.oppBench ?? 0;
+    else if (/prize card/.test(t)) count = null;
+    if (count === null) return a.d.endsWith('+') ? base : null;
+    dmg = a.d.endsWith('+') ? base + n * count : n * count;
+  }
+  // Weakness / resistance on the defender
+  const def = ctx.defender ? pokemon(ctx.defender.name) : undefined;
+  if (def?.w && card.ty.includes(def.w)) dmg *= 2;
+  if (def?.r && card.ty.includes(def.r[0])) dmg = Math.max(0, dmg - def.r[1]);
+  return dmg;
+}
+
+export interface PlannedAttack { name: string; damage: number; cost: number; fromDb: boolean }
+
+/** Best attack this Pokemon can pay for right now (database first, then attacks seen in the log). */
+export function bestAttack(k: Knowledge, mon: Mon, ctx: AttackCtx = {}): PlannedAttack | null {
+  const c = pokemon(mon.name);
+  let best: PlannedAttack | null = null;
+  if (c) {
+    for (const a of c.at) {
+      if (!canPay(a.c, mon.energy)) continue;
+      let d = dbDamage(c, a, mon, ctx);
+      const seen = k.mons[mon.name]?.attacks[a.n];
+      if (d === null && seen?.damages.length) d = Math.max(...seen.damages);
+      if (d === null || d <= 0) continue;
+      if (!best || d > best.damage) best = { name: a.n, damage: d, cost: a.c.length, fromDb: true };
+    }
+    return best;
+  }
+  const m = k.mons[mon.name];
+  if (!m) return null;
+  for (const a of Object.values(m.attacks)) {
+    if (!a.damages.length) continue;
+    const cost = Math.min(...a.energyAtUse);
+    if (mon.energy.length < cost) continue;
+    const sorted = [...a.damages].sort((x, y) => x - y);
+    const dmg = sorted[Math.floor(sorted.length / 2)];
+    if (!best || dmg > best.damage) best = { name: a.name, damage: dmg, cost, fromDb: false };
+  }
+  return best;
+}
+
+/** Fewest energy any damaging attack needs (null if unknown). */
+export function attackCost(k: Knowledge, name: string): number | null {
+  const c = pokemon(name);
+  if (c) {
+    const costs = c.at.filter(a => a.d).map(a => a.c.length);
+    return costs.length ? Math.min(...costs) : null;
+  }
+  const m = k.mons[name];
+  if (!m) return null;
+  const costs = Object.values(m.attacks).filter(a => a.damages.length).map(a => Math.min(...a.energyAtUse));
+  return costs.length ? Math.min(...costs) : null;
+}
+
+export function retreatCost(k: Knowledge, name: string): number {
+  const c = pokemon(name);
+  if (c) return c.rc;
+  return k.mons[name]?.retreatFree ? 0 : 1; // GUESS when not in the database
+}
+
+export function buildKnowledge(parsed: ParsedLog, snaps: Snapshot[]): Knowledge {
+  const mons: Record<string, MonInfo> = {};
+  const get = (n: string) => (mons[n] ??= { name: n, attacks: {}, hpLower: 0, isBasic: false });
+  const evs = parsed.events;
+
+  evs.forEach((e, i) => {
+    const before = snaps[i];
+    const after = snaps[i + 1];
+    switch (e.kind) {
+      case 'playToSpot': case 'drawToBench':
+        if (e.card) get(e.card).isBasic = true;
+        break;
+      case 'drawManyToBench':
+        for (const c of e.cards ?? []) get(c).isBasic = true;
+        break;
+      case 'evolve':
+        if (e.card && e.from) {
+          const parent = evs.slice(Math.max(0, i - 3), i).reverse().find(x => !x.sub);
+          if (e.sub && parent?.card === 'Rare Candy') { get(e.card).candyFrom = e.from; get(e.from).isBasic = true; }
+          else get(e.card).evolvesFrom = e.from;
+        }
+        break;
+      case 'retreat': {
+        const sd = e.player ? before?.sides[e.player] : undefined;
+        if (e.card && sd?.active?.name === e.card && sd.active.energy.length === 0) get(e.card).retreatFree = true;
+        break;
+      }
+      case 'attack': {
+        if (!e.card || !e.player || !e.attack) break;
+        const sd = before?.sides[e.player];
+        const atk = sd?.active?.name === e.card ? sd.active : sd?.bench.find(b => b.name === e.card);
+        const info = (get(e.card).attacks[e.attack] ??= { name: e.attack, damages: [], energyAtUse: [] });
+        info.damages.push(e.damage ?? 0);
+        info.energyAtUse.push(atk?.energy.length ?? 0);
+        const next = evs.slice(i + 1).find(x => x.kind !== 'info' && x.kind !== 'discard');
+        const koed = next?.kind === 'ko' && next.card === e.target;
+        if (!koed && e.target && e.targetOwner) {
+          const tgt = after?.sides[e.targetOwner]?.active;
+          if (tgt?.name === e.target) get(e.target).hpLower = Math.max(get(e.target).hpLower, tgt.damage);
+        }
+        break;
+      }
+      case 'ko': {
+        if (!e.card || !e.owner) break;
+        const sd = before?.sides[e.owner];
+        const mon = sd?.active?.name === e.card ? sd.active : sd?.bench.find(b => b.name === e.card);
+        if (mon && mon.damage > 0) {
+          const m = get(e.card);
+          m.hpUpper = m.hpUpper === undefined ? mon.damage : Math.min(m.hpUpper, mon.damage);
+        }
+        break;
+      }
+    }
+  });
+  return { mons };
+}
+
+/** Name a deck by its main attackers: most damage dealt, then the biggest Pokemon seen. */
+export function archetype(parsed: ParsedLog, k: Knowledge, player: string, seen: Record<string, number>): string {
+  const dmg: Record<string, number> = {};
+  for (const e of parsed.events) if (e.kind === 'attack' && e.player === player && e.card) dmg[e.card] = (dmg[e.card] ?? 0) + (e.damage ?? 0) + 1;
+  const ranked = Object.entries(dmg).sort((a, b) => b[1] - a[1]).map(([n]) => n);
+  const pokes = Object.keys(seen).filter(n => pokemon(n) || k.mons[n]);
+  const big = pokes.filter(n => stageOf(k, n) >= 1 || prizeValue(n) >= 2)
+    .sort((a, b) => (seen[b] - seen[a]) || (stageOf(k, b) - stageOf(k, a)));
+  const names = [...new Set([...ranked, ...big])].slice(0, 2);
+  if (!names.length && pokes.length) names.push(pokes[0]);
+  return names.join(' / ') || 'Unknown deck';
+}
