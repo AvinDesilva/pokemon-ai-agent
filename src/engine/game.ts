@@ -1,0 +1,370 @@
+// Replays parsed log events into a sequence of board snapshots.
+import type { LogEvent, ParsedLog, Spot } from './parser';
+import { effectText, lookup, trainer } from './cards';
+
+export interface Mon {
+  uid: number;
+  name: string;
+  line: string[];        // evolution history, base first
+  energy: string[];
+  tools: string[];
+  damage: number;
+  enteredTurn: number;   // global half-turn (seq) it entered play or last evolved
+}
+
+export interface Side {
+  name: string;
+  active: Mon | null;
+  bench: Mon[];
+  prizesLeft: number;
+  handKnown: string[];   // named cards we know are in hand
+  handUnknown: number;   // cards in hand we can't name
+  deck: number;          // approximate
+  discard: string[];
+  /** For each card name, the most copies ever seen at once outside the deck: a floor for the deck list. */
+  seen: Record<string, number>;
+  prizeCardsSeen: string[];
+  supporterPlayed: boolean;
+  energyAttached: boolean;
+}
+
+export interface Snapshot {
+  eventIdx: number;      // last applied event (-1 = before start)
+  turn: number;          // turn player's own turn number
+  seq: number;           // global half-turn counter
+  turnPlayer?: string;
+  stadium?: { name: string; owner: string };
+  sides: Record<string, Side>;
+  winner?: string;
+}
+
+let uidSeq = 1;
+const isEnergy = (c: string) => lookup(c)?.s === 'E' || /energy$/i.test(c);
+export const isSupporter = (c: string) => trainer(c)?.k === 'Supporter';
+
+function newSide(name: string): Side {
+  return {
+    name, active: null, bench: [], prizesLeft: 6, handKnown: [], handUnknown: 0, deck: 60,
+    discard: [], seen: {}, prizeCardsSeen: [], supporterPlayed: false, energyAttached: false,
+  };
+}
+
+const clone = (s: Snapshot): Snapshot => structuredClone(s);
+
+function removeFromHand(side: Side, card: string) {
+  const i = side.handKnown.indexOf(card);
+  if (i >= 0) side.handKnown.splice(i, 1);
+  else if (side.handUnknown > 0) side.handUnknown--;
+}
+
+function allMons(side: Side): Mon[] {
+  return side.active ? [side.active, ...side.bench] : [...side.bench];
+}
+
+function findMon(side: Side, name: string, spot?: Spot): Mon | undefined {
+  if (spot !== 'bench' && side.active?.name === name) return side.active;
+  if (spot !== 'active') {
+    const m = side.bench.filter(b => b.name === name);
+    if (m.length) return m.sort((a, b) => a.enteredTurn - b.enteredTurn)[0];
+  }
+  return allMons(side).find(m => m.name === name);
+}
+
+function makeMon(name: string, seq: number): Mon {
+  return { uid: uidSeq++, name, line: [name], energy: [], tools: [], damage: 0, enteredTurn: seq };
+}
+
+function knockOut(side: Side, mon: Mon) {
+  side.discard.push(...mon.line, ...mon.energy, ...mon.tools);
+  if (side.active?.uid === mon.uid) side.active = null;
+  else side.bench = side.bench.filter(b => b.uid !== mon.uid);
+}
+
+function promote(side: Side, name?: string) {
+  if (!name) return;
+  const i = side.bench.findIndex(b => b.name === name);
+  if (i < 0) return;
+  const [m] = side.bench.splice(i, 1);
+  if (side.active) side.bench.push(side.active);
+  side.active = m;
+}
+
+/** Cards visible outside the deck right now (hand we know, board, discard, own Stadium). */
+export function visibleCounts(side: Side, stadium?: Snapshot['stadium']): Record<string, number> {
+  const out: Record<string, number> = {};
+  const add = (c: string) => { if (c !== '(card)') out[c] = (out[c] ?? 0) + 1; };
+  side.handKnown.forEach(add);
+  for (const m of allMons(side)) { m.line.forEach(add); m.energy.forEach(add); m.tools.forEach(add); }
+  side.discard.forEach(add);
+  side.prizeCardsSeen.forEach(c => { if (!out[c]) add(c); });
+  if (stadium?.owner === side.name) add(stadium.name);
+  return out;
+}
+
+/** Where did an energy in an "attached" sub-line come from? Uses the card text of the parent action. */
+function attachSource(parent: LogEvent | undefined): 'hand' | 'deck' | 'discard' | 'move' | 'unknown' {
+  if (!parent?.card) return 'unknown';
+  const t = effectText(parent.card, parent.attack).toLowerCase();
+  if (/\bmove\b/.test(t)) return 'move';
+  if (/from your discard pile/.test(t)) return 'discard';
+  if (/from your hand/.test(t)) return 'hand';
+  if (/search your deck|from your deck|top \d+ cards of your deck/.test(t)) return 'deck';
+  return 'unknown';
+}
+
+export function replay(parsed: ParsedLog): Snapshot[] {
+  uidSeq = 1;
+  const [p1, p2 = 'Opponent'] = parsed.players;
+  let cur: Snapshot = { eventIdx: -1, turn: 0, seq: 0, sides: { [p1]: newSide(p1), [p2]: newSide(p2) } };
+  const snaps: Snapshot[] = [clone(cur)];
+  let lastTop: LogEvent | undefined;
+  let pendingPrizes: Record<string, number> = {};
+  let prizesSetAside = false;
+  const side = (n?: string) => (n && cur.sides[n]) || undefined;
+
+  for (const e of parsed.events) {
+    const s = clone(cur);
+    cur = s;
+    s.eventIdx = e.idx;
+    const me = side(e.player);
+    const named = e.cards ?? [];
+
+    switch (e.kind) {
+      case 'turn':
+        if (!prizesSetAside) { for (const sd of Object.values(s.sides)) sd.deck -= 6; prizesSetAside = true; }
+        s.turn = e.count!;
+        s.seq = e.seq;
+        s.turnPlayer = e.player;
+        for (const sd of Object.values(s.sides)) { sd.supporterPlayed = false; sd.energyAttached = false; }
+        break;
+      case 'openingHand':
+        if (me) {
+          me.deck -= e.count!;
+          me.handKnown.push(...named);
+          me.handUnknown += e.count! - named.length;
+        }
+        break;
+      case 'mulligan':
+        if (me) {
+          me.deck += me.handUnknown + me.handKnown.length - 7;
+          me.handKnown = []; me.handUnknown = 7;
+        }
+        break;
+      case 'drawHidden':
+        if (me) {
+          const n = e.count ?? 1;
+          me.deck -= n;
+          me.handKnown.push(...named);
+          me.handUnknown += Math.max(0, n - named.length);
+        }
+        break;
+      case 'draw':
+        if (me && e.card) { me.handKnown.push(e.card); me.deck--; }
+        break;
+      case 'drawToBench':
+        if (me && e.card) {
+          me.deck--;
+          const m = makeMon(e.card, s.seq);
+          if (e.spot === 'active' && !me.active) me.active = m; else me.bench.push(m);
+        }
+        break;
+      case 'drawManyToBench':
+        if (me) for (const c of named) { me.deck--; me.bench.push(makeMon(c, s.seq)); }
+        break;
+      case 'playToSpot':
+        if (me && e.card) {
+          removeFromHand(me, e.card);
+          const m = makeMon(e.card, s.seq);
+          if (e.spot === 'active') me.active = m; else me.bench.push(m);
+        }
+        break;
+      case 'playStadium':
+        if (me && e.card) {
+          removeFromHand(me, e.card);
+          if (s.stadium) side(s.stadium.owner)?.discard.push(s.stadium.name);
+          s.stadium = { name: e.card, owner: me.name };
+        }
+        break;
+      case 'playTrainer':
+        if (me && e.card) {
+          removeFromHand(me, e.card);
+          me.discard.push(e.card);
+          if (isSupporter(e.card)) me.supporterPlayed = true;
+        }
+        break;
+      case 'attach': {
+        const owner = side(e.targetOwner) ?? me;
+        if (me && owner && e.card && e.target) {
+          const mon = findMon(owner, e.target, e.spot);
+          if (!e.sub) {
+            removeFromHand(me, e.card);
+            if (isEnergy(e.card)) me.energyAttached = true;
+          } else {
+            const src = attachSource(lastTop);
+            if (src === 'hand') removeFromHand(me, e.card);
+            else if (src === 'discard') { const i = me.discard.lastIndexOf(e.card); if (i >= 0) me.discard.splice(i, 1); }
+            else if (src === 'move') {
+              const from = allMons(me).find(m => m.uid !== mon?.uid && m.energy.includes(e.card!));
+              if (from) from.energy.splice(from.energy.indexOf(e.card), 1);
+            } else if (src === 'deck') me.deck--;
+            else if (me.handKnown.includes(e.card)) removeFromHand(me, e.card);
+            else me.deck--;
+          }
+          if (mon) (isEnergy(e.card) ? mon.energy : mon.tools).push(e.card);
+        }
+        break;
+      }
+      case 'evolve':
+        if (me && e.card && e.from) {
+          removeFromHand(me, e.card);
+          const mon = findMon(me, e.from, e.spot);
+          if (mon) { mon.name = e.card; mon.line.push(e.card); mon.enteredTurn = s.seq; }
+        }
+        break;
+      case 'retreat':
+        if (me?.active && me.active.name === e.card) { me.bench.push(me.active); me.active = null; }
+        break;
+      case 'nowActive':
+        if (me && e.card && me.active?.name !== e.card) promote(me, e.card);
+        break;
+      case 'switch': {
+        const owner = side(e.targetOwner) ?? side(e.owner);
+        if (owner && e.target && !(owner.active?.name === e.target && e.card === e.target && !owner.bench.some(b => b.name === e.target))) promote(owner, e.target);
+        break;
+      }
+      case 'attack': {
+        const tgtSide = side(e.targetOwner);
+        if (tgtSide && e.target) {
+          const mon = findMon(tgtSide, e.target, 'active') ?? findMon(tgtSide, e.target);
+          if (mon) mon.damage += e.damage ?? 0;
+        }
+        break;
+      }
+      case 'damageCounters': {
+        const tgtSide = side(e.targetOwner);
+        const mon = tgtSide && e.target ? findMon(tgtSide, e.target) : undefined;
+        if (mon) mon.damage += 10 * (e.count ?? 0);
+        break;
+      }
+      case 'ko': {
+        const sd = side(e.owner);
+        const mon = sd && e.card ? findMon(sd, e.card, 'active') ?? findMon(sd, e.card) : undefined;
+        if (sd && mon) knockOut(sd, mon);
+        break;
+      }
+      case 'discardedFromMon': {
+        // Usually follows a Knock Out (already handled). If the Pokemon is still in play, strip the cards.
+        const sd = side(e.targetOwner);
+        const mon = sd && e.target ? findMon(sd, e.target) : undefined;
+        if (sd && mon && named.length && !sd.discard.slice(-named.length).every((c, i) => c === named[i])) {
+          for (const c of named) {
+            const arr = mon.energy.includes(c) ? mon.energy : mon.tools;
+            const i = arr.indexOf(c);
+            if (i >= 0) { arr.splice(i, 1); sd.discard.push(c); }
+          }
+        }
+        break;
+      }
+      case 'prize':
+        if (me) {
+          const n = e.count ?? 1;
+          me.prizesLeft = Math.max(0, me.prizesLeft - n);
+          me.handUnknown += n;
+          pendingPrizes[me.name] = n;
+          if (me.prizesLeft === 0) s.winner = me.name;
+        }
+        break;
+      case 'addedToHand':
+        if (me && e.cards) {
+          for (const c of e.cards) {
+            if ((pendingPrizes[me.name] ?? 0) > 0) {
+              pendingPrizes[me.name]--; me.handUnknown = Math.max(0, me.handUnknown - 1); me.prizeCardsSeen.push(c);
+            } else me.deck--;
+            me.handKnown.push(c);
+          }
+        }
+        break;
+      case 'cardAddedHidden':
+        if (me) {
+          const n = e.count ?? 1;
+          const fromPrize = Math.min(n, pendingPrizes[me.name] ?? 0);
+          pendingPrizes[me.name] = (pendingPrizes[me.name] ?? 0) - fromPrize;
+          if (n > fromPrize) { me.handUnknown += n - fromPrize; me.deck -= n - fromPrize; }
+        }
+        break;
+      case 'discard':
+        if (me) {
+          const list = e.cards ?? [];
+          // Replacing a Stadium logs a discard of the old one; playStadium already moved it.
+          if (lastTop?.kind === 'playStadium' && list.length === 1 && me.discard[me.discard.length - 1] === list[0]) break;
+          const fromMon = lastTop?.kind === 'attack' && lastTop.player === me.name || lastTop?.kind === 'ability';
+          for (const c of list) {
+            const src = fromMon ? allMons(me).find(m => m.energy.includes(c) || m.tools.includes(c)) : undefined;
+            if (src) { const arr = src.energy.includes(c) ? src.energy : src.tools; arr.splice(arr.indexOf(c), 1); }
+            else removeFromHand(me, c);
+            me.discard.push(c);
+          }
+          for (let i = list.length; i < (e.count ?? 0); i++) { removeFromHand(me, '(card)'); me.discard.push('(card)'); }
+        }
+        break;
+      case 'discardFrom': {
+        const sd = side(e.targetOwner);
+        const mon = sd && e.target ? findMon(sd, e.target) : undefined;
+        if (sd && e.card) {
+          if (mon) {
+            const arr = mon.energy.includes(e.card) ? mon.energy : mon.tools;
+            const i = arr.indexOf(e.card);
+            if (i >= 0) arr.splice(i, 1);
+          }
+          sd.discard.push(e.card);
+        }
+        break;
+      }
+      case 'shuffleHand':
+        if (me) { me.deck += me.handKnown.length + me.handUnknown; me.handKnown = []; me.handUnknown = 0; }
+        break;
+      case 'shuffleN':
+        if (me) {
+          const n = e.count ?? 0;
+          const handSize = me.handKnown.length + me.handUnknown;
+          if (named.length) named.forEach(c => removeFromHand(me, c));
+          else if (n >= handSize) { me.handKnown = []; me.handUnknown = 0; }
+          else { const u = Math.min(n, me.handUnknown); me.handUnknown -= u; me.handKnown.splice(0, n - u); }
+          me.deck += n;
+        }
+        break;
+      case 'moveTo': {
+        const sd = side(e.owner);
+        if (sd && e.card) {
+          const mon = findMon(sd, e.card);
+          if (mon) {
+            sd.discard.push(...mon.energy, ...mon.tools, ...mon.line.slice(0, -1));
+            if (sd.active?.uid === mon.uid) sd.active = null; else sd.bench = sd.bench.filter(b => b.uid !== mon.uid);
+          }
+          if (/hand/i.test(e.target ?? '')) sd.handKnown.push(e.card);
+          else if (/prize/i.test(e.target ?? '')) sd.prizesLeft++;
+          else sd.discard.push(e.card);
+        }
+        break;
+      }
+      case 'concede': {
+        const other = Object.keys(s.sides).find(n => n !== e.player);
+        if (other) s.winner = other;
+        break;
+      }
+      case 'win':
+        if (e.player && s.sides[e.player]) s.winner = e.player;
+        break;
+    }
+    if (!e.sub && e.kind !== 'info') lastTop = e;
+    if (e.kind === 'turn') pendingPrizes = {};
+    for (const sd of Object.values(s.sides)) {
+      const v = visibleCounts(sd, s.stadium);
+      for (const [c, n] of Object.entries(v)) if (n > (sd.seen[c] ?? 0)) sd.seen[c] = n;
+    }
+    snaps.push(s);
+  }
+  return snaps;
+}
+
+export { allMons, isEnergy };

@@ -1,0 +1,43 @@
+import { parseLog, detectUser, type ParsedLog } from './parser';
+import { replay, type Snapshot } from './game';
+import { buildKnowledge, archetype, type Knowledge } from './knowledge';
+import { reviewGame, type TurnReview } from './policy';
+import { parseDecklist, deckSearchEvents, type DeckEntry } from './prizes';
+
+export interface Analysis {
+  parsed: ParsedLog;
+  snaps: Snapshot[];
+  k: Knowledge;
+  user: string;
+  opponent: string;
+  confidence: number;
+  userDeck: string;
+  oppDeck: string;
+  reviews: TurnReview[];
+  searches: number[];
+  deck: DeckEntry[];
+  accuracy: number | null;
+  winner?: string;
+}
+
+export function analyze(log: string, decklist: string, swap = false): Analysis | { error: string } {
+  const parsed = parseLog(log);
+  if (parsed.players.length < 2 || !parsed.events.some(e => e.kind === 'turn')) {
+    return { error: "This doesn't look like a TCG Live battle log. Copy it from the Battle Log screen after a match (the export button at the top right), then paste it here." };
+  }
+  const det = detectUser(parsed);
+  const user = swap ? det.opponent : det.user;
+  const opponent = swap ? det.user : det.opponent;
+  const snaps = replay(parsed);
+  const k = buildKnowledge(parsed, snaps);
+  const last = snaps[snaps.length - 1];
+  const reviews = reviewGame(parsed, snaps, k, user, opponent);
+  const accuracy = reviews.length ? Math.round(reviews.reduce((a, r) => a + r.accuracy, 0) / reviews.length) : null;
+  return {
+    parsed, snaps, k, user, opponent, confidence: det.confidence,
+    userDeck: archetype(parsed, k, user, last.sides[user].seen),
+    oppDeck: archetype(parsed, k, opponent, last.sides[opponent].seen),
+    reviews, searches: deckSearchEvents(parsed, user), deck: decklist.trim() ? parseDecklist(decklist) : [],
+    accuracy, winner: last.winner,
+  };
+}

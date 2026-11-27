@@ -1,0 +1,220 @@
+// Parser for the text Battle Log exported from Pokemon TCG Live.
+import { rememberId } from './cards';
+// Line shapes are based on public sample exports (2024-2025). Anything not recognised is
+// kept as an "unknown" event so it still shows in the timeline. GUESSES are marked.
+
+export type Spot = 'active' | 'bench';
+
+export type EventKind =
+  | 'coin' | 'first' | 'openingHand' | 'reveal' | 'turn'
+  | 'draw' | 'drawHidden' | 'drawToBench'
+  | 'playToSpot' | 'playStadium' | 'playTrainer'
+  | 'attach' | 'evolve' | 'retreat' | 'nowActive' | 'switch'
+  | 'ability' | 'attack' | 'damageCounters'
+  | 'ko' | 'prize' | 'addedToHand' | 'cardAddedHidden'
+  | 'discard' | 'discardFrom' | 'shuffle' | 'shuffleHand' | 'moveTo'
+  | 'endTurn' | 'win' | 'concede' | 'mulligan' | 'activated'
+  | 'drawManyToBench' | 'shuffleN' | 'discardedFromMon' | 'status' | 'info' | 'unknown';
+
+export interface LogEvent {
+  idx: number;
+  line: number;        // 1-based source line
+  raw: string;
+  sub: boolean;        // "- " sub-effect of the previous action
+  kind: EventKind;
+  player?: string;     // who performed it
+  owner?: string;      // whose Pokemon is referenced (for "X's Y" lines)
+  card?: string;
+  cards?: string[];
+  target?: string;
+  targetOwner?: string;
+  from?: string;       // evolve: from
+  spot?: Spot;
+  count?: number;
+  damage?: number;
+  attack?: string;
+  turn: number;        // the turn player's own turn number (0 = setup)
+  seq: number;         // global half-turn counter (1 = first turn of the game)
+  turnPlayer?: string;
+  ids?: string[];      // set ids seen on the line, e.g. "sv6_25"
+}
+
+const decode = (s: string) =>
+  s.replace(/&#39;|&apos;/g, "'").replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
+
+const norm = (s: string) =>
+  decode(s).replace(/[’‘]/g, "'").replace(/ /g, ' ').replace(/\s+/g, ' ').trim();
+
+// TCG Live sometimes prefixes cards with set ids, e.g. "(sv1_181) Nest Ball".
+const ID_RE = /\(([a-z0-9-]+_[a-z0-9-]+)\)\s*/gi;
+const stripIds = (s: string) => s.replace(ID_RE, '');
+
+const spotOf = (s?: string): Spot | undefined =>
+  !s ? undefined : /active/i.test(s) ? 'active' : /bench/i.test(s) ? 'bench' : undefined;
+
+interface Rule { re: RegExp; make: (m: RegExpMatchArray) => Partial<LogEvent> }
+
+// Order matters: more specific patterns first.
+const RULES: Rule[] = [
+  { re: /^Turn # ?(\d+) - (.+?)'s Turn$/i, make: m => ({ kind: 'turn', count: +m[1], player: m[2] }) },
+  { re: /^(.+?)'s Turn$/i, make: m => ({ kind: 'turn', player: m[1] }) },
+  { re: /^Damage breakdown:?$/i, make: () => ({ kind: 'info' }) },
+  { re: /^Cards revealed from Mulligan \d+$/i, make: () => ({ kind: 'info' }) },
+  { re: /^(.+?) drew \d+ more cards? because .*mulligan.*$/i, make: m => ({ kind: 'info', player: m[1] }) },
+  { re: /^(.+?) flipped .*coins?.*$/i, make: m => ({ kind: 'info', player: m[1] }) },
+  { re: /^(.+?) flipped a coin.*$/i, make: m => ({ kind: 'info', player: m[1] }) },
+  { re: /^(.+?)'s (.+?) is now (Confused|Asleep|Paralyzed|Poisoned|Burned)\.?$/i, make: m => ({ kind: 'status', player: m[1], card: m[2], target: m[3] }) },
+  { re: /^Opponent took all of their Prize cards\. (.+?) wins\.?$/i, make: m => ({ kind: 'win', player: m[1] }) },
+  { re: /^.*\. (.+?) wins\.?$/i, make: m => ({ kind: 'win', player: m[1] }) },
+  { re: /^(.+?) chose (heads|tails) for the opening coin flip\.?$/i, make: m => ({ kind: 'coin', player: m[1] }) },
+  { re: /^(.+?) won the coin toss\.?$/i, make: m => ({ kind: 'coin', player: m[1] }) },
+  { re: /^(.+?) decided to go (first|second)\.?$/i, make: m => ({ kind: 'first', player: m[1], card: m[2] }) },
+  { re: /^(.+?) drew (\d+) cards? for the opening hand\.?$/i, make: m => ({ kind: 'openingHand', player: m[1], count: +m[2] }) },
+  { re: /^(.+?) took (?:a|\d+) mulligans?\.?$/i, make: m => ({ kind: 'mulligan', player: m[1] }) },
+  { re: /^\d+ drawn cards?\.?$/i, make: () => ({ kind: 'info' }) },
+  { re: /^(.+?) drew (\d+) cards? and played them to the Bench\.?$/i, make: m => ({ kind: 'drawManyToBench', player: m[1], count: +m[2] }) },
+  { re: /^(.+?) shuffled (a|\d+) cards? into their deck\.?$/i, make: m => ({ kind: 'shuffleN', player: m[1], count: m[2] === 'a' ? 1 : +m[2] }) },
+  { re: /^(\d+) cards? (?:was|were) discarded from (.+?)'s (.+?)\.?$/i, make: m => ({ kind: 'discardedFromMon', count: +m[1], targetOwner: m[2], target: m[3] }) },
+
+  { re: /^(.+?) drew (.+?) and played it to the (Bench|Active Spot)\.?$/i, make: m => ({ kind: 'drawToBench', player: m[1], card: m[2], spot: spotOf(m[3]) }) },
+  { re: /^(.+?) drew a card\.?$/i, make: m => ({ kind: 'drawHidden', player: m[1], count: 1 }) },
+  { re: /^(.+?) drew (\d+) cards?\.?$/i, make: m => ({ kind: 'drawHidden', player: m[1], count: +m[2] }) },
+  { re: /^(.+?) drew (.+?)\.$/i, make: m => ({ kind: 'draw', player: m[1], card: m[2] }) },
+
+  { re: /^(.+?) played (.+?) to the (Active Spot|Bench)\.?$/i, make: m => ({ kind: 'playToSpot', player: m[1], card: m[2], spot: spotOf(m[3]) }) },
+  { re: /^(.+?) played (.+?) to the Stadium spot\.?$/i, make: m => ({ kind: 'playStadium', player: m[1], card: m[2] }) },
+  { re: /^(.+?) played (.+?)\.$/i, make: m => ({ kind: 'playTrainer', player: m[1], card: m[2] }) },
+
+  { re: /^(.+?) attached (.+?) to (.+?)'s (.+?) (in the Active Spot|on the Bench)\.?$/i, make: m => ({ kind: 'attach', player: m[1], card: m[2], targetOwner: m[3], target: m[4], spot: spotOf(m[5]) }) },
+  { re: /^(.+?) attached (.+?) to (.+?) (in the Active Spot|on the Bench)\.?$/i, make: m => ({ kind: 'attach', player: m[1], card: m[2], target: m[3], spot: spotOf(m[4]) }) },
+  { re: /^(.+?) evolved (.+?) to (.+?) (in the Active Spot|on the Bench)\.?$/i, make: m => ({ kind: 'evolve', player: m[1], from: m[2], card: m[3], spot: spotOf(m[4]) }) },
+  { re: /^(.+?) retreated (.+?) to the Bench\.?$/i, make: m => ({ kind: 'retreat', player: m[1], card: m[2] }) },
+  { re: /^(.+?)'s (.+?) is now in the Active Spot\.?$/i, make: m => ({ kind: 'nowActive', player: m[1], card: m[2] }) },
+  { re: /^(.+?)'s (.+?) was switched with (.+?)'s (.+?) to become the Active Pok[eé]mon\.?$/i, make: m => ({ kind: 'switch', owner: m[1], card: m[2], targetOwner: m[3], target: m[4] }) },
+
+  { re: /^(.+?)'s (.+?) used (.+?) on (.+?)'s (.+?) for (\d+) damage\.?(?: .*)?$/i, make: m => ({ kind: 'attack', player: m[1], card: m[2], attack: m[3], targetOwner: m[4], target: m[5], damage: +m[6] }) },
+  { re: /^(.+?)'s (.+?) used (.+?)\.$/i, make: m => ({ kind: 'ability', player: m[1], card: m[2], attack: m[3] }) },
+  { re: /^(.+?) put (\d+) damage counters? on (.+?)'s (.+?)\.?$/i, make: m => ({ kind: 'damageCounters', player: m[1], count: +m[2], targetOwner: m[3], target: m[4] }) },
+
+  { re: /^(.+?)'s (.+?) was Knocked Out!?$/i, make: m => ({ kind: 'ko', owner: m[1], card: m[2] }) },
+  { re: /^(.+?) took (a|\d+) Prize cards?\.?$/i, make: m => ({ kind: 'prize', player: m[1], count: m[2] === 'a' ? 1 : +m[2] }) },
+  { re: /^An? cards? (?:was|were) added to (.+?)'s hand\.?$/i, make: m => ({ kind: 'cardAddedHidden', player: m[1], count: 1 }) },
+  { re: /^(\d+) cards were added to (.+?)'s hand\.?$/i, make: m => ({ kind: 'cardAddedHidden', player: m[2], count: +m[1] }) },
+  { re: /^(.+?) (?:was|were) added to (.+?)'s hand\.?$/i, make: m => ({ kind: 'addedToHand', player: m[2], cards: m[1].split(/,\s*/) }) },
+
+  { re: /^(.+?) was discarded from (.+?)'s (.+?)\.?$/i, make: m => ({ kind: 'discardFrom', card: m[1], targetOwner: m[2], target: m[3] }) },
+  { re: /^(.+?) discarded (\d+) cards?\.?$/i, make: m => ({ kind: 'discard', player: m[1], count: +m[2] }) },
+  { re: /^(.+?) discarded (.+?)\.$/i, make: m => ({ kind: 'discard', player: m[1], cards: m[2].split(/,\s*/) }) },
+  { re: /^(.+?) shuffled their hand into their deck\.?$/i, make: m => ({ kind: 'shuffleHand', player: m[1] }) },
+  { re: /^(.+?) shuffled (.+?) into their deck\.?$/i, make: m => ({ kind: 'shuffle', player: m[1], card: m[2] }) },
+  { re: /^(.+?) shuffled their deck\.?$/i, make: m => ({ kind: 'shuffle', player: m[1] }) },
+  { re: /^(.+?) moved (.+?)'s (.+?) to (their hand|the Prize cards|the discard pile)\.?$/i, make: m => ({ kind: 'moveTo', player: m[1], owner: m[2], card: m[3], target: m[4] }) },
+  { re: /^(.+?) ended their turn\.?$/i, make: m => ({ kind: 'endTurn', player: m[1] }) },
+  { re: /^(.+?) conceded\.?$/i, make: m => ({ kind: 'concede', player: m[1] }) },
+  { re: /^(.+?) wins\.?$/i, make: m => ({ kind: 'win', player: m[1] }) },
+  { re: /^(.+?) was activated\.?$/i, make: m => ({ kind: 'activated', card: m[1] }) },
+];
+
+export interface ParsedLog {
+  events: LogEvent[];
+  players: string[];
+  unknownCount: number;
+}
+
+export function parseLog(text: string): ParsedLog {
+  const lines = text.split(/\r?\n/);
+  const events: LogEvent[] = [];
+  let turn = 0;
+  let seq = 0;
+  let turnPlayer: string | undefined;
+  let lastOpening: LogEvent | undefined;
+  const ownTurns: Record<string, number> = {};
+
+  lines.forEach((rawLine, i) => {
+    // Remove table artifacts ("| ... |") some copy paths add.
+    const original = norm(rawLine.replace(/^\s*\|/, '').replace(/\|\s*$/, ''));
+    if (!original || /^setup$/i.test(original)) return;
+    let s = stripIds(original);
+    let sub = false;
+    if (/^- /.test(s)) { sub = true; s = s.slice(2).trim(); }
+
+    // Bullet lists name the cards of the line above them.
+    if (/^•/.test(s)) {
+      const cards = s.replace(/^•\s*/, '').split(/,\s*/).map(norm).filter(Boolean);
+      rememberIds(original, cards);
+      const parent = events[events.length - 1];
+      if (!parent) return;
+      parent.raw += (parent.raw.endsWith(':') ? ' ' : ': ') + cards.join(', ');
+      if (parent.kind === 'info' && /drawn cards/i.test(parent.raw) && lastOpening) {
+        lastOpening.cards = cards;
+      } else if (parent.kind !== 'info') {
+        parent.cards = [...(parent.cards ?? []), ...cards];
+      }
+      return;
+    }
+
+    let ev: LogEvent = { idx: events.length, line: i + 1, raw: s, sub, kind: 'unknown', turn, seq, turnPlayer };
+    for (const r of RULES) {
+      const m = s.match(r.re);
+      if (m) {
+        ev = { ...ev, ...r.make(m) };
+        for (const k of ['player', 'owner', 'card', 'target', 'targetOwner', 'from'] as const) {
+          if (typeof ev[k] === 'string') (ev as unknown as Record<string, string>)[k] = norm(ev[k] as string);
+        }
+        if (ev.cards) ev.cards = ev.cards.map(norm).filter(Boolean);
+        break;
+      }
+    }
+    rememberIds(original, [ev.card, ev.target, ev.from, ...(ev.cards ?? [])]);
+    if (ev.kind === 'turn' && ev.player) {
+      seq++;
+      ownTurns[ev.player] = (ownTurns[ev.player] ?? 0) + 1;
+      turn = ev.count ?? ownTurns[ev.player];
+      turnPlayer = ev.player;
+      ev.count = turn; ev.turn = turn; ev.seq = seq; ev.turnPlayer = turnPlayer;
+    }
+    if (ev.kind === 'openingHand') lastOpening = ev;
+    events.push(ev);
+  });
+
+  // Players: collect from turn headers and opening hands, in order of appearance.
+  const players: string[] = [];
+  for (const e of events) {
+    if ((e.kind === 'turn' || e.kind === 'openingHand') && e.player && !players.includes(e.player)) players.push(e.player);
+  }
+  if (players.length < 2) {
+    for (const e of events) if (e.player && !players.includes(e.player) && players.length < 2) players.push(e.player);
+  }
+  return { events, players, unknownCount: events.filter(e => e.kind === 'unknown').length };
+}
+
+function rememberIds(original: string, names: (string | undefined)[]) {
+  for (const n of names) {
+    if (!n) continue;
+    const esc = n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const m = original.match(new RegExp(`\\(([a-z0-9-]+_[a-z0-9-]+)\\)\\s*${esc}`, 'i'));
+    if (m) rememberId(m[1], n);
+  }
+}
+
+/**
+ * Decide which player is the user. In TCG Live the exporting player's own draws are named
+ * ("Avin drew Nest Ball.") while the opponent's are hidden ("Opp drew a card."), and only
+ * your own opening hand is listed. Score both players on that.
+ */
+export function detectUser(p: ParsedLog): { user: string; opponent: string; confidence: number } {
+  const [a, b = 'Opponent'] = p.players;
+  const score: Record<string, number> = { [a]: 0, [b]: 0 };
+  for (const e of p.events) {
+    if (!e.player || !(e.player in score)) continue;
+    if (e.kind === 'draw' && !e.sub) score[e.player] += 2;          // "Avin drew Nest Ball." at turn start
+    if (e.kind === 'drawHidden' && !e.sub && !e.cards) score[e.player] -= 2; // "Opp drew a card."
+    if (e.kind === 'addedToHand') score[e.player] += 1;             // named Prize cards
+    if (e.kind === 'cardAddedHidden') score[e.player] -= 1;         // hidden Prize cards
+    if (e.kind === 'openingHand' && e.cards) score[e.player] += 1;
+  }
+  const user = score[a] >= score[b] ? a : b;
+  const opponent = user === a ? b : a;
+  const diff = Math.abs(score[a] - score[b]);
+  return { user, opponent, confidence: Math.min(1, diff / 10) };
+}

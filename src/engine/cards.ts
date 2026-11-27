@@ -1,0 +1,82 @@
+// Card database: Scarlet & Violet + Mega Evolution sets, built by scripts/build-cards.mjs
+// from github.com/PokemonTCG/pokemon-tcg-data. Text only, no images.
+import data from '../data/cards.json';
+
+export type TypeLetter = 'G' | 'R' | 'W' | 'L' | 'P' | 'F' | 'D' | 'M' | 'Y' | 'N' | 'C';
+export interface Attack { n: string; c: string; d: string; t?: string }
+export interface PokemonCard { n: string; s: 'P'; hp: number; ty: string; st: number; ef?: string; pv: number; w?: string; r?: [string, number]; rc: number; ab?: { n: string; t: string }[]; at: Attack[]; x?: string }
+export interface TrainerCard { n: string; s: 'T'; k: string; ace?: boolean; t: string }
+export interface EnergyCard { n: string; s: 'E'; k: 'Basic' | 'Special'; t?: string }
+export type Card = PokemonCard | TrainerCard | EnergyCard;
+
+const DB = data as unknown as { cards: Card[]; ids: Record<string, number> };
+const byName = new Map<string, Card>();
+for (const c of DB.cards) {
+  const key = c.n.toLowerCase();
+  if (!byName.has(key)) byName.set(key, c);
+}
+
+/** Log ids look like "sv6_25", "me2-5_172", "sv6-5_64"; the data uses "sv6-25", "me2pt5-172", "sv6pt5-64". */
+export function idToKey(logId: string): string {
+  const [set, num] = logId.split('_');
+  return `${set.replace(/-(\d+)$/, 'pt$1')}-${num}`;
+}
+
+const byLogId = new Map<string, string>(); // log id -> name, filled as logs are parsed
+export function rememberId(logId: string, name: string) { byLogId.set(name.toLowerCase(), logId); }
+
+const ENERGY_NAMES: Record<string, TypeLetter> = { grass: 'G', fire: 'R', water: 'W', lightning: 'L', psychic: 'P', fighting: 'F', darkness: 'D', metal: 'M', fairy: 'Y' };
+
+export function lookup(name: string): Card | undefined {
+  const key = name.toLowerCase();
+  const id = byLogId.get(key);
+  if (id) {
+    const i = DB.ids[idToKey(id)];
+    if (i !== undefined) return DB.cards[i];
+  }
+  const c = byName.get(key);
+  if (c) return c;
+  const m = key.match(/^(?:basic )?(\w+) energy$/);
+  if (m && ENERGY_NAMES[m[1]]) return { n: name, s: 'E', k: 'Basic' };
+  return undefined;
+}
+
+export const pokemon = (name: string): PokemonCard | undefined => {
+  const c = lookup(name);
+  return c?.s === 'P' ? c : undefined;
+};
+export const trainer = (name: string): TrainerCard | undefined => {
+  const c = lookup(name);
+  return c?.s === 'T' ? c : undefined;
+};
+
+/** Energy type a card provides. Special energy counts as Colorless (approximation). */
+export function energyType(name: string): TypeLetter {
+  const m = name.toLowerCase().match(/(grass|fire|water|lightning|psychic|fighting|darkness|metal|fairy)/);
+  if (m && /^(basic )?\w+ energy$/i.test(name)) return ENERGY_NAMES[m[1]];
+  return 'C';
+}
+
+/** Can these attached energies pay this cost string (e.g. "GGC")? */
+export function canPay(cost: string, energies: string[]): boolean {
+  const have = energies.map(energyType);
+  const need = cost.split('') as TypeLetter[];
+  const pool = [...have];
+  for (const t of need.filter(t => t !== 'C')) {
+    const i = pool.indexOf(t);
+    if (i < 0) return false;
+    pool.splice(i, 1);
+  }
+  return pool.length >= need.filter(t => t === 'C').length;
+}
+
+/** Text describing where a card effect takes energy from, for replaying "attached" sub-lines. */
+export function effectText(name: string, effect?: string): string {
+  const c = lookup(name);
+  if (!c) return '';
+  if (c.s === 'T' || c.s === 'E') return c.t ?? '';
+  const a = c.ab?.find(x => x.n === effect) ?? c.at.find(x => x.n === effect);
+  return (a && 't' in a ? a.t : '') ?? '';
+}
+
+export const dbInfo = { cards: DB.cards.length };

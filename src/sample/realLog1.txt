@@ -1,0 +1,211 @@
+Setup
+PlayerOpp chose heads for the opening coin flip.
+PlayerOpp won the coin toss.
+PlayerOpp decided to go first.
+PlayerOpp drew 7 cards for the opening hand.
+- 7 drawn cards.
+PlayerMe drew 7 cards for the opening hand.
+- 7 drawn cards.
+   • (me2_91) Jumbo Ice Cream, (me1_119) Lillie&#39;s Determination, (me1_119) Lillie&#39;s Determination, (mee_7) Basic Darkness Energy, (mee_7) Basic Darkness Energy, (me2-5_196) Night Stretcher, (me4_82) Special Red Card
+PlayerMe took a mulligan.
+- Cards revealed from Mulligan 1
+   • (me2_91) Jumbo Ice Cream, (me1_119) Lillie&#39;s Determination, (me1_119) Lillie&#39;s Determination, (mee_7) Basic Darkness Energy, (mee_7) Basic Darkness Energy, (me2-5_196) Night Stretcher, (me4_82) Special Red Card
+PlayerMe took 2 mulligans.
+- Cards revealed from Mulligan 2
+   • (mee_7) Basic Darkness Energy, (sv10_180) Team Rocket&#39;s Watchtower, (me2_91) Jumbo Ice Cream, (me2-5_196) Night Stretcher, (me4_82) Special Red Card, (mee_7) Basic Darkness Energy, (me2-5_196) Night Stretcher
+PlayerOpp drew 2 more cards because PlayerMe took at least 1 mulligan.
+- PlayerOpp drew 2 cards.
+PlayerOpp played (me3_62) Meowth ex to the Active Spot.
+PlayerMe played (me2-5_172) Mega Audino ex to the Active Spot.
+
+PlayerOpp&#39;s Turn
+PlayerOpp drew a card.
+PlayerOpp attached (mee_1) Basic Grass Energy to (me3_62) Meowth ex in the Active Spot.
+PlayerOpp played (sv1_196) Ultra Ball.
+- PlayerOpp discarded 2 cards.
+   • (mee_1) Basic Grass Energy, (mee_1) Basic Grass Energy
+- PlayerOpp drew (sv6_25) Teal Mask Ogerpon ex.
+- PlayerOpp shuffled their deck.
+PlayerOpp played (sv6_25) Teal Mask Ogerpon ex to the Bench.
+PlayerOpp&#39;s (sv6_25) Teal Mask Ogerpon ex used Teal Dance.
+- PlayerOpp attached (mee_1) Basic Grass Energy to (sv6_25) Teal Mask Ogerpon ex on the Bench.
+- PlayerOpp drew a card.
+PlayerOpp ended their turn.
+
+PlayerMe&#39;s Turn
+PlayerMe drew (mee_5) Basic Psychic Energy.
+PlayerMe played (sv10_176) Team Rocket&#39;s Petrel.
+- PlayerMe drew (sv8_185) Precious Trolley.
+- PlayerMe shuffled their deck.
+PlayerMe played (sv8_185) Precious Trolley.
+- PlayerMe drew 5 cards and played them to the Bench.
+   • (me1_86) Mega Absol ex, (sv8_239) Latias ex, (sv6_95) Munkidori, (sv6_95) Munkidori, (me1_86) Mega Absol ex
+- PlayerMe shuffled their deck.
+PlayerMe attached (mee_5) Basic Psychic Energy to (me2-5_172) Mega Audino ex in the Active Spot.
+PlayerMe played (sv10_178) Team Rocket&#39;s Transceiver.
+- PlayerMe drew (sv10_176) Team Rocket&#39;s Petrel.
+- PlayerMe shuffled their deck.
+PlayerMe&#39;s (me2-5_172) Mega Audino ex used Kaleidowaltz.
+- PlayerMe flipped 3 coins, and 2 landed on heads.
+- PlayerMe attached (mee_7) Basic Darkness Energy to (sv6_95) Munkidori on the Bench.
+- PlayerMe attached (mee_7) Basic Darkness Energy to (me1_86) Mega Absol ex on the Bench.
+- PlayerMe attached (mee_7) Basic Darkness Energy to (me1_86) Mega Absol ex on the Bench.
+- PlayerMe attached (mee_7) Basic Darkness Energy to (me1_86) Mega Absol ex on the Bench.
+- PlayerMe shuffled their deck.
+
+PlayerOpp&#39;s Turn
+PlayerOpp drew a card.
+PlayerOpp&#39;s (sv6_25) Teal Mask Ogerpon ex used Teal Dance.
+- PlayerOpp attached (mee_1) Basic Grass Energy to (sv6_25) Teal Mask Ogerpon ex on the Bench.
+- PlayerOpp drew a card.
+PlayerOpp played (sv6_25) Teal Mask Ogerpon ex to the Bench.
+PlayerOpp&#39;s (sv6_25) Teal Mask Ogerpon ex used Teal Dance.
+- PlayerOpp attached (mee_1) Basic Grass Energy to (sv6_25) Teal Mask Ogerpon ex on the Bench.
+- PlayerOpp drew a card.
+PlayerOpp played (me1_119) Lillie&#39;s Determination.
+- PlayerOpp shuffled 4 cards into their deck.
+- PlayerOpp drew 8 cards.
+PlayerOpp played (me1_8) Chikorita to the Bench.
+PlayerOpp played (me3_81) Poké Pad.
+- PlayerOpp drew (me1_9) Bayleef.
+- PlayerOpp shuffled their deck.
+PlayerOpp played (me1_117) Forest of Vitality to the Stadium spot.
+PlayerOpp evolved (me1_8) Chikorita to (me1_9) Bayleef on the Bench.
+PlayerOpp attached (mee_1) Basic Grass Energy to (me3_62) Meowth ex in the Active Spot.
+PlayerOpp ended their turn.
+
+PlayerMe&#39;s Turn
+PlayerMe drew (sv10_176) Team Rocket&#39;s Petrel.
+PlayerMe played (sv10_176) Team Rocket&#39;s Petrel.
+- PlayerMe drew (sv8_179) Lisia&#39;s Appeal.
+- PlayerMe shuffled their deck.
+PlayerMe retreated (me2-5_172) Mega Audino ex to the Bench.
+PlayerMe&#39;s (me1_86) Mega Absol ex is now in the Active Spot.
+PlayerMe attached (mee_7) Basic Darkness Energy to (sv6_95) Munkidori on the Bench.
+PlayerMe played (sv10_180) Team Rocket&#39;s Watchtower to the Stadium spot.
+- PlayerOpp discarded (me1_117) Forest of Vitality.
+PlayerMe&#39;s (me1_86) Mega Absol ex used Claw of Darkness on PlayerOpp’s (me3_62) Meowth ex for 200 damage.
+- PlayerOpp discarded (me1_12) Celebi.
+PlayerOpp&#39;s (me3_62) Meowth ex was Knocked Out!
+- 2 cards were discarded from PlayerOpp&#39;s (me3_62) Meowth ex.
+   • (mee_1) Basic Grass Energy, (mee_1) Basic Grass Energy
+PlayerMe took 2 Prize cards.
+(mee_5) Basic Psychic Energy was added to PlayerMe&#39;s hand.
+(sv6_95) Munkidori was added to PlayerMe&#39;s hand.
+PlayerOpp&#39;s (sv6_25) Teal Mask Ogerpon ex is now in the Active Spot.
+
+PlayerOpp&#39;s Turn
+PlayerOpp drew a card.
+PlayerOpp evolved (me1_9) Bayleef to (me1_10) Meganium on the Bench.
+PlayerOpp&#39;s (sv6_25) Teal Mask Ogerpon ex used Myriad Leaf Shower on PlayerMe’s (me1_86) Mega Absol ex for 480 damage. PlayerMe&#39;s (me1_86) Mega Absol ex took 240 more damage because of Grass Weakness.
+- Damage breakdown:
+   • Base damage: 30 damage
+   • 7 attached Energy: 210 damage
+   • Weakness to Grass: 240 damage
+   • Total damage: 480 damage
+
+PlayerMe&#39;s (me1_86) Mega Absol ex was Knocked Out!
+- 3 cards were discarded from PlayerMe&#39;s (me1_86) Mega Absol ex.
+   • (mee_7) Basic Darkness Energy, (mee_7) Basic Darkness Energy, (mee_7) Basic Darkness Energy
+PlayerOpp took 3 Prize cards.
+A card was added to PlayerOpp&#39;s hand.
+A card was added to PlayerOpp&#39;s hand.
+A card was added to PlayerOpp&#39;s hand.
+PlayerMe&#39;s (me2-5_172) Mega Audino ex is now in the Active Spot.
+
+PlayerMe&#39;s Turn
+PlayerMe drew (me2-5_196) Night Stretcher.
+PlayerMe played (sv8_179) Lisia&#39;s Appeal.
+- PlayerOpp&#39;s (sv6_25) Teal Mask Ogerpon ex was switched with PlayerOpp&#39;s (sv6_25) Teal Mask Ogerpon ex to become the Active Pokémon.
+- PlayerOpp&#39;s (sv6_25) Teal Mask Ogerpon ex is now Confused.
+PlayerOpp&#39;s (sv6_25) Teal Mask Ogerpon ex is now in the Active Spot.
+PlayerMe attached (mee_5) Basic Psychic Energy to (me1_86) Mega Absol ex on the Bench.
+PlayerMe&#39;s (me2-5_172) Mega Audino ex used Kaleidowaltz.
+- PlayerMe flipped 3 coins, and 1 landed on heads.
+- PlayerMe attached (mee_7) Basic Darkness Energy to (me1_86) Mega Absol ex on the Bench.
+- PlayerMe attached (mee_7) Basic Darkness Energy to (me1_86) Mega Absol ex on the Bench.
+- PlayerMe shuffled their deck.
+
+PlayerOpp&#39;s Turn
+PlayerOpp drew a card.
+PlayerOpp played (me1_119) Lillie&#39;s Determination.
+- PlayerOpp shuffled 6 cards into their deck.
+- PlayerOpp drew 6 cards.
+PlayerOpp played (sv6_143) Bug Catching Set.
+- PlayerOpp drew 2 cards.
+   • (sv6_25) Teal Mask Ogerpon ex, (mee_1) Basic Grass Energy
+- PlayerOpp shuffled their deck.
+PlayerOpp played (sv6_25) Teal Mask Ogerpon ex to the Bench.
+PlayerOpp&#39;s (sv6_25) Teal Mask Ogerpon ex used Teal Dance.
+- PlayerOpp attached (mee_1) Basic Grass Energy to (sv6_25) Teal Mask Ogerpon ex on the Bench.
+- PlayerOpp drew a card.
+PlayerOpp played (sv6_143) Bug Catching Set.
+- PlayerOpp drew 2 cards.
+   • (mee_1) Basic Grass Energy, (mee_1) Basic Grass Energy
+- PlayerOpp shuffled their deck.
+PlayerOpp&#39;s (sv6_25) Teal Mask Ogerpon ex used Teal Dance.
+- PlayerOpp attached (mee_1) Basic Grass Energy to (sv6_25) Teal Mask Ogerpon ex in the Active Spot.
+- PlayerOpp drew a card.
+PlayerOpp&#39;s (sv6_25) Teal Mask Ogerpon ex used Teal Dance.
+- PlayerOpp attached (mee_1) Basic Grass Energy to (sv6_25) Teal Mask Ogerpon ex on the Bench.
+- PlayerOpp drew a card.
+PlayerOpp played (sv6_25) Teal Mask Ogerpon ex to the Bench.
+PlayerOpp&#39;s (sv6_25) Teal Mask Ogerpon ex used Teal Dance.
+- PlayerOpp attached (mee_1) Basic Grass Energy to (sv6_25) Teal Mask Ogerpon ex on the Bench.
+- PlayerOpp drew a card.
+PlayerOpp played (sv6_17) Applin to the Bench.
+PlayerOpp attached (mee_1) Basic Grass Energy to (sv6_17) Applin on the Bench.
+PlayerOpp ended their turn.
+
+PlayerMe&#39;s Turn
+PlayerMe drew (mee_5) Basic Psychic Energy.
+PlayerMe played (sv10_176) Team Rocket&#39;s Petrel.
+- PlayerMe drew (me1_115) Energy Switch.
+- PlayerMe shuffled their deck.
+PlayerMe attached (mee_5) Basic Psychic Energy to (me2-5_172) Mega Audino ex in the Active Spot.
+PlayerMe played (me1_115) Energy Switch.
+- PlayerMe attached (mee_5) Basic Psychic Energy to (me2-5_172) Mega Audino ex in the Active Spot.
+PlayerMe&#39;s (me2-5_172) Mega Audino ex used Ear Force on PlayerOpp’s (sv6_25) Teal Mask Ogerpon ex for 340 damage.
+- Damage breakdown:
+   • Base damage: 20 damage
+   • 4 attached Energy: 320 damage
+   • Total damage: 340 damage
+
+PlayerOpp&#39;s (sv6_25) Teal Mask Ogerpon ex was Knocked Out!
+- 2 cards were discarded from PlayerOpp&#39;s (sv6_25) Teal Mask Ogerpon ex.
+   • (mee_1) Basic Grass Energy, (mee_1) Basic Grass Energy
+PlayerMe took 2 Prize cards.
+(mee_7) Basic Darkness Energy was added to PlayerMe&#39;s hand.
+(me4_82) Special Red Card was added to PlayerMe&#39;s hand.
+PlayerOpp&#39;s (sv6_25) Teal Mask Ogerpon ex is now in the Active Spot.
+
+PlayerOpp&#39;s Turn
+PlayerOpp drew a card.
+PlayerOpp played (me1_117) Forest of Vitality to the Stadium spot.
+- PlayerMe discarded (sv10_180) Team Rocket&#39;s Watchtower.
+PlayerOpp evolved (sv6_17) Applin to (sv6_18) Dipplin on the Bench.
+PlayerOpp evolved (sv6_18) Dipplin to (sv7_14) Hydrapple ex on the Bench.
+PlayerOpp played (me3_76) Judge.
+- PlayerOpp shuffled a card into their deck.
+- PlayerMe shuffled 6 cards into their deck.
+   • (me1_114) Boss&#39;s Orders, (me2_91) Jumbo Ice Cream, (sv6_95) Munkidori, (me2-5_196) Night Stretcher, (mee_7) Basic Darkness Energy, (me4_82) Special Red Card
+- PlayerOpp drew 4 cards.
+- PlayerMe drew 4 cards.
+   • (me1_114) Boss&#39;s Orders, (sv10_180) Team Rocket&#39;s Watchtower, (sv6-5_64) Xerosic&#39;s Machinations, (mee_7) Basic Darkness Energy
+PlayerOpp played (me3_81) Poké Pad.
+- PlayerOpp drew (me1_8) Chikorita.
+- PlayerOpp shuffled their deck.
+PlayerOpp&#39;s (sv6_25) Teal Mask Ogerpon ex used Myriad Leaf Shower on PlayerMe’s (me2-5_172) Mega Audino ex for 300 damage.
+- Damage breakdown:
+   • Base damage: 30 damage
+   • 9 attached Energy: 270 damage
+   • Total damage: 300 damage
+
+PlayerMe&#39;s (me2-5_172) Mega Audino ex was Knocked Out!
+- 3 cards were discarded from PlayerMe&#39;s (me2-5_172) Mega Audino ex.
+   • (mee_5) Basic Psychic Energy, (mee_5) Basic Psychic Energy, (mee_5) Basic Psychic Energy
+PlayerOpp took 3 Prize cards.
+A card was added to PlayerOpp&#39;s hand.
+A card was added to PlayerOpp&#39;s hand.
+A card was added to PlayerOpp&#39;s hand.
+Opponent took all of their Prize cards. PlayerOpp wins.
