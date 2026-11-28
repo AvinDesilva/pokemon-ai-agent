@@ -52,11 +52,15 @@ function LogCheck({ h }: { h: LogHealth }) {
   );
 }
 
-export function Library({ games, labels, labeler, onLabeler, onOpen, onDelete, onPlayedOn, onExport, onImport, onStats, onBack, message, bytes }: {
+export function Library({ games, labels, labeler, onLabeler, onOpen, onDelete, onPlayedOn, onExport, onImport, onStats, onBack, message, bytes, accountBar, signedIn = false, browserOnly = 0, onAddBrowser }: {
   games: GameRecord[]; labels: LabelRecord[]; labeler: string; onLabeler: (n: string) => void;
   onOpen: (id: string, label: boolean) => void; onDelete: (id: string) => void; onPlayedOn: (id: string, date: string) => void;
   onExport: () => void; onImport: (file: File) => void; onStats: () => void; onBack: () => void;
   message?: string; bytes: number;
+  /** Who is signed in (when the app is set up for accounts). Signed in, the list is the account's games. */
+  accountBar?: React.ReactNode; signedIn?: boolean;
+  /** Games saved in this browser that the account doesn't have, and the action that adds them. */
+  browserOnly?: number; onAddBrowser?: () => void;
 }) {
   const file = useRef<HTMLInputElement>(null);
   const done = (g: GameRecord) => new Set(labels.filter(l => l.gameId === g.id && l.labeler === labeler).map(l => l.seq)).size;
@@ -95,7 +99,14 @@ export function Library({ games, labels, labeler, onLabeler, onOpen, onDelete, o
         <input ref={file} type="file" accept="application/json,.json" hidden onChange={e => { const f = e.target.files?.[0]; if (f) onImport(f); e.target.value = ''; }} />
       </div>
       {message && <p className="callout">{message}</p>}
-      {bytes > STORAGE_WARN_BYTES && <p className="callout">The library uses {mb} MB of the browser's ~5 MB. Export it to a file soon.</p>}
+      {accountBar}
+      {signedIn && browserOnly > 0 && onAddBrowser && (
+        <div className="callout row space">
+          <span>{browserOnly} game{browserOnly === 1 ? ' is' : 's are'} saved in this browser but not in your account.</span>
+          <button className="btn small" onClick={onAddBrowser}>Add to account</button>
+        </div>
+      )}
+      {!signedIn && bytes > STORAGE_WARN_BYTES && <p className="callout">The library uses {mb} MB of the browser's ~5 MB. Export it to a file soon.</p>}
       {!games.length && <p className="muted center">No games yet. Paste a log and choose “Save to library”.</p>}
       <ul className="library">
         {sorted.map(g => {
@@ -125,7 +136,9 @@ export function Library({ games, labels, labeler, onLabeler, onOpen, onDelete, o
           );
         })}
       </ul>
-      <p className="muted small center foot">Stored in this browser only ({mb} MB). Export to move labels between browsers or share them.</p>
+      <p className="muted small center foot">
+        {signedIn ? 'Saved to your account. Only you can see these games and labels.' : `Stored in this browser only (${mb} MB). Export to move labels between browsers or share them.`}
+      </p>
     </main>
   );
 }
