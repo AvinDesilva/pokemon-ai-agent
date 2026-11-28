@@ -2,14 +2,21 @@
 import { useEffect, useState } from 'react';
 
 /** Who is signed in, or an offer to sign in. Shown on the paste screen and the library. */
-export function AccountBar({ email, loading, onSignIn, onSignOut }: {
-  email?: string; loading?: boolean; onSignIn: () => void; onSignOut: () => void;
+export function AccountBar({ email, loading, unsaved, onRetry, onSignIn, onSignOut }: {
+  email?: string; loading?: boolean;
+  /** Changes on the page that didn't reach the account, and the action that sends them again. */
+  unsaved?: boolean; onRetry?: () => void;
+  onSignIn: () => void; onSignOut: () => void;
 }) {
   return (
     <div className="account-bar">
       {email ? (
         <>
-          <span className="small">Signed in as <b>{email}</b>{loading && <span className="muted"> · loading your games…</span>}</span>
+          <span className="small">
+            Signed in as <b>{email}</b>{loading && <span className="muted"> · loading your games…</span>}
+            {unsaved && <span className="unsaved"> · some changes aren't saved</span>}
+          </span>
+          {unsaved && onRetry && <button className="btn small" onClick={onRetry}>Retry</button>}
           <button className="btn small ghost" onClick={onSignOut}>Sign out</button>
         </>
       ) : (

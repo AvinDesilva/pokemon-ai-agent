@@ -18,10 +18,13 @@ export const cloud: SupabaseClient | null = url && key ? createClient(url, key) 
 const PAGE = 500;
 
 /** Every row of a table the player can see, a page at a time (the API returns at most 1000 rows per request). */
-async function all<T>(c: SupabaseClient, table: string, order: string): Promise<T[]> {
+async function all<T>(c: SupabaseClient, table: string, order: string[]): Promise<T[]> {
   const out: T[] = [];
   for (let from = 0; ; from += PAGE) {
-    const { data, error } = await c.from(table).select('*').order(order).range(from, from + PAGE - 1);
+    // Ordered down to the row's key, so pages never overlap or skip rows that share a timestamp.
+    let q = c.from(table).select('*');
+    for (const col of order) q = q.order(col);
+    const { data, error } = await q.range(from, from + PAGE - 1);
     if (error) throw new Error(error.message);
     out.push(...(data as T[]));
     if (!data || data.length < PAGE) return out;
@@ -31,7 +34,10 @@ async function all<T>(c: SupabaseClient, table: string, order: string): Promise<
 /** The signed-in player's games and labels. */
 export async function loadAccount(c: SupabaseClient): Promise<{ games: GameRecord[]; labels: LabelRecord[] } | { error: string }> {
   try {
-    const [g, l] = await Promise.all([all<GameRow>(c, 'games', 'added_at'), all<LabelRow>(c, 'labels', 'at')]);
+    const [g, l] = await Promise.all([
+      all<GameRow>(c, 'games', ['added_at', 'id']),
+      all<LabelRow>(c, 'labels', ['at', 'game_id', 'seq', 'labeler']),
+    ]);
     return { games: g.map(fromGameRow), labels: l.map(fromLabelRow) };
   } catch (e) {
     return { error: `Couldn't load your games: ${e instanceof Error ? e.message : String(e)}` };
