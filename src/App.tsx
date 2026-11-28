@@ -1,17 +1,33 @@
 import { useEffect, useMemo, useState, useCallback } from 'react';
 import { analyze, type Analysis } from './engine/analyze';
+import { ENGINE_VERSION, type TurnReview } from './engine/policy';
 import { Mat } from './components/Mat';
-import { ReviewCard, MoveList, RevealedCards, PrizePanel, LabelBadge } from './components/Panels';
+import { ReviewCard, MoveList, RevealedCards, PrizePanel, LabelBadge, HumanBadge, LabelCard, CompareCard, HandView, type LabelInput } from './components/Panels';
+import { Library } from './components/Library';
+import { Stats } from './components/Stats';
 import { SAMPLE_LOG, SAMPLE_DECKLIST } from './sample/sampleLog';
+import {
+  KEYS, SOURCE_LABEL, hashLog, archetypeKey, loadGames, loadLabels, saveAll, upsertGame, upsertLabel, removeGame,
+  exportBundle, importBundle, storageBytes, type GameRecord, type LabelRecord, type Source, type Store,
+} from './library';
 
 const LS = { log: 'tcgr.log', deck: 'tcgr.deck' };
 type Tab = 'moves' | 'opponent' | 'prizes';
+type View = 'paste' | 'review' | 'library' | 'stats';
 
-function PasteScreen({ onAnalyze, initialLog, initialDeck, error, openDeck }: {
-  onAnalyze: (log: string, deck: string) => void; initialLog: string; initialDeck: string; error?: string; openDeck?: boolean;
+const store: Store = {
+  getItem: k => { try { return localStorage.getItem(k); } catch { return null; } },
+  setItem: (k, v) => localStorage.setItem(k, v),
+};
+
+function PasteScreen({ onAnalyze, onSave, onLibrary, libraryCount, initialLog, initialDeck, error, openDeck }: {
+  onAnalyze: (log: string, deck: string) => void; onSave: (log: string, deck: string, source: Source) => void;
+  onLibrary: () => void; libraryCount: number;
+  initialLog: string; initialDeck: string; error?: string; openDeck?: boolean;
 }) {
   const [log, setLog] = useState(initialLog);
   const [deck, setDeck] = useState(initialDeck);
+  const [source, setSource] = useState<Source>('manual');
   const paste = async () => {
     try { setLog(await navigator.clipboard.readText()); } catch { /* clipboard blocked; user can paste manually */ }
   };
@@ -36,14 +52,27 @@ function PasteScreen({ onAnalyze, initialLog, initialDeck, error, openDeck }: {
       </details>
       {error && <p className="error">{error}</p>}
       <button className="btn primary block" disabled={!log.trim()} onClick={() => onAnalyze(log, deck)}>Review game</button>
+      <div className="row gap wrap">
+        <button className="btn" disabled={!log.trim()} onClick={() => onSave(log, deck, source)}>Save to library</button>
+        <select value={source} onChange={e => setSource(e.target.value as Source)} aria-label="Who played this game">
+          {(Object.keys(SOURCE_LABEL) as Source[]).map(s => <option key={s} value={s}>{SOURCE_LABEL[s]}</option>)}
+        </select>
+        <span style={{ flex: 1 }} />
+        <button className="btn ghost" onClick={onLibrary}>Library ({libraryCount})</button>
+      </div>
       <p className="muted small center">Everything runs in your browser. Nothing is uploaded.</p>
     </main>
   );
 }
 
-function ReviewScreen({ a, onBack, onSwap, onEditDeck }: { a: Analysis; onBack: () => void; onSwap: () => void; onEditDeck: () => void }) {
+function ReviewScreen({ a, onBack, onSwap, onEditDeck, labelMode, onToggleLabel, labels, onSaveLabel, initialSeq }: {
+  a: Analysis; onBack: () => void; onSwap: () => void; onEditDeck: () => void;
+  labelMode: boolean; onToggleLabel: () => void; labels: Map<number, LabelRecord>;
+  onSaveLabel: (r: TurnReview, l: LabelInput) => void; initialSeq?: number;
+}) {
   const N = a.parsed.events.length;
-  const [idx, setIdx] = useState(-1);
+  const [idx, setIdx] = useState(() => a.reviews.find(r => r.seq === initialSeq)?.startEvent ?? -1);
+  const [editing, setEditing] = useState<number | null>(null);
   const [tab, setTab] = useState<Tab>('moves');
   const [showEngine, setShowEngine] = useState(false);
   const [marked, setMarked] = useState<Record<string, number>>({});
@@ -51,12 +80,13 @@ function ReviewScreen({ a, onBack, onSwap, onEditDeck }: { a: Analysis; onBack: 
   const ev = idx >= 0 ? a.parsed.events[idx] : undefined;
 
   const review = useMemo(() => a.reviews.find(r => idx >= r.startEvent && idx <= r.endEvent), [a, idx]);
+  const knockOuts = useMemo(() => a.parsed.events.filter(e => e.kind === 'ko'), [a]);
   const go = useCallback((i: number) => { setIdx(Math.max(-1, Math.min(N - 1, i))); setShowEngine(false); }, [N]);
   const userTurns = a.reviews;
 
   useEffect(() => {
     const h = (e: KeyboardEvent) => {
-      if ((e.target as HTMLElement)?.tagName === 'TEXTAREA') return;
+      if (['TEXTAREA', 'INPUT', 'SELECT'].includes((e.target as HTMLElement)?.tagName)) return;
       if (e.key === 'ArrowRight') go(idx + 1);
       if (e.key === 'ArrowLeft') go(idx - 1);
     };
@@ -74,8 +104,20 @@ function ReviewScreen({ a, onBack, onSwap, onEditDeck }: { a: Analysis; onBack: 
     }
   }, [idx]);
 
+  // Blind labeling: nothing the engine thinks about a turn shows until the user has labeled it.
+  const blind = (seq: number) => labelMode && !labels.has(seq);
+  const mine = review ? labels.get(review.seq) : undefined;
+  const labeling = labelMode && !!review && (!mine || editing === review.seq);
+  const allLabeled = a.reviews.every(r => labels.has(r.seq));
+  const nextUnlabeled = () => {
+    const after = a.reviews.filter(r => !labels.has(r.seq) && r.seq !== review?.seq);
+    const next = after.find(r => r.seq > (review?.seq ?? -1)) ?? after[0];
+    return next ? () => go(next.startEvent) : undefined;
+  };
+  const engineOn = showEngine && !labeling;
   // When showing the engine line, show the board at the start of that turn with the engine's targets marked.
-  const engineSnap = showEngine && review ? a.snaps[review.startEvent + 2] ?? snap : snap;
+  const engineAt = engineOn && review && a.snaps[review.startEvent + 2] ? review.startEvent + 2 : idx + 1;
+  const engineSnap = a.snaps[engineAt];
   const activeNames = ev ? [ev.card, ev.target].filter(Boolean) as string[] : [];
   const result = a.winner ? (a.winner === a.user ? 'Win' : 'Loss') : 'Unfinished';
 
@@ -87,7 +129,8 @@ function ReviewScreen({ a, onBack, onSwap, onEditDeck }: { a: Analysis; onBack: 
           <div><b>{a.user}</b> <span className="muted">{a.userDeck}</span></div>
           <div className="vs">vs <b>{a.opponent}</b> <span className="muted">{a.oppDeck}</span></div>
         </div>
-        <div className={`result ${result.toLowerCase()}`}>{result}{a.accuracy !== null && <small title="Average accuracy of your turns">{a.accuracy}% acc.</small>}</div>
+        <button className={`btn small ${labelMode ? 'on' : 'ghost'}`} onClick={onToggleLabel} title="Label your turns before seeing the engine's view">Label</button>
+        <div className={`result ${result.toLowerCase()}`}>{result}{a.accuracy !== null && (!labelMode || allLabeled) && <small title="Average accuracy of your turns">{a.accuracy}% acc.</small>}</div>
       </header>
       {a.confidence < 0.5 && (
         <div className="callout row space">
@@ -99,25 +142,58 @@ function ReviewScreen({ a, onBack, onSwap, onEditDeck }: { a: Analysis; onBack: 
       <div className="turn-strip" role="tablist" aria-label="Your turns">
         {userTurns.map(r => (
           <button key={r.seq} className={`turn-pill ${review?.seq === r.seq ? 'on' : ''}`} onClick={() => go(r.startEvent)}>
-            T{r.turn} <LabelBadge label={r.label} small />
+            T{r.turn} {labelMode
+              ? (labels.has(r.seq) ? <HumanBadge label={labels.get(r.seq)!.label} small /> : <span className="badge todo small" title="Not labeled yet">·</span>)
+              : <LabelBadge label={r.label} small />}
           </button>
         ))}
       </div>
 
-      <Mat snap={engineSnap} user={a.user} opponent={a.opponent} k={a.k} activeNames={showEngine ? [] : activeNames} engine={showEngine && review ? review.highlight : null} />
+      <Mat snap={engineSnap} user={a.user} opponent={a.opponent} k={a.k} activeNames={engineOn ? [] : activeNames} engine={engineOn && review ? review.highlight : null} />
+
+      {engineSnap.sides[a.user] && <HandView side={engineSnap.sides[a.user]} inferred={a.hidden[engineAt] ?? []} a={a} />}
 
       <div className="controls">
         <button className="icon-btn" onClick={() => go(-1)} aria-label="Start">⏮</button>
         <button className="icon-btn" onClick={() => go(idx - 1)} aria-label="Previous">◀</button>
         <div className="event-text" aria-live="polite">
-          {showEngine ? <span className="engine-note">Engine's line from the start of turn {review?.turn}</span> : ev ? ev.raw : 'Start of game'}
+          {engineOn ? <span className="engine-note">Engine's line from the start of turn {review?.turn}</span> : ev ? ev.raw : 'Start of game'}
         </div>
         <button className="icon-btn" onClick={() => go(idx + 1)} aria-label="Next">▶</button>
         <button className="icon-btn" onClick={() => go(N - 1)} aria-label="End">⏭</button>
       </div>
-      <input className="scrub" type="range" min={-1} max={N - 1} value={idx} onChange={e => go(+e.target.value)} aria-label="Scrub through the game" />
+      <div className="scrub-wrap">
+        <div className="ko-marks" aria-label="Knock Outs">
+          {knockOuts.map(e => {
+            const mine = e.owner === a.user;
+            const p = (e.idx + 1) / Math.max(1, N);
+            return (
+              <button
+                key={e.idx} className={`ko-mark ${mine ? 'mine' : 'theirs'} ${e.idx === idx ? 'on' : ''}`}
+                style={{ left: `calc(8px + (100% - 16px) * ${p})` }} onClick={() => go(e.idx)}
+                title={`${mine ? 'Your' : `${e.owner}'s`} ${e.card} was Knocked Out`}
+                aria-label={`Jump to: ${mine ? 'your' : `${e.owner}'s`} ${e.card} Knocked Out`}
+              />
+            );
+          })}
+        </div>
+        <input className="scrub" type="range" min={-1} max={N - 1} value={idx} onChange={e => go(+e.target.value)} aria-label="Scrub through the game" />
+      </div>
 
-      {review && <ReviewCard r={review} showEngine={showEngine} onToggle={() => setShowEngine(s => !s)} onJumpEnd={() => go(review.endEvent)} />}
+      {review && labeling && (
+        <LabelCard
+          key={`${review.seq}-${editing}`} turn={review.turn}
+          initial={editing === review.seq && mine ? { label: mine.label, confidence: mine.confidence, betterLine: mine.betterLine } : undefined}
+          onSave={l => { onSaveLabel(review, l); setEditing(null); }}
+          onCancel={editing === review.seq ? () => setEditing(null) : undefined}
+          onJumpEnd={() => go(review.endEvent)} onNextUnlabeled={nextUnlabeled()} atTurnEnd={idx >= review.endEvent}
+        />
+      )}
+      {review && labelMode && mine && !labeling && <CompareCard mine={mine} r={review} onEdit={() => setEditing(review.seq)} onNextUnlabeled={nextUnlabeled()} />}
+      {review && !labeling && <ReviewCard r={review} showEngine={showEngine} onToggle={() => setShowEngine(s => !s)} onJumpEnd={() => go(review.endEvent)} />}
+      {!review && labelMode && (
+        <p className="callout">Label mode: step into one of your turns (or tap a turn above), play it through, then rate it.{allLabeled ? ' Every turn is labeled.' : ''}</p>
+      )}
 
       <nav className="tabs">
         {(['moves', 'opponent', 'prizes'] as Tab[]).map(t => (
@@ -126,37 +202,144 @@ function ReviewScreen({ a, onBack, onSwap, onEditDeck }: { a: Analysis; onBack: 
           </button>
         ))}
       </nav>
-      {tab === 'moves' && <MoveList a={a} idx={idx} onJump={go} />}
+      {tab === 'moves' && <MoveList a={a} idx={idx} onJump={go} showLabel={seq => !blind(seq)} />}
       {tab === 'opponent' && <RevealedCards side={snap.sides[a.opponent]} a={a} title={`${a.opponent} has shown`} />}
       {tab === 'prizes' && <PrizePanel a={a} side={snap.sides[a.user]} stadium={snap.stadium} marked={marked} setMarked={setMarked} atSearch={a.searches.includes(idx)} onNeedDeck={onEditDeck} />}
       <p className="muted small center foot">
-        The engine only knows what the log shows: no card database, so HP and attack costs are learned from this game.
+        Card facts come from the card database; for cards outside it, HP and attack costs are learned from this game.
         {a.parsed.unknownCount > 0 && ` ${a.parsed.unknownCount} log lines weren't understood and are shown in grey.`}
       </p>
     </main>
   );
 }
 
+function gameRecord(a: Analysis, log: string, deck: string, swap: boolean, source: Source): GameRecord {
+  return {
+    id: hashLog(log), log, deck, swap, source, addedAt: new Date().toISOString(),
+    user: a.user, opponent: a.opponent, userDeck: archetypeKey(a.userDeck), oppDeck: archetypeKey(a.oppDeck),
+    winner: a.winner, turns: a.reviews.length,
+  };
+}
+
+function download(name: string, text: string) {
+  const url = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
+  const el = document.createElement('a');
+  el.href = url; el.download = name; el.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
 export default function App() {
-  const [log, setLog] = useState(() => localStorage.getItem(LS.log) ?? '');
-  const [deck, setDeck] = useState(() => localStorage.getItem(LS.deck) ?? '');
+  const [log, setLog] = useState(() => store.getItem(LS.log) ?? '');
+  const [deck, setDeck] = useState(() => store.getItem(LS.deck) ?? '');
   const [swap, setSwap] = useState(false);
-  const [view, setView] = useState<'paste' | 'review'>('paste');
+  const [view, setView] = useState<View>('paste');
   const [openDeck, setOpenDeck] = useState(false);
+  const [games, setGames] = useState(() => loadGames(store));
+  const [labels, setLabels] = useState(() => loadLabels(store));
+  const [labeler, setLabeler] = useState(() => store.getItem(KEYS.labeler) || 'me');
+  const [labelMode, setLabelMode] = useState(false);
+  const [jumpSeq, setJumpSeq] = useState<number>();
+  const [message, setMessage] = useState<string>();
+  const [pasteError, setPasteError] = useState<string>();
   const result = useMemo(() => (log ? analyze(log, deck, swap) : null), [log, deck, swap]);
+  const gameId = useMemo(() => (log ? hashLog(log) : ''), [log]);
+
+  useEffect(() => { try { store.setItem(KEYS.labeler, labeler); } catch { /* storage blocked */ } }, [labeler]);
+
+  /** Every library change goes through here: update state and write it to browser storage. */
+  const commit = (g: GameRecord[], l: LabelRecord[]) => {
+    setGames(g); setLabels(l);
+    const err = saveAll(store, g, l);
+    if (err) setMessage(err);
+  };
+  /** Re-save a library game after it's reviewed differently (Swap, or an edited deck list). */
+  const resync = (l: string, d: string, sw: boolean) => {
+    const g = games.find(x => x.id === hashLog(l));
+    if (!g) return;
+    const a = analyze(l, d, sw);
+    if (!('error' in a)) commit(upsertGame(games, gameRecord(a, l, d, sw, g.source)), labels);
+  };
+
+  const labelsBySeq = useMemo(
+    () => new Map(labels.filter(l => l.gameId === gameId && l.labeler === labeler).map(l => [l.seq, l])),
+    [labels, gameId, labeler],
+  );
+
+  const openGame = (id: string, label: boolean, seq?: number) => {
+    const g = games.find(x => x.id === id);
+    if (!g) return;
+    setLog(g.log); setDeck(g.deck); setSwap(g.swap); setLabelMode(label); setJumpSeq(seq); setView('review');
+  };
+
+  const saveLabel = (r: TurnReview, input: LabelInput) => {
+    if (!result || 'error' in result) return;
+    // Labeling a game that isn't in the library yet saves it, as a game the user played.
+    const g = games.some(x => x.id === gameId) ? games : upsertGame(games, gameRecord(result, log, deck, swap, 'manual'));
+    const rec: LabelRecord = {
+      gameId, seq: r.seq, turn: r.turn, labeler, ...input, at: new Date().toISOString(),
+      engine: { label: r.label, gap: r.gap, version: ENGINE_VERSION },
+    };
+    commit(g, upsertLabel(labels, rec));
+  };
+
+  if (view === 'library' || view === 'stats') {
+    if (view === 'stats') {
+      return <Stats games={games} labels={labels} onBack={() => setView('library')} onOpenTurn={(id, seq) => openGame(id, true, seq)} />;
+    }
+    return (
+      <Library
+        games={games} labels={labels} labeler={labeler} onLabeler={n => setLabeler(n.trim() ? n : 'me')}
+        message={message} bytes={storageBytes(games, labels)}
+        onOpen={(id, label) => openGame(id, label)}
+        onDelete={id => { const r = removeGame(games, labels, id); commit(r.games, r.labels); }}
+        onExport={() => download(`battle-review-${new Date().toISOString().slice(0, 10)}.json`, JSON.stringify(exportBundle(games, labels), null, 1))}
+        onImport={async f => {
+          try {
+            const r = importBundle(games, labels, JSON.parse(await f.text()));
+            if ('error' in r) { setMessage(r.error); return; }
+            commit(r.games, r.labels);
+            setMessage(`Imported ${r.added.games} games and ${r.added.labels} labels.`);
+          } catch {
+            setMessage("Couldn't read that file.");
+          }
+        }}
+        onStats={() => setView('stats')} onBack={() => { setMessage(undefined); setView('paste'); }}
+      />
+    );
+  }
 
   if (view === 'review' && result && !('error' in result)) {
-    return <ReviewScreen key={`${swap}-${deck.length}`} a={result} onBack={() => setView('paste')} onSwap={() => setSwap(s => !s)} onEditDeck={() => { setOpenDeck(true); setView('paste'); }} />;
+    return (
+      <ReviewScreen
+        key={`${gameId}-${swap}-${deck.length}-${jumpSeq ?? ''}`} a={result}
+        onBack={() => setView(games.some(g => g.id === gameId) ? 'library' : 'paste')}
+        onSwap={() => { setSwap(!swap); resync(log, deck, !swap); }}
+        onEditDeck={() => { setOpenDeck(true); setView('paste'); }}
+        labelMode={labelMode} onToggleLabel={() => setLabelMode(m => !m)} labels={labelsBySeq} onSaveLabel={saveLabel} initialSeq={jumpSeq}
+      />
+    );
   }
   return (
     <PasteScreen
-      initialLog={log} initialDeck={deck} openDeck={openDeck}
-      error={view === 'review' && result && 'error' in result ? result.error : undefined}
+      initialLog={log} initialDeck={deck} openDeck={openDeck} libraryCount={games.length}
+      error={pasteError ?? (view === 'review' && result && 'error' in result ? result.error : undefined)}
       onAnalyze={(l, d) => {
-        setLog(l); setDeck(d); setSwap(false);
+        const sw = games.find(g => g.id === hashLog(l))?.swap ?? false;
+        setLog(l); setDeck(d); setSwap(sw); setJumpSeq(undefined); setPasteError(undefined);
+        resync(l, d, sw);
         try { localStorage.setItem(LS.log, l); localStorage.setItem(LS.deck, d); } catch { /* storage full or blocked */ }
         setView('review');
       }}
+      onSave={(l, d, source) => {
+        const existing = games.find(g => g.id === hashLog(l));
+        const a = analyze(l, d, existing?.swap ?? false);
+        if ('error' in a) { setPasteError(a.error); return; }
+        setPasteError(undefined);
+        commit(upsertGame(games, gameRecord(a, l, d, existing?.swap ?? false, source)), labels);
+        setMessage(existing ? 'That game was already in the library; updated its details.' : `Saved: ${a.userDeck} vs ${a.oppDeck}.`);
+        setView('library');
+      }}
+      onLibrary={() => { setMessage(undefined); setView('library'); }}
     />
   );
 }

@@ -19,6 +19,8 @@ npm run build:single # one self-contained HTML file in dist-single/
 - `src/engine/policy.ts`: the move policy (whole-turn evaluator + attack planner + gust-probability threat).
 - `src/engine/prizes.ts`: deck list parsing, prize odds, deck-search moments.
 - `docs/`: brief and round-1 notes from the agent debate on the policy.
+- `docs/rules-checklist.md`: the rulebook rules the engine relies on, with page numbers and test status.
+- `src/library.ts`, `src/components/Library.tsx`, `src/components/Stats.tsx`: game library, blind turn labeling and human-vs-engine agreement stats (stored in the browser; JSON export/import).
 
 The sample game in `src/sample/sampleLog.ts` is synthetic; `src/sample/realLog1.txt` is a real export (player names anonymised) used in tests.
 

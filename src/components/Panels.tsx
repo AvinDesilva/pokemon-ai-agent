@@ -1,7 +1,9 @@
-import { useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import type { Analysis } from '../engine/analyze';
 import type { TurnReview, Label, Terms } from '../engine/policy';
-import { TERM_LABEL } from '../engine/policy';
+import { TERM_LABEL, ENGINE_VERSION } from '../engine/policy';
+import { distance } from '../engine/agreement';
+import { HUMAN_LABELS, type HumanLabel, type LabelRecord } from '../library';
 import type { Side, Snapshot } from '../engine/game';
 import { prizeCandidates } from '../engine/prizes';
 import { energyColor } from './Mat';
@@ -11,6 +13,95 @@ export const LABEL_ICON: Record<Label, string> = { Best: '★', Good: '✓', Ina
 
 export function LabelBadge({ label, small }: { label: Label; small?: boolean }) {
   return <span className={`badge ${label.toLowerCase()} ${small ? 'small' : ''}`}>{LABEL_ICON[label]}{small ? '' : ` ${label}`}</span>;
+}
+
+/** A human label: same colours as the engine's, with Unsure shown grey. */
+export function HumanBadge({ label, small }: { label: HumanLabel; small?: boolean }) {
+  return label === 'Unsure'
+    ? <span className={`badge unrated ${small ? 'small' : ''}`} title="Unsure">~{small ? '' : ' Unsure'}</span>
+    : <LabelBadge label={label} small={small} />;
+}
+
+export interface LabelInput { label: HumanLabel; confidence: 1 | 2 | 3; betterLine?: string }
+
+/** Blind labeling: the user rates the turn before seeing anything the engine thinks. */
+export function LabelCard({ turn, initial, onSave, onCancel, onJumpEnd, onNextUnlabeled, atTurnEnd }: {
+  turn: number; initial?: LabelInput; onSave: (l: LabelInput) => void; onCancel?: () => void;
+  onJumpEnd: () => void; onNextUnlabeled?: () => void; atTurnEnd: boolean;
+}) {
+  const [label, setLabel] = useState<HumanLabel | undefined>(initial?.label);
+  const [confidence, setConfidence] = useState<1 | 2 | 3>(initial?.confidence ?? 2);
+  const [better, setBetter] = useState(initial?.betterLine ?? '');
+  useEffect(() => {
+    const h = (e: KeyboardEvent) => {
+      const tag = (e.target as HTMLElement)?.tagName;
+      if (tag === 'TEXTAREA' || tag === 'INPUT' || tag === 'SELECT' || e.metaKey || e.ctrlKey || e.altKey) return;
+      const i = ['1', '2', '3', '4'].indexOf(e.key);
+      if (i >= 0) setLabel(HUMAN_LABELS[i]);
+      if (e.key.toLowerCase() === 'u') setLabel('Unsure');
+    };
+    window.addEventListener('keydown', h);
+    return () => window.removeEventListener('keydown', h);
+  }, []);
+  return (
+    <div className="card label-card">
+      <div className="review-head">
+        <b>Label turn {turn}</b>
+        <span className="muted small">The engine's view stays hidden until you save.</span>
+      </div>
+      {!atTurnEnd && (
+        <p className="callout small">Step through the whole turn first, or <button className="link" onClick={onJumpEnd}>jump to the end of the turn</button>.</p>
+      )}
+      <div className="label-choices" role="radiogroup" aria-label="Your rating of this turn">
+        {HUMAN_LABELS.map((l, i) => (
+          <button key={l} role="radio" aria-checked={label === l} className={`choice ${l.toLowerCase()} ${label === l ? 'on' : ''}`} onClick={() => setLabel(l)}>
+            <span className="key">{l === 'Unsure' ? 'U' : i + 1}</span>{l}
+          </button>
+        ))}
+      </div>
+      <div className="row gap wrap conf">
+        <span className="muted small">Confidence</span>
+        {([1, 2, 3] as const).map(c => (
+          <button key={c} className={`btn small ${confidence === c ? 'on' : 'ghost'}`} onClick={() => setConfidence(c)}>{['Low', 'Medium', 'High'][c - 1]}</button>
+        ))}
+      </div>
+      <label className="field small-field">
+        <span>Better line <span className="muted">(optional)</span></span>
+        <textarea rows={2} value={better} onChange={e => setBetter(e.target.value)} placeholder="e.g. Boss's Orders the Meowth ex, then Terminal Period" />
+      </label>
+      <div className="row gap wrap">
+        <button className="btn primary" disabled={!label} onClick={() => label && onSave({ label, confidence, betterLine: better.trim() || undefined })}>Save label</button>
+        {onCancel && <button className="btn ghost" onClick={onCancel}>Cancel</button>}
+        {onNextUnlabeled && <button className="btn ghost" onClick={onNextUnlabeled}>Skip to next unlabeled</button>}
+      </div>
+    </div>
+  );
+}
+
+/** After labeling: the user's label next to the engine's (then and now). */
+export function CompareCard({ mine, r, onEdit, onNextUnlabeled }: { mine: LabelRecord; r: TurnReview; onEdit: () => void; onNextUnlabeled?: () => void }) {
+  const d = distance({ human: mine.label, engine: r.label });
+  const verdict = mine.label === 'Unsure' ? 'You were unsure.'
+    : r.label === 'Unrated' ? "The engine couldn't rate this turn."
+    : d === 0 ? 'You agree.' : `${d} step${d === 1 ? '' : 's'} apart.`;
+  const changed = mine.engine.label !== r.label || mine.engine.version !== ENGINE_VERSION;
+  return (
+    <div className={`card compare ${d === 0 ? 'agree' : d !== null && d >= 2 ? 'far' : ''}`}>
+      <div className="row space">
+        <div className="row gap">
+          <span className="muted small">You</span><HumanBadge label={mine.label} />
+          <span className="muted small">Engine</span><LabelBadge label={r.label} />
+        </div>
+        <button className="btn small ghost" onClick={onEdit}>Edit</button>
+      </div>
+      <p className="reason">{verdict}</p>
+      {mine.betterLine && <p className="small"><b>Your better line:</b> {mine.betterLine}</p>}
+      {changed && (
+        <p className="muted small">When you labeled it, the engine (v{mine.engine.version}) said {mine.engine.label}; the current engine (v{ENGINE_VERSION}) says {r.label}.</p>
+      )}
+      {onNextUnlabeled && <button className="btn small" onClick={onNextUnlabeled}>Next unlabeled turn →</button>}
+    </div>
+  );
 }
 
 export function ReviewCard({ r, showEngine, onToggle, onJumpEnd }: { r: TurnReview; showEngine: boolean; onToggle: () => void; onJumpEnd: () => void }) {
@@ -50,7 +141,41 @@ export function ReviewCard({ r, showEngine, onToggle, onJumpEnd }: { r: TurnRevi
   );
 }
 
-export function MoveList({ a, idx, onJump }: { a: Analysis; idx: number; onJump: (i: number) => void }) {
+/** showLabel: false hides the engine's label for that turn (blind labeling). */
+/** The user's hand at this point: cards the log names, cards only revealed later, and the rest face down. */
+export function HandView({ side, inferred, a }: { side: Side; inferred: string[]; a: Analysis }) {
+  const unknown = Math.max(0, side.handUnknown - inferred.length);
+  const rows: [string, number, boolean][] = [];
+  const add = (names: string[], later: boolean) => {
+    const counts: Record<string, number> = {};
+    for (const n of names) counts[n] = (counts[n] ?? 0) + 1;
+    for (const [n, c] of Object.entries(counts)) rows.push([n, c, later]);
+  };
+  add(side.handKnown, false);
+  add(inferred.slice(0, side.handUnknown), true);
+  const order = { 'Pokémon': 0, Trainer: 1, Energy: 2 };
+  rows.sort((x, y) => order[classify(x[0], a)] - order[classify(y[0], a)] || x[0].localeCompare(y[0]));
+  const total = side.handKnown.length + side.handUnknown;
+  return (
+    <div className="card hand-view" aria-label="Your hand">
+      <div className="card-title">Your hand <span className="muted small">{total} card{total === 1 ? '' : 's'}</span></div>
+      {total === 0 ? <p className="muted small">Empty.</p> : (
+        <ul className="hand-list">
+          {rows.map(([n, c, later]) => (
+            <li key={`${n}-${later}`} className={`hand-card ${classify(n, a).toLowerCase().replace('é', 'e')} ${later ? 'later' : ''}`} title={later ? 'Revealed later in the game' : undefined}>
+              {classify(n, a) === 'Energy' && <span className="pip" style={{ background: energyColor(n) }} />}
+              <span>{n}</span>{c > 1 && <span className="count">×{c}</span>}{later && <span className="later-mark">*</span>}
+            </li>
+          ))}
+          {unknown > 0 && <li className="hand-card unknown">{unknown} unknown</li>}
+        </ul>
+      )}
+      {rows.some(r => r[2]) && <p className="muted small">* Not named by the log here; revealed later in the game.</p>}
+    </div>
+  );
+}
+
+export function MoveList({ a, idx, onJump, showLabel = () => true }: { a: Analysis; idx: number; onJump: (i: number) => void; showLabel?: (seq: number) => boolean }) {
   const groups = useMemo(() => {
     const g: { key: string; title: string; player?: string; seq: number; events: typeof a.parsed.events }[] = [];
     for (const e of a.parsed.events) {
@@ -70,7 +195,7 @@ export function MoveList({ a, idx, onJump }: { a: Analysis; idx: number; onJump:
           <div key={g.key} className={`move-group ${g.player === a.user ? 'mine' : ''}`}>
             <div className="move-head">
               <span>{g.player === a.user ? 'You' : g.player ? 'Opp' : ''} {g.title}</span>
-              {r && <LabelBadge label={r.label} small />}
+              {r && showLabel(r.seq) && <LabelBadge label={r.label} small />}
             </div>
             {g.events.map(e => (
               <button key={e.idx} className={`move ${e.sub ? 'sub' : ''} ${e.idx === idx ? 'current' : ''} ${e.kind === 'unknown' ? 'unknown' : ''}`} onClick={() => onJump(e.idx)}>
