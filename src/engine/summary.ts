@@ -4,7 +4,7 @@
 import type { Analysis } from './analyze';
 import type { Side, Snapshot } from './game';
 import { allMons, isSupporter } from './game';
-import { canPay, pokemon, withCardIds } from './cards';
+import { canPay, pokemon, trainer, withCardIds } from './cards';
 import { parseDecklist, type DeckEntry } from './prizes';
 import type { TurnReview } from './policy';
 
@@ -142,22 +142,31 @@ export function luck(a: Analysis, deckText = ''): Luck {
     const mull = (p: string) => evs.filter(e => e.kind === 'mulligan' && e.player === p).length;
     const mu = mull(a.user); const mo = mull(a.opponent);
     const theirs = mo ? ` Your opponent took ${mo}, which gave you ${mo} extra card${mo > 1 ? 's' : ''} (not scored: their deck list is unknown).` : '';
-    if (haveDeck) {
-      const basics = count(d => d.kind === 'pokemon' && pokemon(d.name)?.st === 0);
-      const p = choose(size - basics, 7) / choose(size, 7);
+    // Pokemon the card data doesn't have can't be counted as Basic or not, so the odds would be wrong: skip them.
+    const unknownMons = deck.filter(d => d.kind === 'pokemon' && !pokemon(d.name)).map(d => d.name);
+    const basics = count(d => d.kind === 'pokemon' && pokemon(d.name)?.st === 0);
+    const pNone = haveDeck ? choose(size - basics, 7) / choose(size, 7) : 1;
+    if (haveDeck && !unknownMons.length && pNone < 1) {
+      const p = pNone;
       const mean = p / (1 - p); const sd = Math.sqrt(p) / (1 - p);
       parts.push({
         key: 'mulligans', title: 'Mulligans',
         detail: `You took ${mu} (with ${basics} Basic Pokémon in ${size} cards, ${Math.round(100 * p)}% of hands have none).${theirs}`,
         z: sd > 0 ? (mean - mu) / sd : undefined,
       });
+    } else if (haveDeck && (mu || mo)) {
+      parts.push({ key: 'mulligans', title: 'Mulligans', detail: `You took ${mu}. The odds need every Pokémon in your list, and the card data doesn't have ${unknownMons.join(', ') || 'any Basic Pokémon from it'}.${theirs}` });
     } else if (mu || mo) {
       parts.push({ key: 'mulligans', title: 'Mulligans', detail: `You took ${mu}. Add your deck list to compare with the odds.${theirs}` });
     }
 
     // The random cards you got (kept opening hand when the log names it, turn-start draws, Prize cards taken):
     // how many were Supporters, against the deck's share of them.
-    if (haveDeck) {
+    // Likewise a Trainer the card data lacks can't be counted as a Supporter or not.
+    const unknownTrainers = deck.filter(d => d.kind === 'trainer' && !trainer(d.name)).map(d => d.name);
+    if (haveDeck && unknownTrainers.length) {
+      caveats.push(`Supporters drawn isn't measured: the card data doesn't have ${unknownTrainers.join(', ')}.`);
+    } else if (haveDeck) {
       const sup = count(d => d.kind === 'trainer' && isSupporter(d.name));
       const opening = mu === 0 ? evs.find(e => e.kind === 'openingHand' && e.player === a.user)?.cards ?? [] : [];
       const draws: string[] = [];
@@ -231,6 +240,11 @@ export interface HalfTurn {
 
 /** Every half-turn of the game, in order, with a headline for its page. */
 export function halfTurns(a: Analysis): HalfTurn[] {
+  // Card lookups use this game's own set ids, so an attack only an older printing has is still found.
+  return withCardIds(a.parsed.cardIds, () => halfTurnsIn(a));
+}
+
+function halfTurnsIn(a: Analysis): HalfTurn[] {
   const evs = a.parsed.events;
   const heads = evs.filter(e => e.kind === 'turn');
   return heads.map((h, i) => {

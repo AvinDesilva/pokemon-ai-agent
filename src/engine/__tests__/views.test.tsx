@@ -79,6 +79,15 @@ it('renders the summary, key turns and a turn page, hiding the engine while labe
   const blind = clean(renderToString(<TurnPage a={a} t={t} review={r} labelMode onSaveLabel={noop} />));
   expect(blind).not.toContain('Suggested lines');
   expect(blind).toContain('Label turn 4');
+  // A missed Knock Out lowers the rating even when the scores are close: the page says so, not "the best line".
+  const missed = { ...r, label: 'Mistake' as const, engineBetter: false, notes: ['You had a KO that would have won the game.'] };
+  const mp = clean(renderToString(<TurnPage a={a} t={t} review={missed} labelMode={false} onSaveLabel={noop} />));
+  expect(mp).toContain('You missed a Knock Out that would have won the game.');
+  expect(mp).not.toContain('You played the best line');
+  // Labeling offers the next unlabeled turn, before and after saving.
+  expect(clean(renderToString(<TurnPage a={a} t={t} review={r} labelMode onSaveLabel={noop} onNextUnlabeled={noop} />))).toContain('Skip to next unlabeled');
+  const saved: LabelRecord = { ...l, seq: t.seq, turn: t.turn };
+  expect(clean(renderToString(<TurnPage a={a} t={t} review={r} labelMode mine={saved} onSaveLabel={noop} onNextUnlabeled={noop} />))).toMatch(/[Nn]ext unlabeled/);
   // The opponent's turns are shown but not rated.
   const theirs = halfTurns(a).find(x => !x.mine && x.turn === 4)!;
   const tp = clean(renderToString(<TurnPage a={a} t={theirs} labelMode={false} onSaveLabel={noop} />));

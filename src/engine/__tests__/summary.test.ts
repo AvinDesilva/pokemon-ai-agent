@@ -41,11 +41,28 @@ it('scores your own coin flips, and mulligans and Supporters against the deck li
   expect(l1.score).toBe(50);
   expect(l1.caveats.join(' ')).toMatch(/deck list/);
 
-  const l2 = luck(run(SAMPLE_LOG, SAMPLE_DECKLIST), SAMPLE_DECKLIST);
+  // The sample list without Radiant Greninja, which the card data doesn't have, so every card can be counted.
+  const known = SAMPLE_DECKLIST.replace(/^1 Radiant Greninja.*\n/m, '');
+  const l2 = luck(run(SAMPLE_LOG, known), known);
   const sup = l2.parts.find(p => p.key === 'supporters')!;
   expect(sup.detail).toMatch(/opening hand 7, turn draws 4, Prize cards 1/);
   expect(l2.parts.find(p => p.key === 'mulligans')!.z).toBeGreaterThan(0); // no mulligan is a little lucky
   expect(l2.score).toBeGreaterThanOrEqual(0); expect(l2.score).toBeLessThanOrEqual(100);
+});
+
+it("gives no mulligan odds when the card data lacks a Pokémon in the list, and never a NaN score", () => {
+  // Radiant Greninja isn't in the card data, so whether the list's Basics are counted right can't be known.
+  const mull = SAMPLE_LOG.replace('AshK drew 7 cards for the opening hand.', 'AshK took a mulligan.\nAshK drew 7 cards for the opening hand.');
+  const l = luck(run(mull, SAMPLE_DECKLIST), SAMPLE_DECKLIST);
+  const m = l.parts.find(p => p.key === 'mulligans')!;
+  expect(m.z).toBeUndefined();
+  expect(m.detail).toMatch(/doesn't have Radiant Greninja/);
+  expect(Number.isFinite(l.score ?? 0)).toBe(true);
+  // A list whose Pokémon are all unknown: before, the odds of no Basic were 100% and the score was NaN.
+  const unknown = 'Pokémon: 20\n20 Made Up Mon ZZZ 1\nTrainer: 30\n30 Arven SVI 166\nEnergy: 10\n10 Basic Psychic Energy SVE 5';
+  const u = luck(run(mull, unknown), unknown);
+  expect(u.parts.find(p => p.key === 'mulligans')!.z).toBeUndefined();
+  expect(Number.isFinite(u.score ?? 0)).toBe(true);
 });
 
 it("doesn't count coin-flip lines in a wording it hasn't seen", () => {
@@ -92,4 +109,12 @@ it('lists key turns in game order with a phrase each, and the engine keeps its t
   expect(better.alternatives[0].plan.map(p => p.text)).toEqual(better.plan.map(p => p.text));
   expect(better.alternatives[0].accuracy).toBe(100);
   for (let i = 1; i < better.alternatives.length; i++) expect(better.alternatives[i].score).toBeLessThanOrEqual(better.alternatives[i - 1].score);
+});
+
+it("doesn't list the user's own line again as one of the engine's", () => {
+  // realLog2 turn 1: the engine scored a line leaving the same board as the user's, for the same score.
+  const a = run(readFileSync(new URL('../../sample/realLog2.txt', import.meta.url), 'utf8'));
+  const t1 = a.reviews.find(r => r.turn === 1)!;
+  expect(t1.alternatives.length).toBeGreaterThan(0);
+  expect(t1.alternatives.some(x => x.score === t1.actualScore)).toBe(false);
 });

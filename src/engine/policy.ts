@@ -1025,9 +1025,12 @@ export function reviewGame(parsed: ParsedLog, snaps: Snapshot[], k: Knowledge, u
     const top = Math.max(best.e.total, actual.total);
     const seenPlans = new Set<string>();
     const alternatives: Alternative[] = [];
+    // A line that leaves the same board for the same score is the user's own line: it's listed once, as theirs.
+    const actualKey = boardKey(actualBoard.me, actualBoard.opp, prizesTaken);
     for (const x of scored.sort((p, q) => q.total - p.total)) {
       const key = x.c.plan.map(p => p.text).join('|');
       if (seenPlans.has(key) || alternatives.length >= 3) continue;
+      if (Math.abs(x.total - actual.total) < 1 && boardKey(x.c.board.me, x.c.board.opp, x.c.board.prizesTaken) === actualKey) continue;
       seenPlans.add(key);
       const g = Math.max(0, top - x.total);
       alternatives.push({

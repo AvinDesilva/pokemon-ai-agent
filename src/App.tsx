@@ -20,7 +20,7 @@ const LS = { log: 'tcgr.log', deck: 'tcgr.deck' };
 type Tab = 'moves' | 'opponent' | 'prizes';
 type View = 'paste' | 'review' | 'library' | 'stats';
 /** Where a game opens: its summary, its full replay, or one turn's page (by half-turn number). */
-interface Start { page: 'summary' | 'replay' | 'turn' | 'label'; seq?: number }
+interface Start { page: 'summary' | 'turn' | 'label'; seq?: number }
 
 const store: Store = {
   getItem: k => { try { return localStorage.getItem(k); } catch { return null; } },
@@ -109,7 +109,6 @@ function GameScreen({ a, deck, initial, onBack, onSwap, onEditDeck, labelMode, o
   ];
   const pageOfSeq = (seq: number) => pages.findIndex(p => p.id === `t${seq}`);
   const [at, setAt] = useState(() => {
-    if (initial.page === 'replay') return pages.length - 1;
     // Labeling opens the first of the user's turns not labeled yet.
     const seq = initial.page === 'label' ? (a.reviews.find(r => !labels.has(r.seq)) ?? a.reviews[0])?.seq : initial.seq;
     return seq !== undefined ? Math.max(0, pageOfSeq(seq)) : 0;
@@ -122,10 +121,17 @@ function GameScreen({ a, deck, initial, onBack, onSwap, onEditDeck, labelMode, o
   const page = pages[at];
   const turn = turns.find(t => page.id === `t${t.seq}`);
   const nextKey = keys.find(k => pageOfSeq(k.review.seq) > at);
+  /** The next of the user's turns not labeled yet, after this page (wrapping round), excluding this turn. */
+  const nextUnlabeled = (() => {
+    const todo = a.reviews.filter(r => !labels.has(r.seq) && r.seq !== turn?.seq);
+    const r = todo.find(x => pageOfSeq(x.seq) > at) ?? todo[0];
+    return r ? () => go(pageOfSeq(r.seq)) : undefined;
+  })();
   const result = a.winner ? (a.winner === a.user ? 'Win' : 'Loss') : 'Unfinished';
   let nextLabel = 'Next'; let onNext: (() => void) | undefined = () => go(at + 1);
   if (page.id === 'summary') nextLabel = 'Start review';
   else if (page.id === 'keys' && keys.length && !hidden) { nextLabel = 'First key turn'; onNext = () => go(pageOfSeq(keys[0].review.seq)); }
+  else if (turn && labelMode && nextUnlabeled) { nextLabel = 'Next turn to label'; onNext = nextUnlabeled; }
   else if (turn && nextKey && !hidden) { nextLabel = 'Next key turn'; onNext = () => go(pageOfSeq(nextKey.review.seq)); }
   else if (page.id === 'replay') onNext = undefined;
 
@@ -160,7 +166,7 @@ function GameScreen({ a, deck, initial, onBack, onSwap, onEditDeck, labelMode, o
       {page.id === 'keys' && <KeyTurnsPage a={a} items={keys} turns={turns} hidden={hidden} labeled={labels.size} onOpen={seq => go(pageOfSeq(seq))} />}
       {turn && (
         <TurnPage key={turn.seq} a={a} t={turn} review={turn.mine ? a.reviews.find(r => r.seq === turn.seq) : undefined}
-          labelMode={labelMode} mine={labels.get(turn.seq)} onSaveLabel={onSaveLabel} />
+          labelMode={labelMode} mine={labels.get(turn.seq)} onSaveLabel={onSaveLabel} onNextUnlabeled={nextUnlabeled} />
       )}
       {page.id === 'replay' && (
         <section className="page">
@@ -178,15 +184,13 @@ function GameScreen({ a, deck, initial, onBack, onSwap, onEditDeck, labelMode, o
   );
 }
 
-function ReviewScreen({ a, onEditDeck, labelMode, labels, onSaveLabel, initialSeq, initialIdx }: {
+function ReviewScreen({ a, onEditDeck, labelMode, labels, onSaveLabel, initialIdx }: {
   a: Analysis; onEditDeck: () => void;
   labelMode: boolean; labels: Map<number, LabelRecord>;
-  onSaveLabel: (r: TurnReview, l: LabelInput) => void; initialSeq?: number; initialIdx?: number;
+  onSaveLabel: (r: TurnReview, l: LabelInput) => void; initialIdx?: number;
 }) {
   const N = a.parsed.events.length;
-  const [idx, setIdx] = useState(() => initialIdx ?? a.reviews.find(r => r.seq === initialSeq)?.startEvent
-    // A turn of the opponent's: the replay starts at its header.
-    ?? a.parsed.events.find(e => e.kind === 'turn' && e.seq === initialSeq)?.idx ?? -1);
+  const [idx, setIdx] = useState(initialIdx ?? -1);
   const [editing, setEditing] = useState<number | null>(null);
   const [tab, setTab] = useState<Tab>('moves');
   const [showEngine, setShowEngine] = useState(false);
@@ -339,7 +343,6 @@ export default function App() {
   const [labels, setLabels] = useState(() => loadLabels(store));
   const [labeler, setLabeler] = useState(() => store.getItem(KEYS.labeler) || 'me');
   const [labelMode, setLabelMode] = useState(false);
-  const [jumpSeq, setJumpSeq] = useState<number>();
   const [startPage, setStartPage] = useState<Start>({ page: 'summary' });
   const [message, setMessage] = useState<string>();
   const [pasteError, setPasteError] = useState<string>();
@@ -374,8 +377,8 @@ export default function App() {
   const openGame = (id: string, label: boolean, seq?: number) => {
     const g = games.find(x => x.id === id);
     if (!g) return;
-    // Labeling and turns opened from Stats go straight to the replay; reviewing starts at the summary.
-    setLog(g.log); setDeck(g.deck); setSwap(g.swap); setLabelMode(label); setJumpSeq(seq); setStartPage(seq !== undefined ? { page: 'turn', seq } : label ? { page: 'label' } : { page: 'summary' }); setView('review');
+    // A turn opened from Stats opens that turn's page; labeling opens the first unlabeled turn; reviewing starts at the summary.
+    setLog(g.log); setDeck(g.deck); setSwap(g.swap); setLabelMode(label); setStartPage(seq !== undefined ? { page: 'turn', seq } : label ? { page: 'label' } : { page: 'summary' }); setView('review');
   };
 
   const saveLabel = (r: TurnReview, input: LabelInput) => {
@@ -419,7 +422,7 @@ export default function App() {
   if (view === 'review' && result && !('error' in result)) {
     return (
       <GameScreen
-        key={`${gameId}-${swap}-${deck.length}-${jumpSeq ?? ''}-${startPage.page}-${startPage.seq ?? ''}`} a={result} deck={deck}
+        key={`${gameId}-${swap}-${deck.length}-${startPage.page}-${startPage.seq ?? ''}`} a={result} deck={deck}
         initial={startPage}
         onBack={() => setView(games.some(g => g.id === gameId) ? 'library' : 'paste')}
         onSwap={() => { setSwap(!swap); resync(log, deck, !swap); }}
@@ -436,7 +439,7 @@ export default function App() {
       onAnalyze={(l, d, playedOn) => {
         setPendingDate(playedOn);
         const sw = games.find(g => g.id === hashLog(l))?.swap ?? false;
-        setLog(l); setDeck(d); setSwap(sw); setJumpSeq(undefined); setStartPage({ page: 'summary' }); setPasteError(undefined);
+        setLog(l); setDeck(d); setSwap(sw); setStartPage({ page: 'summary' }); setPasteError(undefined);
         resync(l, d, sw, playedOn); // a date picked for a saved game is kept
         try { localStorage.setItem(LS.log, l); localStorage.setItem(LS.deck, d); } catch { /* storage full or blocked */ }
         setView('review');

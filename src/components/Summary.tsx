@@ -233,9 +233,11 @@ function lineName(plan: { text: string }[]): { name: string; rest: string } {
 
 interface Row { key: string; name: string; rest: string; accuracy: number | null; label: Label; plan?: { text: string }[]; hl?: Highlight; yours?: boolean }
 
-export function TurnPage({ a, t, review, labelMode, mine, onSaveLabel }: {
+export function TurnPage({ a, t, review, labelMode, mine, onSaveLabel, onNextUnlabeled }: {
   a: Analysis; t: HalfTurn; review?: TurnReview;
   labelMode: boolean; mine?: LabelRecord; onSaveLabel: (r: TurnReview, l: LabelInput) => void;
+  /** Opens the next of the user's turns not labeled yet, if any. */
+  onNextUnlabeled?: () => void;
 }) {
   // The board starts at the end of the turn (before Pokemon Checkup), the way it was left.
   const [idx, setIdx] = useState(t.end);
@@ -269,10 +271,14 @@ export function TurnPage({ a, t, review, labelMode, mine, onSaveLabel }: {
   const blind = labelMode && t.mine && !!review && (!mine || editing);
   const they = a.opponent;
 
+  // Said from the turn's rating, which a missed Knock Out lowers even when the scores are close.
   let say = '';
   if (review) {
+    const ko = review.notes.find(n => n.startsWith('You had a KO'));
     if (review.label === 'Unrated') say = "The engine can't rate this turn: it used an effect the engine can't simulate.";
-    else if (!review.engineBetter) say = 'You played the best line the engine found.';
+    else if (ko) say = /won the game/.test(ko) ? 'You missed a Knock Out that would have won the game.' : 'You missed a Knock Out the engine found.';
+    else if (review.label === 'Best') say = 'You played the best line the engine found.';
+    else if (review.label === 'Good') say = 'Close: the engine found a slightly better line.';
     else say = 'The engine found a better line.';
   }
 
@@ -300,10 +306,10 @@ export function TurnPage({ a, t, review, labelMode, mine, onSaveLabel }: {
           initial={editing && mine ? { label: mine.label, confidence: mine.confidence, betterLine: mine.betterLine } : undefined}
           onSave={l => { onSaveLabel(review, l); setEditing(false); }}
           onCancel={editing ? () => setEditing(false) : undefined}
-          onJumpEnd={() => go(t.end)} atTurnEnd={idx >= t.end}
+          onJumpEnd={() => go(t.end)} atTurnEnd={idx >= t.end} onNextUnlabeled={onNextUnlabeled}
         />
       )}
-      {!blind && labelMode && t.mine && mine && review && <CompareCard mine={mine} r={review} onEdit={() => setEditing(true)} />}
+      {!blind && labelMode && t.mine && mine && review && <CompareCard mine={mine} r={review} onEdit={() => setEditing(true)} onNextUnlabeled={onNextUnlabeled} />}
 
       {!blind && review && (
         <>
