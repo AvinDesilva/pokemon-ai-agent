@@ -14,8 +14,8 @@
 // attacks (Tuck Tail), and Festival Lead (attacking twice).
 // Not simulated yet: Luxurious Cape (its extra Prize card), Tools for classes the card data doesn't record (Ancient,
 // Future), Tools that act on the opponent's turn (Rocky Helmet, Survival Brace), and Energy searches that end the turn or
-// stop attacks (Misty's Vitality, Geeta). Return-to-hand attacks need a log line the replay reads; until one exists, a
-// turn that used one is marked Unrated.
+// stop attacks (Misty's Vitality, Geeta). Return-to-hand attacks are read from the log ("moved X's 4 cards to their hand");
+// a turn whose return line the replay couldn't read is marked Unrated.
 
 /**
  * Bump whenever the policy or the card data changes, so stored human labels can be compared against the engine they were made with.
@@ -24,8 +24,10 @@
  * 6: the replay reads Adrena-Brain's damage-counter moves (onto the opponent's Pokemon, whatever owner the log names),
  *    Pokemon Checkup's Poison damage, and puts Subjugating Chains' Poison on the Pokemon that came up; a turn's review
  *    ends before Checkup.
+ * 7: the replay reads heal lines (Jumbo Ice Cream) and Tuck Tail's return to the hand, and a card Night Stretcher takes
+ *    from the discard pile leaves the discard pile.
  */
-export const ENGINE_VERSION = 6;
+export const ENGINE_VERSION = 7;
 import type { ParsedLog, LogEvent } from './parser';
 import { type Snapshot, type Side, type Mon, attachSource, inferHiddenHand } from './game';
 import { trainer, pokemon, energyType, canPay, type TypeLetter } from './cards';
@@ -941,7 +943,7 @@ export function reviewGame(parsed: ParsedLog, snaps: Snapshot[], k: Knowledge, u
       const n = unmodeled(e, evs);
       if (n && !notes.includes(n)) notes.push(n);
     }
-    // The board is only right if the replay took the Pokemon off it (no log line for this is known yet).
+    // The board is only right if the replay took the Pokemon off it ("moved X's N cards to their hand").
     const endMons = [end.sides[user].active, ...end.sides[user].bench];
     for (const t of tucked) {
       if (endMons.some(m => m?.uid === t.uid)) notes.push(`Engine can't simulate ${t.name} going back to your hand: the log line for it wasn't recognised.`);

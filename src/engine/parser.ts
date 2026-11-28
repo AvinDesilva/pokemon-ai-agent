@@ -10,7 +10,7 @@ export type EventKind =
   | 'draw' | 'drawHidden' | 'drawToBench'
   | 'playToSpot' | 'playStadium' | 'playTrainer'
   | 'attach' | 'evolve' | 'retreat' | 'nowActive' | 'switch'
-  | 'ability' | 'attack' | 'damageCounters' | 'moveCounters' | 'checkup'
+  | 'ability' | 'attack' | 'damageCounters' | 'moveCounters' | 'heal' | 'checkup'
   | 'ko' | 'prize' | 'addedToHand' | 'cardAddedHidden'
   | 'discard' | 'discardFrom' | 'shuffle' | 'shuffleHand' | 'moveTo'
   | 'endTurn' | 'win' | 'concede' | 'mulligan' | 'activated'
@@ -69,6 +69,8 @@ const RULES: Rule[] = [
   { re: /^(.+?) drew \d+ more cards? because .*mulligan.*$/i, make: m => ({ kind: 'info', player: m[1] }) },
   { re: /^(.+?) flipped .*coins?.*$/i, make: m => ({ kind: 'info', player: m[1] }) },
   { re: /^(.+?) flipped a coin.*$/i, make: m => ({ kind: 'info', player: m[1] }) },
+  // Seen (2026-11-28) under Jumbo Ice Cream: "- Me's Mega Absol ex healed 80 damage."
+  { re: /^(.+?)'s (.+?) healed (\d+) damage\.?$/i, make: m => ({ kind: 'heal', owner: m[1], card: m[2], damage: +m[3] }) },
   { re: /^(.+?)'s (.+?) is now (Confused|Asleep|Paralyzed|Poisoned|Burned)\.?$/i, make: m => ({ kind: 'status', player: m[1], card: m[2], target: m[3] }) },
   { re: /^Opponent took all of their Prize cards\. (.+?) wins\.?$/i, make: m => ({ kind: 'win', player: m[1] }) },
   { re: /^.*\. (.+?) wins\.?$/i, make: m => ({ kind: 'win', player: m[1] }) },
@@ -118,6 +120,9 @@ const RULES: Rule[] = [
   { re: /^(.+?) shuffled their hand into their deck\.?$/i, make: m => ({ kind: 'shuffleHand', player: m[1] }) },
   { re: /^(.+?) shuffled (.+?) into their deck\.?$/i, make: m => ({ kind: 'shuffle', player: m[1], card: m[2] }) },
   { re: /^(.+?) shuffled their deck\.?$/i, make: m => ({ kind: 'shuffle', player: m[1] }) },
+  // Seen (2026-11-28) under Meowth ex's Tuck Tail: "- Me moved Me's 4 cards to their hand." with the cards in a bullet
+  // list below it (the Pokemon itself, then its Energy). Only the hand has been seen as the destination.
+  { re: /^(.+?) moved (.+?)'s (\d+) cards to their hand\.?$/i, make: m => ({ kind: 'moveTo', player: m[1], owner: m[2], count: +m[3], target: 'their hand' }) },
   { re: /^(.+?) moved (.+?)'s (.+?) to (their hand|the Prize cards|the discard pile)\.?$/i, make: m => ({ kind: 'moveTo', player: m[1], owner: m[2], card: m[3], target: m[4] }) },
   { re: /^(.+?) ended their turn\.?$/i, make: m => ({ kind: 'endTurn', player: m[1] }) },
   { re: /^(.+?) conceded\.?$/i, make: m => ({ kind: 'concede', player: m[1] }) },

@@ -359,8 +359,37 @@ export function replay(parsed: ParsedLog): Snapshot[] {
           me.deck += n;
         }
         break;
+      case 'heal': {
+        const sd = side(e.owner);
+        const mon = sd && e.card ? findMon(sd, e.card, 'active') ?? findMon(sd, e.card) : undefined;
+        if (mon) mon.damage = Math.max(0, mon.damage - (e.damage ?? 0));
+        break;
+      }
       case 'moveTo': {
         const sd = side(e.owner);
+        if (sd && !e.card && named.length && /hand/i.test(e.target ?? '')) {
+          // "moved X's 4 cards to their hand" (Tuck Tail): the list is a Pokemon in play and its attached cards.
+          // Take the Pokemon whose cards the list holds (the Active first); any listed card it didn't hold comes from the discard pile.
+          const left = [...named];
+          const take = (c: string) => { const i = left.indexOf(c); if (i < 0) return false; left.splice(i, 1); return true; };
+          const holds = (m: Mon) => { const l = [...named]; return [...m.line.slice(-1), ...m.energy, ...m.tools].every(c => { const i = l.indexOf(c); if (i < 0) return false; l.splice(i, 1); return true; }); };
+          const cands = allMons(sd).filter(m => named.includes(m.name));
+          const mon = cands.find(holds) ?? cands[0];
+          if (mon) {
+            for (const c of [...mon.line.slice().reverse(), ...mon.energy, ...mon.tools]) if (!take(c)) sd.discard.push(c);
+            if (sd.active?.uid === mon.uid) sd.active = null; else sd.bench = sd.bench.filter(b => b.uid !== mon.uid);
+          }
+          for (const c of left) { const i = sd.discard.lastIndexOf(c); if (i >= 0) sd.discard.splice(i, 1); }
+          sd.handKnown.push(...named);
+          sd.handUnknown += Math.max(0, (e.count ?? 0) - named.length);
+          break;
+        }
+        // A card put into the hand from the discard pile (Night Stretcher) isn't the same-named Pokemon in play.
+        if (sd && e.card && /hand/i.test(e.target ?? '') && attachSource(lastTop) === 'discard' && sd.discard.includes(e.card)) {
+          sd.discard.splice(sd.discard.lastIndexOf(e.card), 1);
+          sd.handKnown.push(e.card);
+          break;
+        }
         if (sd && e.card) {
           const mon = findMon(sd, e.card);
           if (mon) {

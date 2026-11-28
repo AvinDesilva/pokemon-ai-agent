@@ -25,7 +25,7 @@ const CARD_FIELDS: Partial<Record<EventKind, ('card' | 'target' | 'from' | 'card
   draw: ['card'], drawToBench: ['card'], playToSpot: ['card'], playStadium: ['card'], playTrainer: ['card'],
   attach: ['card', 'target'], evolve: ['card', 'from'], retreat: ['card'], nowActive: ['card'], switch: ['card', 'target'],
   ability: ['card'], attack: ['card', 'target'], damageCounters: ['target'], moveCounters: ['card', 'target'], ko: ['card'], addedToHand: ['cards'],
-  discardFrom: ['card', 'target'], discard: ['cards'], shuffle: ['card'], moveTo: ['card'], discardedFromMon: ['target'],
+  discardFrom: ['card', 'target'], discard: ['cards'], shuffle: ['card'], moveTo: ['card', 'cards'], heal: ['card'], discardedFromMon: ['target'],
   openingHand: ['cards'], activated: ['card'],
 };
 
