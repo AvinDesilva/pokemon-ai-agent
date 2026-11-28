@@ -80,6 +80,7 @@ function ReviewScreen({ a, onBack, onSwap, onEditDeck, labelMode, onToggleLabel,
   const ev = idx >= 0 ? a.parsed.events[idx] : undefined;
 
   const review = useMemo(() => a.reviews.find(r => idx >= r.startEvent && idx <= r.endEvent), [a, idx]);
+  const knockOuts = useMemo(() => a.parsed.events.filter(e => e.kind === 'ko'), [a]);
   const go = useCallback((i: number) => { setIdx(Math.max(-1, Math.min(N - 1, i))); setShowEngine(false); }, [N]);
   const userTurns = a.reviews;
 
@@ -161,7 +162,23 @@ function ReviewScreen({ a, onBack, onSwap, onEditDeck, labelMode, onToggleLabel,
         <button className="icon-btn" onClick={() => go(idx + 1)} aria-label="Next">▶</button>
         <button className="icon-btn" onClick={() => go(N - 1)} aria-label="End">⏭</button>
       </div>
-      <input className="scrub" type="range" min={-1} max={N - 1} value={idx} onChange={e => go(+e.target.value)} aria-label="Scrub through the game" />
+      <div className="scrub-wrap">
+        <div className="ko-marks" aria-label="Knock Outs">
+          {knockOuts.map(e => {
+            const mine = e.owner === a.user;
+            const p = (e.idx + 1) / Math.max(1, N);
+            return (
+              <button
+                key={e.idx} className={`ko-mark ${mine ? 'mine' : 'theirs'} ${e.idx === idx ? 'on' : ''}`}
+                style={{ left: `calc(8px + (100% - 16px) * ${p})` }} onClick={() => go(e.idx)}
+                title={`${mine ? 'Your' : `${e.owner}'s`} ${e.card} was Knocked Out`}
+                aria-label={`Jump to: ${mine ? 'your' : `${e.owner}'s`} ${e.card} Knocked Out`}
+              />
+            );
+          })}
+        </div>
+        <input className="scrub" type="range" min={-1} max={N - 1} value={idx} onChange={e => go(+e.target.value)} aria-label="Scrub through the game" />
+      </div>
 
       {review && labeling && (
         <LabelCard

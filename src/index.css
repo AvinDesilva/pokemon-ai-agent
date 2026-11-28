@@ -136,7 +136,13 @@ textarea:focus { outline: 2px solid var(--accent); border-color: transparent; }
 .controls { display: flex; align-items: center; gap: 2px; padding: 0 6px; }
 .event-text { flex: 1; min-width: 0; text-align: center; font-size: 13.5px; min-height: 40px; display: flex; align-items: center; justify-content: center; line-height: 1.3; }
 .engine-note { color: var(--accent); font-weight: 600; }
-.scrub { margin: 0 14px; accent-color: var(--accent); }
+.scrub-wrap { margin: 0 14px; display: flex; flex-direction: column; }
+.scrub { margin: 0; accent-color: var(--accent); }
+.ko-marks { position: relative; height: 12px; }
+.ko-mark { position: absolute; top: 0; width: 12px; height: 10px; padding: 0; border: none; transform: translateX(-50%); clip-path: polygon(0 0, 100% 0, 50% 100%); }
+.ko-mark.theirs { background: var(--best); }
+.ko-mark.mine { background: var(--mistake); }
+.ko-mark.on { height: 12px; filter: brightness(1.2); }
 
 /* Cards / panels */
 .card { margin: 0 12px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 12px 14px; }
