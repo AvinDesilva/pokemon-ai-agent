@@ -1,6 +1,6 @@
 import { it, expect } from 'vitest';
 import { toCompact, cardKey, legacyKey, buildDb, text } from '../../../scripts/tcgdex-shape.mjs';
-import { idToKey, lookup, pokemon, withCardIds, nameKey, hasId } from '../cards';
+import { idToKey, lookup, pokemon, withCardIds, nameKey, hasId, idMatch } from '../cards';
 import { analyze } from '../analyze';
 import { SAMPLE_LOG } from '../../sample/sampleLog';
 import raw from './fixtures/tcgdex-cards.json';
@@ -150,4 +150,19 @@ it('values and links the older rule-box Pokémon reprinted in 30th Classic Colle
   expect(lookup('Mew VMAX', { 'mew vmax': '30th-c_26' })).toBeDefined();
   expect(pokemon('Mew VMAX')).toMatchObject({ pv: 3, ef: 'Mew V' });
   expect(pokemon('Solgaleo GX')).toMatchObject({ st: 2, ef: 'Cosmoem' });
+});
+
+it('finds 30th Celebration cards by card number while their set code is unknown', () => {
+  // Any code no set answers to: number + name pick the 30th printing (Greninja ex #21 is Stage 2 from Frogadier there).
+  expect(idMatch('xx5-5_21', 'Greninja ex')).toEqual({ how: 'number', key: '30th-21' });
+  expect(lookup('Greninja ex', { 'greninja ex': 'xx5-5_21' })).toMatchObject({ n: 'Greninja ex', st: 2, ef: 'Frogadier' });
+  // Exeggcute #1 is also sv08.5-1 and sv08-1, but a log would print those sets' own codes, so the unknown code means 30th.
+  expect(idMatch('xx5-5_1', 'Exeggcute')).toEqual({ how: 'number', key: '30th-1' });
+  expect(idMatch('xx5-5c_17', 'Solgaleo GX')).toEqual({ how: 'number', key: '30th-c-17' });
+  // A known code never falls back to the number; a number with another name doesn't match.
+  expect(idMatch('sv1_21', 'Greninja ex')).toBeNull();
+  expect(idMatch('xx5-5_21', 'Pikachu')).toBeNull();
+  // 30th's product promos are MEP promos, identical to their 30th printings: mebsp_99 is Greninja ex.
+  expect(idMatch('mebsp_99', 'Greninja ex')).toEqual({ how: 'id' });
+  expect(lookup('Greninja ex', { 'greninja ex': 'mebsp_99' })).toEqual(lookup('Greninja ex', { 'greninja ex': 'xx5-5_21' }));
 });

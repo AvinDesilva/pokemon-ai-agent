@@ -30,8 +30,10 @@ function LogCheck({ h }: { h: LogHealth }) {
       )}
       {h.unmatchedIds.length > 0 && (
         <>
-          <div className="muted">Set ids the card data doesn't recognise, so these were matched by name (the printing may differ; send these so the set code can be added):</div>
-          <ul>{h.unmatchedIds.map(c => <li key={c.name}>{c.name} <span className="muted">({c.logId})</span></li>)}</ul>
+          <div className="muted">Set codes the card data doesn't know (send these so the code can be added):</div>
+          <ul>{h.unmatchedIds.map(c => (
+            <li key={c.name}>{c.name} <span className="muted">({c.logId}): {c.matched ? `matched by card number to ${c.matched}` : 'matched by name, so the printing may differ'}</span></li>
+          ))}</ul>
         </>
       )}
       {h.mixedIds.length > 0 && (

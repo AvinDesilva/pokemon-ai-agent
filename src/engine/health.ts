@@ -1,9 +1,9 @@
 // Log checks for Phase 3b: what in a game the engine couldn't read or rate, and whether a deck's labels can be trusted yet.
 import { analyze, type Analysis } from './analyze';
 import type { EventKind } from './parser';
-import { lookup, nameKey, hasId } from './cards';
+import { lookup, nameKey, idMatch } from './cards';
 
-export interface UnknownCard { name: string; logId?: string }
+export interface UnknownCard { name: string; logId?: string; /** Found by card number in a set whose code isn't known yet. */ matched?: string }
 export interface UnratedTurn { turn: number; seq: number; reasons: string[] }
 
 export interface LogHealth {
@@ -49,7 +49,9 @@ export function logHealth(a: Analysis): LogHealth {
   const unmatchedIds = [...names].filter(n => !unknownCards.some(u => u.name === n))
     .flatMap(name => {
       const logId = a.parsed.cardIds[nameKey(name)];
-      return logId && !hasId(logId, name) ? [{ name, logId }] : [];
+      if (!logId) return [];
+      const m = idMatch(logId, name);
+      return !m ? [{ name, logId }] : m.how === 'number' ? [{ name, logId, matched: m.key }] : [];
     }).sort((x, y) => x.name.localeCompare(y.name));
   const unrated = a.reviews.filter(r => r.label === 'Unrated').map(r => ({ turn: r.turn, seq: r.seq, reasons: r.notes.filter(isBlindReason) }));
   const mixedIds = Object.entries(a.parsed.cardIdsSeen).filter(([, v]) => v.length > 1)

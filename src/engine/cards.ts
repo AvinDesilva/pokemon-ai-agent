@@ -9,7 +9,7 @@ export interface TrainerCard { n: string; s: 'T'; k: string; ace?: boolean; t: s
 export interface EnergyCard { n: string; s: 'E'; k: 'Basic' | 'Special'; t?: string }
 export type Card = PokemonCard | TrainerCard | EnergyCard;
 
-const DB = data as unknown as { cards: Card[]; ids: Record<string, number> };
+const DB = data as unknown as { cards: Card[]; ids: Record<string, number>; sets: string[] };
 
 /**
  * The form a card name is matched in: lowercase, no space before ♀/♂. TCGdex writes "Nidoran♀", pokemon-tcg-data wrote
@@ -30,15 +30,15 @@ for (const c of DB.cards) {
 // A log's set code is the set's official release code, lowercased: "SV6-5" (Shrouded Fable) prints as "sv6-5", "ME2-5"
 // as "me2-5". Release codes are from the handy.cards set list (tcg_sets.release_code), checked against ids in real logs
 // (sv6-5, me2-5, mee, mebsp). The pattern below covers the numbered sets; these are the rest.
-// Not known yet: 30th Celebration and 30th Classic Collection (no source lists their release code). me55 is a guess from
-// pokemon-tcg-data's id for 30th. A wrong guess costs nothing: an id is used only when its card has the name the log
-// printed (lookup), and otherwise the game's log check lists it under unmatched set ids, which is what to add here.
+// 30th Celebration's product promos are Mega Evolution promos (MEP 094-110, e.g. Greninja ex is mep-99) and print as
+// mebsp. The 30th Celebration and 30th Classic Collection sets themselves came to TCG Live as an expansion whose release
+// code no source lists yet. Their cards are found by card number instead (see byNumber), and the log check lists the
+// code under unmatched set ids, which is what to add here.
 const LOG_SETS: Record<string, string> = {
   svbsp: 'svp',         // Scarlet & Violet Black Star Promos
   mebsp: 'mep',         // Mega Evolution Black Star Promos ("(mebsp_33) Mega Lucario ex" = mep-33)
   'zsv10-5': 'sv10.5b', // Black Bolt
   'rsv10-5': 'sv10.5w', // White Flare
-  me55: '30th',         // unconfirmed
 };
 
 export function idToKey(logId: string): string {
@@ -72,7 +72,41 @@ function byId(logId: string, name: string): Card | undefined {
   return c && nameKey(c.n) === nameKey(name) ? c : undefined;
 }
 
-/** Whether this log id finds the card the log named (else the name decides, and the log check lists the id). */
+const setOf = (key: string) => key.slice(0, key.lastIndexOf('-'));
+const numOf = (key: string) => key.slice(key.lastIndexOf('-') + 1);
+// Sets that some log code reaches: the pattern's output (sv06, me02.5), codes with no number (sve, mee), and LOG_SETS.
+const reached = (set: string) => /^[a-z]+\d{2}(\.\d)?$/.test(set) || /^[a-z]+$/.test(set) || Object.values(LOG_SETS).includes(set);
+// Card number + name -> keys, over the sets no known code reaches (today 30th and 30th-c).
+const unreached = new Map<string, string[]>();
+for (const [key] of Object.entries(DB.ids)) {
+  if (reached(setOf(key))) continue;
+  const k = `${numOf(key)}|${nameKey(DB.cards[DB.ids[key]].n)}`;
+  unreached.set(k, [...(unreached.get(k) ?? []), key]);
+}
+
+/**
+ * For a log code that no set answers to: the card with this number and name in a set no known code reaches. A code that
+ * isn't known can't mean a set whose code is (that set would print its own), so 30th's Greninja ex #21 is found even
+ * though its code isn't known. Used only when exactly one card (one content) fits.
+ */
+function byNumber(logId: string, name: string): string | undefined {
+  const key = idToKey(logId);
+  if ((DB.sets ?? []).includes(setOf(key))) return undefined;
+  const keys = unreached.get(`${numOf(key)}|${nameKey(name)}`) ?? [];
+  return new Set(keys.map(k => DB.ids[k])).size === 1 ? keys[0] : undefined;
+}
+
+/**
+ * How a log id finds the card the log named: 'id' when its set code is known, 'number' when the code isn't known but the
+ * card number and name fit one card (key: the card it matched), null when the name has to decide.
+ */
+export function idMatch(logId: string, name: string): { how: 'id' } | { how: 'number'; key: string } | null {
+  if (byId(logId, name)) return { how: 'id' };
+  const key = byNumber(logId, name);
+  return key ? { how: 'number', key } : null;
+}
+
+/** Whether this log id finds the card the log named by its set code (else the log check lists the id). */
 export const hasId = (logId: string, name: string) => !!byId(logId, name);
 
 /** The card a name refers to: the printing the log's set id names when there is one, else the first printing in the data. */
@@ -81,6 +115,8 @@ export function lookup(name: string, ids: CardIds = scope): Card | undefined {
   const id = ids[key];
   const exact = id ? byId(id, name) : undefined;
   if (exact) return exact;
+  const numbered = id ? byNumber(id, name) : undefined;
+  if (numbered) return DB.cards[DB.ids[numbered]];
   const c = byName.get(key);
   if (c) return c;
   const m = key.match(/^(?:basic )?(\w+) energy$/);

@@ -42,8 +42,10 @@ evolves-from, stage) from another printing of the same name, then from the previ
 corrects its known errors, and the build says when a fix is no longer needed. Cards are keyed by TCGdex set id and number
 (`sv06-25`, `me02.5-172`). `idToKey` in `src/engine/cards.ts` maps log ids (`sv6_25`, `me2-5_172`) onto that. A log's
 set code is the set's official release code lowercased (`SV6-5` → `sv6-5`). Most follow a pattern, and `LOG_SETS` lists
-the rest: Black Bolt (`zsv10-5`), White Flare (`rsv10-5`) and the promo sets (`svbsp`, `mebsp`). The 30th Celebration
-codes aren't known yet. When a log check shows an id that doesn't resolve, add its code there.
+the rest: Black Bolt (`zsv10-5`), White Flare (`rsv10-5`) and the promo sets (`svbsp`, `mebsp`). 30th Celebration's
+product promos are MEP promos (`mebsp`). The codes of the 30th Celebration and 30th Classic Collection sets themselves
+aren't known yet, so a code no set answers to is matched by card number and name among the sets no known code reaches
+(today those two). The log check lists such ids, and any that don't resolve at all, so their codes can be added.
 
 ## Collecting games (Phase 3)
 Each saved game records who went first (read from the log) and the date it was played. The log has no date, so you set

@@ -67,7 +67,7 @@ it('drops cached analyses of games that left the library', () => {
 });
 
 it('lists set ids the card data does not recognise, even when the name still finds the card', () => {
-  // Arven is in the card data by name; me55_99 isn't an Arven (me55 is the unconfirmed guess for 30th).
+  // Arven is in the card data by name; me55 is no known code, and no unreached set has an Arven #99.
   const log = SAMPLE_LOG.replace('AshK played Arven.', 'AshK played (me55_99) Arven.').replace('AshK played Nest Ball.', 'AshK played (sv1_181) Nest Ball.');
   const h = logHealth(run(log));
   expect(h.unknownCards).toEqual([]);
@@ -86,4 +86,9 @@ it('turns a game that breaks the engine into an error for that game', () => {
   const a = analyzeSaved(g);
   expect(a).toHaveProperty('error');
   expect((a as { error: string }).error).toMatch(/review failed/);
+});
+
+it('says when an unknown set code was matched by card number', () => {
+  const log = SAMPLE_LOG.replace('AshK played Ralts to the Bench.', 'AshK played (xx5-5_131) Lapras to the Bench.');
+  expect(logHealth(run(log)).unmatchedIds).toEqual([{ name: 'Lapras', logId: 'xx5-5_131', matched: '30th-131' }]);
 });
