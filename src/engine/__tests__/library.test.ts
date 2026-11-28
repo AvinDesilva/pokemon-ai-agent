@@ -1,7 +1,7 @@
 import { it, expect } from 'vitest';
 import { SAMPLE_LOG } from '../../sample/sampleLog';
 import {
-  hashLog, archetypeKey, normalizeGame, setPlayedOn, localDate, upsertGame, upsertLabel, removeGame, exportBundle, importBundle, saveAll, loadGames, loadLabels,
+  hashLog, archetypeKey, normalizeGame, setPlayedOn, localDate, chooseDate, upsertGame, upsertLabel, removeGame, exportBundle, importBundle, saveAll, loadGames, loadLabels,
   type GameRecord, type LabelRecord, type Store,
 } from '../../library';
 
@@ -84,4 +84,12 @@ it('sets the date played, refusing anything that is not a date, and keeps it whe
   expect(upsertGame([g], { ...g, playedOn: undefined })[0].playedOn).toBe('2026-11-02');
   expect(upsertGame([g], { ...g, playedOn: '2026-11-09' })[0].playedOn).toBe('2026-11-09');
   expect(localDate(new Date(2026, 0, 3))).toBe('2026-01-03');
+});
+
+it('saves with the picked date, else the stored one, else today; a cleared field is no date', () => {
+  expect(chooseDate('2026-11-10', '2026-11-02', '2026-11-27')).toBe('2026-11-10');
+  // Re-saving without touching the date keeps the stored one.
+  expect(chooseDate(undefined, '2026-11-02', '2026-11-27')).toBe('2026-11-02');
+  expect(chooseDate('', '2026-11-02', '2026-11-27')).toBe('2026-11-02');
+  expect(chooseDate('', undefined, '2026-11-27')).toBe('2026-11-27');
 });

@@ -29,7 +29,7 @@ function tagsFor(name: string, engine: Highlight | null, mine: boolean): string[
 
 function MonCard({ mon, k, big, marks, mine }: { mon: Mon; k: Knowledge; big?: boolean; marks: Marks; mine: boolean }) {
   const st = stageOf(k, mon.name);
-  const pv = prizeValue(mon.name);
+  const pv = prizeValue(mon.name, k.ids);
   const hp = hpEstimate(k, mon.name);
   const tags = tagsFor(mon.name, marks.engine, mine);
   const cls = ['mon', big ? 'big' : '', marks.active.has(mon.name) ? 'pulse' : '', tags.length ? 'engine' : ''].join(' ');

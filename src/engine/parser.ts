@@ -1,5 +1,5 @@
 // Parser for the text Battle Log exported from Pokemon TCG Live.
-import { rememberId } from './cards';
+import type { CardIds } from './cards';
 // Line shapes are based on public sample exports (2024-2025). Anything not recognised is
 // kept as an "unknown" event so it still shows in the timeline. GUESSES are marked.
 
@@ -119,6 +119,8 @@ export interface ParsedLog {
   events: LogEvent[];
   players: string[];
   unknownCount: number;
+  /** The set id this log printed for each card name (lowercase name -> "sv6_25"); lookups for this game use these. */
+  cardIds: CardIds;
 }
 
 export function parseLog(text: string): ParsedLog {
@@ -129,6 +131,10 @@ export function parseLog(text: string): ParsedLog {
   let turnPlayer: string | undefined;
   let lastOpening: LogEvent | undefined;
   const ownTurns: Record<string, number> = {};
+  const cardIds: CardIds = {};
+  const rememberIds = (original: string, names: (string | undefined)[]) => {
+    for (const [id, name] of idsOn(original, names)) cardIds[name.toLowerCase()] = id;
+  };
 
   lines.forEach((rawLine, i) => {
     // Remove table artifacts ("| ... |") some copy paths add.
@@ -185,7 +191,7 @@ export function parseLog(text: string): ParsedLog {
   if (players.length < 2) {
     for (const e of events) if (e.player && !players.includes(e.player) && players.length < 2) players.push(e.player);
   }
-  return { events, players, unknownCount: events.filter(e => e.kind === 'unknown').length };
+  return { events, players, unknownCount: events.filter(e => e.kind === 'unknown').length, cardIds };
 }
 
 /** Who took the first turn: the first turn header, or the setup line where a player chose to go first or second. */
@@ -197,13 +203,16 @@ export function firstPlayer(p: ParsedLog): string | undefined {
   return d.card?.toLowerCase() === 'first' ? d.player : p.players.find(x => x !== d.player);
 }
 
-function rememberIds(original: string, names: (string | undefined)[]) {
+/** [set id, name] for each name that the original line prefixes with a set id. */
+function idsOn(original: string, names: (string | undefined)[]): [string, string][] {
+  const out: [string, string][] = [];
   for (const n of names) {
     if (!n) continue;
     const esc = n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     const m = original.match(new RegExp(`\\(([a-z0-9-]+_[a-z0-9-]+)\\)\\s*${esc}`, 'i'));
-    if (m) rememberId(m[1], n);
+    if (m) out.push([m[1], n]);
   }
+  return out;
 }
 
 /**

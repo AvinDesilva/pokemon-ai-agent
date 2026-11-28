@@ -1,7 +1,7 @@
 // Log checks for Phase 3b: what in a game the engine couldn't read or rate, and whether a deck's labels can be trusted yet.
 import { analyze, type Analysis } from './analyze';
 import type { EventKind } from './parser';
-import { lookup, logIdFor } from './cards';
+import { lookup } from './cards';
 
 export interface UnknownCard { name: string; logId?: string }
 export interface UnratedTurn { turn: number; seq: number; reasons: string[] }
@@ -36,7 +36,7 @@ export function logHealth(a: Analysis): LogHealth {
       for (const n of Array.isArray(v) ? v : v ? [v] : []) names.add(n);
     }
   }
-  const unknownCards = [...names].filter(n => !lookup(n)).sort().map(name => ({ name, logId: logIdFor(name) }));
+  const unknownCards = [...names].filter(n => !lookup(n, a.parsed.cardIds)).sort().map(name => ({ name, logId: a.parsed.cardIds[name.toLowerCase()] }));
   const unrated = a.reviews.filter(r => r.label === 'Unrated').map(r => ({ turn: r.turn, seq: r.seq, reasons: r.notes.filter(isBlindReason) }));
   return { unread, unknownCards, turns: a.reviews.length, unrated };
 }
@@ -61,11 +61,14 @@ export function deckReadiness(games: { deck: string; health: LogHealth }[]): Dec
   }).sort((x, y) => y.turns - x.turns);
 }
 
-const cache = new Map<string, Analysis | { error: string }>();
+// One entry per game: a new deck list or Swap replaces the game's entry instead of adding one.
+const cache = new Map<string, { key: string; a: Analysis | { error: string } }>();
 /** analyze() for a saved game, memoised: the review is deterministic for a given log, deck list and swap. */
 export function analyzeSaved(g: { id: string; log: string; deck: string; swap: boolean }) {
-  const key = `${g.id}|${g.swap}|${g.deck}`;
-  let a = cache.get(key);
-  if (!a) { a = analyze(g.log, g.deck, g.swap); cache.set(key, a); }
+  const key = `${g.swap}|${g.deck}`;
+  const hit = cache.get(g.id);
+  if (hit?.key === key) return hit.a;
+  const a = analyze(g.log, g.deck, g.swap);
+  cache.set(g.id, { key, a });
   return a;
 }

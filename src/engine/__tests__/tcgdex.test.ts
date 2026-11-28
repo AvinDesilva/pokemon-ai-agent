@@ -1,6 +1,8 @@
 import { it, expect } from 'vitest';
 import { toCompact, cardKey, legacyKey, buildDb, text } from '../../../scripts/tcgdex-shape.mjs';
-import { idToKey, lookup, rememberId } from '../cards';
+import { idToKey, lookup, pokemon, withCardIds } from '../cards';
+import { analyze } from '../analyze';
+import { SAMPLE_LOG } from '../../sample/sampleLog';
 import raw from './fixtures/tcgdex-cards.json';
 
 const card = (id: string) => {
@@ -48,10 +50,37 @@ it('files cards under keys the log ids map to', () => {
   expect(idToKey('sv10_180')).toBe('sv10-180');
   expect(idToKey('svp_88')).toBe('svp-88');
   expect(legacyKey('sv6pt5-64')).toBe('sv06.5-64');
+  expect(legacyKey('me55-12')).toBe('30th-12');
+  expect(legacyKey('zsv10pt5-3')).toBe('sv10.5b-3');
+  // Set codes inferred from pokemon-tcg-data's ids, which mirror TCG Live's.
+  expect(idToKey('me55_12')).toBe('30th-12');
+  expect(idToKey('zsv10-5_3')).toBe('sv10.5b-3');
+  expect(idToKey('rsv10-5_3')).toBe('sv10.5w-3');
   expect(legacyKey('sv06.5-64')).toBe('sv06.5-64');
   // The shipped card data resolves a log id to that exact printing.
-  rememberId('me4_82', 'Special Red Card');
-  expect(lookup('Special Red Card')).toMatchObject({ s: 'T', k: 'Item' });
+  expect(lookup('Special Red Card', { 'special red card': 'me4_82' })).toMatchObject({ s: 'T', k: 'Item' });
+});
+
+it("resolves names with each game's own set ids, never another log's", () => {
+  // Lechonk sv1-154 (Repelling Odor) vs sv9-139 (Ram), the newest printing a bare name gets.
+  const odor = { lechonk: 'sv1_154' };
+  expect(pokemon('Lechonk', odor)?.at[0].n).toBe('Repelling Odor');
+  expect(pokemon('Lechonk')?.at[0].n).toBe('Ram');
+  expect(withCardIds(odor, () => pokemon('Lechonk')?.at[0].n)).toBe('Repelling Odor');
+  // The scope ends with the call, even when it throws.
+  expect(() => withCardIds(odor, () => { throw new Error('x'); })).toThrow();
+  expect(pokemon('Lechonk')?.at[0].n).toBe('Ram');
+
+  // Two games print different Lechonks; analysing the second doesn't change what the first resolves.
+  const game = (id: string) => SAMPLE_LOG.replace('AshK played Ralts to the Bench.', `AshK played (${id}) Lechonk to the Bench.`);
+  const a = analyze(game('sv1_154'), '', false);
+  const b = analyze(game('sv9_139'), '', false);
+  if ('error' in a || 'error' in b) throw new Error('parse');
+  expect(a.parsed.cardIds.lechonk).toBe('sv1_154');
+  expect(pokemon('Lechonk', a.k.ids)?.at[0].n).toBe('Repelling Odor');
+  expect(pokemon('Lechonk', b.k.ids)?.at[0].n).toBe('Ram');
+  // Outside any analysis, nothing is left in scope.
+  expect(pokemon('Lechonk')?.at[0].n).toBe('Ram');
 });
 
 it('fills what TCGdex left blank from the previous build, applies fixes, and reports both', () => {
@@ -69,6 +98,11 @@ it('fills what TCGdex left blank from the previous build, applies fixes, and rep
   expect(get('me06-11')).toMatchObject({ st: 1, ef: 'Bug', rc: 3, at: [{ n: 'Hit', c: 'G', d: '10' }] });
   expect(report.filled.me06).toEqual({ t: 1, ef: 1, st: 1 });
   expect(report.fixed).toEqual(['me06-11']);
+  expect(report.stages).toEqual(['me06-11 Bug ex: Stage 1 from Bug']);
+  // In a finished set (every Trainer has text), a Basic in TCGdex is taken as a correction, not a blank to fill.
+  const done = buildDb([['me06', [{ ...blank, effect: 'Draw 2 cards.' }, evo]]], { fallback });
+  expect(done.db.cards[done.db.ids['me06-11']]).toMatchObject({ st: 0 });
+  expect(done.db.cards[done.db.ids['me06-11']].ef).toBeUndefined();
   // A different card under the same number isn't used to fill.
   const other = buildDb([['me06', [{ ...blank, name: 'Other' }]]], { fallback });
   expect(other.report.missing.me06).toEqual(['me06-90 Other: no Trainer text']);

@@ -20,6 +20,12 @@ it('renders the library with who went first, the date played and the log check',
   expect(html).toContain('Went second');
   expect(html).toContain('value="2026-11-20"');
   expect(html).toContain('Log check');
+  // Imported games without addedAt or a date still sort without crashing.
+  const bare = { ...g, addedAt: undefined as unknown as string, playedOn: undefined };
+  expect(() => renderToString(
+    <Library games={[bare, { ...bare, id: 'b2' }]} labels={[]} labeler="me" onLabeler={noop} onOpen={noop} onDelete={noop} onPlayedOn={noop}
+      onExport={noop} onImport={noop} onStats={noop} onBack={noop} bytes={0} />,
+  )).not.toThrow();
 });
 
 it('renders stats with the first-player and month breakdowns and deck trust', () => {
@@ -29,4 +35,9 @@ it('renders stats with the first-player and month breakdowns and deck trust', ()
   expect(html).toContain('By month played');
   expect(html).toContain('2026-11');
   expect(html).toContain('can their labels be trusted?');
+  // A game with no date goes under Unknown, listed after the dated months.
+  const undated = { ...g, id: 'undated', playedOn: undefined, addedAt: '' };
+  const two = renderToString(<Stats games={[g, undated]} labels={[l, { ...l, gameId: 'undated' }]} onOpenTurn={noop} onBack={noop} />).replace(/<!-- -->/g, '');
+  const months = two.slice(two.indexOf('By month played'));
+  expect(months.indexOf('2026-11')).toBeLessThan(months.indexOf('Unknown'));
 });

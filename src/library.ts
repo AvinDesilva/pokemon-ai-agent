@@ -79,6 +79,10 @@ export function normalizeGame(g: GameRecord): GameRecord {
   return out;
 }
 
+/** The date to save a game with: the one the user picked if it's a date, else the date already stored, else today. */
+export const chooseDate = (picked: string | undefined, stored?: string, today = localDate()) =>
+  isDate(picked) ? picked : isDate(stored) ? stored : today;
+
 export const firstLabel = (g: Pick<GameRecord, 'wentFirst'>) => (g.wentFirst === undefined ? 'Unknown' : g.wentFirst ? 'You went first' : 'You went second');
 
 export function setPlayedOn(games: GameRecord[], id: string, date: string): GameRecord[] {

@@ -44,7 +44,7 @@ export function Library({ games, labels, labeler, onLabeler, onOpen, onDelete, o
 }) {
   const file = useRef<HTMLInputElement>(null);
   const done = (g: GameRecord) => new Set(labels.filter(l => l.gameId === g.id && l.labeler === labeler).map(l => l.seq)).size;
-  const sorted = [...games].sort((a, b) => (b.playedOn ?? '').localeCompare(a.playedOn ?? '') || b.addedAt.localeCompare(a.addedAt));
+  const sorted = [...games].sort((a, b) => (b.playedOn ?? '').localeCompare(a.playedOn ?? '') || (b.addedAt ?? '').localeCompare(a.addedAt ?? ''));
   const health = useMemo(() => new Map(games.map(g => {
     const a = analyzeSaved(g);
     return [g.id, 'error' in a ? null : logHealth(a)] as const;

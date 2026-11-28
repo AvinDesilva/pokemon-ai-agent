@@ -45,3 +45,10 @@ it('trusts a deck only when few of its turns are Unrated', () => {
   expect(r.map(d => [d.deck, d.games, d.turns, d.unrated, d.trusted])).toEqual([['A', 2, 20, 3, true], ['B', 1, 10, 5, false]]);
   expect(r[0].share).toBeLessThanOrEqual(TRUST_MAX_UNRATED);
 });
+
+it("shows the set id each game's own log printed for an unknown card", () => {
+  const withId = (id: string) => SAMPLE_LOG.replace('AshK played Arven.', `AshK played (${id}) Made Up Ball.`);
+  const a = run(withId('zz9_1'));
+  run(withId('zz9_2')); // parsed later: must not change what the first game reports
+  expect(logHealth(a).unknownCards).toEqual([{ name: 'Made Up Ball', logId: 'zz9_1' }]);
+});

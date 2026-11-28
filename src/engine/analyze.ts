@@ -3,6 +3,7 @@ import { replay, inferHiddenHand, type Snapshot } from './game';
 import { buildKnowledge, archetype, type Knowledge } from './knowledge';
 import { reviewGame, type TurnReview } from './policy';
 import { parseDecklist, deckSearchEvents, type DeckEntry } from './prizes';
+import { withCardIds } from './cards';
 
 export interface Analysis {
   parsed: ParsedLog;
@@ -29,20 +30,23 @@ export function analyze(log: string, decklist: string, swap = false): Analysis |
   if (parsed.players.length < 2 || !parsed.events.some(e => e.kind === 'turn')) {
     return { error: "This doesn't look like a TCG Live battle log. Copy it from the Battle Log screen after a match (the export button at the top right), then paste it here." };
   }
-  const det = detectUser(parsed);
-  const user = swap ? det.opponent : det.user;
-  const opponent = swap ? det.user : det.opponent;
-  const snaps = replay(parsed);
-  const k = buildKnowledge(parsed, snaps);
-  const last = snaps[snaps.length - 1];
-  const reviews = reviewGame(parsed, snaps, k, user, opponent);
-  const rated = reviews.flatMap(r => (r.accuracy === null ? [] : [r.accuracy]));
-  const accuracy = rated.length ? Math.round(rated.reduce((a, x) => a + x, 0) / rated.length) : null;
-  return {
-    parsed, snaps, k, user, opponent, confidence: det.confidence,
-    userDeck: archetype(parsed, k, user, last.sides[user].seen),
-    oppDeck: archetype(parsed, k, opponent, last.sides[opponent].seen),
-    reviews, hidden: inferHiddenHand(parsed, snaps, user), searches: deckSearchEvents(parsed, user), deck: decklist.trim() ? parseDecklist(decklist) : [],
-    accuracy, winner: last.winner, firstPlayer: firstPlayer(parsed),
-  };
+  // Every card lookup in the review uses this game's own set ids.
+  return withCardIds(parsed.cardIds, () => {
+    const det = detectUser(parsed);
+    const user = swap ? det.opponent : det.user;
+    const opponent = swap ? det.user : det.opponent;
+    const snaps = replay(parsed);
+    const k = buildKnowledge(parsed, snaps);
+    const last = snaps[snaps.length - 1];
+    const reviews = reviewGame(parsed, snaps, k, user, opponent);
+    const rated = reviews.flatMap(r => (r.accuracy === null ? [] : [r.accuracy]));
+    const accuracy = rated.length ? Math.round(rated.reduce((a, x) => a + x, 0) / rated.length) : null;
+    return {
+      parsed, snaps, k, user, opponent, confidence: det.confidence,
+      userDeck: archetype(parsed, k, user, last.sides[user].seen),
+      oppDeck: archetype(parsed, k, opponent, last.sides[opponent].seen),
+      reviews, hidden: inferHiddenHand(parsed, snaps, user), searches: deckSearchEvents(parsed, user), deck: decklist.trim() ? parseDecklist(decklist) : [],
+      accuracy, winner: last.winner, firstPlayer: firstPlayer(parsed),
+    };
+  });
 }

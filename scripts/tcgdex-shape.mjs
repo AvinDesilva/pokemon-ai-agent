@@ -55,10 +55,15 @@ export function toCompact(c) {
   return { n: c.name, s: 'E', k: 'Special', t: text(c.effect) };
 }
 
+// pokemon-tcg-data set ids that don't follow the pattern. me55 is TCGdex's 30th (160 of its 161 cards have the same name at
+// the same number); me55c doesn't line up with 30th-c, so it has no alias.
+const LEGACY_SETS = { me55: '30th', zsv10pt5: 'sv10.5b', rsv10pt5: 'sv10.5w' };
+
 /** pokemon-tcg-data ids ("sv6pt5-64", "me1-5") as TCGdex keys ("sv06.5-64", "me01-5"). TCGdex keys come back unchanged. */
 export function legacyKey(id) {
   const at = id.lastIndexOf('-');
   const set = id.slice(0, at);
+  if (LEGACY_SETS[set]) return cardKey(LEGACY_SETS[set], id.slice(at + 1));
   const m = set.match(/^(sv|me)(\d+)(pt5)?$/);
   return cardKey(m ? `${m[1]}${m[2].padStart(2, '0')}${m[3] ? '.5' : ''}` : set, id.slice(at + 1));
 }
@@ -75,14 +80,16 @@ function previous(fallback, key, name) {
 
 /**
  * Fills what TCGdex left empty (it enters a new set's details over weeks) from the previous build of the same card.
- * Only empty fields are filled, so TCGdex's own values, including its corrections, always win.
+ * Blank text is filled anywhere. A blank stage can't be told apart from a Basic (TCGdex marks unfinished cards "Basic"),
+ * so stage and evolves-from are filled only in a set that is visibly unfinished, where some Trainer still has no text;
+ * elsewhere a Basic in TCGdex is taken as a correction.
  */
-function fillGaps(o, old) {
+function fillGaps(o, old, unfinished) {
   const filled = [];
   if (!old || old.s !== o.s) return filled;
   if (o.s === 'T' && !o.t && old.t) { o.t = old.t; filled.push('t'); }
   if (o.s === 'E' && o.k === 'Special' && !o.t && old.t) { o.t = old.t; filled.push('t'); }
-  if (o.s === 'P') {
+  if (o.s === 'P' && unfinished) {
     if (!o.ef && old.ef) { o.ef = old.ef; filled.push('ef'); }
     if (!o.st && old.st && old.ef) { o.st = old.st; filled.push('st'); }
   }
@@ -109,7 +116,7 @@ export function buildDb(sets, { fixes = {}, fallback, source = 'TCGdex (github.c
   const cards = [];
   const sig = new Map();
   const ids = {};
-  const report = { fixed: [], staleFixes: [], filled: {}, missing: {} };
+  const report = { fixed: [], staleFixes: [], filled: {}, missing: {}, stages: [] };
   // A Trainer's or Special Energy's text is the same in every printing, so a reprint TCGdex left blank takes it from another.
   const textByName = new Map();
   for (const [, list] of sets) for (const c of list) {
@@ -117,6 +124,7 @@ export function buildDb(sets, { fixes = {}, fallback, source = 'TCGdex (github.c
     if (o.s !== 'P' && o.t && !textByName.has(o.n)) textByName.set(o.n, o.t);
   }
   for (const [setId, list] of sets) {
+    const unfinished = list.some(c => c.category === 'Trainer' && !c.effect);
     for (const c of list) {
       const key = cardKey(setId, c.localId);
       let o = toCompact(c);
@@ -128,9 +136,10 @@ export function buildDb(sets, { fixes = {}, fallback, source = 'TCGdex (github.c
         if (JSON.stringify(ordered(o)) === before) report.staleFixes.push(key);
         else report.fixed.push(key);
       }
-      for (const f of fillGaps(o, previous(fallback, key, o.n))) {
+      for (const f of fillGaps(o, previous(fallback, key, o.n), unfinished)) {
         const r = (report.filled[setId] ??= {});
         r[f] = (r[f] ?? 0) + 1;
+        if (f === 'st') report.stages.push(`${key} ${o.n}: Stage ${o.st} from ${o.ef}`);
       }
       if (o.s !== 'P' && !o.t && (o.s === 'T' || o.k === 'Special') && textByName.has(o.n)) {
         o.t = textByName.get(o.n);

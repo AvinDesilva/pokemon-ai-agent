@@ -128,7 +128,9 @@ export function Stats({ games, labels, onOpenTurn, onBack }: {
             <table className="confusion breakdown">
               <thead><tr><th /><th>n</th><th>Exact</th><th>±1</th><th>Kappa</th></tr></thead>
               <tbody>
-                {[...buckets.entries()].sort((a, b) => (byKey ? b[0].localeCompare(a[0]) : b[1].length - a[1].length)).map(([k, rs]) => {
+                {[...buckets.entries()].sort((a, b) => (byKey
+                  ? +(a[0] === 'Unknown') - +(b[0] === 'Unknown') || b[0].localeCompare(a[0]) // newest first, Unknown last
+                  : b[1].length - a[1].length)).map(([k, rs]) => {
                   const a = agreement(rs);
                   const untrusted = title === 'Your deck' && trust.get(k) && !trust.get(k)!.trusted;
                   return (

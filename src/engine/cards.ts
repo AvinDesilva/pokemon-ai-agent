@@ -20,23 +20,39 @@ for (const c of DB.cards) {
  * Log ids look like "sv6_25", "me2-5_172", "mee_7"; the data is keyed by TCGdex set id and the number without leading
  * zeros: "sv06-25", "me02.5-172", "mee-7" (see scripts/tcgdex-shape.mjs cardKey).
  */
+// Log set codes that don't follow the pattern, inferred from pokemon-tcg-data's ids, which mirror TCG Live's codes
+// ("me2-5" in logs is its "me2pt5"): its me55 is TCGdex's 30th, zsv10pt5 is Black Bolt, rsv10pt5 is White Flare.
+// No log has shown these yet; a miss falls back to the name, and the log check lists the id.
+const LOG_SETS: Record<string, string> = { me55: '30th', 'zsv10-5': 'sv10.5b', 'rsv10-5': 'sv10.5w' };
+
 export function idToKey(logId: string): string {
   const [set, num = ''] = logId.split('_');
+  if (LOG_SETS[set]) return `${LOG_SETS[set]}-${num.replace(/^0+(?=\d)/, '')}`;
   const m = set.match(/^([a-z]+)(\d+)(?:-(\d+))?$/);
   const s = m ? `${m[1]}${m[2].padStart(2, '0')}${m[3] ? `.${m[3]}` : ''}` : set;
   return `${s}-${num.replace(/^0+(?=\d)/, '')}`;
 }
 
-const byLogId = new Map<string, string>(); // log id -> name, filled as logs are parsed
-export function rememberId(logId: string, name: string) { byLogId.set(name.toLowerCase(), logId); }
-/** The set id a log printed for this card name (e.g. "sv6_25"), if any log has. */
-export const logIdFor = (name: string) => byLogId.get(name.toLowerCase());
+/** Lowercase card name -> the set id a log printed for it ("sv6_25"). Each parsed log has its own (ParsedLog.cardIds). */
+export type CardIds = Record<string, string>;
+
+// The ids of the game being analysed. Set only for the length of a synchronous call (withCardIds), so one log's ids never
+// leak into another's lookups. Outside that, a name resolves to its first printing in the data (newest main set).
+let scope: CardIds = {};
+
+/** Runs fn with these ids in scope for every lookup inside it (the engine resolves cards by name throughout). */
+export function withCardIds<T>(ids: CardIds, fn: () => T): T {
+  const prev = scope;
+  scope = ids;
+  try { return fn(); } finally { scope = prev; }
+}
 
 const ENERGY_NAMES: Record<string, TypeLetter> = { grass: 'G', fire: 'R', water: 'W', lightning: 'L', psychic: 'P', fighting: 'F', darkness: 'D', metal: 'M', fairy: 'Y' };
 
-export function lookup(name: string): Card | undefined {
+/** The card a name refers to: the printing the log's set id names when there is one, else the first printing in the data. */
+export function lookup(name: string, ids: CardIds = scope): Card | undefined {
   const key = name.toLowerCase();
-  const id = byLogId.get(key);
+  const id = ids[key];
   if (id) {
     const i = DB.ids[idToKey(id)];
     if (i !== undefined) return DB.cards[i];
@@ -48,12 +64,12 @@ export function lookup(name: string): Card | undefined {
   return undefined;
 }
 
-export const pokemon = (name: string): PokemonCard | undefined => {
-  const c = lookup(name);
+export const pokemon = (name: string, ids?: CardIds): PokemonCard | undefined => {
+  const c = lookup(name, ids);
   return c?.s === 'P' ? c : undefined;
 };
-export const trainer = (name: string): TrainerCard | undefined => {
-  const c = lookup(name);
+export const trainer = (name: string, ids?: CardIds): TrainerCard | undefined => {
+  const c = lookup(name, ids);
   return c?.s === 'T' ? c : undefined;
 };
 

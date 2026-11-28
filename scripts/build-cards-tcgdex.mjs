@@ -89,6 +89,7 @@ console.log(`${sets.length} sets, ${db.cards.length} unique cards, ${Object.keys
 if (report.fixed.length) console.log(`Fixed from card-fixes.json: ${report.fixed.join(', ')}`);
 if (report.staleFixes.length) console.warn(`TCGdex already agrees with these fixes; remove them from card-fixes.json: ${report.staleFixes.join(', ')}`);
 for (const [set, f] of Object.entries(report.filled)) console.log(`${set}: filled where TCGdex is still blank:`, f);
+if (report.stages.length) console.log(`Stages taken from the previous build (check none is a TCGdex correction):\n  ${report.stages.join('\n  ')}`);
 for (const [set, m] of Object.entries(report.missing)) {
   console.warn(`${set}: ${m.length} cards still incomplete in TCGdex, with nothing to fill them from:\n  ${m.slice(0, 10).join('\n  ')}${m.length > 10 ? '\n  ...' : ''}`);
 }

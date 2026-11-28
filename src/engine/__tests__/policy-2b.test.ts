@@ -4,7 +4,7 @@ import { it, expect } from 'vitest';
 import { __test } from '../policy';
 import { analyze } from '../analyze';
 import { bestAttack, koChance, maxHp, retreatFor, type Knowledge } from '../knowledge';
-import { rememberId } from '../cards';
+import { withCardIds } from '../cards';
 import type { Mon, Side, Snapshot } from '../game';
 
 const k: Knowledge = { mons: {} };
@@ -57,8 +57,9 @@ it('adds damage from Tools before Weakness, with their conditions', () => {
   expect(bestAttack(k, mon('Munkidori', [P, P], 0, ['Vitality Band']), { defender: mon('Lucario') })?.damage).toBe(140);
   // No boost on an attack that does no damage (rulebook p. 20). Lechonk sv1-154: Repelling Odor, 1 Energy, no damage
   // (pinned the way a log's set id pins it; other printings have damaging 1-Energy attacks).
-  rememberId('sv1_154', 'Lechonk');
-  expect(bestAttack(k, mon('Lechonk', [D], 0, ['Vitality Band']), { defender: pidgey })).toBeNull();
+  withCardIds({ lechonk: 'sv1_154' }, () => {
+    expect(bestAttack(k, mon('Lechonk', [D], 0, ['Vitality Band']), { defender: pidgey })).toBeNull();
+  });
 });
 
 it('lowers Retreat Cost with Air Balloon and Rescue Board', () => {
@@ -146,8 +147,8 @@ it('puts Meowth ex back in the hand after Tuck Tail, and moves a Benched Pokemon
   expect(planText(tucked[0])).toMatch(/Meowth ex goes back to your hand with 3 attached cards; \w+/);
 });
 
-it('attacks twice with Festival Lead when Festival Grounds is in play', () => {
-  rememberId('sv6_18', 'Dipplin'); // the Dipplin with Festival Lead
+// The Dipplin with Festival Lead.
+it('attacks twice with Festival Lead when Festival Grounds is in play', () => withCardIds({ dipplin: 'sv6_18' }, () => {
   const stadium = { name: 'Festival Grounds', owner: 'me' };
   const me = () => side('me', mon('Dipplin', [G]), [mon('Pidgey'), mon('Lechonk'), mon('Munkidori')]);
   // Do the Wave: 20 for each Benched Pokemon = 60. The first Knocks Out Pidgey; they promote the Pokemon it hurts least.
@@ -162,7 +163,7 @@ it('attacks twice with Festival Lead when Festival Grounds is in play', () => {
   const same = snap(me(), side('opp', mon('Snorlax', [], 50)));
   const c = gen(same, [], { stadium }).find(x => /Festival Lead/.test(planText(x)));
   expect(planText(c!)).toMatch(/attacks again with Do the Wave for 60 on Snorlax, Knocking it Out/);
-});
+}));
 
 it('marks a Tuck Tail turn Unrated when the replay leaves the Pokemon on the board', () => {
   const log = `Setup
