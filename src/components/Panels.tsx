@@ -7,7 +7,7 @@ import { prizeCandidates } from '../engine/prizes';
 import { energyColor } from './Mat';
 import { lookup } from '../engine/cards';
 
-export const LABEL_ICON: Record<Label, string> = { Best: '★', Good: '✓', Inaccuracy: '?!', Mistake: '?' };
+export const LABEL_ICON: Record<Label, string> = { Best: '★', Good: '✓', Inaccuracy: '?!', Mistake: '?', Unrated: '–' };
 
 export function LabelBadge({ label, small }: { label: Label; small?: boolean }) {
   return <span className={`badge ${label.toLowerCase()} ${small ? 'small' : ''}`}>{LABEL_ICON[label]}{small ? '' : ` ${label}`}</span>;
@@ -19,7 +19,7 @@ export function ReviewCard({ r, showEngine, onToggle, onJumpEnd }: { r: TurnRevi
     <div className="card review">
       <div className="review-head">
         <LabelBadge label={r.label} />
-        <span className="muted">Turn {r.turn} · accuracy {r.accuracy}%</span>
+        <span className="muted">Turn {r.turn}{r.accuracy !== null ? ` · accuracy ${r.accuracy}%` : ' · not rated'}</span>
       </div>
       {r.engineBetter ? (
         <>

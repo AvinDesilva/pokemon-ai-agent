@@ -86,6 +86,7 @@ textarea:focus { outline: 2px solid var(--accent); border-color: transparent; }
 .badge.good { background: var(--good); }
 .badge.inaccuracy { background: var(--inacc); }
 .badge.mistake { background: var(--mistake); }
+.badge.unrated { background: var(--muted); }
 
 /* Mat */
 .mat { margin: 0 8px; border-radius: 18px; background: radial-gradient(120% 80% at 50% 50%, var(--mat-2), var(--mat)); padding: 8px 6px; color: #e9f1ef; display: flex; flex-direction: column; gap: 6px; }

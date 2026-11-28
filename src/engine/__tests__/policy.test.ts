@@ -8,7 +8,10 @@ function dump(name: string, log: string, deck = '') {
   if ('error' in a) throw new Error(a.error);
   console.log(`== ${name}: user=${a.user} (${a.userDeck}) vs ${a.opponent} (${a.oppDeck}) conf=${a.confidence} winner=${a.winner} acc=${a.accuracy}`);
   console.log('unknown:', a.parsed.events.filter(e => e.kind === 'unknown').map(e => e.raw));
-  for (const t of a.reviews) console.log(`T${t.turn}`, t.label, t.gap, '|', t.plan.map(x => x.text).join(' > '), '::', t.reason, '|', t.notes.join(' '));
+  for (const t of a.reviews) {
+    console.log(`T${t.turn}`, t.label, t.gap, `(you ${t.actualScore} / engine ${t.engineScore})`, '|', t.plan.map(x => x.text).join(' > '), '::', t.reason, '|', t.notes.join(' '));
+    if (t.inferred.length) console.log('   inferred in hand:', t.inferred.join(', '));
+  }
   return a;
 }
 
@@ -29,4 +32,38 @@ it('reviews the real log', () => {
   }
   expect(last.sides[a.opponent].prizesLeft).toBe(0);
   expect(last.sides[a.user].prizesLeft).toBe(2);
+});
+
+it('never calls a turn Best when it could not simulate what the user did', () => {
+  for (const log of [SAMPLE_LOG, readFileSync(new URL('../../sample/realLog1.txt', import.meta.url), 'utf8')]) {
+    const a = analyze(log, '');
+    if ('error' in a) throw new Error(a.error);
+    for (const r of a.reviews) {
+      if (r.notes.some(n => /can't simulate|database/.test(n))) expect(r.label).not.toBe('Best');
+      expect(r.label === 'Unrated').toBe(r.accuracy === null);
+    }
+  }
+});
+
+it('critiques the Kaleidowaltz game (realLog1)', () => {
+  const a = analyze(readFileSync(new URL('../../sample/realLog1.txt', import.meta.url), 'utf8'), '');
+  if ('error' in a) throw new Error(a.error);
+  const [t1, , , t4] = a.reviews;
+  // Kaleidowaltz is simulated now: the engine prefers powering up Mega Audino ex over loading a Grass-weak Mega Absol ex.
+  expect(t1.notes.join(' ')).not.toMatch(/Kaleidowaltz/);
+  expect(t1.engineBetter).toBe(true);
+  expect(t1.plan.map(p => p.text).join(' > ')).toMatch(/Kaleidowaltz: .*Mega Audino ex/);
+  expect(t1.reason).toMatch(/Mega Absol ex/);
+  expect(t1.label).toBe('Mistake');
+  // Look-ahead: the Darkness Energy should go to Audino so it can Knock Out Ogerpon next turn.
+  const t2 = a.reviews[1];
+  expect(t2.plan.map(p => p.text).join(' > ')).toMatch(/Attach Basic Darkness Energy to Mega Audino ex/);
+  expect(t2.reason).toMatch(/Mega Audino ex can then Knock Out/);
+  // With them on 3 Prizes, leaving a Mega in the Active hands them the game; a 1-Prize Munkidori should take the hit.
+  expect(t4.reason).toMatch(/win the game/);
+  expect(t4.plan.map(p => p.text).join(' > ')).toMatch(/Retreat Mega Audino ex for Munkidori/);
+  // The hand kept after two mulligans is never listed, but Judge later reveals Boss's Orders was in it.
+  expect(t4.inferred).toContain("Boss's Orders");
+  expect(t4.resources).toContain("Boss's Orders");
+  expect(t4.notes.join(' ')).toMatch(/Special Red Card/);
 });
