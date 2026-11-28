@@ -21,8 +21,11 @@
  * Bump whenever the policy or the card data changes, so stored human labels can be compared against the engine they were made with.
  * 5: card data from TCGdex instead of pokemon-tcg-data (adds Black Bolt, White Flare and the Energy sets, fixes a few cards'
  *    stage, Prize value and free attack costs; a name with no set id now resolves to its newest main-set printing).
+ * 6: the replay reads Adrena-Brain's damage-counter moves (onto the opponent's Pokemon, whatever owner the log names),
+ *    Pokemon Checkup's Poison damage, and puts Subjugating Chains' Poison on the Pokemon that came up; a turn's review
+ *    ends before Checkup.
  */
-export const ENGINE_VERSION = 5;
+export const ENGINE_VERSION = 6;
 import type { ParsedLog, LogEvent } from './parser';
 import { type Snapshot, type Side, type Mon, attachSource, inferHiddenHand } from './game';
 import { trainer, pokemon, energyType, canPay, type TypeLetter } from './cards';
@@ -899,7 +902,10 @@ export function reviewGame(parsed: ParsedLog, snaps: Snapshot[], k: Knowledge, u
   headers.forEach((h, hi) => {
     if (h.player !== user) return;
     const nextH = headers[hi + 1];
-    const endEvent = (nextH ? nextH.idx : evs.length) - 1;
+    // The turn ends before Pokemon Checkup: the review applies Checkup itself, to the actual board and the engine's.
+    const nextIdx = nextH ? nextH.idx : evs.length;
+    const checkupAt = evs.slice(h.idx + 1, nextIdx).find(e => e.kind === 'checkup');
+    const endEvent = (checkupAt ? checkupAt.idx : nextIdx) - 1;
     let startEvent = h.idx;
     const d = evs[h.idx + 1];
     if (d && !d.sub && d.player === user && (d.kind === 'draw' || d.kind === 'drawHidden')) startEvent = d.idx;

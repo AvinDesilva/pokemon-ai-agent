@@ -24,7 +24,7 @@ export interface LogHealth {
 const CARD_FIELDS: Partial<Record<EventKind, ('card' | 'target' | 'from' | 'cards')[]>> = {
   draw: ['card'], drawToBench: ['card'], playToSpot: ['card'], playStadium: ['card'], playTrainer: ['card'],
   attach: ['card', 'target'], evolve: ['card', 'from'], retreat: ['card'], nowActive: ['card'], switch: ['card', 'target'],
-  ability: ['card'], attack: ['card', 'target'], damageCounters: ['target'], ko: ['card'], addedToHand: ['cards'],
+  ability: ['card'], attack: ['card', 'target'], damageCounters: ['target'], moveCounters: ['card', 'target'], ko: ['card'], addedToHand: ['cards'],
   discardFrom: ['card', 'target'], discard: ['cards'], shuffle: ['card'], moveTo: ['card'], discardedFromMon: ['target'],
   openingHand: ['cards'], activated: ['card'],
 };

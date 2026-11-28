@@ -10,7 +10,7 @@ export type EventKind =
   | 'draw' | 'drawHidden' | 'drawToBench'
   | 'playToSpot' | 'playStadium' | 'playTrainer'
   | 'attach' | 'evolve' | 'retreat' | 'nowActive' | 'switch'
-  | 'ability' | 'attack' | 'damageCounters'
+  | 'ability' | 'attack' | 'damageCounters' | 'moveCounters' | 'checkup'
   | 'ko' | 'prize' | 'addedToHand' | 'cardAddedHidden'
   | 'discard' | 'discardFrom' | 'shuffle' | 'shuffleHand' | 'moveTo'
   | 'endTurn' | 'win' | 'concede' | 'mulligan' | 'activated'
@@ -60,6 +60,11 @@ const RULES: Rule[] = [
   { re: /^Turn # ?(\d+) - (.+?)'s Turn$/i, make: m => ({ kind: 'turn', count: +m[1], player: m[2] }) },
   { re: /^(.+?)'s Turn$/i, make: m => ({ kind: 'turn', player: m[1] }) },
   { re: /^Damage breakdown:?$/i, make: () => ({ kind: 'info' }) },
+  // Between turns, when a Special Condition does something. Seen (2026-11-28): "Pokémon Checkup", then
+  // "1 damage counter was placed on Me's Mega Absol ex for the Special Condition Poisoned." Burn's line hasn't been seen;
+  // the plural only lets a 2-counter line read the same way.
+  { re: /^Pok[eé]mon Checkup$/i, make: () => ({ kind: 'checkup' }) },
+  { re: /^(\d+) damage counters? (?:was|were) placed on (.+?)'s (.+?) for the Special Condition (\w+)\.?$/i, make: m => ({ kind: 'damageCounters', count: +m[1], targetOwner: m[2], target: m[3], attack: m[4] }) },
   { re: /^Cards revealed from Mulligan \d+$/i, make: () => ({ kind: 'info' }) },
   { re: /^(.+?) drew \d+ more cards? because .*mulligan.*$/i, make: m => ({ kind: 'info', player: m[1] }) },
   { re: /^(.+?) flipped .*coins?.*$/i, make: m => ({ kind: 'info', player: m[1] }) },
@@ -95,6 +100,10 @@ const RULES: Rule[] = [
 
   { re: /^(.+?)'s (.+?) used (.+?) on (.+?)'s (.+?) for (\d+) damage\.?(?: .*)?$/i, make: m => ({ kind: 'attack', player: m[1], card: m[2], attack: m[3], targetOwner: m[4], target: m[5], damage: +m[6] }) },
   { re: /^(.+?)'s (.+?) used (.+?)\.$/i, make: m => ({ kind: 'ability', player: m[1], card: m[2], attack: m[3] }) },
+  // Seen (2026-11-28) under Munkidori's Adrena-Brain: "Me moved 3 damage counters from Me's Munkidori to Me's Meowth ex."
+  // and "... moved a damage counter from ...". The log names the mover for BOTH owners, even when the counters go to the
+  // opponent's Pokemon; the replay decides the target's owner from the card text (see game.ts).
+  { re: /^(.+?) moved (a|\d+) damage counters? from (.+?)'s (.+?) to (.+?)'s (.+?)\.?$/i, make: m => ({ kind: 'moveCounters', player: m[1], count: m[2] === 'a' ? 1 : +m[2], owner: m[3], card: m[4], targetOwner: m[5], target: m[6] }) },
   { re: /^(.+?) put (\d+) damage counters? on (.+?)'s (.+?)\.?$/i, make: m => ({ kind: 'damageCounters', player: m[1], count: +m[2], targetOwner: m[3], target: m[4] }) },
 
   { re: /^(.+?)'s (.+?) was Knocked Out!?$/i, make: m => ({ kind: 'ko', owner: m[1], card: m[2] }) },
