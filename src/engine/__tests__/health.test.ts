@@ -36,7 +36,7 @@ it('lists unread lines, cards missing from the card data, and why turns are Unra
 
 it('trusts a deck only when few of its turns are Unrated', () => {
   const h = (turns: number, unrated: number): LogHealth => ({
-    unread: [], unknownCards: [], turns, unrated: Array.from({ length: unrated }, (_, i) => ({ turn: i + 1, seq: i, reasons: [] })),
+    unread: [], unknownCards: [], unmatchedIds: [], mixedIds: [], turns, unrated: Array.from({ length: unrated }, (_, i) => ({ turn: i + 1, seq: i, reasons: [] })),
   });
   const r = deckReadiness([
     { deck: 'A', health: h(10, 1) }, { deck: 'A', health: h(10, 2) },
@@ -64,4 +64,19 @@ it('drops cached analyses of games that left the library', () => {
   expect(analyzeSaved(g)).toBe(a);
   forgetSaved(['other']);
   expect(analyzeSaved(g)).not.toBe(a);
+});
+
+it('lists set ids the card data does not recognise, even when the name still finds the card', () => {
+  // Arven is in the card data by name; me55_99 isn't an Arven (me55 is the unconfirmed guess for 30th).
+  const log = SAMPLE_LOG.replace('AshK played Arven.', 'AshK played (me55_99) Arven.').replace('AshK played Nest Ball.', 'AshK played (sv1_181) Nest Ball.');
+  const h = logHealth(run(log));
+  expect(h.unknownCards).toEqual([]);
+  expect(h.unmatchedIds).toEqual([{ name: 'Arven', logId: 'me55_99' }]);
+});
+
+it('flags a card printed with more than one set id', () => {
+  const log = SAMPLE_LOG.replace('AshK played Ralts to the Bench.', 'AshK played (sv1_154) Lechonk to the Bench.')
+    .replace('RivalM played Charmander to the Bench.', 'RivalM played (SV9_139) Lechonk to the Bench.');
+  const h = logHealth(run(log));
+  expect(h.mixedIds).toEqual([{ name: 'Lechonk', logIds: ['sv1_154', 'sv9_139'] }]);
 });

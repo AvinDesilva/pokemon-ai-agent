@@ -41,3 +41,10 @@ it('renders stats with the first-player and month breakdowns and deck trust', ()
   const months = two.slice(two.indexOf('By month played'));
   expect(months.indexOf('2026-11')).toBeLessThan(months.indexOf('Unknown'));
 });
+
+it('ships the TCGdex licence notice with the app', async () => {
+  const { default: App } = await import('../../App');
+  const html = renderToString(<App />);
+  expect(html).toContain('Card data: TCGdex, MIT License');
+  expect(html).toContain('Copyright (c) 2021 TCGdex');
+});

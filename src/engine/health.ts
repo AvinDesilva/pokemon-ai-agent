@@ -1,7 +1,7 @@
 // Log checks for Phase 3b: what in a game the engine couldn't read or rate, and whether a deck's labels can be trusted yet.
 import { analyze, type Analysis } from './analyze';
 import type { EventKind } from './parser';
-import { lookup, nameKey } from './cards';
+import { lookup, nameKey, hasId } from './cards';
 
 export interface UnknownCard { name: string; logId?: string }
 export interface UnratedTurn { turn: number; seq: number; reasons: string[] }
@@ -11,6 +11,11 @@ export interface LogHealth {
   unread: { line: number; raw: string }[];
   /** Cards the log names that the card data doesn't have (often a set newer than the card data). */
   unknownCards: UnknownCard[];
+  /** Set ids the log printed that don't find the named card, for cards found by name instead (usually a set code
+   * missing from LOG_SETS in cards.ts, or mapped wrong; the name may then pick a different printing). */
+  unmatchedIds: UnknownCard[];
+  /** Cards this log printed with more than one set id. The engine uses one per name (the last), so a printing may be off. */
+  mixedIds: { name: string; logIds: string[] }[];
   turns: number;
   unrated: UnratedTurn[];
 }
@@ -41,8 +46,15 @@ export function logHealth(a: Analysis): LogHealth {
   }
   const unknownCards = [...names].filter(n => !NOT_A_CARD.test(n) && !lookup(n, a.parsed.cardIds)).sort()
     .map(name => ({ name, logId: a.parsed.cardIds[nameKey(name)] }));
+  const unmatchedIds = [...names].filter(n => !unknownCards.some(u => u.name === n))
+    .flatMap(name => {
+      const logId = a.parsed.cardIds[nameKey(name)];
+      return logId && !hasId(logId, name) ? [{ name, logId }] : [];
+    }).sort((x, y) => x.name.localeCompare(y.name));
   const unrated = a.reviews.filter(r => r.label === 'Unrated').map(r => ({ turn: r.turn, seq: r.seq, reasons: r.notes.filter(isBlindReason) }));
-  return { unread, unknownCards, turns: a.reviews.length, unrated };
+  const mixedIds = Object.entries(a.parsed.cardIdsSeen).filter(([, v]) => v.length > 1)
+    .map(([k, logIds]) => ({ name: [...names].find(n => nameKey(n) === k) ?? k, logIds })).sort((x, y) => x.name.localeCompare(y.name));
+  return { unread, unknownCards, unmatchedIds, mixedIds, turns: a.reviews.length, unrated };
 }
 
 /** A deck's labels aren't trusted until no more than this share of its turns are Unrated. */

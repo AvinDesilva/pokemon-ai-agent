@@ -6,6 +6,8 @@ import { ReviewCard, MoveList, RevealedCards, PrizePanel, LabelBadge, HumanBadge
 import { Library } from './components/Library';
 import { Stats } from './components/Stats';
 import { logHealth, forgetSaved } from './engine/health';
+// The MIT notice has to ship with the card data, so the app carries it.
+import TCGDEX_LICENSE from './data/LICENSE-tcgdex.txt?raw';
 import { SAMPLE_LOG, SAMPLE_DECKLIST } from './sample/sampleLog';
 import {
   KEYS, SOURCE_LABEL, hashLog, archetypeKey, loadGames, loadLabels, saveAll, upsertGame, upsertLabel, removeGame,
@@ -33,8 +35,10 @@ function PasteScreen({ onAnalyze, onSave, onLibrary, libraryCount, initialLog, i
   const [log, setLog] = useState(initialLog);
   const [deck, setDeck] = useState(initialDeck);
   const [source, setSource] = useState<Source>('manual');
-  const [picked, setPicked] = useState<string>();
-  const playedOn = isDate(picked) ? picked : undefined;
+  // A date picked for one log doesn't carry over to another pasted log.
+  const [picked, setPicked] = useState<{ log: string; date: string }>();
+  const pickedDate = picked?.log === hashLog(log) ? picked.date : undefined;
+  const playedOn = isDate(pickedDate) ? pickedDate : undefined;
   const paste = async () => {
     try { setLog(await navigator.clipboard.readText()); } catch { /* clipboard blocked; user can paste manually */ }
   };
@@ -64,11 +68,15 @@ function PasteScreen({ onAnalyze, onSave, onLibrary, libraryCount, initialLog, i
         <select value={source} onChange={e => setSource(e.target.value as Source)} aria-label="Who played this game">
           {(Object.keys(SOURCE_LABEL) as Source[]).map(s => <option key={s} value={s}>{SOURCE_LABEL[s]}</option>)}
         </select>
-        <input type="date" className="text-input date-input" value={picked ?? savedDate(log) ?? localDate()} max={localDate()} onChange={e => setPicked(e.target.value)} aria-label="Date the game was played" title="Date played (the log doesn't record it)" />
+        <input type="date" className="text-input date-input" value={pickedDate ?? savedDate(log) ?? localDate()} max={localDate()} onChange={e => setPicked({ log: hashLog(log), date: e.target.value })} aria-label="Date the game was played" title="Date played (the log doesn't record it)" />
         <span style={{ flex: 1 }} />
         <button className="btn ghost" onClick={onLibrary}>Library ({libraryCount})</button>
       </div>
       <p className="muted small center">Everything runs in your browser. Nothing is uploaded.</p>
+      <details className="muted small center licence">
+        <summary>Card data: TCGdex, MIT License</summary>
+        <pre>{TCGDEX_LICENSE}</pre>
+      </details>
     </main>
   );
 }

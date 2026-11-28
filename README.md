@@ -27,8 +27,8 @@ The sample game in `src/sample/sampleLog.ts` is synthetic; `src/sample/realLog1.
 ## Card data
 `src/data/cards.json` holds every English Scarlet & Violet and Mega Evolution set (HP, attacks, abilities, weakness,
 retreat, trainer text; no images), built from [TCGdex](https://tcgdex.dev). TCGdex is free, needs no API key, and its
-card data is MIT-licensed (github.com/tcgdex/cards-database; the notice is in `src/data/LICENSE-tcgdex.txt` and must ship with
-the data), which also settles the licence question for hosting the app. Card images and names remain The Pokémon Company's.
+card data is MIT-licensed (github.com/tcgdex/cards-database). The notice, `src/data/LICENSE-tcgdex.txt`, must ship with
+the data, so the app shows it under "Card data" on the paste screen, which also settles the licence question for hosting the app. Card images and names remain The Pokémon Company's.
 
 ```
 node scripts/build-cards-tcgdex.mjs --out /tmp/cards.json      # fetch (~60 requests) into a scratch file
@@ -40,7 +40,10 @@ a new set's details over a few weeks, and leaves some reprints blank. Until then
 evolves-from, stage) from another printing of the same name, then from the previous `cards.json` (same card number and name;
 `--fallback file` uses another build). It lists every fill and warns about anything still blank. `scripts/card-fixes.json`
 corrects its known errors, and the build says when a fix is no longer needed. Cards are keyed by TCGdex set id and number
-(`sv06-25`, `me02.5-172`); `idToKey` in `src/engine/cards.ts` maps log ids (`sv6_25`, `me2-5_172`) onto that.
+(`sv06-25`, `me02.5-172`). `idToKey` in `src/engine/cards.ts` maps log ids (`sv6_25`, `me2-5_172`) onto that. A log's
+set code is the set's official release code lowercased (`SV6-5` → `sv6-5`). Most follow a pattern, and `LOG_SETS` lists
+the rest: Black Bolt (`zsv10-5`), White Flare (`rsv10-5`) and the promo sets (`svbsp`, `mebsp`). The 30th Celebration
+codes aren't known yet. When a log check shows an id that doesn't resolve, add its code there.
 
 ## Collecting games (Phase 3)
 Each saved game records who went first (read from the log) and the date it was played. The log has no date, so you set

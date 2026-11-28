@@ -4,11 +4,13 @@ import { analyzeSaved, logHealth, type LogHealth } from '../engine/health';
 
 /** What the engine couldn't read or rate in this game (Phase 3b: check every new log). */
 function LogCheck({ h }: { h: LogHealth }) {
-  const issues = h.unread.length + h.unknownCards.length + h.unrated.length;
+  const issues = h.unread.length + h.unknownCards.length + h.unmatchedIds.length + h.mixedIds.length + h.unrated.length;
   if (!issues) return <span className="small muted">Log check: all clear</span>;
   const parts = [
     h.unread.length && `${h.unread.length} unread line${h.unread.length > 1 ? 's' : ''}`,
     h.unknownCards.length && `${h.unknownCards.length} unknown card${h.unknownCards.length > 1 ? 's' : ''}`,
+    h.unmatchedIds.length && `${h.unmatchedIds.length} unmatched set id${h.unmatchedIds.length > 1 ? 's' : ''}`,
+    h.mixedIds.length && `${h.mixedIds.length} card${h.mixedIds.length > 1 ? 's' : ''} in two printings`,
     h.unrated.length && `${h.unrated.length}/${h.turns} turns Unrated`,
   ].filter(Boolean);
   return (
@@ -24,6 +26,18 @@ function LogCheck({ h }: { h: LogHealth }) {
         <>
           <div className="muted">Not in the card data (likely a newer set; re-import the card data):</div>
           <ul>{h.unknownCards.map(c => <li key={c.name}>{c.name}{c.logId && <span className="muted"> ({c.logId})</span>}</li>)}</ul>
+        </>
+      )}
+      {h.unmatchedIds.length > 0 && (
+        <>
+          <div className="muted">Set ids the card data doesn't recognise, so these were matched by name (the printing may differ; send these so the set code can be added):</div>
+          <ul>{h.unmatchedIds.map(c => <li key={c.name}>{c.name} <span className="muted">({c.logId})</span></li>)}</ul>
+        </>
+      )}
+      {h.mixedIds.length > 0 && (
+        <>
+          <div className="muted">Printed with more than one set id (the engine uses the last for every copy, so some may be the wrong printing):</div>
+          <ul>{h.mixedIds.map(c => <li key={c.name}>{c.name} <span className="muted">({c.logIds.join(', ')})</span></li>)}</ul>
         </>
       )}
       {h.unrated.length > 0 && (

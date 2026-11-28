@@ -27,13 +27,22 @@ for (const c of DB.cards) {
  * Log ids look like "sv6_25", "me2-5_172", "mee_7"; the data is keyed by TCGdex set id and the number without leading
  * zeros: "sv06-25", "me02.5-172", "mee-7" (see scripts/tcgdex-shape.mjs cardKey).
  */
-// Log set codes that don't follow the pattern, inferred from pokemon-tcg-data's ids, which mirror TCG Live's codes
-// ("me2-5" in logs is its "me2pt5"): its me55 is TCGdex's 30th, zsv10pt5 is Black Bolt, rsv10pt5 is White Flare.
-// No log has shown these yet; a miss falls back to the name, and the log check lists the id.
-const LOG_SETS: Record<string, string> = { me55: '30th', 'zsv10-5': 'sv10.5b', 'rsv10-5': 'sv10.5w' };
+// A log's set code is the set's official release code, lowercased: "SV6-5" (Shrouded Fable) prints as "sv6-5", "ME2-5"
+// as "me2-5". Release codes are from the handy.cards set list (tcg_sets.release_code), checked against ids in real logs
+// (sv6-5, me2-5, mee, mebsp). The pattern below covers the numbered sets; these are the rest.
+// Not known yet: 30th Celebration and 30th Classic Collection (no source lists their release code). me55 is a guess from
+// pokemon-tcg-data's id for 30th. A wrong guess costs nothing: an id is used only when its card has the name the log
+// printed (lookup), and otherwise the game's log check lists it under unmatched set ids, which is what to add here.
+const LOG_SETS: Record<string, string> = {
+  svbsp: 'svp',         // Scarlet & Violet Black Star Promos
+  mebsp: 'mep',         // Mega Evolution Black Star Promos ("(mebsp_33) Mega Lucario ex" = mep-33)
+  'zsv10-5': 'sv10.5b', // Black Bolt
+  'rsv10-5': 'sv10.5w', // White Flare
+  me55: '30th',         // unconfirmed
+};
 
 export function idToKey(logId: string): string {
-  const [set, num = ''] = logId.split('_');
+  const [set, num = ''] = logId.toLowerCase().split('_');
   if (LOG_SETS[set]) return `${LOG_SETS[set]}-${num.replace(/^0+(?=\d)/, '')}`;
   const m = set.match(/^([a-z]+)(\d+)(?:-(\d+))?$/);
   const s = m ? `${m[1]}${m[2].padStart(2, '0')}${m[3] ? `.${m[3]}` : ''}` : set;
@@ -56,14 +65,22 @@ export function withCardIds<T>(ids: CardIds, fn: () => T): T {
 
 const ENERGY_NAMES: Record<string, TypeLetter> = { grass: 'G', fire: 'R', water: 'W', lightning: 'L', psychic: 'P', fighting: 'F', darkness: 'D', metal: 'M', fairy: 'Y' };
 
+/** The card this log id names, if the data has one there with this name (a different name means the id was mapped wrong). */
+function byId(logId: string, name: string): Card | undefined {
+  const i = DB.ids[idToKey(logId)];
+  const c = i === undefined ? undefined : DB.cards[i];
+  return c && nameKey(c.n) === nameKey(name) ? c : undefined;
+}
+
+/** Whether this log id finds the card the log named (else the name decides, and the log check lists the id). */
+export const hasId = (logId: string, name: string) => !!byId(logId, name);
+
 /** The card a name refers to: the printing the log's set id names when there is one, else the first printing in the data. */
 export function lookup(name: string, ids: CardIds = scope): Card | undefined {
   const key = nameKey(name);
   const id = ids[key];
-  if (id) {
-    const i = DB.ids[idToKey(id)];
-    if (i !== undefined) return DB.cards[i];
-  }
+  const exact = id ? byId(id, name) : undefined;
+  if (exact) return exact;
   const c = byName.get(key);
   if (c) return c;
   const m = key.match(/^(?:basic )?(\w+) energy$/);

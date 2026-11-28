@@ -1,6 +1,6 @@
 import { it, expect } from 'vitest';
 import { toCompact, cardKey, legacyKey, buildDb, text } from '../../../scripts/tcgdex-shape.mjs';
-import { idToKey, lookup, pokemon, withCardIds, nameKey } from '../cards';
+import { idToKey, lookup, pokemon, withCardIds, nameKey, hasId } from '../cards';
 import { analyze } from '../analyze';
 import { SAMPLE_LOG } from '../../sample/sampleLog';
 import raw from './fixtures/tcgdex-cards.json';
@@ -52,10 +52,23 @@ it('files cards under keys the log ids map to', () => {
   expect(legacyKey('sv6pt5-64')).toBe('sv06.5-64');
   expect(legacyKey('me55-12')).toBe('30th-12');
   expect(legacyKey('zsv10pt5-3')).toBe('sv10.5b-3');
-  // Set codes inferred from pokemon-tcg-data's ids, which mirror TCG Live's.
-  expect(idToKey('me55_12')).toBe('30th-12');
+  // Release codes that don't follow the pattern: Black Bolt, White Flare and the promo sets.
   expect(idToKey('zsv10-5_3')).toBe('sv10.5b-3');
   expect(idToKey('rsv10-5_3')).toBe('sv10.5w-3');
+  expect(idToKey('svbsp_88')).toBe('svp-88');
+  expect(idToKey('sv8-5_4')).toBe('sv08.5-4');
+  expect(idToKey('me6_11')).toBe('me06-11');
+  // Each id finds the named card in the shipped data (mebsp_33 is Mega Lucario ex in a real log), whatever the case.
+  expect(hasId('mebsp_33', 'Mega Lucario ex')).toBe(true);
+  expect(hasId('zsv10-5_1', 'Snivy')).toBe(true);
+  expect(hasId('rsv10-5_1', 'Sewaddle')).toBe(true);
+  expect(hasId('svbsp_88', 'Pikachu')).toBe(true);
+  expect(hasId('MEBSP_33', 'Mega Lucario ex')).toBe(true);
+  // An id whose card has another name is ignored: the name decides (a wrongly mapped set code can't swap in another card).
+  expect(hasId('mebsp_33', 'Ultra Ball')).toBe(false);
+  expect(lookup('Ultra Ball', { 'ultra ball': 'mebsp_33' })).toMatchObject({ s: 'T', n: 'Ultra Ball' });
+  // An unmapped code misses the same way.
+  expect(hasId('xx9_12', 'Snivy')).toBe(false);
   expect(legacyKey('sv06.5-64')).toBe('sv06.5-64');
   // The shipped card data resolves a log id to that exact printing.
   expect(lookup('Special Red Card', { 'special red card': 'me4_82' })).toMatchObject({ s: 'T', k: 'Item' });

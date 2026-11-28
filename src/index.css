@@ -253,3 +253,5 @@ select, .text-input { font: inherit; font-size: 13.5px; padding: 6px 10px; borde
 .log-check summary { cursor: pointer; color: var(--muted); }
 .log-check ul { margin: 4px 0 6px; padding-left: 18px; }
 .log-check code { font-size: 11.5px; white-space: pre-wrap; word-break: break-word; }
+.licence pre { text-align: left; white-space: pre-wrap; font-size: 11px; max-width: 60ch; margin: 6px auto; }
+.licence summary { cursor: pointer; }

@@ -122,6 +122,8 @@ export interface ParsedLog {
   unknownCount: number;
   /** The set id this log printed for each card name (lowercase name -> "sv6_25"); lookups for this game use these. */
   cardIds: CardIds;
+  /** Every set id the log printed for each name, in order; more than one means two printings of the same name. */
+  cardIdsSeen: Record<string, string[]>;
 }
 
 export function parseLog(text: string): ParsedLog {
@@ -133,8 +135,13 @@ export function parseLog(text: string): ParsedLog {
   let lastOpening: LogEvent | undefined;
   const ownTurns: Record<string, number> = {};
   const cardIds: CardIds = {};
+  const cardIdsSeen: Record<string, string[]> = {};
   const rememberIds = (original: string, names: (string | undefined)[]) => {
-    for (const [id, name] of idsOn(original, names)) cardIds[nameKey(name)] = id;
+    for (const [raw, name] of idsOn(original, names)) {
+      const id = raw.toLowerCase(); const k = nameKey(name);
+      cardIds[k] = id;
+      if (!(cardIdsSeen[k] ??= []).includes(id)) cardIdsSeen[k].push(id);
+    }
   };
 
   lines.forEach((rawLine, i) => {
@@ -192,7 +199,7 @@ export function parseLog(text: string): ParsedLog {
   if (players.length < 2) {
     for (const e of events) if (e.player && !players.includes(e.player) && players.length < 2) players.push(e.player);
   }
-  return { events, players, unknownCount: events.filter(e => e.kind === 'unknown').length, cardIds };
+  return { events, players, unknownCount: events.filter(e => e.kind === 'unknown').length, cardIds, cardIdsSeen };
 }
 
 /** Who took the first turn: the first turn header, or the setup line where a player chose to go first or second. */
