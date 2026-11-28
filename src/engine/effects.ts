@@ -1,7 +1,7 @@
 // Card effects the policy can simulate, recognised from card text. Each helper returns null/false when the
 // card doesn't have the effect, so unknown cards fall through to "the engine can't simulate this".
 import type { Mon } from './game';
-import { pokemon, trainer, energyType, type TypeLetter } from './cards';
+import { pokemon, trainer, lookup, energyType, type TypeLetter } from './cards';
 
 const TYPE_LETTER: Record<string, TypeLetter> = {
   grass: 'G', fire: 'R', water: 'W', lightning: 'L', psychic: 'P', fighting: 'F', darkness: 'D', metal: 'M', fairy: 'Y', colorless: 'C',
@@ -171,4 +171,153 @@ export function energyUnits(energies: string[], boost: TypeLetter[] = []): numbe
   let n = 0;
   for (const e of energies) n += boost.length && /^basic /i.test(e) && boost.includes(energyType(e)) ? 2 : 1;
   return n;
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// Phase 2b: attached cards (Tools, Special Energy) and turn-long effects that change HP, damage and Retreat Cost.
+// ---------------------------------------------------------------------------------------------------------
+
+/** Pokemon ex, V, VSTAR, VMAX and Radiant Pokemon have Rule Boxes. */
+export const hasRuleBox = (name: string) => /\bex\b|\bEX\b|\bV\b|\bVSTAR\b|\bVMAX\b|\bGX\b|^Radiant /.test(name);
+const isEx = (name: string) => /\bex\b/.test(name);
+const isV = (name: string) => /\bV\b|\bVSTAR\b|\bVMAX\b/.test(name);
+
+/** Does this Pokemon belong to the class a card names ("the Grass Pokemon", "the Basic Pokemon", "the Hop's Pokemon",
+ *  "the Pikachu ex")? Classes the card data doesn't record (Ancient, Future) never match. */
+function inClass(q: string, m: Mon): boolean {
+  q = q.trim();
+  if (!q) return true;
+  const c = pokemon(m.name);
+  if (/^basic$/i.test(q)) return c?.st === 0;
+  const t = TYPE_LETTER[q.toLowerCase()];
+  if (t) return !!c?.ty.includes(t);
+  if (/^poisoned$/i.test(q)) return m.status === 'Poisoned';
+  if (/'s$/.test(q)) return m.name.startsWith(`${q} `);
+  return m.name.toLowerCase() === q.toLowerCase();
+}
+
+const cardText = (name: string) => (lookup(name) as { t?: string } | undefined)?.t?.replace(/\s+/g, ' ') ?? '';
+const attached = (m: Mon) => [...m.tools, ...m.energy];
+// The class is at most two words ("Grass", "Hop's", "Pikachu ex"), so "The attacks of the Pokemon ..." doesn't capture "attacks of the".
+const ATTACHED_TO = String.raw`\bthe ((?:(?!the\b|of\b|attacks\b)[\w']+ ){0,2}?)(?:Pok[eé]mon )?this card is attached to`;
+
+/** Extra HP from attached cards ("The Pokemon this card is attached to gets +100 HP", Hero's Cape, Growing Grass Energy). */
+export function hpBonus(m: Mon): number {
+  let n = 0;
+  for (const c of attached(m)) {
+    const r = cardText(c).match(new RegExp(`${ATTACHED_TO} gets \\+(\\d+) HP`, 'i'));
+    if (r && inClass(r[1], m)) n += +r[2];
+  }
+  return n;
+}
+
+/** How a Tool lowers its Pokemon's Retreat Cost (Air Balloon: 2 less; Rescue Board: 1 less, none at 30 HP or less). */
+export function retreatTools(m: Mon): { less: number; free: boolean; freeAtHp?: number } {
+  const out = { less: 0, free: false, freeAtHp: undefined as number | undefined };
+  for (const c of m.tools) {
+    const t = cardText(c);
+    const less = t.match(new RegExp(`The Retreat Cost of ${ATTACHED_TO} is ((?:Colorless)+) less`, 'i'));
+    if (less && inClass(less[1], m)) out.less += less[2].length / 'Colorless'.length;
+    const free = t.match(new RegExp(`${ATTACHED_TO} has no Retreat Cost`, 'i'));
+    if (free && inClass(free[1], m)) out.free = true;
+    const at = t.match(/If that Pok[eé]mon's remaining HP is (\d+) or less, it has no Retreat Cost/i);
+    if (at) out.freeAtHp = +at[1];
+  }
+  return out;
+}
+
+/** A Tool that only changes Retreat Cost (worth attaching just before retreating). */
+export const isRetreatTool = (card: string) => trainer(card)?.k === 'Pokémon Tool' && /Retreat Cost of the Pok[eé]mon this card is attached to/i.test(cardText(card));
+
+/** "do N more damage to your opponent's Active Pokemon (ex / V)" before Weakness and Resistance. */
+export interface DamageBoost {
+  card: string;
+  amount: number;
+  /** The attacking Pokemon's class ("Fighting", "Lightning"), if the card names one. */
+  who?: string;
+  noRuleBox?: boolean;
+  vs: 'any' | 'ex' | 'V' | 'exOrV';
+  /** Defiance Band: only while the attacker's side has more Prize cards left. */
+  behind?: boolean;
+}
+
+const VS = String.raw`do (\d+) more damage to your opponent's Active Pok[eé]mon( ex and Active Pok[eé]mon V| ex| V)? \(before applying Weakness`;
+const vsOf = (s?: string): DamageBoost['vs'] => (!s ? 'any' : /and/.test(s) ? 'exOrV' : /ex/.test(s) ? 'ex' : 'V');
+
+/** Damage boosts from a Pokemon's attached Tools and Special Energy (Brave Bangle, Maximum Belt, Defiance Band...). */
+export function attachedBoosts(m: Mon): DamageBoost[] {
+  const out: DamageBoost[] = [];
+  for (const c of attached(m)) {
+    const t = cardText(c);
+    // "the X Pokemon this card is attached to [doesn't have a Rule Box, the attacks it uses | cost C less and] do N more damage"
+    const r = t.match(new RegExp(`${ATTACHED_TO}(?: doesn't have a Rule Box, the attacks it uses| has no Retreat Cost, and the attacks it uses| cost \\w+ less and)? ${VS}`, 'i'));
+    if (!r) continue;
+    out.push({
+      card: c, amount: +r[2], who: r[1].trim() || undefined, vs: vsOf(r[3]),
+      noRuleBox: /doesn't have a Rule Box/i.test(t) || undefined,
+      behind: /If you have more Prize cards remaining than your opponent/i.test(t) || undefined,
+    });
+  }
+  return out;
+}
+
+/** Supporters and Items that boost this turn's attacks (Black Belt's Training, Kieran's second option, Premium Power Pro).
+ *  lastCard: Gladion's Final Battle needs to be the last card in your hand, which the engine can't check. */
+export function turnBoost(card: string): (DamageBoost & { lastCard?: boolean }) | null {
+  const t = cardText(card);
+  if (!trainer(card)) return null;
+  const r = t.match(new RegExp(`During this turn, attacks used by your ([\\w' ]*?)\\s*Pok[eé]mon( that don't have a Rule Box)? ${VS}`, 'i'));
+  if (!r) return null;
+  return {
+    card, amount: +r[3], who: r[1].trim() || undefined, vs: vsOf(r[4]), noRuleBox: !!r[2] || undefined,
+    lastCard: /only when it is the last card in your hand/i.test(t) || undefined,
+  };
+}
+
+/** Kieran: "Choose 1: switch ... or the damage boost". */
+export const choiceSwitchOrBoost = (card: string) => /^Choose 1:.*Switch your Active Pok[eé]mon/i.test(cardText(card)) && !!turnBoost(card);
+
+/** Total boost for this attacker hitting this defender. attackerBehind: the attacker's side has more Prize cards left. */
+export function boostDamage(boosts: DamageBoost[], attacker: Mon, defender: Mon | undefined, attackerBehind: boolean): number {
+  let n = 0;
+  for (const b of boosts) {
+    if (b.who && !inClass(b.who, attacker)) continue;
+    if (b.noRuleBox && hasRuleBox(attacker.name)) continue;
+    if (b.behind && !attackerBehind) continue;
+    if (b.vs !== 'any') {
+      if (!defender) continue;
+      const ok = b.vs === 'ex' ? isEx(defender.name) : b.vs === 'V' ? isV(defender.name) : isEx(defender.name) || isV(defender.name);
+      if (!ok) continue;
+    }
+    n += b.amount;
+  }
+  return n;
+}
+
+/** Crispin: "Search your deck for up to 2 Basic Energy cards of different types ... put 1 of them into your hand. Attach the other". */
+export const energySearchSupporter = (card: string) =>
+  trainer(card)?.k === 'Supporter' && /Search your deck for up to 2 Basic Energy cards of different types.*put 1 of them into your hand\. Attach the other to 1 of your Pok[eé]mon/i.test(cardText(card));
+
+/** "Put this Pokemon and all attached cards into your hand" (Tuck Tail): 'must', or 'may' (Shadowy Wind). */
+export function returnsToHand(text: string | undefined): 'must' | 'may' | null {
+  const m = (text ?? '').match(/(You may )?put this Pok[eé]mon and all attached cards into your hand/i);
+  return m ? (m[1] ? 'may' : 'must') : null;
+}
+
+/** "If Festival Grounds is in play, this Pokemon may use an attack it has twice" (Festival Lead). */
+export function attacksTwice(name: string, stadium: Stadium): boolean {
+  if (!stadium || !abilitiesOn(name, stadium)) return false;
+  for (const a of pokemon(name)?.ab ?? []) {
+    const m = a.t.match(/If (.+?) is in play, this Pok[eé]mon may use an attack it has twice/i);
+    if (m && m[1].toLowerCase() === stadium.name.toLowerCase()) return true;
+  }
+  return false;
+}
+
+/** Would attaching this Tool to this Pokemon change its HP or its damage (it has no Tool yet: 1 per Pokemon, rulebook p. 44)? */
+export function toolHelps(card: string, m: Mon): boolean {
+  if (trainer(card)?.k !== 'Pokémon Tool' || m.tools.length) return false;
+  const t = { ...m, tools: [card] };
+  if (hpBonus(t) > hpBonus(m)) return true;
+  return attachedBoosts(t).some(b => b.card === card && (!b.who || inClass(b.who, t)) && !(b.noRuleBox && hasRuleBox(t.name)));
 }

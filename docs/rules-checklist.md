@@ -8,7 +8,9 @@ rulebook, whose Mega Evolution section only covers the older XY-era Pokémon-EX.
 |---|---|---|---|
 | The player who goes first can't attack on their first turn. | 13 | `canAttack: !first` in `reviewGame` | Tested |
 | The player who goes first can't play a Supporter on their first turn. | 12 | `canSupporter: !first` | Tested |
-| One Supporter, one Stadium and one manual Energy attachment per turn. | 11–12 | One attach option per line; a gust or disruption Supporter only when no other Supporter is used | Covered |
+| One Supporter, one Stadium and one manual Energy attachment per turn. | 11–12 | One attach option per line. A line plays at most one Supporter (gust, disruption, Kieran, damage boost or Crispin); Crispin's second Energy goes to the hand | Tested (`policy-2b.test.ts`; fixed: Kieran used to count as a free Switch card) |
+| Each Pokémon can have only 1 Pokémon Tool attached at a time. | 44 | `toolHelps` and the Air Balloon retreat step only use a Pokémon with no Tool | Tested (`policy-2b.test.ts`) |
+| Damage effects from Trainer cards and other effects are added before Weakness and Resistance. Stop if the base damage is 0. | 20 | `dbDamage` adds `boostDamage` (Tools, Special Energy, this turn's Trainers) only when the damage is above 0 | Tested (`policy-2b.test.ts`) |
 | A player can't evolve on their own first turn, and a Pokémon can't evolve on its first turn in play. | 12 | `ownTurn > 1`, `enteredTurn < seq` | Tested |
 | Retreat once per turn by discarding Energy equal to the Retreat Cost. Asleep or Paralyzed Pokémon can't retreat. | 12 | Retreat branch in `generate`. Switch cards and switching Abilities still work. | Tested (fixed: the engine used to retreat Asleep/Paralyzed Pokémon) |
 | Going to the Bench removes Special Conditions. | 12 | Status cleared on switch and retreat | Covered |

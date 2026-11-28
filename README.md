@@ -44,4 +44,6 @@ missed-KO overrides, and the opponent's gust threat as a probability. The best f
 are then re-ranked by a short look-ahead: the opponent's best reply, the user's best follow-up attack, and how
 exposed that attacker is afterwards. Turns where the user did something the engine can't simulate, and it found
 nothing better, are marked Unrated instead of Best. Card effects the engine simulates from card text live in
-`src/engine/effects.ts`. See `docs/` and the header of `src/engine/policy.ts`.
+`src/engine/effects.ts`: Tools and Special Energy that change HP, damage or Retreat Cost (for both players), damage-boost
+Supporters and Items, Crispin, return-to-hand attacks and Festival Lead among them. The header of `src/engine/policy.ts`
+lists what isn't simulated yet. See `docs/`.

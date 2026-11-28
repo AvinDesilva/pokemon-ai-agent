@@ -3,7 +3,7 @@
 import type { ParsedLog } from './parser';
 import type { Snapshot, Mon } from './game';
 import { pokemon, canPay, type PokemonCard, type Attack, type TypeLetter } from './cards';
-import { energyUnits, exactCounterKO } from './effects';
+import { energyUnits, exactCounterKO, hpBonus, retreatTools, attachedBoosts, boostDamage, type DamageBoost } from './effects';
 
 export interface AttackInfo { name: string; damages: number[]; energyAtUse: number[] }
 
@@ -74,9 +74,15 @@ export function hpEstimate(k: Knowledge, name: string): { hp: number; known: 'ex
   return { hp, known: m.hpUpper !== undefined || m.hpLower > 0 ? 'bounded' : 'guess' };
 }
 
+/** HP including attached cards (Hero's Cape, Growing Grass Energy). */
+export function maxHp(k: Knowledge, mon: Mon): number {
+  return hpEstimate(k, mon.name).hp + hpBonus(mon);
+}
+
 export function koChance(k: Knowledge, mon: Mon, dmg: number): number {
   if (dmg <= 0) return 0;
-  const total = mon.damage + dmg;
+  // Extra HP from attached cards counts as damage already absorbed; log-learned HP bounds stay as observed.
+  const total = mon.damage + dmg - hpBonus(mon);
   const { hp, known } = hpEstimate(k, mon.name);
   if (known === 'exact') return total >= hp ? 1 : 0;
   const m = k.mons[mon.name];
@@ -88,7 +94,12 @@ export function koChance(k: Knowledge, mon: Mon, dmg: number): number {
 
 /** myBoost / oppBoost: Energy types that count double on the attacker's / defender's side (Wild Growth). */
 /** attackerTaken / defenderTaken: Prize cards each side has taken so far ("for each Prize card your opponent has taken"). */
-export interface AttackCtx { defender?: Mon; myBench?: number; oppBench?: number; myBoost?: TypeLetter[]; oppBoost?: TypeLetter[]; attackerTaken?: number; defenderTaken?: number }
+/** turn: this turn's damage boosts from Supporters and Items (Black Belt's Training). twice: the attacker may attack twice
+ *  (Festival Lead); the damage is then doubled on the same target, an approximation used for look-ahead replies. */
+export interface AttackCtx {
+  defender?: Mon; myBench?: number; oppBench?: number; myBoost?: TypeLetter[]; oppBoost?: TypeLetter[]; attackerTaken?: number; defenderTaken?: number;
+  turn?: DamageBoost[]; twice?: boolean;
+}
 
 /** Damage used for an attack whose effect is a Knock Out (Terminal Period): large enough that koChance is 1. */
 export const KO_DAMAGE = 9999;
@@ -120,6 +131,11 @@ function dbDamage(card: PokemonCard, a: Attack, me: Mon, ctx: AttackCtx): number
     // An unknown count on a "+" attack: assume the base damage (still apply Weakness below).
     dmg = count === null ? base : a.d.endsWith('+') ? base + n * count : n * count;
   }
+  // Boosts from Tools, Special Energy and this turn's Trainer cards, before Weakness (rulebook p. 20: none if the damage is 0).
+  if (dmg > 0) {
+    const behind = (ctx.attackerTaken ?? 0) < (ctx.defenderTaken ?? 0);
+    dmg += boostDamage([...attachedBoosts(me), ...(ctx.turn ?? [])], me, ctx.defender, behind);
+  }
   // Weakness / resistance on the defender
   const def = ctx.defender ? pokemon(ctx.defender.name) : undefined;
   if (def?.w && card.ty.includes(def.w)) dmg *= 2;
@@ -146,6 +162,7 @@ export function bestAttack(k: Knowledge, mon: Mon, ctx: AttackCtx = {}): Planned
       const seen = k.mons[mon.name]?.attacks[a.n];
       if (d === null && seen?.damages.length) d = Math.max(...seen.damages);
       if (d === null || d <= 0) continue;
+      if (ctx.twice) d *= 2;
       if (!best || d > best.damage) best = { name: a.n, damage: d, cost: a.c.length, fromDb: true, text: a.t };
     }
     return best;
@@ -180,6 +197,14 @@ export function retreatCost(k: Knowledge, name: string): number {
   const c = pokemon(name);
   if (c) return c.rc;
   return k.mons[name]?.retreatFree ? 0 : 1; // GUESS when not in the database
+}
+
+/** Retreat Cost of this Pokemon in play, after its Tool (Air Balloon, Rescue Board). */
+export function retreatFor(k: Knowledge, mon: Mon): number {
+  const t = retreatTools(mon);
+  if (t.free) return 0;
+  if (t.freeAtHp !== undefined && maxHp(k, mon) - mon.damage <= t.freeAtHp) return 0;
+  return Math.max(0, retreatCost(k, mon.name) - t.less);
 }
 
 export function buildKnowledge(parsed: ParsedLog, snaps: Snapshot[]): Knowledge {
