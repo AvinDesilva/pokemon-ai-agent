@@ -61,6 +61,8 @@ function PasteScreen({ onAnalyze, onSave, onLibrary, libraryCount, initialLog, i
     <main className="paste">
       {account}
       {notice && <p className="callout paste-note" role="status">{notice}</p>}
+      {/* index.html repeats this name and tagline (its meta description and static placeholder, which Google's
+          verification reads): change them there too. */}
       <header className="hero">
         <div className="logo" aria-hidden>◐</div>
         <h1>Battle Review</h1>
