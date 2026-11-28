@@ -87,6 +87,85 @@ export function boostedTypes(board: Mon[], stadium: Stadium): TypeLetter[] {
   return out;
 }
 
+/** "If this Pokemon has any X Energy attached, you may move up to N damage counters from 1 of your Pokemon to 1 of
+ *  your opponent's Pokemon" (Munkidori's Adrena-Brain). */
+export function counterMove(name: string): { count: number; needType?: TypeLetter; ability: string } | null {
+  for (const a of pokemon(name)?.ab ?? []) {
+    const m = a.t.match(/move up to (\d+) damage counters? from 1 of your Pok[eé]mon to 1 of your opponent's Pok[eé]mon/i);
+    if (!m) continue;
+    const need = a.t.match(/if this Pok[eé]mon has any (\w+) Energy attached/i);
+    return { count: +m[1], needType: need ? TYPE_LETTER[need[1].toLowerCase()] : undefined, ability: a.n };
+  }
+  return null;
+}
+
+/** "If your opponent's Active Pokemon has exactly N damage counters on it, that Pokemon is Knocked Out" (Terminal Period),
+ *  or "Knock Out 1 of your opponent's Pokemon that has exactly N damage counters on it" (Euclase). */
+export function exactCounterKO(text: string | undefined): { n: number; any: boolean } | null {
+  if (!text) return null;
+  const a = text.match(/Active Pok[eé]mon has exactly (\d+) damage counters on it, that Pok[eé]mon is Knocked Out/i);
+  if (a) return { n: +a[1], any: false };
+  const b = text.match(/Knock Out 1 of your opponent's Pok[eé]mon that has exactly (\d+) damage counters on it/i);
+  return b ? { n: +b[1], any: true } : null;
+}
+
+/** "Switch 1 of your Benched X Pokemon, except any Y, with your Active Pokemon. If you do, the new Active Pokemon is now Z"
+ *  (Pecharunt ex's Subjugating Chains). */
+export function abilitySwitch(name: string): { type?: TypeLetter; except?: string; status?: string; ability: string } | null {
+  for (const a of pokemon(name)?.ab ?? []) {
+    const m = a.t.match(/switch 1 of your Benched (?:(\w+) )?Pok[eé]mon(?:, except any ([^,]+),)? with your Active Pok[eé]mon/i);
+    if (!m) continue;
+    const st = a.t.match(/the new Active Pok[eé]mon is now (\w+)/i);
+    return { type: m[1] ? TYPE_LETTER[m[1].toLowerCase()] : undefined, except: m[2]?.trim(), status: st?.[1], ability: a.n };
+  }
+  return null;
+}
+
+/** "Heal N damage from your Active Pokemon (that has M or more Energy attached)" (Jumbo Ice Cream). */
+export function healItem(card: string): { amount: number; minEnergy: number } | null {
+  const m = (trainer(card)?.t ?? '').match(/^Heal (\d+) damage from your Active Pok[eé]mon(?: that has (\d+) or more Energy attached)?/i);
+  return m ? { amount: +m[1], minEnergy: m[2] ? +m[2] : 0 } : null;
+}
+
+export interface Disruption {
+  card: string;
+  /** Opponent's hand size afterwards; 'prizes' = one card per remaining Prize card (Iono). */
+  to: number | 'prizes';
+  /** True when the new hand is random (shuffled and redrawn); false when the opponent chooses what to keep. */
+  random: boolean;
+  /** The user's own hand is shuffled away too. */
+  selfShuffle: boolean;
+  maxOppPrizes?: number;
+  needKoLastTurn?: boolean;
+}
+
+/** Trainer cards that shrink or refresh the opponent's hand (Xerosic's Machinations, Special Red Card, Judge, Iono...). */
+export function handDisruption(card: string): Disruption | null {
+  const t = (trainer(card)?.t ?? '').replace(/\s+/g, ' ');
+  if (!t) return null;
+  const cond = {
+    maxOppPrizes: (m => (m ? +m[1] : undefined))(t.match(/only if your opponent has (\d+) or fewer Prize cards remaining/i)),
+    needKoLastTurn: /only if any of your (?:[\w' ]+ )?Pok[eé]mon were Knocked Out during your opponent's last turn/i.test(t) || undefined,
+  };
+  let m = t.match(/(Your opponent|Each player) discards cards from their hand until they have (\d+) cards/i);
+  if (m) return { card, to: +m[2], random: false, selfShuffle: false, ...cond };
+  m = t.match(/Your opponent shuffles their hand (?:and puts it on the bottom of their deck|into their deck)\..*?they draw (\d+) cards/i);
+  if (m) return { card, to: +m[1], random: true, selfShuffle: false, ...cond };
+  m = t.match(/Each player shuffles their hand into their deck and draws (\d+) cards/i);
+  if (m) return { card, to: +m[1], random: true, selfShuffle: true, ...cond };
+  m = t.match(/Each player shuffles their hand into their deck\. Then, you draw \d+ cards, and your opponent draws (\d+) cards/i);
+  if (m) return { card, to: +m[1], random: true, selfShuffle: true, ...cond };
+  if (/Each player shuffles their hand and puts it on the bottom of their deck.*draws a card for each of their remaining Prize cards/i.test(t)) {
+    return { card, to: 'prizes', random: true, selfShuffle: true, ...cond };
+  }
+  m = t.match(/Each player shuffles their hand and puts it on the bottom of their deck.*If heads, that player draws (\d+) cards\. If tails, they draw (\d+) cards/i);
+  if (m) return { card, to: Math.floor((+m[1] + +m[2]) / 2), random: true, selfShuffle: true, ...cond };
+  return null;
+}
+
+/** An attack that makes the opponent reveal their hand and lets you discard a card from it (Claw of Darkness). */
+export const attackDiscardsFromHand = (text: string | undefined) => /reveals their hand, and you discard (?:a|1) card/i.test(text ?? '');
+
 /** Energy this Pokemon provides, counting boosted Basic Energy twice. */
 export function energyUnits(energies: string[], boost: TypeLetter[] = []): number {
   let n = 0;

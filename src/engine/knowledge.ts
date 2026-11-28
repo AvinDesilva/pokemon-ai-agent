@@ -3,7 +3,7 @@
 import type { ParsedLog } from './parser';
 import type { Snapshot, Mon } from './game';
 import { pokemon, canPay, type PokemonCard, type Attack, type TypeLetter } from './cards';
-import { energyUnits } from './effects';
+import { energyUnits, exactCounterKO } from './effects';
 
 export interface AttackInfo { name: string; damages: number[]; energyAtUse: number[] }
 
@@ -87,7 +87,11 @@ export function koChance(k: Knowledge, mon: Mon, dmg: number): number {
 }
 
 /** myBoost / oppBoost: Energy types that count double on the attacker's / defender's side (Wild Growth). */
-export interface AttackCtx { defender?: Mon; myBench?: number; oppBench?: number; myBoost?: TypeLetter[]; oppBoost?: TypeLetter[] }
+/** attackerTaken / defenderTaken: Prize cards each side has taken so far ("for each Prize card your opponent has taken"). */
+export interface AttackCtx { defender?: Mon; myBench?: number; oppBench?: number; myBoost?: TypeLetter[]; oppBoost?: TypeLetter[]; attackerTaken?: number; defenderTaken?: number }
+
+/** Damage used for an attack whose effect is a Knock Out (Terminal Period): large enough that koChance is 1. */
+export const KO_DAMAGE = 9999;
 
 /** Damage of a database attack, handling the common "+N for each ..." patterns. Null if we can't tell. */
 function dbDamage(card: PokemonCard, a: Attack, me: Mon, ctx: AttackCtx): number | null {
@@ -109,18 +113,22 @@ function dbDamage(card: PokemonCard, a: Attack, me: Mon, ctx: AttackCtx): number
     else if (/damage counter on this pok/.test(t)) count = me.damage / 10;
     else if (/your benched pok/.test(t)) count = ctx.myBench ?? 0;
     else if (/your opponent's benched pok/.test(t)) count = ctx.oppBench ?? 0;
+    else if (/prize cards? your opponent has taken/.test(t)) count = ctx.defenderTaken ?? null;
+    else if (/prize cards? you have taken/.test(t)) count = ctx.attackerTaken ?? null;
     else if (/prize card/.test(t)) count = null;
-    if (count === null) return a.d.endsWith('+') ? base : null;
-    dmg = a.d.endsWith('+') ? base + n * count : n * count;
+    if (count === null && !a.d.endsWith('+')) return null;
+    // An unknown count on a "+" attack: assume the base damage (still apply Weakness below).
+    dmg = count === null ? base : a.d.endsWith('+') ? base + n * count : n * count;
   }
   // Weakness / resistance on the defender
   const def = ctx.defender ? pokemon(ctx.defender.name) : undefined;
   if (def?.w && card.ty.includes(def.w)) dmg *= 2;
-  if (def?.r && card.ty.includes(def.r[0])) dmg = Math.max(0, dmg - def.r[1]);
+  if (def?.r && card.ty.includes(def.r[0])) dmg = Math.max(0, dmg - Math.abs(def.r[1])); // stored as -30
   return dmg;
 }
 
-export interface PlannedAttack { name: string; damage: number; cost: number; fromDb: boolean }
+/** ko: 'exact' when the attack Knocks Out by its effect (exactly N damage counters) rather than by damage. */
+export interface PlannedAttack { name: string; damage: number; cost: number; fromDb: boolean; ko?: 'exact'; text?: string }
 
 /** Best attack this Pokemon can pay for right now (database first, then attacks seen in the log). */
 export function bestAttack(k: Knowledge, mon: Mon, ctx: AttackCtx = {}): PlannedAttack | null {
@@ -129,11 +137,16 @@ export function bestAttack(k: Knowledge, mon: Mon, ctx: AttackCtx = {}): Planned
   if (c) {
     for (const a of c.at) {
       if (!canPay(a.c, mon.energy, ctx.myBoost)) continue;
+      const exact = exactCounterKO(a.t);
+      if (exact && ctx.defender && ctx.defender.damage === exact.n * 10) {
+        if (!best || KO_DAMAGE > best.damage) best = { name: a.n, damage: KO_DAMAGE, cost: a.c.length, fromDb: true, ko: 'exact', text: a.t };
+        continue;
+      }
       let d = dbDamage(c, a, mon, ctx);
       const seen = k.mons[mon.name]?.attacks[a.n];
       if (d === null && seen?.damages.length) d = Math.max(...seen.damages);
       if (d === null || d <= 0) continue;
-      if (!best || d > best.damage) best = { name: a.n, damage: d, cost: a.c.length, fromDb: true };
+      if (!best || d > best.damage) best = { name: a.n, damage: d, cost: a.c.length, fromDb: true, text: a.t };
     }
     return best;
   }

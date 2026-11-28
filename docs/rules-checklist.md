@@ -1,0 +1,25 @@
+# Rules checklist
+
+Source: *Pokémon Trading Card Game Rules*, Mega Evolution—Delta Reign web rulebook (2026, 45 pages). It replaces the 2023 Paradox Rift
+rulebook, whose Mega Evolution section only covers the older XY-era Pokémon-EX. Rules below are paraphrased. Page numbers are PDF pages.
+"Tested" points to [`src/engine/__tests__/rules.test.ts`](../src/engine/__tests__/rules.test.ts) unless noted.
+
+| Rule | Page | Engine | Status |
+|---|---|---|---|
+| The player who goes first can't attack on their first turn. | 13 | `canAttack: !first` in `reviewGame` | Tested |
+| The player who goes first can't play a Supporter on their first turn. | 12 | `canSupporter: !first` | Tested |
+| One Supporter, one Stadium and one manual Energy attachment per turn. | 11–12 | One attach option per line; a gust or disruption Supporter only when no other Supporter is used | Covered |
+| A player can't evolve on their own first turn, and a Pokémon can't evolve on its first turn in play. | 12 | `ownTurn > 1`, `enteredTurn < seq` | Tested |
+| Retreat once per turn by discarding Energy equal to the Retreat Cost. Asleep or Paralyzed Pokémon can't retreat. | 12 | Retreat branch in `generate`. Switch cards and switching Abilities still work. | Tested (fixed: the engine used to retreat Asleep/Paralyzed Pokémon) |
+| Going to the Bench removes Special Conditions. | 12 | Status cleared on switch and retreat | Covered |
+| Damage order: base damage, then attack effects, then Weakness, then Resistance, then effects on the defender. | 20 | `dbDamage` | Tested (fixed: Resistance was stored as −30 and subtracted, so it *added* 30) |
+| Placed damage counters ignore Weakness and Resistance. | 20 | Adrena-Brain moves counters directly | Covered (`policy-absol.test.ts`) |
+| "Up to X" on Abilities and Trainers means at least 1. On attacks it can be 0. | 21 | Adrena-Brain always moves ≥ 1 when used | Covered |
+| Pokémon Checkup order is Poisoned, Burned, Asleep, Paralyzed. Poison places 1 counter. Burn places 2, then flip to recover. | 15–16 | `checkup()` on every simulated end-of-turn board | Tested. Not modelled: Knock Outs from Checkup damage. |
+| Confused: flip before attacking; on tails the attack fails and the Pokémon takes 3 counters. | 16 | `statusOdds` gives 0.5 | The 3 self-counters aren't modelled |
+| Mega Evolution Pokémon ex give up 3 Prize cards. They can be Basic, Stage 1 or Stage 2, with no special rules. | 24 | `prizeValue` uses the card data's `pv` (fallback: names `Mega … ex` count 3) | Tested |
+| Pokémon ex give up 2 Prize cards, including Tera Pokémon ex. | 28 | `pv` | Tested |
+| A deck holds at most 1 ACE SPEC card in total. | 26 | Not used by the engine (deck building) | — |
+| Legendary Stadiums are two halves that are played together and count as one card in play. | 23 | `abilitiesOn` reads e.g. Legendary Pyroduct's text | Covered |
+| You win by taking your last Prize card, or when the opponent can't replace a Knocked Out Active. If both win at once, play a tiebreaker game: 6 Prize cards, and the first to take a Prize wins. This replaces Sudden Death. | 21 | Win when Prize cards reach 0 | The other win condition and tiebreakers aren't modelled |
+| You lose if you can't draw at the start of your turn. | 21 | — | Not modelled |

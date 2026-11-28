@@ -1,7 +1,11 @@
 import { it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { bestAttack, type Knowledge } from '../knowledge';
-import { boostedTypes, deckAttach, moveEnergy, freeRetreat, abilitiesOn } from '../effects';
+import {
+  boostedTypes, deckAttach, moveEnergy, freeRetreat, abilitiesOn,
+  counterMove, exactCounterKO, abilitySwitch, healItem, handDisruption, attackDiscardsFromHand,
+} from '../effects';
+import { pokemon } from '../cards';
 import { parseLog } from '../parser';
 import { replay, inferHiddenHand, type Mon } from '../game';
 
@@ -23,6 +27,21 @@ it('matches the damage TCG Live printed, with Wild Growth doubling Grass Energy'
   expect(bestAttack(k, mon('Mega Audino ex', [P, P, P]), { defender: mon('Teal Mask Ogerpon ex', [G, G]), oppBoost: boost })?.damage).toBe(340);
   // "9 attached Energy ... Total damage: 300"
   expect(bestAttack(k, mon('Teal Mask Ogerpon ex', [G, G, G]), { defender: mon('Mega Audino ex', [P, P, P]), myBoost: boost })?.damage).toBe(300);
+});
+
+it('reads the Mega Absol deck effects from card text', () => {
+  expect(counterMove('Munkidori')).toEqual({ count: 3, needType: 'D', ability: 'Adrena-Brain' });
+  expect(exactCounterKO(pokemon('Mega Absol ex')!.at.find(a => a.n === 'Terminal Period')!.t)).toEqual({ n: 6, any: false });
+  expect(abilitySwitch('Pecharunt ex')).toEqual({ type: 'D', except: 'Pecharunt ex', status: 'Poisoned', ability: 'Subjugating Chains' });
+  expect(healItem('Jumbo Ice Cream')).toEqual({ amount: 80, minEnergy: 3 });
+  expect(handDisruption("Xerosic's Machinations")).toMatchObject({ to: 3, random: false, selfShuffle: false });
+  expect(handDisruption('Special Red Card')).toMatchObject({ to: 3, random: true, maxOppPrizes: 3 });
+  expect(handDisruption('Judge')).toMatchObject({ to: 4, random: true, selfShuffle: true });
+  expect(handDisruption('Unfair Stamp')).toMatchObject({ to: 2, random: true, needKoLastTurn: true });
+  expect(handDisruption('Iono')).toMatchObject({ to: 'prizes', random: true });
+  expect(handDisruption("Boss's Orders")).toBeNull();
+  expect(attackDiscardsFromHand(pokemon('Mega Absol ex')!.at.find(a => a.n === 'Claw of Darkness')!.t)).toBe(true);
+  expect(counterMove('Mega Absol ex')).toBeNull();
 });
 
 it('reads effects from card text', () => {
