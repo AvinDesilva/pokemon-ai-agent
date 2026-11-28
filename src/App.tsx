@@ -61,8 +61,10 @@ function PasteScreen({ onAnalyze, onSave, onLibrary, libraryCount, initialLog, i
     <main className="paste">
       {account}
       {notice && <p className="callout paste-note" role="status">{notice}</p>}
+      {/* index.html repeats this name and tagline (its meta description and static placeholder, which Google's
+          verification reads): change them there too. */}
       <header className="hero">
-        <div className="logo" aria-hidden>◐</div>
+        <img className="logo" src={`${import.meta.env.BASE_URL}logo.png`} alt="" width={48} height={48} />
         <h1>Battle Review</h1>
         <p>Paste a battle log from Pokémon TCG Live to replay the game, see what your opponent showed, and find the turns where a better line existed.</p>
       </header>
@@ -91,6 +93,7 @@ function PasteScreen({ onAnalyze, onSave, onLibrary, libraryCount, initialLog, i
       </div>
       <p className="muted small center">
         {signedIn ? 'Games you review are saved to your account, where only you can see them.' : 'Everything runs in your browser. Nothing is uploaded.'}
+        {' '}<a href={`${import.meta.env.BASE_URL}privacy.html`}>Privacy policy</a>
       </p>
       <details className="muted small center licence">
         <summary>Card data: TCGdex, MIT License</summary>

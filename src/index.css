@@ -54,7 +54,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 /* Paste screen */
 .paste { padding: 28px 18px 40px; display: flex; flex-direction: column; gap: 16px; }
 .hero { text-align: center; }
-.hero .logo { font-size: 34px; color: var(--accent); }
+.hero .logo { display: block; margin: 0 auto; border-radius: 10px; }
 .hero h1 { margin: 4px 0 6px; font-size: 26px; letter-spacing: -.02em; }
 .hero p { margin: 0; color: var(--muted); }
 .field { display: flex; flex-direction: column; gap: 6px; font-weight: 600; }
