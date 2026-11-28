@@ -1,5 +1,5 @@
 import { parseLog, detectUser, type ParsedLog } from './parser';
-import { replay, type Snapshot } from './game';
+import { replay, inferHiddenHand, type Snapshot } from './game';
 import { buildKnowledge, archetype, type Knowledge } from './knowledge';
 import { reviewGame, type TurnReview } from './policy';
 import { parseDecklist, deckSearchEvents, type DeckEntry } from './prizes';
@@ -14,6 +14,8 @@ export interface Analysis {
   userDeck: string;
   oppDeck: string;
   reviews: TurnReview[];
+  /** hidden[i]: cards in the user's hand at snapshot i that the log only names later (e.g. the hand kept after mulligans). */
+  hidden: string[][];
   searches: number[];
   deck: DeckEntry[];
   accuracy: number | null;
@@ -38,7 +40,7 @@ export function analyze(log: string, decklist: string, swap = false): Analysis |
     parsed, snaps, k, user, opponent, confidence: det.confidence,
     userDeck: archetype(parsed, k, user, last.sides[user].seen),
     oppDeck: archetype(parsed, k, opponent, last.sides[opponent].seen),
-    reviews, searches: deckSearchEvents(parsed, user), deck: decklist.trim() ? parseDecklist(decklist) : [],
+    reviews, hidden: inferHiddenHand(parsed, snaps, user), searches: deckSearchEvents(parsed, user), deck: decklist.trim() ? parseDecklist(decklist) : [],
     accuracy, winner: last.winner,
   };
 }

@@ -142,6 +142,39 @@ export function ReviewCard({ r, showEngine, onToggle, onJumpEnd }: { r: TurnRevi
 }
 
 /** showLabel: false hides the engine's label for that turn (blind labeling). */
+/** The user's hand at this point: cards the log names, cards only revealed later, and the rest face down. */
+export function HandView({ side, inferred, a }: { side: Side; inferred: string[]; a: Analysis }) {
+  const unknown = Math.max(0, side.handUnknown - inferred.length);
+  const rows: [string, number, boolean][] = [];
+  const add = (names: string[], later: boolean) => {
+    const counts: Record<string, number> = {};
+    for (const n of names) counts[n] = (counts[n] ?? 0) + 1;
+    for (const [n, c] of Object.entries(counts)) rows.push([n, c, later]);
+  };
+  add(side.handKnown, false);
+  add(inferred.slice(0, side.handUnknown), true);
+  const order = { 'Pokémon': 0, Trainer: 1, Energy: 2 };
+  rows.sort((x, y) => order[classify(x[0], a)] - order[classify(y[0], a)] || x[0].localeCompare(y[0]));
+  const total = side.handKnown.length + side.handUnknown;
+  return (
+    <div className="card hand-view" aria-label="Your hand">
+      <div className="card-title">Your hand <span className="muted small">{total} card{total === 1 ? '' : 's'}</span></div>
+      {total === 0 ? <p className="muted small">Empty.</p> : (
+        <ul className="hand-list">
+          {rows.map(([n, c, later]) => (
+            <li key={`${n}-${later}`} className={`hand-card ${classify(n, a).toLowerCase().replace('é', 'e')} ${later ? 'later' : ''}`} title={later ? 'Revealed later in the game' : undefined}>
+              {classify(n, a) === 'Energy' && <span className="pip" style={{ background: energyColor(n) }} />}
+              <span>{n}</span>{c > 1 && <span className="count">×{c}</span>}{later && <span className="later-mark">*</span>}
+            </li>
+          ))}
+          {unknown > 0 && <li className="hand-card unknown">{unknown} unknown</li>}
+        </ul>
+      )}
+      {rows.some(r => r[2]) && <p className="muted small">* Not named by the log here; revealed later in the game.</p>}
+    </div>
+  );
+}
+
 export function MoveList({ a, idx, onJump, showLabel = () => true }: { a: Analysis; idx: number; onJump: (i: number) => void; showLabel?: (seq: number) => boolean }) {
   const groups = useMemo(() => {
     const g: { key: string; title: string; player?: string; seq: number; events: typeof a.parsed.events }[] = [];

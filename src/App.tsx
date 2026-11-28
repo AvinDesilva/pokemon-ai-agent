@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState, useCallback } from 'react';
 import { analyze, type Analysis } from './engine/analyze';
 import { ENGINE_VERSION, type TurnReview } from './engine/policy';
 import { Mat } from './components/Mat';
-import { ReviewCard, MoveList, RevealedCards, PrizePanel, LabelBadge, HumanBadge, LabelCard, CompareCard, type LabelInput } from './components/Panels';
+import { ReviewCard, MoveList, RevealedCards, PrizePanel, LabelBadge, HumanBadge, LabelCard, CompareCard, HandView, type LabelInput } from './components/Panels';
 import { Library } from './components/Library';
 import { Stats } from './components/Stats';
 import { SAMPLE_LOG, SAMPLE_DECKLIST } from './sample/sampleLog';
@@ -115,7 +115,8 @@ function ReviewScreen({ a, onBack, onSwap, onEditDeck, labelMode, onToggleLabel,
   };
   const engineOn = showEngine && !labeling;
   // When showing the engine line, show the board at the start of that turn with the engine's targets marked.
-  const engineSnap = engineOn && review ? a.snaps[review.startEvent + 2] ?? snap : snap;
+  const engineAt = engineOn && review && a.snaps[review.startEvent + 2] ? review.startEvent + 2 : idx + 1;
+  const engineSnap = a.snaps[engineAt];
   const activeNames = ev ? [ev.card, ev.target].filter(Boolean) as string[] : [];
   const result = a.winner ? (a.winner === a.user ? 'Win' : 'Loss') : 'Unfinished';
 
@@ -148,6 +149,8 @@ function ReviewScreen({ a, onBack, onSwap, onEditDeck, labelMode, onToggleLabel,
       </div>
 
       <Mat snap={engineSnap} user={a.user} opponent={a.opponent} k={a.k} activeNames={engineOn ? [] : activeNames} engine={engineOn && review ? review.highlight : null} />
+
+      {engineSnap.sides[a.user] && <HandView side={engineSnap.sides[a.user]} inferred={a.hidden[engineAt] ?? []} a={a} />}
 
       <div className="controls">
         <button className="icon-btn" onClick={() => go(-1)} aria-label="Start">⏮</button>
