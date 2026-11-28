@@ -7,22 +7,29 @@
 //    the turn is "Unrated" rather than "Best": the engine can't claim the turn was right.
 // Card facts (HP, attack costs and damage, weakness, retreat, abilities) come from the card database,
 // with log-learned facts as a fallback. Effects simulated from card text live in effects.ts.
-// Not simulated yet (Phase 2b): Tuck Tail-style "return to hand" attacks, Crispin-style Energy search, Festival Lead
-// (attacking twice), damage-boost Tools/Supporters (Brave Bangle, Kieran, Gladion's Final Battle), HP-boosting Tools and
-// Energy (Hero's Cape, Growing Grass Energy), retreat-reducing Tools (Air Balloon).
+// Phase 2b (simulated, for both players where it applies): HP from attached Tools and Energy (Hero's Cape, Growing Grass
+// Energy), damage boosts from attached cards (Brave Bangle, Maximum Belt, Defiance Band) and from this turn's Trainers
+// (Kieran, Black Belt's Training, Premium Power Pro; Gladion's Final Battle only when the user played it, since the engine
+// can't check it was the last card in hand), retreat-reducing Tools (Air Balloon, Rescue Board), Crispin, "return to hand"
+// attacks (Tuck Tail), and Festival Lead (attacking twice).
+// Not simulated yet: Luxurious Cape (its extra Prize card), Tools for classes the card data doesn't record (Ancient,
+// Future), Tools that act on the opponent's turn (Rocky Helmet, Survival Brace), and Energy searches that end the turn or
+// stop attacks (Misty's Vitality, Geeta). Return-to-hand attacks need a log line the replay reads; until one exists, a
+// turn that used one is marked Unrated.
 
 /** Bump whenever the policy changes, so stored human labels can be compared against the engine they were made with. */
-export const ENGINE_VERSION = 3;
+export const ENGINE_VERSION = 4;
 import type { ParsedLog, LogEvent } from './parser';
 import { type Snapshot, type Side, type Mon, attachSource, inferHiddenHand } from './game';
 import { trainer, pokemon, energyType, canPay, type TypeLetter } from './cards';
 import {
-  type Knowledge, type AttackCtx, prizeValue, koChance, bestAttack, attackCost, hpEstimate,
-  isBasicPokemon, evolvesFrom, basicOf, retreatCost,
+  type Knowledge, type AttackCtx, prizeValue, koChance, bestAttack, attackCost, hpEstimate, maxHp,
+  isBasicPokemon, evolvesFrom, basicOf, retreatFor,
 } from './knowledge';
 import {
-  type Stadium, type Disruption, abilitiesOn, accelAbility, deckAttach, expectedDeckAttach, moveEnergy, freeRetreat, boostedTypes,
+  type Stadium, type Disruption, type DamageBoost, abilitiesOn, accelAbility, deckAttach, expectedDeckAttach, moveEnergy, freeRetreat, boostedTypes,
   counterMove, exactCounterKO, abilitySwitch, healItem, handDisruption, attackDiscardsFromHand, energyUnits,
+  isRetreatTool, toolHelps, turnBoost, boostDamage, energySearchSupporter, returnsToHand, attacksTwice,
 } from './effects';
 
 export type Label = 'Best' | 'Good' | 'Inaccuracy' | 'Mistake' | 'Unrated';
@@ -174,7 +181,7 @@ function lossFrom(opp: SimSide, me: SimSide, c: EvalCtx): Threat {
     const powered = withAttach(a0, mons(opp), c.stadium);
     for (const t of mons(me)) {
       const reach = me.active?.uid === t.uid ? 1 : c.pGust;
-      const ctx = atkCtx(opp, me, t, oppBoost, myBoost);
+      const ctx = { ...atkCtx(opp, me, t, oppBoost, myBoost), twice: attacksTwice(a0.name, c.stadium) };
       const now = bestAttack(c.k, a0, ctx);
       const next = bestAttack(c.k, powered, ctx);
       const p = (atk: typeof now, pe: number) => atk ? act * pe * reach * koChance(c.k, t, atk.damage) * prizeValue(t.name) : 0;
@@ -215,7 +222,7 @@ function evalBoard(b: SimBoard, c: EvalCtx): { total: number; terms: Terms; thre
   let pressure = 0;
   for (const o of mons(b.opp)) {
     if (o.damage <= 0) continue;
-    pressure += prizeValue(o.name) * Math.min(1, o.damage / hpEstimate(c.k, o.name).hp);
+    pressure += prizeValue(o.name) * Math.min(1, o.damage / maxHp(c.k, o));
   }
   const terms: Terms = {
     prizes: W.prizes * b.prizesTaken,
@@ -253,7 +260,7 @@ function bestReply(me: SimSide, opp: SimSide, c: EvalCtx): Reply {
     const powered = withAttach(a0, mons(opp), c.stadium);
     for (const t of mons(me)) {
       const reach = me.active?.uid === t.uid ? 1 : c.pGust;
-      const ctx = atkCtx(opp, me, t, oppBoost, myBoost);
+      const ctx = { ...atkCtx(opp, me, t, oppBoost, myBoost), twice: attacksTwice(a0.name, c.stadium) };
       for (const [m, pe] of [[a0, 1], [powered, c.pAttach]] as const) {
         const atk = bestAttack(c.k, m, ctx);
         if (!atk) continue;
@@ -277,7 +284,7 @@ function bestFollowUp(me: SimSide, opp: SimSide, c: EvalCtx, gustNext: boolean):
   const canMove = (m: Mon) => {
     if (!me.active || me.active.uid === m.uid) return 1;
     if (freeRetreat(mons(me), me.active, c.stadium)) return 1;
-    return me.active.energy.length >= retreatCost(c.k, me.active.name) ? 0.9 : 0.5;
+    return me.active.energy.length >= retreatFor(c.k, me.active) ? 0.9 : 0.5;
   };
   const kinds = c.myEnergy.length ? c.myEnergy.slice(0, 3) : ['Colorless Energy'];
   type Opt = { m: Mon; pm: Mon; t: Mon; koP: number; w: number; dmg: number; quick: number };
@@ -288,7 +295,7 @@ function bestFollowUp(me: SimSide, opp: SimSide, c: EvalCtx, gustNext: boolean):
       const pm = { ...m, energy: [...m.energy, e] };
       for (const t of mons(opp)) {
         const wt = !opp.active || opp.active.uid === t.uid ? 1 : gustNext ? 1 : LOOK.gustDraw;
-        const atk = bestAttack(c.k, pm, atkCtx(me, opp, t, myBoost, oppBoost));
+        const atk = bestAttack(c.k, pm, { ...atkCtx(me, opp, t, myBoost, oppBoost), twice: attacksTwice(m.name, c.stadium) });
         if (!atk) continue;
         const koP = koChance(c.k, t, atk.damage);
         const w = wm * wt;
@@ -342,7 +349,7 @@ function lookAhead(b: SimBoard, c: EvalCtx, gustNext: boolean): { reply: number;
       if (o.active?.uid !== a.uid) { o.bench = o.bench.filter(x => x.uid !== a.uid); if (o.active) o.bench.push(o.active); o.active = a; }
     } else if (o.active) o.active = withAttach(o.active, mons(o), c.stadium);
     else if (o.bench.length) { // they promote: assume their sturdiest Pokemon
-      const i = o.bench.reduce((bi, m, j) => (hpEstimate(c.k, m.name).hp - m.damage > hpEstimate(c.k, o.bench[bi].name).hp - o.bench[bi].damage ? j : bi), 0);
+      const i = o.bench.reduce((bi, m, j) => (maxHp(c.k, m) - m.damage > maxHp(c.k, o.bench[bi]) - o.bench[bi].damage ? j : bi), 0);
       [o.active] = o.bench.splice(i, 1);
     }
     if (ko) o.prizesLeft -= r.prizes / Math.max(r.q, 1e-9);
@@ -389,6 +396,10 @@ interface GenArgs {
   fetched: string[] | null; defaultEnergy: string;
   /** True when the line doesn't rely on a Supporter the user played (so it may spend the Supporter itself). */
   supporterFree?: boolean;
+  /** Supporters the user played this turn (a line that isn't supporterFree may play only these). */
+  played?: string[];
+  /** The Basic Energy kinds the user plays, most used first (for Crispin). */
+  myEnergy?: string[];
 }
 
 /** Ways to spread fetched Energy: all on one Pokemon, or split between two. */
@@ -417,7 +428,7 @@ function placements(me: SimSide, pool: string[], to: 'any' | 'bench' | 'self'): 
 }
 
 function boardKey(me: SimSide, op: SimSide, taken: number): string {
-  const m = (x: Mon | null) => x ? `${x.name}:${[...x.energy].sort().join(',')}:${x.damage}:${x.status ?? ''}` : '-';
+  const m = (x: Mon | null) => x ? `${x.name}:${[...x.energy].sort().join(',')}:${[...x.tools].sort().join(',')}:${x.damage}:${x.status ?? ''}` : '-';
   return [m(me.active), me.bench.map(m).sort().join('|'), m(op.active), op.bench.map(m).sort().join('|'), taken].join('#');
 }
 
@@ -458,7 +469,7 @@ function counterVariants(me: SimSide, op: SimSide, k: Knowledge, stadium: Stadiu
       if (x && canPay(a.c, me.active.energy, boost)) goal = x.n;
     }
   }
-  const left = (m: Mon) => hpEstimate(k, m.name).hp - m.damage;
+  const left = (m: Mon) => maxHp(k, m) - m.damage;
   const targets = op.active ? [op.active.uid] : [];
   for (const t of [...op.bench].sort((a, b) => left(a) - left(b)).slice(0, 2)) if (left(t) <= reach * 10) targets.push(t.uid);
   for (const uid of targets) {
@@ -477,7 +488,7 @@ function counterVariants(me: SimSide, op: SimSide, k: Knowledge, stadium: Stadiu
     }
     if (!steps.length) continue;
     let taken = 0;
-    if (tgt.damage >= hpEstimate(k, tgt.name).hp) {
+    if (tgt.damage >= maxHp(k, tgt)) {
       taken = Math.min(prizeValue(tgt.name), m2.prizesLeft);
       if (isActive) o2.active = null; else o2.bench = o2.bench.filter(x => x.uid !== uid);
       steps[steps.length - 1] = { text: `${steps[steps.length - 1].text}, Knocking it Out` };
@@ -487,23 +498,66 @@ function counterVariants(me: SimSide, op: SimSide, k: Knowledge, stadium: Stadiu
   return out;
 }
 
-function generate({ start, user, opp, res, k, seq, ownTurn, canAttack, canSupporter, supporterGust, stadium, fetched, defaultEnergy, supporterFree }: GenArgs): Candidate[] {
+/** One attack in a line: the best attack the Active can pay for, with this turn's boosts. Mutates `op`. */
+interface Strike { koP: number; taken: number; claw: boolean; text: string; target: string; atkText?: string }
+function strike(k: Knowledge, me: SimSide, op: SimSide, stadium: Stadium, turn: DamageBoost[], takenSoFar: number): Strike | null {
+  if (!me.active || !op.active) return null;
+  const ctx = atkCtx(me, op, op.active, boostedTypes(mons(me), stadium), boostedTypes(mons(op), stadium));
+  const atk = bestAttack(k, me.active, { ...ctx, attackerTaken: (ctx.attackerTaken ?? 0) + takenSoFar, turn });
+  if (!atk) return null;
+  const tgt = op.active;
+  const koP = atk.ko === 'exact' ? 1 : koChance(k, tgt, atk.damage);
+  const what = atk.ko === 'exact'
+    ? `${atk.name}: Knocks Out ${tgt.name} (exactly ${tgt.damage / 10} damage counters)`
+    : `${atk.name} for ${atk.fromDb ? '' : '~'}${atk.damage} on ${tgt.name}${koP >= 0.9 ? ', Knocking it Out' : koP >= 0.5 ? ', likely a KO' : ''}`;
+  tgt.damage += atk.ko === 'exact' ? 0 : atk.damage;
+  let taken = 0;
+  if (koP >= 0.5) { taken = koP * Math.min(prizeValue(tgt.name), me.prizesLeft - takenSoFar); op.active = null; }
+  return { koP, taken, claw: attackDiscardsFromHand(atk.text), text: `${me.active.name} uses ${what}`, target: tgt.name, atkText: atk.text };
+}
+
+/** After a Knock Out, the opponent promotes the Benched Pokemon that gives up least to our next attack (Festival Lead's second one). */
+function oppPromote(k: Knowledge, me: SimSide, op: SimSide, stadium: Stadium, turn: DamageBoost[]): void {
+  if (op.active || !op.bench.length || !me.active) return;
+  const score = (t: Mon) => {
+    const ctx = atkCtx(me, op, t, boostedTypes(mons(me), stadium), boostedTypes(mons(op), stadium));
+    const atk = bestAttack(k, me.active!, { ...ctx, defender: t, turn });
+    const ko = atk ? (atk.ko === 'exact' ? 1 : koChance(k, t, atk.damage)) : 0;
+    return ko * prizeValue(t.name) * 1000 - (maxHp(k, t) - t.damage);
+  };
+  const i = op.bench.reduce((bi, t, j) => (score(t) < score(op.bench[bi]) ? j : bi), 0);
+  [op.active] = op.bench.splice(i, 1);
+}
+
+const BOOST_VS: Record<DamageBoost['vs'], string> = { any: '', ex: ' to Pokémon ex', V: ' to Pokémon V', exOrV: ' to Pokémon ex and V' };
+
+function generate({ start, user, opp, res, k, seq, ownTurn, canAttack, canSupporter, supporterGust, stadium, fetched, defaultEnergy, supporterFree, played = [], myEnergy = [] }: GenArgs): Candidate[] {
   const out: Candidate[] = [];
   const seenBoards = new Set<string>();
   const resCount = countOf(res);
   const has = (c: string) => (resCount[c] ?? 0) > 0;
+  /** A Supporter needs this turn's Supporter: allowed on a line that doesn't rely on the one the user played, or if it is that one. */
+  const mayPlay = (c: string) => !isSupporter(c) || (canSupporter && (!!supporterFree || played.includes(c)));
   const basics = res.filter(c => isBasicPokemon(k, c) && (pokemon(c) || k.mons[c]));
   const evos = res.filter(c => !isBasicPokemon(k, c) && evolvesFrom(k, c));
   const candy = has('Rare Candy') ? res.filter(c => basicOf(k, c) && (pokemon(c)?.st === 2 || k.mons[c]?.candyFrom)) : [];
   const energies = [...new Set(res.filter(c => trainer(c) === undefined && /energy/i.test(c)))].slice(0, 3);
   const gusts = res.filter(c => isGust(c) && (trainer(c)?.k !== 'Supporter' || (canSupporter && supporterGust))).sort((a, b) => +gustBasicOnly(a) - +gustBasicOnly(b));
   const gustCard = gusts[0];
-  const switchCard = res.find(isSwitch);
+  // Item switches first; a Supporter switch (Kieran) only when nothing else brings the Pokemon up, since it costs the Supporter.
+  const switchCard = res.find(c => isSwitch(c) && !isSupporter(c));
+  const supSwitch = res.find(c => isSwitch(c) && isSupporter(c) && mayPlay(c));
   const moveCards = res.filter(c => moveEnergy(c));
   const moveCount = moveCards.reduce((n, c) => n + moveEnergy(c)!.count, 0);
   const twoPrizeBasics = basics.some(b => prizeValue(b) >= 2);
   const startDiscard = start.sides[user].discard;
   const healCard = res.find(c => healItem(c));
+  const retreatTool = res.find(isRetreatTool);
+  const tools = [...new Set(res.filter(c => trainer(c)?.k === 'Pokémon Tool' && !isRetreatTool(c)))];
+  const boostCards = canAttack ? [...new Set(res.filter(c => turnBoost(c) && mayPlay(c) && (!turnBoost(c)!.lastCard || played.includes(c))))] : [];
+  const crispin = res.find(c => energySearchSupporter(c) && mayPlay(c));
+  const kinds = [...new Set([...myEnergy, defaultEnergy])].filter(e => /^basic \w+ energy$/i.test(e)).slice(0, 2);
+  const left = (uses: string[], c: string) => (resCount[c] ?? 0) - uses.filter(u => u === c).length;
 
   const push = (me: SimSide, op: SimSide, plan: PlanStep[], hl: Highlight, koP: number, taken: number, uses: string[], claw = false) => {
     checkup(me); checkup(op);
@@ -539,18 +593,44 @@ function generate({ start, user, opp, res, k, seq, ownTurn, canAttack, canSuppor
       }
     }
 
+    // Crispin: one Basic Energy from the deck onto a Pokemon it powers up (else the Active), and one of a different type to
+    // the hand (for this turn's attachment). If the user played it, what it put in hand is already in `res`.
+    type Crisp = { attach?: [number, string]; hand?: string };
+    const crispOpts: (Crisp | null)[] = [null];
+    if (crispin) {
+      const fresh = !played.includes(crispin);
+      const boost = boostedTypes(mons(me0), stadium);
+      const powers = (m: Mon, e: string) => !!pokemon(m.name)?.at.some(a => a.d && !canPay(a.c, m.energy, boost) && canPay(a.c, [...m.energy, e], boost));
+      if (kinds.length >= 2) {
+        for (const [i, e] of kinds.entries()) {
+          const up = mons(me0).filter(m => powers(m, e)).slice(0, 2);
+          for (const m of up.length ? up : me0.active ? [me0.active] : []) crispOpts.push({ attach: [m.uid, e], hand: fresh ? kinds[1 - i] : undefined });
+        }
+      } else if (kinds.length === 1 && fresh) crispOpts.push({ hand: kinds[0] }); // only one type in the deck: it goes to the hand
+    }
+
     const opp0 = cloneSide(start.sides[opp]);
     const gustable = opp0.bench.map((t, i) => [t, i] as const).filter(([t]) => !gustCard || !gustBasicOnly(gustCard) || isBasicPokemon(k, t.name));
     const gustOpts: (number | null)[] = [null, ...(gustCard && canAttack ? gustable.map(([, i]) => i) : [])];
     const actives: (number | null)[] = [null, ...me0.bench.map((_, i) => i)];
+
+    for (const cr of crispOpts) {
+    const crHand = cr?.hand && !energies.includes(cr.hand) ? [cr.hand] : [];
     const attachOpts: ([number, string] | null)[] = [null];
-    for (const m of mons(me0)) for (const en of energies) attachOpts.push([m.uid, en]);
+    for (const m of mons(me0)) for (const en of [...energies, ...crHand]) attachOpts.push([m.uid, en]);
 
     for (const g of gustOpts) for (const a of actives) for (const at of attachOpts) {
       const me = cloneSide(me0); const op = cloneSide(opp0);
       const plan = [...steps0]; const hl: Highlight = { ...hl0 };
       const uses: string[] = [];
-      const hand = countOf(res);
+      const hand = countOf([...res, ...crHand]);
+      if (cr) {
+        uses.push(crispin!);
+        const tgt = cr.attach && mons(me).find(x => x.uid === cr.attach![0])!;
+        if (tgt) tgt.energy.push(cr.attach![1]);
+        const parts = [tgt ? `attach ${cr.attach![1]} to ${tgt.name}` : '', cr.hand ? `${cr.hand} to your hand` : ''].filter(Boolean);
+        plan.push({ text: `${crispin}: ${parts.join(', ')}` });
+      }
       if (at) {
         const m = mons(me).find(x => x.uid === at[0])!;
         m.energy.push(at[1]); hand[at[1]]--;
@@ -584,15 +664,23 @@ function generate({ start, user, opp, res, k, seq, ownTurn, canAttack, canSuppor
           status = chain.status;
           plan.push({ text: `${chain.by}: ${chain.ability} brings up ${newA.name}${status ? ` (now ${status})` : ''}` });
         } else {
-          const cost = retreatCost(k, me.active.name);
-          if (!canRetreat || me.active.energy.length < cost) continue;
-          me.active.energy.splice(0, cost);
-          plan.push({ text: `Retreat ${me.active.name} for ${newA.name}` });
+          // A retreat-reducing Tool from hand (Air Balloon) goes on first when it saves Energy.
+          const cost0 = retreatFor(k, me.active);
+          const bal = retreatTool && !me.active.tools.length ? retreatTool : undefined;
+          const cost = bal ? Math.min(cost0, retreatFor(k, { ...me.active, tools: [bal] })) : cost0;
+          if (canRetreat && me.active.energy.length >= cost) {
+            if (cost < cost0) { me.active.tools.push(bal!); uses.push(bal!); plan.push({ text: `Attach ${bal} to ${me.active.name}` }); }
+            me.active.energy.splice(0, cost);
+            plan.push({ text: `Retreat ${me.active.name} for ${newA.name}` });
+          } else if (supSwitch && !uses.some(isSupporter)) {
+            plan.push({ text: `${supSwitch}: bring up ${newA.name}` }); uses.push(supSwitch);
+          } else continue;
         }
         me.active.status = undefined;
         me.bench.splice(a, 1); me.bench.push(me.active); me.active = newA; newA.status = status;
       }
       if (g !== null) {
+        if (isSupporter(gustCard!) && uses.some(isSupporter)) continue; // one Supporter per turn
         const t = op.bench[g];
         op.bench.splice(g, 1); if (op.active) { op.active.status = undefined; op.bench.push(op.active); }
         op.active = { ...t, status: /new Active Pok[eé]mon is now Confused/i.test(gustText(gustCard!)) ? 'Confused' : undefined };
@@ -612,7 +700,8 @@ function generate({ start, user, opp, res, k, seq, ownTurn, canAttack, canSuppor
           uses2.push(moveCards[0]);
         }
 
-        // Option 1: the best damaging attack, after any damage-counter moves (Adrena-Brain) and healing Items.
+        // Option 1: the best damaging attack, after any damage-counter moves (Adrena-Brain), healing Items, a Tool on the
+        // Active (Hero's Cape, Brave Bangle) and a damage boost for the turn (Black Belt's Training, Kieran).
         for (const cv of counterVariants(me2, op, k, stadium, canAttack)) {
           const me3 = cv.me; const op2 = cv.op; const hl2 = { ...hl }; const plan3 = [...plan2, ...cv.steps]; const uses3 = [...uses2];
           if (cv.target) hl2.target = cv.target;
@@ -622,26 +711,48 @@ function generate({ start, user, opp, res, k, seq, ownTurn, canAttack, canSuppor
             me3.active.damage -= healed; uses3.push(healCard!);
             plan3.push({ text: `${healCard}: heal ${healed} from ${me3.active.name}` });
           }
-          let koP = 0; let taken = cv.taken; let attacked = false; let claw = false;
-          if (canAttack && me3.active && op2.active) {
-            const myBoost = boostedTypes(mons(me3), stadium);
-            const oppBoost = boostedTypes(mons(op2), stadium);
-            const atk = bestAttack(k, me3.active, atkCtx(me3, op2, op2.active, myBoost, oppBoost));
-            if (atk) {
-              attacked = true;
-              koP = atk.ko === 'exact' ? 1 : koChance(k, op2.active, atk.damage);
-              claw = attackDiscardsFromHand(atk.text);
-              const pv = prizeValue(op2.active.name);
-              hl2.attacker = me3.active.name; hl2.target = op2.active.name;
-              const what = atk.ko === 'exact'
-                ? `${atk.name}: Knocks Out ${op2.active.name} (exactly ${op2.active.damage / 10} damage counters)`
-                : `${atk.name} for ${atk.fromDb ? '' : '~'}${atk.damage} on ${op2.active.name}${koP >= 0.9 ? ', Knocking it Out' : koP >= 0.5 ? ', likely a KO' : ''}`;
-              plan3.push({ text: `${me3.active.name} uses ${what}` });
-              op2.active.damage += atk.ko === 'exact' ? 0 : atk.damage;
-              if (koP >= 0.5) { taken += koP * Math.min(pv, me3.prizesLeft - taken); op2.active = null; }
+          const toolOpts = [null, ...(me3.active ? tools.filter(t => left(uses3, t) > 0 && toolHelps(t, me3.active!)) : [])];
+          for (const tool of toolOpts) {
+          // A boost is worth trying only if it adds damage to this attacker and target, and the attack doesn't already KO.
+          let koWithout = false;
+          const helps = (tb: string) => !!me3.active && !!op2.active && boostDamage([turnBoost(tb)!], me3.active, op2.active, me3.prizesLeft > op2.prizesLeft) > 0;
+          for (const tb of [null, ...boostCards.filter(helps)]) {
+            if (tb && (koWithout || (isSupporter(tb) && uses3.some(isSupporter)))) continue;
+            const me4 = cloneSide(me3); const op4 = cloneSide(op2); const hl4 = { ...hl2 }; const plan4 = [...plan3]; const uses4 = [...uses3];
+            if (tool) { me4.active!.tools.push(tool); uses4.push(tool); plan4.push({ text: `Attach ${tool} to ${me4.active!.name}` }); }
+            const turn = tb ? [turnBoost(tb)!] : [];
+            if (tb) { uses4.push(tb); plan4.push({ text: `${tb}: attacks do ${turn[0].amount} more damage this turn${BOOST_VS[turn[0].vs]}` }); }
+            let koP = 0; let taken = cv.taken; let claw = false; let ret: 'must' | 'may' | null = null;
+            const first = canAttack ? strike(k, me4, op4, stadium, turn, taken) : null;
+            if (!tb && first && first.koP >= 0.9) koWithout = true;
+            if (first) {
+              koP = first.koP; taken += first.taken; claw = first.claw; ret = returnsToHand(first.atkText);
+              hl4.attacker = me4.active!.name; hl4.target = first.target;
+              plan4.push({ text: first.text });
+              // Festival Lead: attack again, on a new Active the opponent picks if the first attack Knocked Out theirs.
+              if (ret !== 'must' && attacksTwice(me4.active!.name, stadium) && me4.prizesLeft - taken > 0.01) {
+                oppPromote(k, me4, op4, stadium, turn);
+                const second = strike(k, me4, op4, stadium, turn, taken);
+                if (second) {
+                  koP = Math.max(koP, second.koP); taken += second.taken; claw ||= second.claw;
+                  plan4.push({ text: `Festival Lead: ${second.text.replace(/^.+? uses /, 'attacks again with ')}` }); hl4.target = second.target;
+                }
+              }
+            } else if (tb) continue; // a boost with no attack does nothing
+            if (!(g === null || first || cv.steps.length)) continue;
+            // Tuck Tail: the attacker goes back to the hand with its cards, and a Benched Pokemon moves up.
+            if (ret && me4.active && me4.bench.length) {
+              for (let i = 0; i < me4.bench.length; i++) {
+                const me5 = cloneSide(me4); const back = me5.active!;
+                const [nb] = me5.bench.splice(i, 1); me5.active = nb;
+                const n = back.energy.length + back.tools.length + back.line.length - 1;
+                push(me5, cloneSide(op4), [...plan4, { text: `${back.name} goes back to your hand${n ? ` with ${n} attached card${n > 1 ? 's' : ''}` : ''}; ${nb.name} moves up` }], hl4, koP, taken, uses4, claw);
+              }
+              if (ret === 'must') continue;
             }
+            push(me4, op4, plan4, hl4, koP, taken, uses4, claw);
           }
-          if (g === null || attacked || cv.steps.length) push(me3, op2, plan3, hl2, koP, taken, uses3, claw);
+          }
         }
 
         // Option 2: an attack that fetches Energy from the deck and spreads it (Kaleidowaltz).
@@ -658,6 +769,7 @@ function generate({ start, user, opp, res, k, seq, ownTurn, canAttack, canSuppor
           push(p.side, cloneSide(op), plan4, hl3, 0, 0, uses2);
         }
       }
+    }
     }
   }
   return out;
@@ -729,7 +841,7 @@ function unmodeled(e: LogEvent, evs: LogEvent[]): string | null {
     const t = trainer(e.card);
     if (!t) return `${e.card} isn't in the card database, so the engine doesn't know what it does.`;
     if (isGust(e.card) || isSwitch(e.card) || moveEnergy(e.card) || e.card === 'Rare Candy') return null;
-    if (healItem(e.card)) return unread() ? `Engine can't simulate ${e.card}: the log lines after it weren't recognised.` : null;
+    if (healItem(e.card) || energySearchSupporter(e.card)) return unread() ? `Engine can't simulate ${e.card}: the log lines after it weren't recognised.` : null;
     if (/attach|move|damage counter|devolve|heal/i.test(t.t)) return `Engine can't simulate ${e.card}.`;
   }
   return null;
@@ -795,6 +907,7 @@ export function reviewGame(parsed: ParsedLog, snaps: Snapshot[], k: Knowledge, u
     const viaSupporter: string[] = []; // cards a Supporter the user played found for them
     let lastTop: LogEvent | undefined;
     let actualClaw = false;
+    const tucked: Mon[] = []; // Pokemon whose attack must put them back in the hand (Tuck Tail)
     for (const e of evs.slice(startEvent + 1, endEvent + 1)) {
       if (!e.sub) lastTop = e;
       if (e.player !== user) continue;
@@ -807,9 +920,17 @@ export function reviewGame(parsed: ParsedLog, snaps: Snapshot[], k: Knowledge, u
       if (e.kind === 'attach' && e.card && e.sub && lastTop?.kind === 'ability' && lastTop.card && lastTop.attack && deckAttach(lastTop.card, lastTop.attack)) {
         (fetched ??= []).push(e.card);
       } else if (e.kind === 'attach' && e.card && (!e.sub || (lastTop?.kind === 'ability' && attachSource(lastTop) !== 'deck'))) used.push(e.card);
-      if (e.kind === 'attack' && e.card && attackDiscardsFromHand(pokemon(e.card)?.at.find(a => a.n === e.attack)?.t)) actualClaw = true;
+      const atkText = e.kind === 'attack' && e.card ? pokemon(e.card)?.at.find(a => a.n === e.attack)?.t : undefined;
+      if (attackDiscardsFromHand(atkText)) actualClaw = true;
+      const before = snaps[e.idx]?.sides[user]?.active;
+      if (before && returnsToHand(atkText) === 'must' && before.name === e.card) tucked.push(before);
       const n = unmodeled(e, evs);
       if (n && !notes.includes(n)) notes.push(n);
+    }
+    // The board is only right if the replay took the Pokemon off it (no log line for this is known yet).
+    const endMons = [end.sides[user].active, ...end.sides[user].bench];
+    for (const t of tucked) {
+      if (endMons.some(m => m?.uid === t.uid)) notes.push(`Engine can't simulate ${t.name} going back to your hand: the log line for it wasn't recognised.`);
     }
     const inferred = hidden[endEvent + 1] ?? [];
     const res = resources(start.sides[user], end.sides[user], used, inferred);
@@ -824,12 +945,13 @@ export function reviewGame(parsed: ParsedLog, snaps: Snapshot[], k: Knowledge, u
     const ctxFor = (ds: Disruption[], claw: boolean) => oppCtx({ k, stadium, oppSeen: end.sides[opp].seen, myEnergy }, oppStart, ds, claw);
     const prevH = headers[hi - 1];
     const koLastTurn = !!prevH && (snaps[prevH.idx]?.sides[opp]?.prizesLeft ?? 0) > oppStart.prizesLeft;
-    const gen = { start, user, opp, k, seq: h.seq, ownTurn: h.count ?? 1, canAttack: !first, canSupporter: !first, stadium, fetched, defaultEnergy };
+    const gen = { start, user, opp, k, seq: h.seq, ownTurn: h.count ?? 1, canAttack: !first, canSupporter: !first, stadium, fetched, defaultEnergy, myEnergy };
     const playedSupporters = used.filter(isSupporter);
-    const cands = generate({ ...gen, res, supporterGust: !playedSupporters.length || playedSupporters.some(isGust), supporterFree: !playedSupporters.length });
-    // A line that spends the turn's Supporter on an unplayed gust or disruption Supporter instead loses the played
-    // Supporter and what it found.
-    const otherSupporter = (c: string) => isSupporter(c) && (isGust(c) || !!handDisruption(c)) && !playedSupporters.includes(c);
+    const cands = generate({ ...gen, res, supporterGust: !playedSupporters.length || playedSupporters.some(isGust), supporterFree: !playedSupporters.length, played: playedSupporters });
+    // A line that spends the turn's Supporter on an unplayed Supporter the engine can simulate (a gust, disruption, switch,
+    // damage boost or Crispin) instead loses the played Supporter and what it found.
+    const simulated = (c: string) => isGust(c) || !!handDisruption(c) || isSwitch(c) || (!!turnBoost(c) && !turnBoost(c)!.lastCard) || energySearchSupporter(c);
+    const otherSupporter = (c: string) => isSupporter(c) && simulated(c) && !playedSupporters.includes(c);
     if (playedSupporters.length && !playedSupporters.some(isGust) && res.some(otherSupporter)) {
       cands.push(...generate({ ...gen, res: without(res, [...playedSupporters, ...viaSupporter]), supporterGust: true, supporterFree: true }));
     }
