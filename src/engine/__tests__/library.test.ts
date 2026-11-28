@@ -100,4 +100,7 @@ it('keeps only well-formed dates and times from imported records', () => {
   expect(g.playedOn).toBeUndefined();
   expect(g.addedAt).toBe('');
   expect(g.wentFirst).toBe(false);
+  // A record with no deck or swap gets the defaults the review needs.
+  const bare = normalizeGame({ id: 'x', log: SAMPLE_LOG, user: 'AshK' } as unknown as GameRecord);
+  expect(bare).toMatchObject({ deck: '', swap: false });
 });

@@ -346,7 +346,7 @@ export default function App() {
   return (
     <PasteScreen
       initialLog={log} initialDeck={deck} openDeck={openDeck} libraryCount={games.length}
-      savedDate={l => games.find(g => g.id === hashLog(l))?.playedOn}
+      savedDate={l => { const id = hashLog(l); return games.find(g => g.id === id)?.playedOn; }}
       error={pasteError ?? (view === 'review' && result && 'error' in result ? result.error : undefined)}
       onAnalyze={(l, d, playedOn) => {
         setPendingDate(playedOn);

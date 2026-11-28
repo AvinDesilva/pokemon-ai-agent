@@ -73,12 +73,15 @@ export function normalizeGame(g: GameRecord): GameRecord {
     const f = firstPlayer(parseLog(g.log));
     wentFirst = f ? f === g.user : undefined;
   }
-  if (playedOn === g.playedOn && wentFirst === g.wentFirst && typeof g.addedAt === 'string') return g;
+  if (playedOn === g.playedOn && wentFirst === g.wentFirst && typeof g.addedAt === 'string'
+    && typeof g.deck === 'string' && typeof g.swap === 'boolean') return g;
   // Imported records can carry anything: keep only a real date and a real true/false, and a string addedAt.
   const out = { ...g };
   if (playedOn) out.playedOn = playedOn; else delete out.playedOn;
   if (wentFirst !== undefined) out.wentFirst = wentFirst; else delete out.wentFirst;
   if (typeof out.addedAt !== 'string') out.addedAt = '';
+  if (typeof out.deck !== 'string') out.deck = '';
+  if (typeof out.swap !== 'boolean') out.swap = false;
   return out;
 }
 

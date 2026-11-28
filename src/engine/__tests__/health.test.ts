@@ -80,3 +80,10 @@ it('flags a card printed with more than one set id', () => {
   const h = logHealth(run(log));
   expect(h.mixedIds).toEqual([{ name: 'Lechonk', logIds: ['sv1_154', 'sv9_139'] }]);
 });
+
+it('turns a game that breaks the engine into an error for that game', () => {
+  const g = { id: 'boom', log: null as unknown as string, deck: '', swap: false };
+  const a = analyzeSaved(g);
+  expect(a).toHaveProperty('error');
+  expect((a as { error: string }).error).toMatch(/review failed/);
+});

@@ -32,30 +32,41 @@ const out = outArg >= 0 ? path.resolve(args[outArg + 1]) : path.join(here, '../s
 const cacheDir = path.join(here, '.cache/tcgdex');
 fs.mkdirSync(cacheDir, { recursive: true });
 
-async function get(name, url, init) {
+/**
+ * GETs or POSTs JSON, caching the response. `check` throws on a body that's an error (a GraphQL error comes back as
+ * HTTP 200), before it's cached, so --offline never replays a failure. Network errors and 5xx/429 are retried.
+ */
+async function get(name, url, init, check = () => {}) {
   const file = path.join(cacheDir, `${name}.json`);
   if (offline) {
     if (!fs.existsSync(file)) throw new Error(`--offline: no cached response for ${name}; run once without --offline`);
-    return JSON.parse(fs.readFileSync(file, 'utf8'));
+    const body = JSON.parse(fs.readFileSync(file, 'utf8'));
+    check(body);
+    return body;
   }
   for (let attempt = 1; ; attempt++) {
-    const res = await fetch(url, { ...init, headers: { 'user-agent': 'battle-review-card-import', ...init?.headers } });
-    if (res.ok) {
+    let res;
+    try {
+      res = await fetch(url, { ...init, headers: { 'user-agent': 'battle-review-card-import', ...init?.headers } });
+    } catch (e) {
+      if (attempt >= 4) throw new Error(`${url}: ${e.message}`);
+    }
+    if (res?.ok) {
       const body = await res.json();
+      check(body);
       fs.writeFileSync(file, JSON.stringify(body));
       return body;
     }
-    if (attempt >= 4 || (res.status < 500 && res.status !== 429)) throw new Error(`${url}: HTTP ${res.status}`);
+    if (res && (attempt >= 4 || (res.status < 500 && res.status !== 429))) throw new Error(`${url}: HTTP ${res.status}`);
     await new Promise(r => setTimeout(r, 1000 * 2 ** attempt));
   }
 }
 
 const gql = (name, query) => get(name, `${API}/graphql`, {
   method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ query }),
-}).then(r => {
+}, r => {
   if (r.errors?.length) throw new Error(`${name}: ${r.errors[0].message}`);
-  return r.data;
-});
+}).then(r => r.data);
 
 const sets = [];
 for (const s of SERIES) {

@@ -84,7 +84,13 @@ export function analyzeSaved(g: { id: string; log: string; deck: string; swap: b
   const key = `${g.swap}|${g.deck}`;
   const hit = cache.get(g.id);
   if (hit?.key === key) return hit.a;
-  const a = analyze(g.log, g.deck, g.swap);
+  // A saved game that breaks the engine shows as an error for that game, not a crash of the screen listing it.
+  let a: Analysis | { error: string };
+  try {
+    a = analyze(g.log, g.deck ?? '', !!g.swap);
+  } catch (e) {
+    a = { error: `The review failed on this game: ${e instanceof Error ? e.message : String(e)}` };
+  }
   cache.set(g.id, { key, a });
   return a;
 }

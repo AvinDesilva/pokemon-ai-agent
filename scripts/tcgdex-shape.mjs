@@ -18,10 +18,30 @@ export function text(s) {
 export const cardKey = (setId, localId) => `${setId}-${String(localId).replace(/^0+(?=\d)/, '')}`;
 
 /**
- * Prize cards a Pokémon gives up. TCGdex has no rule text, so this goes by the name: in these eras the rule box is always in it
- * ("Mega Absol ex", "Teal Mask Ogerpon ex"). The `suffix` field isn't used because it's sometimes wrong (sv02-064 Raichu says ex).
+ * Prize cards a Pokémon gives up. TCGdex has no rule text, so this goes by the name, where the rule box always shows:
+ * Mega Evolution ex, VMAX and TAG TEAM GX ("Pikachu & Zekrom GX") give 3; other ex, EX (including old "M ... EX"), GX, V,
+ * VSTAR and LEGEND give 2. The reprints in 30th Classic Collection need the older ones. The `suffix` field isn't used:
+ * it's sometimes wrong (sv02-064 Raichu says ex).
  */
-export const prizeValue = c => (/^mega .+ ex$/i.test(c.name) ? 3 : / ex$/.test(c.name) ? 2 : 1);
+export function prizeValue(c) {
+  const n = c.name;
+  if (/^mega .+ ex$/i.test(n) || / VMAX$/.test(n) || /&.+ GX$/.test(n)) return 3;
+  if (/ (ex|EX|GX|V|VSTAR|LEGEND)$/.test(n)) return 2;
+  return 1;
+}
+
+/**
+ * What an evolution named by its rule box evolves from, when TCGdex leaves it blank: VMAX and VSTAR evolve from the same
+ * name with V, BREAK from the same name, and old Mega Evolution "M Gardevoir EX" from "Gardevoir EX".
+ */
+function evolutionByName(n) {
+  const m = n.match(/^(.+) (VMAX|VSTAR)$/);
+  if (m) return `${m[1]} V`;
+  const b = n.match(/^(.+) BREAK$/);
+  if (b) return b[1];
+  const x = n.match(/^M (.+ EX)$/);
+  return x ? x[1] : undefined;
+}
 
 const BASIC_ENERGY = /^(basic )?(grass|fire|water|lightning|psychic|fighting|darkness|metal|fairy) energy$/i;
 
@@ -38,9 +58,10 @@ export function toCompact(c) {
     return {
       n: c.name, s: 'P', hp: +c.hp || 0,
       ty: (c.types ?? []).map(letter).join(''),
-      st: c.stage === 'Stage2' ? 2 : c.stage === 'Stage1' ? 1 : 0,
+      // VMAX, VSTAR, BREAK and old Mega EX are evolutions; their depth only matters to Rare Candy, which needs Stage 2.
+      st: c.stage === 'Stage2' ? 2 : c.stage === 'Stage1' || evolutionByName(c.name) ? 1 : 0,
       // Nothing evolves from a Pokémon ex in these eras; TCGdex sometimes names the ex card (sv02-064 Raichu, "Pikachu ex").
-      ef: c.evolveFrom?.replace(/ ex$/, '') || undefined,
+      ef: c.evolveFrom?.replace(/ ex$/, '') || evolutionByName(c.name) || undefined,
       pv: prizeValue(c),
       w: w ? letter(w.type) : undefined,
       r: r ? [letter(r.type), parseInt(r.value, 10)] : undefined,

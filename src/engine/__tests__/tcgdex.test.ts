@@ -135,3 +135,19 @@ it('matches Nidoran with or without a space before the symbol', () => {
   expect(a.parsed.events.some(e => e.card === 'Nidoran♀')).toBe(true);
   expect(toCompact({ category: 'Pokemon', name: 'Nidorino', evolveFrom: 'Nidoran ♂', stage: 'Stage1', localId: '1' }).ef).toBe('Nidoran♂');
 });
+
+it('values and links the older rule-box Pokémon reprinted in 30th Classic Collection by name', () => {
+  const p = (name: string, extra = {}) => toCompact({ category: 'Pokemon', name, stage: 'Basic', localId: '1', ...extra });
+  expect(p('Mew VMAX', { stage: 'VMAX' })).toMatchObject({ pv: 3, st: 1, ef: 'Mew V' });
+  expect(p('Arceus VSTAR')).toMatchObject({ pv: 2, st: 1, ef: 'Arceus V' });
+  expect(p('Pikachu & Zekrom GX')).toMatchObject({ pv: 3, st: 0 });
+  expect(p('M Gardevoir EX')).toMatchObject({ pv: 2, st: 1, ef: 'Gardevoir EX' });
+  expect(p('Greninja BREAK', { stage: 'BREAK' })).toMatchObject({ pv: 1, st: 1, ef: 'Greninja' });
+  for (const n of ['Zacian V', 'Buzzwole GX', 'Genesect EX', 'Darkrai & Cresselia LEGEND']) expect(p(n).pv).toBe(2);
+  expect(p('Mega Absol ex').pv).toBe(3);
+  expect(p('Pikachu').pv).toBe(1);
+  // The shipped data has them that way.
+  expect(lookup('Mew VMAX', { 'mew vmax': '30th-c_26' })).toBeDefined();
+  expect(pokemon('Mew VMAX')).toMatchObject({ pv: 3, ef: 'Mew V' });
+  expect(pokemon('Solgaleo GX')).toMatchObject({ st: 2, ef: 'Cosmoem' });
+});

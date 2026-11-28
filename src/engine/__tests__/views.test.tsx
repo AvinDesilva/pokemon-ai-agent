@@ -12,14 +12,15 @@ const g: GameRecord = normalizeGame({
 const l: LabelRecord = { gameId: g.id, seq: 2, turn: 1, labeler: 'me', label: 'Good', confidence: 2, at: '2026-11-20T13:00:00Z', engine: { label: 'Best', gap: 0, version: 4 } };
 const noop = () => {};
 
-it('renders the library with who went first, the date played and the log check', () => {
+it('renders the library with who went first and the date played', () => {
   const html = renderToString(
     <Library games={[g]} labels={[l]} labeler="me" onLabeler={noop} onOpen={noop} onDelete={noop} onPlayedOn={noop}
       onExport={noop} onImport={noop} onStats={noop} onBack={noop} bytes={1000} />,
   );
   expect(html).toContain('Went second');
   expect(html).toContain('value="2026-11-20"');
-  expect(html).toContain('Log check');
+  // Log checks fill in after the list shows (one game at a time), so the first render lists the game without one.
+  expect(html).toContain('Gardevoir ex');
   // Imported games without addedAt or a date still sort without crashing.
   const bare = { ...g, addedAt: undefined as unknown as string, playedOn: undefined };
   expect(() => renderToString(

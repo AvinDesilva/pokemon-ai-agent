@@ -1,4 +1,4 @@
-import { useMemo, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { SOURCE_LABEL, STORAGE_WARN_BYTES, localDate, type GameRecord, type LabelRecord } from '../library';
 import { analyzeSaved, logHealth, type LogHealth } from '../engine/health';
 
@@ -59,10 +59,22 @@ export function Library({ games, labels, labeler, onLabeler, onOpen, onDelete, o
   const file = useRef<HTMLInputElement>(null);
   const done = (g: GameRecord) => new Set(labels.filter(l => l.gameId === g.id && l.labeler === labeler).map(l => l.seq)).size;
   const sorted = [...games].sort((a, b) => (b.playedOn ?? '').localeCompare(a.playedOn ?? '') || (b.addedAt ?? '').localeCompare(a.addedAt ?? ''));
-  const health = useMemo(() => new Map(games.map(g => {
-    const a = analyzeSaved(g);
-    return [g.id, 'error' in a ? null : logHealth(a)] as const;
-  })), [games]);
+  // Log checks need the full review of each game, so they're worked out one game at a time after the list shows,
+  // instead of freezing the screen while every game is analysed.
+  const [health, setHealth] = useState<Map<string, LogHealth | null>>(() => new Map());
+  useEffect(() => {
+    let cancelled = false;
+    const todo = [...games];
+    const step = () => {
+      const g = todo.shift();
+      if (cancelled || !g) return;
+      const a = analyzeSaved(g);
+      setHealth(h => new Map(h).set(g.id, 'error' in a ? null : logHealth(a)));
+      setTimeout(step, 0);
+    };
+    const t = setTimeout(step, 0);
+    return () => { cancelled = true; clearTimeout(t); };
+  }, [games]);
   const mb = (bytes / 1024 / 1024).toFixed(2);
   return (
     <main className="review-screen">
