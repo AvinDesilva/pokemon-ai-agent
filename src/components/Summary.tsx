@@ -1,0 +1,396 @@
+// The guided review of a game: Summary, Key turns, one page per half-turn, then the full replay (in App.tsx).
+// Layout: one centred column, big headings, a short lede, tables with hairline rows, and a fixed bar at the bottom
+// to move between pages.
+import { useEffect, useMemo, useRef, useState } from 'react';
+import type { Analysis } from '../engine/analyze';
+import { ENGINE_VERSION, type Label, type TurnReview, type Highlight } from '../engine/policy';
+import type { Luck, WinPoint, HalfTurn, KeyTurnItem } from '../engine/summary';
+import type { LabelRecord } from '../library';
+import { HandView, LabelCard, CompareCard, type LabelInput } from './Panels';
+import { Mat } from './Mat';
+
+const pct = (p: number) => `${Math.round(100 * p)}%`;
+
+/** "After your turn 3" / "After their turn 2" / "Start of the game" / "Final". */
+function pointName(p: WinPoint, a: Analysis, last: boolean): string {
+  if (last && a.winner) return a.winner === a.user ? 'Final: you won' : 'Final: you lost';
+  if (!p.player) return 'Start of the game';
+  return `After ${p.player === a.user ? 'your' : 'their'} turn ${p.turn}`;
+}
+
+// ---------- Control of game chart ----------
+
+/** Chance the user wins over the game: one line from Losing to Winning, a snapping crosshair, a readout and a table view. */
+export function WinChart({ a, curve, onOpen }: { a: Analysis; curve: WinPoint[]; onOpen: (p: WinPoint) => void }) {
+  const [hover, setHover] = useState<number | null>(null);
+  const box = useRef<SVGSVGElement>(null);
+  const W = 536, H = 200, L = 64, R = 12, T = 10, B = 28;
+  const x = (i: number) => L + (curve.length > 1 ? (i * (W - L - R)) / (curve.length - 1) : (W - L - R) / 2);
+  const y = (p: number) => T + (1 - p) * (H - T - B);
+  const path = curve.map((p, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)},${y(p.p).toFixed(1)}`).join(' ');
+  const area = `${path} L${x(curve.length - 1).toFixed(1)},${y(0)} L${x(0).toFixed(1)},${y(0)} Z`;
+  const nearest = (clientX: number) => {
+    const r = box.current?.getBoundingClientRect();
+    if (!r || !curve.length) return null;
+    const vx = ((clientX - r.left) / r.width) * W;
+    let best = 0;
+    curve.forEach((_, i) => { if (Math.abs(x(i) - vx) < Math.abs(x(best) - vx)) best = i; });
+    return best;
+  };
+  const last = curve.length - 1;
+  const h = hover !== null ? curve[hover] : null;
+  const shown = h ?? curve[last];
+  // Turn numbers on the user's own turns, thinned so they never crowd.
+  const ticks = curve.map((p, i) => ({ p, i })).filter(({ p }) => p.player === a.user);
+  const step = Math.max(1, Math.ceil(ticks.length / 8));
+
+  if (curve.length < 2) return <p className="muted small">Not enough turns to chart.</p>;
+  return (
+    <div className="win-chart">
+      {/* The reading sits above the plot, so it never covers the line: the hovered point, else the last. */}
+      <div className="chart-readout" role="status">
+        <b>{pct(shown.p)}</b> <span>{pointName(shown, a, (hover ?? last) === last)}</span>
+        <span className="muted"> · Prizes left: you {shown.userPrizes}, them {shown.oppPrizes}</span>
+      </div>
+      <div className="chart-wrap">
+        <svg
+          ref={box} viewBox={`0 0 ${W} ${H}`} role="img" tabIndex={0}
+          aria-label={`Chance you win, from ${pct(curve[0].p)} at the start to ${pct(curve[last].p)} at the end. Use the left and right arrow keys to read each turn, and Enter to open it.`}
+          onPointerMove={e => { if (e.pointerType === 'mouse') setHover(nearest(e.clientX)); }}
+          onPointerLeave={e => { if (e.pointerType === 'mouse') setHover(null); }}
+          onClick={e => {
+            // Mouse: hover already showed the reading, so a click opens it. Touch: the first tap shows the reading.
+            const i = nearest(e.clientX);
+            if (i === null) return;
+            if (i === hover) onOpen(curve[i]); else setHover(i);
+          }}
+          onKeyDown={e => {
+            if (e.key === 'ArrowRight') { setHover(v => Math.min(last, (v ?? -1) + 1)); e.preventDefault(); e.stopPropagation(); }
+            if (e.key === 'ArrowLeft') { setHover(v => Math.max(0, (v ?? last + 1) - 1)); e.preventDefault(); e.stopPropagation(); }
+            if (e.key === 'Enter' && hover !== null) onOpen(curve[hover]);
+          }}
+          onBlur={() => setHover(null)}
+        >
+          {([[1, 'Winning'], [0.5, 'Even'], [0, 'Losing']] as const).map(([v, name]) => (
+            <g key={v}>
+              <line className="grid" x1={L} x2={W - R} y1={y(v)} y2={y(v)} />
+              <text className="axis" x={0} y={y(v) + 4}>{name.toUpperCase()}</text>
+            </g>
+          ))}
+          {ticks.filter((_, k) => k % step === 0).map(({ p, i }) => (
+            <g key={i}>
+              <line className="grid" x1={x(i)} x2={x(i)} y1={y(0)} y2={y(0) + 5} />
+              <text className="axis" x={x(i)} y={H - 6} textAnchor="middle">{p.turn}</text>
+            </g>
+          ))}
+          <path className="win-area" d={area} />
+          <path className="win-line" d={path} />
+          {h && <line className="crosshair" x1={x(hover!)} x2={x(hover!)} y1={T} y2={y(0)} />}
+          <circle className="win-dot" cx={x(hover ?? last)} cy={y(shown.p)} r={4.5} />
+        </svg>
+      </div>
+      <div className="axis-caption">YOUR TURNS</div>
+      <details className="terms">
+        <summary>Table view</summary>
+        <table>
+          <thead><tr><th>When</th><th>Chance you win</th><th>Your Prizes</th><th>Their Prizes</th></tr></thead>
+          <tbody>
+            {curve.map((p, i) => (
+              <tr key={i}><td>{pointName(p, a, i === last)}</td><td>{pct(p.p)}</td><td>{p.userPrizes}</td><td>{p.oppPrizes}</td></tr>
+            ))}
+          </tbody>
+        </table>
+      </details>
+    </div>
+  );
+}
+
+// ---------- Summary ----------
+
+function verdict(a: Analysis, curve: WinPoint[]): string {
+  const beforeEnd = curve[curve.length - (a.winner ? 2 : 1)]?.p ?? 0.5;
+  const standing = beforeEnd > 0.55 ? 'ahead' : beforeEnd < 0.45 ? 'behind' : 'level';
+  const conceded = a.parsed.events.find(e => e.kind === 'concede');
+  if (a.winner === a.user) {
+    return conceded ? `Your opponent conceded while you were ${standing}. Let's review your game.` : "You won this game. Let's review it.";
+  }
+  if (a.winner) {
+    const how = conceded?.player === a.user ? 'You conceded' : 'You lost';
+    return `${how} when you were ${standing}. Let's review your game.`;
+  }
+  return `The log ends with you ${standing}. Let's review your game.`;
+}
+
+export function SummaryPage({ a, curve, mine, hidden, labeled, onOpen }: {
+  a: Analysis; curve: WinPoint[]; mine: Luck;
+  /** Blind labeling isn't finished: hide what the engine thinks of the user's turns. */
+  hidden: boolean; labeled: number; onOpen: (p: WinPoint) => void;
+}) {
+  const last = a.snaps[a.snaps.length - 1];
+  const taken = 6 - (last.sides[a.user]?.prizesLeft ?? 6);
+  const num = (v: number | null) => (v === null ? '–' : v);
+  return (
+    <section className="page">
+      <h1 className="page-title">Summary</h1>
+      <p className="lede">{verdict(a, curve)}</p>
+      <table className="versus">
+        <tbody>
+          <tr>
+            <th scope="row"><b>Strategy</b><span>How closely your turns matched the engine's best lines.</span></th>
+            <td><strong>{hidden ? '–' : num(a.accuracy)}</strong><span>{hidden ? 'hidden while labeling' : 'out of 100'}</span></td>
+          </tr>
+          <tr>
+            <th scope="row"><b>Luck</b><span>How lucky you were with coin flips, mulligans and draws. 50 is average.</span></th>
+            <td><strong>{num(mine.score)}</strong><span>out of 100</span></td>
+          </tr>
+          <tr>
+            <th scope="row"><b>Prizes</b><span>Prize cards you took before the game ended.</span></th>
+            <td><strong>{taken}</strong><span>of 6</span></td>
+          </tr>
+        </tbody>
+      </table>
+
+      <h2 className="section-title">Control of game</h2>
+      <p className="section-desc">Your estimated chance of winning after each turn. Tap a point to open that turn.</p>
+      <WinChart a={a} curve={curve} onOpen={onOpen} />
+
+      <details className="explain">
+        <summary>How these are worked out</summary>
+        <p>
+          <b>Control of game</b> isn't calibrated yet. It weighs the Prize lead, whether each Active Pokémon can attack, Energy in play
+          and who moves next, with hand-set weights that will be fitted once enough games are saved.
+        </p>
+        <p>
+          <b>Strategy</b> comes from engine v{ENGINE_VERSION}, whose ratings haven't been checked against expert labels yet.
+          {hidden ? ` Yours shows once you finish labeling (${labeled} of ${a.reviews.length} turns).` : ''}
+        </p>
+        <p><b>Your luck</b></p>
+        <ul>
+          {mine.parts.map(p => (
+            <li key={p.key}>
+              <b>{p.title}</b>
+              {p.z !== undefined && <span className={`luck-tag ${p.z > 0.5 ? 'up' : p.z < -0.5 ? 'down' : ''}`}> {p.z > 0.5 ? '▲ luckier' : p.z < -0.5 ? '▼ unluckier' : '● as expected'}</span>}
+              : {p.detail}
+            </li>
+          ))}
+          {mine.caveats.map((c, i) => <li key={`c${i}`} className="muted">{c}</li>)}
+        </ul>
+      </details>
+    </section>
+  );
+}
+
+// ---------- Key turns ----------
+
+export function KeyTurnsPage({ a, items, turns, hidden, labeled, onOpen }: {
+  a: Analysis; items: KeyTurnItem[]; turns: HalfTurn[]; hidden: boolean; labeled: number; onOpen: (seq: number) => void;
+}) {
+  const words = ['no', 'one', 'two', 'three', 'four', 'five', 'six'];
+  return (
+    <section className="page">
+      <h1 className="page-title">The key turns we'll review</h1>
+      {hidden ? (
+        <p className="lede">Key turns come from the engine's ratings, so they stay hidden until you finish labeling this game ({labeled} of {a.reviews.length} turns labeled).</p>
+      ) : (
+        <>
+          <p className="lede">
+            {items.length ? `We'll review ${words[items.length] ?? items.length} key turn${items.length === 1 ? '' : 's'}.` : 'No turn stood out.'} You can open any other turn from the bar at the bottom.
+          </p>
+          {items.length > 0 && (
+            <table className="key-table">
+              <thead><tr><th scope="col">Turn</th><th scope="col">Move</th><th scope="col">Strategy</th></tr></thead>
+              <tbody>
+                {items.map(t => (
+                  <tr key={t.review.seq}>
+                    <td className="num">{t.review.turn}.</td>
+                    <td><button className="link-row" onClick={() => onOpen(t.review.seq)}>{turns.find(x => x.seq === t.review.seq)?.move ?? `Turn ${t.review.turn}`}</button></td>
+                    <td><span className={`dot ${t.tone}`} aria-hidden /> {t.phrase}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </>
+      )}
+    </section>
+  );
+}
+
+
+// ---------- One half-turn ----------
+
+// A line is named by its most telling step: the attack, then a gust, an evolution, a Trainer, Energy, a Benched Pokemon.
+const STEP_RANK: RegExp[] = [/ uses /, /Boss's Orders|Counter Catcher|Prime Catcher|on .* to the Active|gust/i, /Evolve|Rare Candy/i, /^[A-Z][^:]*:/, /^Attach/i, /^Bench/i];
+
+/** A line's short name (its most telling step) and the rest of its steps. */
+function lineName(plan: { text: string }[]): { name: string; rest: string } {
+  const steps = plan.length ? plan : [{ text: 'Pass' }];
+  const rank = (t: string) => { const i = STEP_RANK.findIndex(r => r.test(t)); return i < 0 ? STEP_RANK.length : i; };
+  const key = [...steps].sort((p, q) => rank(p.text) - rank(q.text))[0];
+  const m = key.text.match(/ uses (.+?)(?: \(| for | on |:|$)/);
+  return { name: m ? m[1] : key.text, rest: steps.filter(p => p !== key).map(p => p.text).join(' · ') };
+}
+
+interface Row { key: string; name: string; rest: string; accuracy: number | null; label: Label; plan?: { text: string }[]; hl?: Highlight; yours?: boolean }
+
+export function TurnPage({ a, t, review, labelMode, mine, onSaveLabel, onNextUnlabeled }: {
+  a: Analysis; t: HalfTurn; review?: TurnReview;
+  labelMode: boolean; mine?: LabelRecord; onSaveLabel: (r: TurnReview, l: LabelInput) => void;
+  /** Opens the next of the user's turns not labeled yet, if any. */
+  onNextUnlabeled?: () => void;
+}) {
+  // The board starts at the end of the turn (before Pokemon Checkup), the way it was left.
+  const [idx, setIdx] = useState(t.end);
+  const [view, setView] = useState<string | null>(null);
+  const [editing, setEditing] = useState(false);
+  const go = (i: number) => { setIdx(Math.max(t.start, Math.min(t.end, i))); setView(null); };
+  useEffect(() => {
+    const h = (e: KeyboardEvent) => {
+      const tag = (e.target as Element)?.tagName?.toLowerCase();
+      if (['textarea', 'input', 'select', 'svg'].includes(tag)) return;
+      if (e.key === 'ArrowRight') go(idx + 1);
+      if (e.key === 'ArrowLeft') go(idx - 1);
+    };
+    window.addEventListener('keydown', h);
+    return () => window.removeEventListener('keydown', h);
+  });
+
+  const rows: Row[] = useMemo(() => {
+    if (!review) return [];
+    const alts: Row[] = review.alternatives.map((x, i) => ({ key: `e${i}`, ...lineName(x.plan), accuracy: x.accuracy, label: x.label, plan: x.plan, hl: x.highlight }));
+    const yours: Row = { key: 'you', name: t.move, rest: '', accuracy: review.accuracy, label: review.label, yours: true };
+    return [yours, ...alts].sort((p, q) => (q.accuracy ?? -1) - (p.accuracy ?? -1) || (p.yours ? -1 : q.yours ? 1 : 0));
+  }, [review, t.move]);
+
+  const viewing = rows.find(r => r.key === view);
+  // An engine line shows on the board at the start of the turn, after the draw, with its targets marked.
+  const engineAt = Math.min(t.start + 2, a.snaps.length - 1);
+  const snapIdx = viewing?.hl ? engineAt : idx + 1;
+  const snap = a.snaps[snapIdx];
+  const ev = a.parsed.events[idx];
+  const blind = labelMode && t.mine && !!review && (!mine || editing);
+  const they = a.opponent;
+
+  // Said from the turn's rating, which a missed Knock Out lowers even when the scores are close.
+  let say = '';
+  if (review) {
+    const ko = review.notes.find(n => n.startsWith('You had a KO'));
+    if (review.label === 'Unrated') say = "The engine can't rate this turn: it used an effect the engine can't simulate.";
+    else if (ko) say = /won the game/.test(ko) ? 'You missed a Knock Out that would have won the game.' : 'You missed a Knock Out the engine found.';
+    else if (review.label === 'Best') say = 'You played the best line the engine found.';
+    else if (review.label === 'Good') say = 'Close: the engine found a slightly better line.';
+    else say = 'The engine found a better line.';
+  }
+
+  return (
+    <section className="page">
+      <div className="turn-head">
+        <div className="eyebrow">{t.mine ? 'Your turn' : `${they}'s turn`} {t.turn}</div>
+        <h1 className="page-title">{t.title}</h1>
+      </div>
+      <Mat snap={snap} user={a.user} opponent={a.opponent} k={a.k} activeNames={viewing?.hl || !ev ? [] : [ev.card, ev.target].filter(Boolean) as string[]} engine={viewing?.hl ?? null} />
+      {t.mine
+        ? snap.sides[a.user] && <HandView side={snap.sides[a.user]} inferred={a.hidden[snapIdx] ?? []} a={a} />
+        : <p className="tray muted small">{they}'s hand: {(snap.sides[they]?.handKnown.length ?? 0) + (snap.sides[they]?.handUnknown ?? 0)} cards, hidden</p>}
+      <div className="controls">
+        <button className="icon-btn" onClick={() => go(t.start)} aria-label="Start of turn">⏮</button>
+        <button className="icon-btn" onClick={() => go(idx - 1)} aria-label="Previous">◀</button>
+        <div className="event-text" aria-live="polite">{viewing?.hl ? <span className="engine-note">The engine's line from the start of the turn</span> : ev?.raw}</div>
+        <button className="icon-btn" onClick={() => go(idx + 1)} aria-label="Next">▶</button>
+        <button className="icon-btn" onClick={() => go(t.end)} aria-label="End of turn">⏭</button>
+      </div>
+
+      {blind && review && (
+        <LabelCard
+          key={`${review.seq}-${editing}`} turn={review.turn}
+          initial={editing && mine ? { label: mine.label, confidence: mine.confidence, betterLine: mine.betterLine } : undefined}
+          onSave={l => { onSaveLabel(review, l); setEditing(false); }}
+          onCancel={editing ? () => setEditing(false) : undefined}
+          onJumpEnd={() => go(t.end)} atTurnEnd={idx >= t.end} onNextUnlabeled={onNextUnlabeled}
+        />
+      )}
+      {!blind && labelMode && t.mine && mine && review && <CompareCard mine={mine} r={review} onEdit={() => setEditing(true)} onNextUnlabeled={onNextUnlabeled} />}
+
+      {!blind && review && (
+        <>
+          <h2 className="section-title">Suggested lines</h2>
+          <p className="lede small-lede">{say}</p>
+          <table className="lines">
+            <thead><tr><th scope="col">Line</th><th scope="col">Strategy</th><th scope="col"><span className="sr-only">View</span></th></tr></thead>
+            <tbody>
+              {rows.map(r => (
+                <LineRow key={r.key} r={r} open={view === r.key} onView={() => {
+                  if (r.yours) go(t.end); else setView(view === r.key ? null : r.key);
+                }} />
+              ))}
+            </tbody>
+          </table>
+          {review.engineBetter && <p className="reason">{review.reason}</p>}
+          {review.notes.length > 0 && <ul className="notes">{review.notes.map((n, i) => <li key={i}>{n}</li>)}</ul>}
+        </>
+      )}
+      {!t.mine && <p className="muted small">Your opponent's hand is hidden, so the engine doesn't rate their turns. Step through it to see what they did.</p>}
+    </section>
+  );
+}
+
+function LineRow({ r, open, onView }: { r: Row; open: boolean; onView: () => void }) {
+  return (
+    <>
+      <tr className={`${r.yours ? 'yours' : ''} ${open ? 'open' : ''}`}>
+        <td>
+          <b className="line-name">{r.name}</b>
+          {r.yours ? <span className="muted small"> · your line</span> : r.rest && <span className="line-rest">{r.rest}</span>}
+        </td>
+        <td>
+          <span className="score">
+            <b>{r.accuracy ?? '–'}</b>
+            <span className="meter" aria-hidden><span className={r.label.toLowerCase()} style={{ width: `${r.accuracy ?? 0}%` }} /></span>
+            <span className="score-label">{r.label}</span>
+          </span>
+        </td>
+        <td className="view-cell">
+          <button className={`btn small ${open ? 'on' : 'ghost'}`} onClick={onView} aria-expanded={r.yours ? undefined : open}>View</button>
+        </td>
+      </tr>
+      {open && r.plan && (
+        <tr className="plan-row"><td colSpan={3}><ol className="plan">{r.plan.map((p, i) => <li key={i}>{p.text}</li>)}</ol></td></tr>
+      )}
+    </>
+  );
+}
+
+// ---------- Bottom bar ----------
+
+export interface PageRef { id: string; title: string; sub?: string; key?: boolean; mine?: boolean }
+
+export function PagerBar({ pages, at, onGo, backLabel, nextLabel, onBack, onNext }: {
+  pages: PageRef[]; at: number; onGo: (i: number) => void;
+  backLabel: string; nextLabel: string; onBack?: () => void; onNext?: () => void;
+}) {
+  const strip = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = strip.current?.querySelector<HTMLElement>('.chip.on');
+    const box = strip.current;
+    if (el && box) box.scrollTo({ left: el.offsetLeft - box.clientWidth / 2 + el.clientWidth / 2, behavior: 'smooth' });
+  }, [at]);
+  return (
+    <nav className="pager-bar" aria-label="Review pages">
+      <div className="pager">
+        <button className="icon-btn" onClick={() => onGo(at - 1)} disabled={at <= 0} aria-label="Previous page">‹</button>
+        <div className="chips" ref={strip}>
+          {pages.map((p, i) => (
+            <button key={p.id} className={`chip ${i === at ? 'on' : ''} ${p.mine === false ? 'theirs' : ''}`} onClick={() => onGo(i)} aria-current={i === at ? 'page' : undefined}>
+              {p.sub ? <><small>{p.title}{p.key && <span className="key-dot" aria-label="key turn" />}</small><span>{p.sub}</span></> : p.title}
+            </button>
+          ))}
+        </div>
+        <button className="icon-btn" onClick={() => onGo(at + 1)} disabled={at >= pages.length - 1} aria-label="Next page">›</button>
+      </div>
+      <div className="pager-buttons">
+        <button className="btn" onClick={onBack} disabled={!onBack}>{backLabel}</button>
+        <button className="btn primary" onClick={onNext} disabled={!onNext}>{nextLabel}</button>
+      </div>
+    </nav>
+  );
+}

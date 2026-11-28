@@ -49,3 +49,49 @@ it('ships the TCGdex licence notice with the app', async () => {
   expect(html).toContain('Card data: TCGdex, MIT License');
   expect(html).toContain('Copyright (c) 2021 TCGdex');
 });
+
+it('renders the summary, key turns and a turn page, hiding the engine while labeling', async () => {
+  const { SummaryPage, KeyTurnsPage, TurnPage } = await import('../../components/Summary');
+  const { analyze } = await import('../analyze');
+  const { winCurve, luck, halfTurns, keyTurnList } = await import('../summary');
+  const a = analyze(SAMPLE_LOG, '');
+  if ('error' in a) throw new Error(a.error);
+  const curve = winCurve(a);
+  const clean = (h: string) => h.replace(/<!-- -->/g, '');
+  const sum = (hidden: boolean) => clean(renderToString(
+    <SummaryPage a={a} curve={curve} mine={luck(a)} hidden={hidden} labeled={1} onOpen={noop} />,
+  ));
+  expect(sum(false)).toContain('Control of game');
+  expect(sum(false)).toContain(`<strong>${a.accuracy}</strong>`);
+  expect(sum(false)).toContain('isn&#x27;t calibrated yet');
+  expect(sum(true)).toContain('hidden while labeling');
+  expect(sum(true)).not.toContain(`<strong>${a.accuracy}</strong>`);
+  const items = keyTurnList(a, curve);
+  expect(clean(renderToString(<KeyTurnsPage a={a} items={items} turns={halfTurns(a)} hidden={false} labeled={0} onOpen={noop} />))).toContain('The key turns we&#x27;ll review');
+  expect(renderToString(<KeyTurnsPage a={a} items={items} turns={halfTurns(a)} hidden labeled={1} onOpen={noop} />)).toContain('stay hidden until you finish labeling');
+  const t = halfTurns(a).find(x => x.mine && x.turn === 4)!;
+  const r = a.reviews.find(x => x.seq === t.seq)!;
+  const page = clean(renderToString(<TurnPage a={a} t={t} review={r} labelMode={false} onSaveLabel={noop} />));
+  expect(page).toContain('You used Miracle Force on Charmander');
+  expect(page).toContain('Suggested lines');
+  expect(page).toContain('your line');
+  // Labeling a turn not labeled yet: the engine's lines stay hidden.
+  const blind = clean(renderToString(<TurnPage a={a} t={t} review={r} labelMode onSaveLabel={noop} />));
+  expect(blind).not.toContain('Suggested lines');
+  expect(blind).toContain('Label turn 4');
+  // A missed Knock Out lowers the rating even when the scores are close: the page says so, not "the best line".
+  const missed = { ...r, label: 'Mistake' as const, engineBetter: false, notes: ['You had a KO that would have won the game.'] };
+  const mp = clean(renderToString(<TurnPage a={a} t={t} review={missed} labelMode={false} onSaveLabel={noop} />));
+  expect(mp).toContain('You missed a Knock Out that would have won the game.');
+  expect(mp).not.toContain('You played the best line');
+  // Labeling offers the next unlabeled turn, before and after saving.
+  expect(clean(renderToString(<TurnPage a={a} t={t} review={r} labelMode onSaveLabel={noop} onNextUnlabeled={noop} />))).toContain('Skip to next unlabeled');
+  const saved: LabelRecord = { ...l, seq: t.seq, turn: t.turn };
+  expect(clean(renderToString(<TurnPage a={a} t={t} review={r} labelMode mine={saved} onSaveLabel={noop} onNextUnlabeled={noop} />))).toMatch(/[Nn]ext unlabeled/);
+  // The opponent's turns are shown but not rated.
+  const theirs = halfTurns(a).find(x => !x.mine && x.turn === 4)!;
+  const tp = clean(renderToString(<TurnPage a={a} t={theirs} labelMode={false} onSaveLabel={noop} />));
+  expect(tp).not.toContain('Suggested lines');
+  expect(tp).toContain('doesn&#x27;t rate their turns');
+  expect(sum(false)).not.toContain('Them');
+});

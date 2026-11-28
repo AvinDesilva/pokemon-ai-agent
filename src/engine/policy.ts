@@ -50,6 +50,8 @@ export const TERM_LABEL: Record<keyof Terms, string> = {
 
 export interface PlanStep { text: string }
 export interface Highlight { attacker?: string; target?: string; attachTo?: string; gust?: string; benched?: string[]; evolved?: string[] }
+/** Another line the engine scored for the turn: its steps, its score and how it compares with the engine's best. */
+export interface Alternative { plan: PlanStep[]; highlight: Highlight; score: number; accuracy: number; label: Label }
 
 export interface TurnReview {
   turn: number;            // the user's own turn number
@@ -72,6 +74,8 @@ export interface TurnReview {
   resources: string[];
   /** Of those, cards we only know were in hand because they were revealed later. */
   inferred: string[];
+  /** The engine's best few distinct lines (best first), each scored against the best. Empty when it found none. */
+  alternatives: Alternative[];
 }
 
 const W = { prizes: 250, win: 3000, exposure: -120, readyNext: 90, pressure: 80, evolution: 40, bench: 15, energy: 20 };
@@ -980,6 +984,7 @@ export function reviewGame(parsed: ParsedLog, snaps: Snapshot[], k: Knowledge, u
       .filter(d => (d.maxOppPrizes === undefined || oppStart.prizesLeft <= d.maxOppPrizes) && (!d.needKoLastTurn || koLastTurn));
     const shortlist = cands.map(c => ({ c, one: evalBoard(c.board, ctx0).total })).sort((x, y) => y.one - x.one).slice(0, LOOK.top);
     let best: { c?: Candidate; e: ReturnType<typeof evalDeep> } = { e: actual };
+    const scored: { c: Candidate; total: number }[] = [];
     for (const { c } of shortlist) {
       const left = without(res, c.uses);
       const canPlay = (d: Disruption) => left.includes(d.card) && (!isSupporter(d.card)
@@ -987,7 +992,9 @@ export function reviewGame(parsed: ParsedLog, snaps: Snapshot[], k: Knowledge, u
       for (const d of [null, ...disruptors.filter(canPlay)]) {
         const cx = ctxFor(d ? [d] : [], !!c.claw);
         const e = evalDeep(c.board, cx, d?.selfShuffle ? false : holdsGust(d ? without(left, [d.card]) : left));
-        if (e.total > best.e.total) best = { c: d ? withDisruption(c, d, oppStart, ctx0.pGust, cx.pGust) : c, e };
+        const line = d ? withDisruption(c, d, oppStart, ctx0.pGust, cx.pGust) : c;
+        scored.push({ c: line, total: e.total });
+        if (e.total > best.e.total) best = { c: line, e };
       }
     }
     const gap = Math.max(0, best.e.total - actual.total);
@@ -1014,6 +1021,23 @@ export function reviewGame(parsed: ParsedLog, snaps: Snapshot[], k: Knowledge, u
       notes.push(`You had ${c} available. The engine doesn't score hand disruption, so weigh it yourself.`);
     }
     const unrated = label === 'Unrated';
+    // The best few distinct lines, scored against the best of them (or the user's line, when it beat them all).
+    const top = Math.max(best.e.total, actual.total);
+    const seenPlans = new Set<string>();
+    const alternatives: Alternative[] = [];
+    // A line that leaves the same board for the same score is the user's own line: it's listed once, as theirs.
+    const actualKey = boardKey(actualBoard.me, actualBoard.opp, prizesTaken);
+    for (const x of scored.sort((p, q) => q.total - p.total)) {
+      const key = x.c.plan.map(p => p.text).join('|');
+      if (seenPlans.has(key) || alternatives.length >= 3) continue;
+      if (Math.abs(x.total - actual.total) < 1 && boardKey(x.c.board.me, x.c.board.opp, x.c.board.prizesTaken) === actualKey) continue;
+      seenPlans.add(key);
+      const g = Math.max(0, top - x.total);
+      alternatives.push({
+        plan: x.c.plan.length ? x.c.plan : [{ text: 'Pass' }], highlight: x.c.hl, score: Math.round(x.total),
+        accuracy: Math.round(100 * Math.exp(-g / 250)), label: g <= 15 ? 'Best' : g <= 60 ? 'Good' : g <= 150 ? 'Inaccuracy' : 'Mistake',
+      });
+    }
     out.push({
       turn: h.count ?? 0, seq: h.seq, startEvent: h.idx, endEvent, label, gap: Math.round(gap),
       accuracy: unrated ? null : Math.round(100 * Math.exp(-gap / 250)),
@@ -1024,7 +1048,7 @@ export function reviewGame(parsed: ParsedLog, snaps: Snapshot[], k: Knowledge, u
       reason: engineBetter ? reasonFor(best.e.terms, actual.terms, actual.detail, best.e.detail)
         : unrated ? "Not rated: you used an effect the engine can't simulate, and it found nothing better, so it can't confirm this was the best line."
         : 'Your turn matches or beats the engine on every count.',
-      notes, engineBetter, resources: res, inferred,
+      notes, engineBetter, resources: res, inferred, alternatives,
     });
   });
   return out;

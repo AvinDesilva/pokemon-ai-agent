@@ -1,0 +1,296 @@
+// Per-game summary: who was likely to win over the game, how lucky the user got, and the turns that mattered most.
+// The win estimate is a hand-set logistic, NOT calibrated: its weights are placeholders until enough saved games exist
+// to fit them (the same data Phase 5 uses). Luck covers only what a log shows (the opponent's draws are hidden).
+import type { Analysis } from './analyze';
+import type { Side, Snapshot } from './game';
+import { allMons, isSupporter } from './game';
+import { canPay, pokemon, trainer, withCardIds } from './cards';
+import { parseDecklist, type DeckEntry } from './prizes';
+import type { TurnReview } from './policy';
+
+// ---------- Win estimate ----------
+
+/** Weights of the uncalibrated win estimate (log-odds per unit). */
+export const WIN_WEIGHTS = { prizeLead: 0.55, activeReady: 0.35, energyLead: 0.05, nextToAct: 0.1 };
+
+export interface WinPoint {
+  /** Snapshot index this point reads (a.snaps[i]). */
+  snap: number;
+  /** Half-turn that just ended (0 = after setup). */
+  seq: number;
+  /** Whose turn just ended, if any. */
+  player?: string;
+  /** That player's own turn number. */
+  turn?: number;
+  /** Chance the user wins, 0-1. */
+  p: number;
+  userPrizes: number;
+  oppPrizes: number;
+}
+
+const energyIn = (s: Side) => allMons(s).reduce((n, m) => n + m.energy.length, 0);
+/** The Active Pokemon can pay for one of its attacks now (or has Energy, when the card data lacks it). */
+function activeReady(s: Side): boolean {
+  const a = s.active;
+  if (!a) return false;
+  const card = pokemon(a.name);
+  if (!card) return a.energy.length > 0;
+  return card.at.some(x => canPay(x.c, a.energy));
+}
+
+/** Chance the user wins from this board, with `next` about to take a turn. */
+export function winChance(snap: Snapshot, user: string, opp: string, next?: string): number {
+  if (snap.winner) return snap.winner === user ? 1 : 0;
+  const u = snap.sides[user]; const o = snap.sides[opp];
+  if (!u || !o) return 0.5;
+  const w = WIN_WEIGHTS;
+  const lead = Math.max(-8, Math.min(8, energyIn(u) - energyIn(o)));
+  const logit = w.prizeLead * (o.prizesLeft - u.prizesLeft)
+    + w.activeReady * (+activeReady(u) - +activeReady(o))
+    + w.energyLead * lead
+    + (next ? w.nextToAct * (next === user ? 1 : -1) : 0);
+  return 1 / (1 + Math.exp(-logit));
+}
+
+/** One point after setup, one at the end of each half-turn (after Pokemon Checkup), and the final result. */
+export function winCurve(a: Analysis): WinPoint[] {
+  return withCardIds(a.parsed.cardIds, () => {
+    const evs = a.parsed.events;
+    const heads = evs.filter(e => e.kind === 'turn');
+    const pts: WinPoint[] = [];
+    const point = (snap: number, seq: number, next?: string, player?: string, turn?: number) => {
+      const s = a.snaps[snap];
+      pts.push({
+        snap, seq, player, turn, p: winChance(s, a.user, a.opponent, next),
+        userPrizes: s.sides[a.user]?.prizesLeft ?? 6, oppPrizes: s.sides[a.opponent]?.prizesLeft ?? 6,
+      });
+    };
+    if (!heads.length) return pts;
+    point(heads[0].idx, 0, heads[0].player); // snaps[i] is the board before event i
+    heads.forEach((h, i) => {
+      const nextH = heads[i + 1];
+      point(nextH ? nextH.idx : a.snaps.length - 1, h.seq, nextH?.player, h.player, h.count);
+    });
+    return pts;
+  });
+}
+
+// ---------- Luck ----------
+
+export interface LuckPart {
+  key: 'coins' | 'mulligans' | 'supporters';
+  title: string;
+  detail: string;
+  /** Standard scores: positive = luckier than expected for the user. Absent when the odds can't be worked out. */
+  z?: number;
+}
+
+export interface Luck {
+  /** 0-100: the user's luck as a percentile, 50 = as expected. Null when nothing measurable happened. */
+  score: number | null;
+  parts: LuckPart[];
+  /** What the score leaves out, so it isn't read as more than it is. */
+  caveats: string[];
+}
+
+// Seen in real logs: "PlayerMe flipped 3 coins, and 2 landed on heads." Other flip lines aren't counted (and are reported).
+const FLIPS = /^(.+?) flipped (\d+) coins?, and (\d+) landed on heads\.?$/i;
+
+function choose(n: number, k: number): number {
+  if (k < 0 || k > n) return 0;
+  let r = 1;
+  for (let i = 1; i <= k; i++) r = (r * (n - k + i)) / i;
+  return r;
+}
+
+/** Standard normal CDF (Abramowitz-Stegun 7.1.26 on erf). */
+function phi(z: number): number {
+  const t = 1 / (1 + 0.3275911 * Math.abs(z) / Math.SQRT2);
+  const y = 1 - (((((1.061405429 * t - 1.453152027) * t) + 1.421413741) * t - 0.284496736) * t + 0.254829592) * t * Math.exp(-(z * z) / 2);
+  return 0.5 * (1 + Math.sign(z) * y);
+}
+
+const round1 = (x: number) => Math.round(x * 10) / 10;
+
+export function luck(a: Analysis, deckText = ''): Luck {
+  return withCardIds(a.parsed.cardIds, () => {
+    const evs = a.parsed.events;
+    const parts: LuckPart[] = [];
+    const caveats = ["Your opponent's draws are hidden in the log, so their luck with cards isn't counted."];
+
+    // Coin flips: your heads above the expected half.
+    const flips = { [a.user]: { n: 0, h: 0 }, [a.opponent]: { n: 0, h: 0 } };
+    let unreadFlips = 0;
+    for (const e of evs) {
+      if (!/\bflipped\b/i.test(e.raw)) continue;
+      const m = e.raw.match(FLIPS);
+      if (m && flips[m[1]]) { flips[m[1]].n += +m[2]; flips[m[1]].h += +m[3]; } else unreadFlips++;
+    }
+    const fu = flips[a.user];
+    if (fu.n > 0) {
+      parts.push({ key: 'coins', title: 'Coin flips', detail: `${fu.h} heads in ${fu.n} flips (expected ${round1(fu.n / 2)}).`, z: (fu.h - fu.n / 2) / Math.sqrt(fu.n / 4) });
+      caveats.push('Heads is counted as the good result of every flip.');
+    }
+    if (unreadFlips) caveats.push(`${unreadFlips} coin-flip line${unreadFlips > 1 ? 's' : ''} had a wording not seen before and weren't counted.`);
+
+    const deck: DeckEntry[] = deckText.trim() ? parseDecklist(deckText) : [];
+    const size = deck.reduce((n, d) => n + d.count, 0);
+    const count = (f: (d: DeckEntry) => boolean) => deck.filter(f).reduce((n, d) => n + d.count, 0);
+    const haveDeck = size >= 40; // a partial paste can't give odds
+
+    // Mulligans: yours against the deck list's odds; theirs only reported (their list is unknown).
+    const mull = (p: string) => evs.filter(e => e.kind === 'mulligan' && e.player === p).length;
+    const mu = mull(a.user); const mo = mull(a.opponent);
+    const theirs = mo ? ` Your opponent took ${mo}, which gave you ${mo} extra card${mo > 1 ? 's' : ''} (not scored: their deck list is unknown).` : '';
+    // Pokemon the card data doesn't have can't be counted as Basic or not, so the odds would be wrong: skip them.
+    const unknownMons = deck.filter(d => d.kind === 'pokemon' && !pokemon(d.name)).map(d => d.name);
+    const basics = count(d => d.kind === 'pokemon' && pokemon(d.name)?.st === 0);
+    const pNone = haveDeck ? choose(size - basics, 7) / choose(size, 7) : 1;
+    if (haveDeck && !unknownMons.length && pNone < 1) {
+      const p = pNone;
+      const mean = p / (1 - p); const sd = Math.sqrt(p) / (1 - p);
+      parts.push({
+        key: 'mulligans', title: 'Mulligans',
+        detail: `You took ${mu} (with ${basics} Basic Pokémon in ${size} cards, ${Math.round(100 * p)}% of hands have none).${theirs}`,
+        z: sd > 0 ? (mean - mu) / sd : undefined,
+      });
+    } else if (haveDeck && (mu || mo)) {
+      parts.push({ key: 'mulligans', title: 'Mulligans', detail: `You took ${mu}. The odds need every Pokémon in your list, and the card data doesn't have ${unknownMons.join(', ') || 'any Basic Pokémon from it'}.${theirs}` });
+    } else if (mu || mo) {
+      parts.push({ key: 'mulligans', title: 'Mulligans', detail: `You took ${mu}. Add your deck list to compare with the odds.${theirs}` });
+    }
+
+    // The random cards you got (kept opening hand when the log names it, turn-start draws, Prize cards taken):
+    // how many were Supporters, against the deck's share of them.
+    // Likewise a Trainer the card data lacks can't be counted as a Supporter or not.
+    const unknownTrainers = deck.filter(d => d.kind === 'trainer' && !trainer(d.name)).map(d => d.name);
+    if (haveDeck && unknownTrainers.length) {
+      caveats.push(`Supporters drawn isn't measured: the card data doesn't have ${unknownTrainers.join(', ')}.`);
+    } else if (haveDeck) {
+      const sup = count(d => d.kind === 'trainer' && isSupporter(d.name));
+      const opening = mu === 0 ? evs.find(e => e.kind === 'openingHand' && e.player === a.user)?.cards ?? [] : [];
+      const draws: string[] = [];
+      for (const r of a.reviews) {
+        const d = evs[r.startEvent + 1]; // startEvent is the turn header; the turn's draw follows it
+        if (d?.kind === 'draw' && d.player === a.user && d.card) draws.push(d.card);
+      }
+      const prizes = a.snaps[a.snaps.length - 1].sides[a.user]?.prizeCardsSeen ?? [];
+      const got = [...opening, ...draws, ...prizes];
+      if (got.length && sup) {
+        const q = sup / size;
+        const x = got.filter(isSupporter).length;
+        const sd = Math.sqrt(got.length * q * (1 - q));
+        const from = [opening.length ? `opening hand ${opening.length}` : '', `turn draws ${draws.length}`, prizes.length ? `Prize cards ${prizes.length}` : ''].filter(Boolean).join(', ');
+        parts.push({
+          key: 'supporters', title: 'Supporters drawn',
+          detail: `${x} of the ${got.length} random cards you got (${from}) were Supporters; ${round1(got.length * q)} expected from ${sup} in your deck.`,
+          z: sd > 0 ? (x - got.length * q) / sd : undefined,
+        });
+        caveats.push('Card luck uses Supporters as the measure of a good draw.');
+        if (mu > 0) caveats.push("The hand you kept after mulligans isn't named in the log, so it isn't counted.");
+      }
+    } else {
+      caveats.push('Add your deck list to measure your draws and mulligans against the odds.');
+    }
+
+    const zs = parts.flatMap(p => (p.z === undefined ? [] : [p.z]));
+    const score = zs.length ? Math.round(100 * phi(zs.reduce((s, z) => s + z, 0) / Math.sqrt(zs.length))) : null;
+    return { score, parts, caveats };
+  });
+}
+
+// ---------- Key turns ----------
+
+export interface KeyTurn { review: TurnReview; swing: number; before: number; after: number }
+
+/** The user's turns with the change in their win estimate over each (start of turn to end of turn, after Checkup). */
+export function turnSwings(a: Analysis, curve: WinPoint[]): KeyTurn[] {
+  return a.reviews.flatMap(r => {
+    const i = curve.findIndex(p => p.seq === r.seq);
+    if (i <= 0) return [];
+    const before = curve[i - 1].p; const after = curve[i].p;
+    return [{ review: r, swing: after - before, before, after }];
+  });
+}
+
+/** What went best (rated well, biggest gains) and what to improve (biggest gaps to the engine's line). */
+export function keyTurns(a: Analysis, curve: WinPoint[], n = 3): { best: KeyTurn[]; improve: KeyTurn[]; turningPoint?: WinPoint & { swing: number } } {
+  const all = turnSwings(a, curve);
+  const best = all.filter(t => t.review.label === 'Best' || t.review.label === 'Good').sort((x, y) => y.swing - x.swing).slice(0, n);
+  const improve = all.filter(t => t.review.label === 'Inaccuracy' || t.review.label === 'Mistake').sort((x, y) => y.review.gap - x.review.gap).slice(0, n);
+  let turningPoint: (WinPoint & { swing: number }) | undefined;
+  for (let i = 1; i < curve.length; i++) {
+    const swing = curve[i].p - curve[i - 1].p;
+    if (!turningPoint || Math.abs(swing) > Math.abs(turningPoint.swing)) turningPoint = { ...curve[i], swing };
+  }
+  return { best, improve, turningPoint };
+}
+
+// ---------- Turn pages ----------
+
+export interface HalfTurn {
+  seq: number; turn: number; player: string; mine: boolean;
+  /** First and last event of the half-turn (the last is before Pokemon Checkup). */
+  start: number; end: number;
+  /** Short name of the turn's main play: the attack, else the Supporter, else what it did. */
+  move: string;
+  /** A sentence for the page header, e.g. "You used Miracle Force on Charmander". */
+  title: string;
+}
+
+/** Every half-turn of the game, in order, with a headline for its page. */
+export function halfTurns(a: Analysis): HalfTurn[] {
+  // Card lookups use this game's own set ids, so an attack only an older printing has is still found.
+  return withCardIds(a.parsed.cardIds, () => halfTurnsIn(a));
+}
+
+function halfTurnsIn(a: Analysis): HalfTurn[] {
+  const evs = a.parsed.events;
+  const heads = evs.filter(e => e.kind === 'turn');
+  return heads.map((h, i) => {
+    const next = heads[i + 1] ? heads[i + 1].idx : evs.length;
+    const checkup = evs.slice(h.idx + 1, next).find(e => e.kind === 'checkup');
+    const end = (checkup ? checkup.idx : next) - 1;
+    const own = evs.slice(h.idx + 1, end + 1).filter(e => !e.sub && e.player === h.player);
+    const mine = h.player === a.user;
+    const you = mine ? 'You' : 'They';
+    const atk = own.find(e => e.kind === 'attack');
+    const sup = own.find(e => e.kind === 'playTrainer' && e.card && isSupporter(e.card));
+    let move: string; let title: string;
+    if (atk) { move = atk.attack ?? 'Attack'; title = `${you} used ${atk.attack} on ${atk.target}`; }
+    else if (own.some(e => e.kind === 'ability' && pokemon(e.card ?? '')?.at.some(x => x.n === e.attack))) {
+      const ab = own.find(e => e.kind === 'ability' && pokemon(e.card ?? '')?.at.some(x => x.n === e.attack))!;
+      move = ab.attack!; title = `${you} used ${ab.attack}`;
+    } else if (sup) { move = sup.card!; title = `${you} played ${sup.card} and didn't attack`; }
+    else if (own.length) { move = 'Set up'; title = `${you} set up without attacking`; }
+    else { move = 'Passed'; title = `${you} passed`; }
+        return { seq: h.seq, turn: h.count ?? 1, player: h.player!, mine, start: h.idx, end, move, title };
+  });
+}
+
+export interface KeyTurnItem { review: TurnReview; phrase: string; tone: 'good' | 'learn' }
+
+/** The user's key turns, in game order: the best ones and the ones to learn from, each with a short phrase. */
+export function keyTurnList(a: Analysis, curve: WinPoint[]): KeyTurnItem[] {
+  const k = keyTurns(a, curve);
+  const topSwing = Math.max(...k.best.map(t => t.swing));
+  const items: KeyTurnItem[] = [
+    ...k.best.map(t => {
+      const end = curve.find(p => p.seq === t.review.seq);
+      const won = !!end && end.p === 1 && a.winner === a.user;
+      const before = curve[curve.findIndex(p => p.seq === t.review.seq) - 1];
+      const took = before && end ? before.userPrizes - end.userPrizes : 0;
+      const phrase = won ? 'Your winning move' : t.swing === topSwing && t.swing > 0 ? 'Your best move'
+        : took > 0 ? `Took ${took} Prize card${took > 1 ? 's' : ''}` : 'A strong turn';
+      return { review: t.review, phrase, tone: 'good' as const };
+    }),
+    ...k.improve.map(t => {
+      const n = t.review.notes;
+      const phrase = n.includes('You had a KO that would have won the game.') ? 'Missed a winning Knock Out'
+        : n.includes('You had a KO available.') ? 'Missed a Knock Out'
+        : t.review.label === 'Mistake' ? 'A chance to learn' : 'A small improvement';
+      return { review: t.review, phrase, tone: 'learn' as const };
+    }),
+  ];
+  return items.sort((x, y) => x.review.seq - y.review.seq);
+}
