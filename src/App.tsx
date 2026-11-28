@@ -64,7 +64,7 @@ function PasteScreen({ onAnalyze, onSave, onLibrary, libraryCount, initialLog, i
       {/* index.html repeats this name and tagline (its meta description and static placeholder, which Google's
           verification reads): change them there too. */}
       <header className="hero">
-        <img className="logo" src={`${import.meta.env.BASE_URL}logo.png`} alt="" width={40} height={40} />
+        <img className="logo" src={`${import.meta.env.BASE_URL}logo.png`} alt="" width={48} height={48} />
         <h1>Battle Review</h1>
         <p>Paste a battle log from Pokémon TCG Live to replay the game, see what your opponent showed, and find the turns where a better line existed.</p>
       </header>
