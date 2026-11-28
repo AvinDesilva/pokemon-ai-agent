@@ -1,6 +1,6 @@
 // Log checks for Phase 3b: what in a game the engine couldn't read or rate, and whether a deck's labels can be trusted yet.
 import { analyze, type Analysis } from './analyze';
-import type { EventKind } from './parser';
+import { type EventKind, isUnread } from './parser';
 import { lookup, nameKey, idMatch } from './cards';
 
 export interface UnknownCard { name: string; logId?: string; /** Found by card number in a set whose code isn't known yet. */ matched?: string }
@@ -36,7 +36,7 @@ const NOT_A_CARD = /^(their |the )?(hand|deck|discard pile|bench|active spot|pri
 export const isBlindReason = (n: string) => /can't simulate|doesn't know what it does/.test(n);
 
 export function logHealth(a: Analysis): LogHealth {
-  const unread = a.parsed.events.filter(e => e.kind === 'unknown').map(e => ({ line: e.line, raw: e.raw }));
+  const unread = a.parsed.events.filter(isUnread).map(e => ({ line: e.line, raw: e.raw }));
   const names = new Set<string>();
   for (const e of a.parsed.events) {
     for (const f of CARD_FIELDS[e.kind] ?? []) {

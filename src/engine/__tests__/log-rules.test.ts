@@ -2,7 +2,7 @@
 // Adrena-Brain; the user uses Pecharunt ex's Subjugating Chains, and Poison is applied at Pokemon Checkup.
 import { it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { parseLog } from '../parser';
+import { parseLog, isUnread } from '../parser';
 import { replay, type Snapshot } from '../game';
 import { analyze } from '../analyze';
 import { logHealth } from '../health';
@@ -136,4 +136,52 @@ it('takes a card Night Stretcher returns out of the discard pile', () => {
   expect(count(before.discard, 'Basic Fighting Energy')).toBe(1);
   expect(count(s.discard, 'Basic Fighting Energy')).toBe(0);
   expect(s.handKnown).toContain('Basic Fighting Energy');
+});
+
+// Review fixes on PR #9: what decides where moved and healed cards come from. Short synthetic logs around real card text.
+const mini = (...lines: string[]) => {
+  const q = parseLog(['A drew 7 cards for the opening hand.', 'B drew 7 cards for the opening hand.',
+    'A played Munkidori to the Active Spot.', 'B played Riolu to the Active Spot.', "A's Turn", ...lines].join('\n'));
+  return { q, end: replay(q).at(-1)! };
+};
+
+it('takes a Pokemon off the board for a listed move only after an attack that returns it to the hand', () => {
+  // Night Stretcher's list comes from the discard pile: the Munkidori in play stays, the one in the discard pile goes.
+  let { end } = mini('A played Munkidori to the Bench.', 'A discarded Munkidori, Basic Darkness Energy.',
+    'A played Night Stretcher.', "- A moved A's 2 cards to their hand.", '   • Munkidori, Basic Darkness Energy');
+  expect(end.sides.A.active?.name).toBe('Munkidori');
+  expect(end.sides.A.bench.map(m => m.name)).toEqual(['Munkidori']);
+  expect(end.sides.A.discard.filter(c => c !== 'Night Stretcher')).toEqual([]);
+  expect(end.sides.A.handKnown).toEqual(expect.arrayContaining(['Munkidori', 'Basic Darkness Energy']));
+  // With no known cause, the cards still reach the hand, and the board and discard pile are left alone.
+  ({ end } = mini('A discarded Munkidori.', "A moved A's 1 cards to their hand.", '   • Munkidori'));
+  expect(end.sides.A.active?.name).toBe('Munkidori');
+  expect(end.sides.A.discard).toEqual(['Munkidori']);
+});
+
+it('never takes a Pokemon in play for a card Night Stretcher returns, even one the replay lost track of', () => {
+  const { end } = mini('A played Munkidori to the Bench.', 'A played Night Stretcher.', "- A moved A's Munkidori to their hand.");
+  expect(end.sides.A.bench.map(m => m.name)).toEqual(['Munkidori']);
+  expect(end.sides.A.active?.name).toBe('Munkidori');
+  expect(end.sides.A.handKnown).toContain('Munkidori');
+});
+
+it('reads a move as from the discard pile only when it sits under the card that did it', () => {
+  // A top-level move after Night Stretcher isn't Night Stretcher's: the discard copy stays.
+  const { end } = mini('A discarded Munkidori.', 'A played Night Stretcher.', 'A ended their turn.', "A moved A's Munkidori to their hand.");
+  expect(end.sides.A.discard).toContain('Munkidori');
+});
+
+it('heals the copy that has damage when two share a name', () => {
+  const { q, end } = mini('A played Munkidori to the Bench.', "B's Riolu used Punch on A's Munkidori for 30 damage.",
+    'A retreated Munkidori to the Bench.', "A's Munkidori is now in the Active Spot.", "- A's Munkidori healed 20 damage.");
+  expect(q.events.at(-1)?.kind).toBe('heal');
+  expect(end.sides.A.active?.damage).toBe(0);
+  expect(end.sides.A.bench.map(m => m.damage)).toEqual([10]);
+});
+
+it('counts a listed-cards move with no list as unread, and the hand still grows', () => {
+  const { q, end } = mini("- A moved A's 2 cards to their hand.");
+  expect(q.events.filter(isUnread).map(e => e.raw)).toEqual(["A moved A's 2 cards to their hand."]);
+  expect(end.sides.A.handUnknown).toBe(6 + 2); // 7 dealt, 1 played as the Active
 });

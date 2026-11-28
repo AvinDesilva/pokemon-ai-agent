@@ -28,7 +28,7 @@
  *    from the discard pile leaves the discard pile.
  */
 export const ENGINE_VERSION = 7;
-import type { ParsedLog, LogEvent } from './parser';
+import { type ParsedLog, type LogEvent, isUnread } from './parser';
 import { type Snapshot, type Side, type Mon, attachSource, inferHiddenHand } from './game';
 import { trainer, pokemon, energyType, canPay, type TypeLetter } from './cards';
 import {
@@ -839,7 +839,7 @@ function reasonFor(best: Terms, actual: Terms, mine?: LookDetail, theirs?: LookD
 function unmodeled(e: LogEvent, evs: LogEvent[]): string | null {
   // An effect the engine simulates still blinds the review if the replay couldn't read its log lines,
   // because then the user's end-of-turn board is wrong.
-  const unread = () => { for (let i = e.idx + 1; i < evs.length && evs[i].sub; i++) if (evs[i].kind === 'unknown') return true; return false; };
+  const unread = () => { for (let i = e.idx + 1; i < evs.length && evs[i].sub; i++) if (isUnread(evs[i])) return true; return false; };
   if (e.kind === 'ability' && !e.sub && e.card) {
     if (accelAbility(e.card)?.ability === e.attack) return null;
     if (e.attack && deckAttach(e.card, e.attack)?.isAttack) return null;

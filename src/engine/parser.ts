@@ -216,6 +216,12 @@ export function parseLog(text: string): ParsedLog {
   return { events, players, unknownCount: events.filter(e => e.kind === 'unknown').length, cardIds, cardIdsSeen };
 }
 
+/**
+ * Lines the replay can't apply: unrecognised ones, and a "moved X's N cards to their hand" line with no card list
+ * under it (the replay can't tell which cards moved). The log check counts these as unread.
+ */
+export const isUnread = (e: LogEvent) => e.kind === 'unknown' || (e.kind === 'moveTo' && !e.card && !e.cards?.length);
+
 /** Who took the first turn: the first turn header, or the setup line where a player chose to go first or second. */
 export function firstPlayer(p: ParsedLog): string | undefined {
   const t = p.events.find(e => e.kind === 'turn' && e.player);
