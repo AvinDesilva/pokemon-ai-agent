@@ -5,10 +5,13 @@ import { Mat } from './components/Mat';
 import { ReviewCard, MoveList, RevealedCards, PrizePanel, LabelBadge, HumanBadge, LabelCard, CompareCard, HandView, type LabelInput } from './components/Panels';
 import { Library } from './components/Library';
 import { Stats } from './components/Stats';
+import { logHealth, forgetSaved } from './engine/health';
+// The MIT notice has to ship with the card data, so the app carries it.
+import TCGDEX_LICENSE from './data/LICENSE-tcgdex.txt?raw';
 import { SAMPLE_LOG, SAMPLE_DECKLIST } from './sample/sampleLog';
 import {
   KEYS, SOURCE_LABEL, hashLog, archetypeKey, loadGames, loadLabels, saveAll, upsertGame, upsertLabel, removeGame,
-  exportBundle, importBundle, storageBytes, type GameRecord, type LabelRecord, type Source, type Store,
+  exportBundle, importBundle, storageBytes, localDate, isDate, chooseDate, setPlayedOn, type GameRecord, type LabelRecord, type Source, type Store,
 } from './library';
 
 const LS = { log: 'tcgr.log', deck: 'tcgr.deck' };
@@ -20,14 +23,22 @@ const store: Store = {
   setItem: (k, v) => localStorage.setItem(k, v),
 };
 
-function PasteScreen({ onAnalyze, onSave, onLibrary, libraryCount, initialLog, initialDeck, error, openDeck }: {
-  onAnalyze: (log: string, deck: string) => void; onSave: (log: string, deck: string, source: Source) => void;
+function PasteScreen({ onAnalyze, onSave, onLibrary, libraryCount, initialLog, initialDeck, error, openDeck, savedDate }: {
+  /** playedOn is the date the user picked, or undefined when they left it alone (or cleared it). */
+  onAnalyze: (log: string, deck: string, playedOn?: string) => void;
+  onSave: (log: string, deck: string, source: Source, playedOn?: string) => void;
+  /** The date already stored for this log, when it's in the library. */
+  savedDate: (log: string) => string | undefined;
   onLibrary: () => void; libraryCount: number;
   initialLog: string; initialDeck: string; error?: string; openDeck?: boolean;
 }) {
   const [log, setLog] = useState(initialLog);
   const [deck, setDeck] = useState(initialDeck);
   const [source, setSource] = useState<Source>('manual');
+  // A date picked for one log doesn't carry over to another pasted log.
+  const [picked, setPicked] = useState<{ log: string; date: string }>();
+  const pickedDate = picked?.log === hashLog(log) ? picked.date : undefined;
+  const playedOn = isDate(pickedDate) ? pickedDate : undefined;
   const paste = async () => {
     try { setLog(await navigator.clipboard.readText()); } catch { /* clipboard blocked; user can paste manually */ }
   };
@@ -51,16 +62,21 @@ function PasteScreen({ onAnalyze, onSave, onLibrary, libraryCount, initialLog, i
         <textarea value={deck} onChange={e => setDeck(e.target.value)} placeholder={'Export from TCG Live deck builder, e.g.\nPokémon: 16\n4 Ralts SVI 84\n...'} rows={6} spellCheck={false} />
       </details>
       {error && <p className="error">{error}</p>}
-      <button className="btn primary block" disabled={!log.trim()} onClick={() => onAnalyze(log, deck)}>Review game</button>
+      <button className="btn primary block" disabled={!log.trim()} onClick={() => onAnalyze(log, deck, playedOn)}>Review game</button>
       <div className="row gap wrap">
-        <button className="btn" disabled={!log.trim()} onClick={() => onSave(log, deck, source)}>Save to library</button>
+        <button className="btn" disabled={!log.trim()} onClick={() => onSave(log, deck, source, playedOn)}>Save to library</button>
         <select value={source} onChange={e => setSource(e.target.value as Source)} aria-label="Who played this game">
           {(Object.keys(SOURCE_LABEL) as Source[]).map(s => <option key={s} value={s}>{SOURCE_LABEL[s]}</option>)}
         </select>
+        <input type="date" className="text-input date-input" value={pickedDate ?? savedDate(log) ?? localDate()} max={localDate()} onChange={e => setPicked({ log: hashLog(log), date: e.target.value })} aria-label="Date the game was played" title="Date played (the log doesn't record it)" />
         <span style={{ flex: 1 }} />
         <button className="btn ghost" onClick={onLibrary}>Library ({libraryCount})</button>
       </div>
       <p className="muted small center">Everything runs in your browser. Nothing is uploaded.</p>
+      <details className="muted small center licence">
+        <summary>Card data: TCGdex, MIT License</summary>
+        <pre>{TCGDEX_LICENSE}</pre>
+      </details>
     </main>
   );
 }
@@ -120,6 +136,7 @@ function ReviewScreen({ a, onBack, onSwap, onEditDeck, labelMode, onToggleLabel,
   const engineSnap = a.snaps[engineAt];
   const activeNames = ev ? [ev.card, ev.target].filter(Boolean) as string[] : [];
   const result = a.winner ? (a.winner === a.user ? 'Win' : 'Loss') : 'Unfinished';
+  const unknownCards = useMemo(() => logHealth(a).unknownCards, [a]);
 
   return (
     <main className="review-screen">
@@ -208,16 +225,18 @@ function ReviewScreen({ a, onBack, onSwap, onEditDeck, labelMode, onToggleLabel,
       <p className="muted small center foot">
         Card facts come from the card database; for cards outside it, HP and attack costs are learned from this game.
         {a.parsed.unknownCount > 0 && ` ${a.parsed.unknownCount} log lines weren't understood and are shown in grey.`}
+        {unknownCards.length > 0 && ` Not in the card data: ${unknownCards.map(c => c.name).join(', ')}.`}
       </p>
     </main>
   );
 }
 
-function gameRecord(a: Analysis, log: string, deck: string, swap: boolean, source: Source): GameRecord {
+function gameRecord(a: Analysis, log: string, deck: string, swap: boolean, source: Source, playedOn?: string): GameRecord {
   return {
     id: hashLog(log), log, deck, swap, source, addedAt: new Date().toISOString(),
     user: a.user, opponent: a.opponent, userDeck: archetypeKey(a.userDeck), oppDeck: archetypeKey(a.oppDeck),
-    winner: a.winner, turns: a.reviews.length,
+    winner: a.winner, turns: a.reviews.length, playedOn,
+    wentFirst: a.firstPlayer ? a.firstPlayer === a.user : undefined,
   };
 }
 
@@ -241,10 +260,14 @@ export default function App() {
   const [jumpSeq, setJumpSeq] = useState<number>();
   const [message, setMessage] = useState<string>();
   const [pasteError, setPasteError] = useState<string>();
+  /** The date picked on the paste screen for the game being reviewed, used if labeling saves it to the library. */
+  const [pendingDate, setPendingDate] = useState<string>();
   const result = useMemo(() => (log ? analyze(log, deck, swap) : null), [log, deck, swap]);
   const gameId = useMemo(() => (log ? hashLog(log) : ''), [log]);
 
   useEffect(() => { try { store.setItem(KEYS.labeler, labeler); } catch { /* storage blocked */ } }, [labeler]);
+  // Drop cached analyses of games that were deleted or replaced.
+  useEffect(() => forgetSaved(games.map(g => g.id)), [games]);
 
   /** Every library change goes through here: update state and write it to browser storage. */
   const commit = (g: GameRecord[], l: LabelRecord[]) => {
@@ -253,11 +276,11 @@ export default function App() {
     if (err) setMessage(err);
   };
   /** Re-save a library game after it's reviewed differently (Swap, or an edited deck list). */
-  const resync = (l: string, d: string, sw: boolean) => {
+  const resync = (l: string, d: string, sw: boolean, playedOn?: string) => {
     const g = games.find(x => x.id === hashLog(l));
     if (!g) return;
     const a = analyze(l, d, sw);
-    if (!('error' in a)) commit(upsertGame(games, gameRecord(a, l, d, sw, g.source)), labels);
+    if (!('error' in a)) commit(upsertGame(games, gameRecord(a, l, d, sw, g.source, chooseDate(playedOn, g.playedOn))), labels);
   };
 
   const labelsBySeq = useMemo(
@@ -274,7 +297,7 @@ export default function App() {
   const saveLabel = (r: TurnReview, input: LabelInput) => {
     if (!result || 'error' in result) return;
     // Labeling a game that isn't in the library yet saves it, as a game the user played.
-    const g = games.some(x => x.id === gameId) ? games : upsertGame(games, gameRecord(result, log, deck, swap, 'manual'));
+    const g = games.some(x => x.id === gameId) ? games : upsertGame(games, gameRecord(result, log, deck, swap, 'manual', chooseDate(pendingDate)));
     const rec: LabelRecord = {
       gameId, seq: r.seq, turn: r.turn, labeler, ...input, at: new Date().toISOString(),
       engine: { label: r.label, gap: r.gap, version: ENGINE_VERSION },
@@ -292,6 +315,7 @@ export default function App() {
         message={message} bytes={storageBytes(games, labels)}
         onOpen={(id, label) => openGame(id, label)}
         onDelete={id => { const r = removeGame(games, labels, id); commit(r.games, r.labels); }}
+        onPlayedOn={(id, date) => commit(setPlayedOn(games, id, date), labels)}
         onExport={() => download(`battle-review-${new Date().toISOString().slice(0, 10)}.json`, JSON.stringify(exportBundle(games, labels), null, 1))}
         onImport={async f => {
           try {
@@ -322,20 +346,23 @@ export default function App() {
   return (
     <PasteScreen
       initialLog={log} initialDeck={deck} openDeck={openDeck} libraryCount={games.length}
+      savedDate={l => { const id = hashLog(l); return games.find(g => g.id === id)?.playedOn; }}
       error={pasteError ?? (view === 'review' && result && 'error' in result ? result.error : undefined)}
-      onAnalyze={(l, d) => {
+      onAnalyze={(l, d, playedOn) => {
+        setPendingDate(playedOn);
         const sw = games.find(g => g.id === hashLog(l))?.swap ?? false;
         setLog(l); setDeck(d); setSwap(sw); setJumpSeq(undefined); setPasteError(undefined);
-        resync(l, d, sw);
+        resync(l, d, sw, playedOn); // a date picked for a saved game is kept
         try { localStorage.setItem(LS.log, l); localStorage.setItem(LS.deck, d); } catch { /* storage full or blocked */ }
         setView('review');
       }}
-      onSave={(l, d, source) => {
+      onSave={(l, d, source, playedOn) => {
         const existing = games.find(g => g.id === hashLog(l));
         const a = analyze(l, d, existing?.swap ?? false);
         if ('error' in a) { setPasteError(a.error); return; }
         setPasteError(undefined);
-        commit(upsertGame(games, gameRecord(a, l, d, existing?.swap ?? false, source)), labels);
+        // Re-saving a game keeps its stored date unless the user picked another one.
+        commit(upsertGame(games, gameRecord(a, l, d, existing?.swap ?? false, source, chooseDate(playedOn, existing?.playedOn))), labels);
         setMessage(existing ? 'That game was already in the library; updated its details.' : `Saved: ${a.userDeck} vs ${a.oppDeck}.`);
         setView('library');
       }}

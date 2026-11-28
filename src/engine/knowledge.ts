@@ -2,7 +2,7 @@
 // (observed damage, KO thresholds) as a fallback for cards outside the database.
 import type { ParsedLog } from './parser';
 import type { Snapshot, Mon } from './game';
-import { pokemon, canPay, type PokemonCard, type Attack, type TypeLetter } from './cards';
+import { pokemon, canPay, type CardIds, type PokemonCard, type Attack, type TypeLetter } from './cards';
 import { energyUnits, exactCounterKO, hpBonus, retreatTools, attachedBoosts, boostDamage, type DamageBoost } from './effects';
 
 export interface AttackInfo { name: string; damages: number[]; energyAtUse: number[] }
@@ -18,10 +18,14 @@ export interface MonInfo {
   retreatFree?: boolean;
 }
 
-export interface Knowledge { mons: Record<string, MonInfo> }
+export interface Knowledge {
+  mons: Record<string, MonInfo>;
+  /** The game's own set ids, so helpers called outside the analysis (the mat, when rendering) resolve the same printings. */
+  ids?: CardIds;
+}
 
-export function prizeValue(name: string): number {
-  const c = pokemon(name);
+export function prizeValue(name: string, ids?: CardIds): number {
+  const c = pokemon(name, ids);
   if (c) return c.pv;
   if (/\bVMAX\b|^Mega .* ex$/i.test(name)) return 3;
   if (/\bex\b|\bEX\b|\bV\b|\bVSTAR\b|\bGX\b/.test(name)) return 2;
@@ -29,7 +33,7 @@ export function prizeValue(name: string): number {
 }
 
 export function stageOf(k: Knowledge, name: string): number {
-  const c = pokemon(name);
+  const c = pokemon(name, k.ids);
   if (c) return c.st;
   let n = 0; let cur = name; const seen = new Set<string>();
   while (k.mons[cur]?.evolvesFrom && !seen.has(cur)) { seen.add(cur); cur = k.mons[cur].evolvesFrom!; n++; }
@@ -62,7 +66,7 @@ function defaultHp(k: Knowledge, name: string): number {
 }
 
 export function hpEstimate(k: Knowledge, name: string): { hp: number; known: 'exact' | 'bounded' | 'guess' } {
-  const c = pokemon(name);
+  const c = pokemon(name, k.ids);
   if (c?.hp) return { hp: c.hp, known: 'exact' };
   const m = k.mons[name];
   const d = defaultHp(k, name);
@@ -261,7 +265,7 @@ export function buildKnowledge(parsed: ParsedLog, snaps: Snapshot[]): Knowledge 
       }
     }
   });
-  return { mons };
+  return { mons, ids: parsed.cardIds };
 }
 
 /** Name a deck by its main attackers: most damage dealt, then the biggest Pokemon seen. */

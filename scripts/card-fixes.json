@@ -1,0 +1,38 @@
+{
+  "_comment": "Corrections applied on top of TCGdex, by card key (set-number). Each says why. The build warns when TCGdex already agrees, so the fix can go. A null value removes a field.",
+  "me06-80": {
+    "why": "Azurill's Bouncy-Bounce Charge is a free attack; TCGdex has it as an Ability, but its text has no 'once during your turn' and it was an attack in pokemon-tcg-data.",
+    "set": {
+      "ab": null,
+      "at": [
+        {
+          "n": "Bouncy-Bounce Charge",
+          "c": "",
+          "d": "",
+          "t": "Search your deck for an Energy card and attach it to 1 of your Benched Pokémon. Then, shuffle your deck."
+        }
+      ]
+    }
+  },
+  "me06-115": {
+    "why": "Same card as me06-80 (Azurill).",
+    "set": {
+      "ab": null,
+      "at": [
+        {
+          "n": "Bouncy-Bounce Charge",
+          "c": "",
+          "d": "",
+          "t": "Search your deck for an Energy card and attach it to 1 of your Benched Pokémon. Then, shuffle your deck."
+        }
+      ]
+    }
+  },
+  "30th-c-17": {
+    "why": "Solgaleo GX is a Stage 2 that evolves from Cosmoem; TCGdex has it as a Basic with no evolves-from (pokemon-tcg-data had Stage 2 from Cosmoem).",
+    "set": {
+      "st": 2,
+      "ef": "Cosmoem"
+    }
+  }
+}

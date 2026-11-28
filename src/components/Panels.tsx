@@ -211,7 +211,7 @@ export function MoveList({ a, idx, onJump, showLabel = () => true }: { a: Analys
 }
 
 function classify(name: string, a: Analysis): 'Pokémon' | 'Trainer' | 'Energy' {
-  const c = lookup(name);
+  const c = lookup(name, a.parsed.cardIds);
   if (c) return c.s === 'P' ? 'Pokémon' : c.s === 'E' ? 'Energy' : 'Trainer';
   if (/energy$/i.test(name)) return 'Energy';
   if (a.k.mons[name]) return 'Pokémon';

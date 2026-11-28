@@ -1,15 +1,82 @@
-import { useRef } from 'react';
-import { SOURCE_LABEL, STORAGE_WARN_BYTES, type GameRecord, type LabelRecord } from '../library';
+import { useEffect, useRef, useState } from 'react';
+import { SOURCE_LABEL, STORAGE_WARN_BYTES, localDate, type GameRecord, type LabelRecord } from '../library';
+import { analyzeSaved, logHealth, type LogHealth } from '../engine/health';
 
-export function Library({ games, labels, labeler, onLabeler, onOpen, onDelete, onExport, onImport, onStats, onBack, message, bytes }: {
+/** What the engine couldn't read or rate in this game (Phase 3b: check every new log). */
+function LogCheck({ h }: { h: LogHealth }) {
+  const issues = h.unread.length + h.unknownCards.length + h.unmatchedIds.length + h.mixedIds.length + h.unrated.length;
+  if (!issues) return <span className="small muted">Log check: all clear</span>;
+  const parts = [
+    h.unread.length && `${h.unread.length} unread line${h.unread.length > 1 ? 's' : ''}`,
+    h.unknownCards.length && `${h.unknownCards.length} unknown card${h.unknownCards.length > 1 ? 's' : ''}`,
+    h.unmatchedIds.length && `${h.unmatchedIds.length} unmatched set id${h.unmatchedIds.length > 1 ? 's' : ''}`,
+    h.mixedIds.length && `${h.mixedIds.length} card${h.mixedIds.length > 1 ? 's' : ''} in two printings`,
+    h.unrated.length && `${h.unrated.length}/${h.turns} turns Unrated`,
+  ].filter(Boolean);
+  return (
+    <details className="log-check small">
+      <summary>Log check: {parts.join(' · ')}</summary>
+      {h.unread.length > 0 && (
+        <>
+          <div className="muted">Lines the replay can't read (send these so a rule can be added):</div>
+          <ul>{h.unread.map(u => <li key={u.line}><code>{u.line}: {u.raw}</code></li>)}</ul>
+        </>
+      )}
+      {h.unknownCards.length > 0 && (
+        <>
+          <div className="muted">Not in the card data (likely a newer set; re-import the card data):</div>
+          <ul>{h.unknownCards.map(c => <li key={c.name}>{c.name}{c.logId && <span className="muted"> ({c.logId})</span>}</li>)}</ul>
+        </>
+      )}
+      {h.unmatchedIds.length > 0 && (
+        <>
+          <div className="muted">Set codes the card data doesn't know (send these so the code can be added):</div>
+          <ul>{h.unmatchedIds.map(c => (
+            <li key={c.name}>{c.name} <span className="muted">({c.logId}): {c.matched ? `matched by card number to ${c.matched}` : 'matched by name, so the printing may differ'}</span></li>
+          ))}</ul>
+        </>
+      )}
+      {h.mixedIds.length > 0 && (
+        <>
+          <div className="muted">Printed with more than one set id (the engine uses the last for every copy, so some may be the wrong printing):</div>
+          <ul>{h.mixedIds.map(c => <li key={c.name}>{c.name} <span className="muted">({c.logIds.join(', ')})</span></li>)}</ul>
+        </>
+      )}
+      {h.unrated.length > 0 && (
+        <>
+          <div className="muted">Unrated turns:</div>
+          <ul>{h.unrated.map(u => <li key={u.seq}>Turn {u.turn}: {u.reasons.join(' ') || 'nothing the engine found was better.'}</li>)}</ul>
+        </>
+      )}
+    </details>
+  );
+}
+
+export function Library({ games, labels, labeler, onLabeler, onOpen, onDelete, onPlayedOn, onExport, onImport, onStats, onBack, message, bytes }: {
   games: GameRecord[]; labels: LabelRecord[]; labeler: string; onLabeler: (n: string) => void;
-  onOpen: (id: string, label: boolean) => void; onDelete: (id: string) => void;
+  onOpen: (id: string, label: boolean) => void; onDelete: (id: string) => void; onPlayedOn: (id: string, date: string) => void;
   onExport: () => void; onImport: (file: File) => void; onStats: () => void; onBack: () => void;
   message?: string; bytes: number;
 }) {
   const file = useRef<HTMLInputElement>(null);
   const done = (g: GameRecord) => new Set(labels.filter(l => l.gameId === g.id && l.labeler === labeler).map(l => l.seq)).size;
-  const sorted = [...games].sort((a, b) => b.addedAt.localeCompare(a.addedAt));
+  const sorted = [...games].sort((a, b) => (b.playedOn ?? '').localeCompare(a.playedOn ?? '') || (b.addedAt ?? '').localeCompare(a.addedAt ?? ''));
+  // Log checks need the full review of each game, so they're worked out one game at a time after the list shows,
+  // instead of freezing the screen while every game is analysed.
+  const [health, setHealth] = useState<Map<string, LogHealth | null>>(() => new Map());
+  useEffect(() => {
+    let cancelled = false;
+    const todo = [...games];
+    const step = () => {
+      const g = todo.shift();
+      if (cancelled || !g) return;
+      const a = analyzeSaved(g);
+      setHealth(h => new Map(h).set(g.id, 'error' in a ? null : logHealth(a)));
+      setTimeout(step, 0);
+    };
+    const t = setTimeout(step, 0);
+    return () => { cancelled = true; clearTimeout(t); };
+  }, [games]);
   const mb = (bytes / 1024 / 1024).toFixed(2);
   return (
     <main className="review-screen">
@@ -34,13 +101,20 @@ export function Library({ games, labels, labeler, onLabeler, onOpen, onDelete, o
         {sorted.map(g => {
           const result = g.winner ? (g.winner === g.user ? 'Win' : 'Loss') : '–';
           const n = done(g);
+          const h = health.get(g.id);
           return (
             <li key={g.id} className="library-row">
               <div className="lib-main">
                 <div><b>{g.userDeck || g.user}</b> <span className="muted">vs</span> {g.oppDeck || g.opponent}</div>
                 <div className="muted small">
-                  <span className={`result-chip ${result.toLowerCase()}`}>{result}</span> · {SOURCE_LABEL[g.source]} · {g.addedAt.slice(0, 10)} · labeled {n}/{g.turns}
+                  <span className={`result-chip ${result.toLowerCase()}`}>{result}</span>
+                  {g.wentFirst !== undefined && <> · {g.wentFirst ? 'Went first' : 'Went second'}</>} · {SOURCE_LABEL[g.source]} · labeled {n}/{g.turns} ·{' '}
+                  <input
+                    type="date" className="date-input" value={g.playedOn ?? ''} max={localDate()} aria-label="Date played"
+                    title="Date played (the log doesn't record it)" onChange={e => onPlayedOn(g.id, e.target.value)}
+                  />
                 </div>
+                {h && <LogCheck h={h} />}
               </div>
               <div className="row gap">
                 <button className="btn small ghost" onClick={() => onOpen(g.id, false)}>Review</button>

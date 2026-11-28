@@ -1,8 +1,8 @@
 import { useMemo, useState } from 'react';
-import { analyze } from '../engine/analyze';
+import { analyzeSaved, deckReadiness, logHealth, TRUST_MAX_UNRATED } from '../engine/health';
 import { ENGINE_VERSION, type Label } from '../engine/policy';
 import { agreement, confusion, distance, ENGINE_COLS, HUMAN_ROWS, type Pair } from '../engine/agreement';
-import { SOURCE_LABEL, type GameRecord, type LabelRecord } from '../library';
+import { SOURCE_LABEL, firstLabel, type GameRecord, type LabelRecord } from '../library';
 import { HumanBadge, LabelBadge } from './Panels';
 
 type Basis = 'live' | 'stored';
@@ -20,12 +20,17 @@ export function Stats({ games, labels, onOpenTurn, onBack }: {
   const live = useMemo(() => {
     const m = new Map<string, Label>();
     for (const g of games) {
-      const a = analyze(g.log, g.deck, g.swap);
+      const a = analyzeSaved(g);
       if ('error' in a) continue;
       for (const r of a.reviews) m.set(`${g.id}#${r.seq}`, r.label);
     }
     return m;
   }, [games]);
+  const ready = useMemo(() => deckReadiness(games.flatMap(g => {
+    const a = analyzeSaved(g);
+    return 'error' in a ? [] : [{ deck: g.userDeck || '–', health: logHealth(a) }];
+  })), [games]);
+  const trust = new Map(ready.map(d => [d.deck, d]));
   const labelers = [...new Set(labels.map(l => l.labeler))].sort();
   const byId = new Map(games.map(g => [g.id, g]));
   const rows: Row[] = labels.flatMap(l => {
@@ -37,9 +42,12 @@ export function Stats({ games, labels, onOpenTurn, onBack }: {
   const all = agreement(rows);
   const m = confusion(rows);
   const stale = labels.filter(l => l.engine.version !== ENGINE_VERSION).length;
-  const groups: [string, (r: Row) => string][] = [
+  // A group's rows sort by size, or by key (newest first) when byKey is set.
+  const groups: [string, (r: Row) => string, boolean?][] = [
     ['Source', r => SOURCE_LABEL[r.g.source]],
     ['Your deck', r => r.g.userDeck || '–'],
+    ['Who went first', r => firstLabel(r.g)],
+    ['Month played', r => r.g.playedOn?.slice(0, 7) ?? 'Unknown', true],
     ['Opponent deck', r => r.g.oppDeck || '–'],
     ['Engine version', r => (basis === 'live' ? `v${ENGINE_VERSION} (current)` : `v${r.l.engine.version}`)],
     ['Labeler', r => r.l.labeler],
@@ -91,7 +99,26 @@ export function Stats({ games, labels, onOpenTurn, onBack }: {
         </table>
       </div>
 
-      {groups.map(([title, key]) => {
+      <div className="card">
+        <div className="card-title">Your decks: can their labels be trusted?</div>
+        <table className="confusion breakdown">
+          <thead><tr><th /><th>Games</th><th>Turns</th><th>Unrated</th><th /></tr></thead>
+          <tbody>
+            {ready.map(d => (
+              <tr key={d.deck}>
+                <th>{d.deck}</th><td>{d.games}</td><td>{d.turns}</td><td>{pct(d.share)}</td>
+                <td className="small">{d.trusted ? 'Trusted' : 'Not yet'}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        <p className="muted small">
+          Counts every saved game, labeled or not. A deck's labels are trusted once no more than {pct(TRUST_MAX_UNRATED)} of its turns are Unrated.
+          {ready.some(d => !d.trusted) && ' Open a game from the library to see why its turns are Unrated: unread log lines and cards missing from the card data are the usual causes.'}
+        </p>
+      </div>
+
+      {groups.map(([title, key, byKey]) => {
         const buckets = new Map<string, Row[]>();
         for (const r of rows) buckets.set(key(r), [...(buckets.get(key(r)) ?? []), r]);
         if (buckets.size < 1) return null;
@@ -101,9 +128,17 @@ export function Stats({ games, labels, onOpenTurn, onBack }: {
             <table className="confusion breakdown">
               <thead><tr><th /><th>n</th><th>Exact</th><th>±1</th><th>Kappa</th></tr></thead>
               <tbody>
-                {[...buckets.entries()].sort((a, b) => b[1].length - a[1].length).map(([k, rs]) => {
+                {[...buckets.entries()].sort((a, b) => (byKey
+                  ? +(a[0] === 'Unknown') - +(b[0] === 'Unknown') || b[0].localeCompare(a[0]) // newest first, Unknown last
+                  : b[1].length - a[1].length)).map(([k, rs]) => {
                   const a = agreement(rs);
-                  return <tr key={k}><th>{k}</th><td>{a.n}</td><td>{pct(a.exact)}</td><td>{pct(a.withinOne)}</td><td>{kap(a.kappa)}</td></tr>;
+                  const untrusted = title === 'Your deck' && trust.get(k) && !trust.get(k)!.trusted;
+                  return (
+                    <tr key={k}>
+                      <th>{k}{untrusted && <span className="muted small" title="Too many of this deck's turns are Unrated"> (not trusted yet)</span>}</th>
+                      <td>{a.n}</td><td>{pct(a.exact)}</td><td>{pct(a.withinOne)}</td><td>{kap(a.kappa)}</td>
+                    </tr>
+                  );
                 })}
               </tbody>
             </table>

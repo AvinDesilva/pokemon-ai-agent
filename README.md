@@ -25,17 +25,37 @@ npm run build:single # one self-contained HTML file in dist-single/
 The sample game in `src/sample/sampleLog.ts` is synthetic; `src/sample/realLog1.txt` is a real export (player names anonymised) used in tests.
 
 ## Card data
-`src/data/cards.json` holds Scarlet & Violet and Mega Evolution cards (HP, attacks, abilities, weakness,
-retreat, trainer text; no images), generated from a clone of github.com/PokemonTCG/pokemon-tcg-data:
+`src/data/cards.json` holds every English Scarlet & Violet and Mega Evolution set (HP, attacks, abilities, weakness,
+retreat, trainer text; no images), built from [TCGdex](https://tcgdex.dev). TCGdex is free, needs no API key, and its
+card data is MIT-licensed (github.com/tcgdex/cards-database). The notice, `src/data/LICENSE-tcgdex.txt`, must ship with
+the data, so the app shows it under "Card data" on the paste screen, which also settles the licence question for hosting the app. Card images and names remain The Pokémon Company's.
 
 ```
-git clone --depth 1 https://github.com/PokemonTCG/pokemon-tcg-data ../pokemon-tcg-data
-node scripts/build-cards.mjs ../pokemon-tcg-data
+node scripts/build-cards-tcgdex.mjs --out /tmp/cards.json      # fetch (~60 requests) into a scratch file
+node scripts/compare-cards.mjs src/data/cards.json /tmp/cards.json  # what changed, card by card
+cp /tmp/cards.json src/data/cards.json                          # then run npm test
 ```
-That repository has no license file, so check terms before publishing the app publicly. It is also deprecated
-(its API goes offline 2027-03-01, and no new sets will be added). The plan is a build-time importer for
-Scrydex (https://scrydex.com/docs) that regenerates `cards.json` in the same shape; it must run at build time,
-never in the browser, because Scrydex needs an API key.
+Re-import when a new set comes out, or when a game's log check lists cards that aren't in the card data. TCGdex enters
+a new set's details over a few weeks, and leaves some reprints blank. Until then the build fills blank fields (Trainer text,
+evolves-from, stage) from another printing of the same name, then from the previous `cards.json` (same card number and name;
+`--fallback file` uses another build). It lists every fill and warns about anything still blank. `scripts/card-fixes.json`
+corrects its known errors, and the build says when a fix is no longer needed. Cards are keyed by TCGdex set id and number
+(`sv06-25`, `me02.5-172`). `idToKey` in `src/engine/cards.ts` maps log ids (`sv6_25`, `me2-5_172`) onto that. A log's
+set code is the set's official release code lowercased (`SV6-5` → `sv6-5`). Most follow a pattern, and `LOG_SETS` lists
+the rest: Black Bolt (`zsv10-5`), White Flare (`rsv10-5`) and the promo sets (`svbsp`, `mebsp`). 30th Celebration's
+product promos are MEP promos (`mebsp`). The codes of the 30th Celebration and 30th Classic Collection sets themselves
+aren't known yet, so a code no set answers to is matched by card number and name among the sets no known code reaches
+(today those two). The log check lists such ids, and any that don't resolve at all, so their codes can be added.
+
+## Collecting games (Phase 3)
+Each saved game records who went first (read from the log) and the date it was played. The log has no date, so you set
+it when saving, and can change it in the library. Games saved before these fields existed get the date they were saved.
+Both show up in the Stats breakdowns. Every library game has a log check that lists:
+- lines the replay can't read
+- cards missing from the card data
+- why each Unrated turn is Unrated
+
+Stats shows whether each of your decks' labels can be trusted yet, which needs no more than 15% of its turns Unrated.
 
 ## Move policy
 Three agents debated the engine design (rule-based priority scorer, whole-turn evaluator, determinized

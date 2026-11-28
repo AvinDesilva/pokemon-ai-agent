@@ -1,5 +1,5 @@
 // Parser for the text Battle Log exported from Pokemon TCG Live.
-import { rememberId } from './cards';
+import { nameKey, type CardIds } from './cards';
 // Line shapes are based on public sample exports (2024-2025). Anything not recognised is
 // kept as an "unknown" event so it still shows in the timeline. GUESSES are marked.
 
@@ -42,8 +42,9 @@ export interface LogEvent {
 const decode = (s: string) =>
   s.replace(/&#39;|&apos;/g, "'").replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
 
+// No space before ♀/♂ ("Nidoran♀"), matching the card data, so evolves-from names compare equal to the log's.
 const norm = (s: string) =>
-  decode(s).replace(/[’‘]/g, "'").replace(/ /g, ' ').replace(/\s+/g, ' ').trim();
+  decode(s).replace(/[’‘]/g, "'").replace(/ /g, ' ').replace(/\s+/g, ' ').replace(/ (?=[♀♂])/g, '').trim();
 
 // TCG Live sometimes prefixes cards with set ids, e.g. "(sv1_181) Nest Ball".
 const ID_RE = /\(([a-z0-9-]+_[a-z0-9-]+)\)\s*/gi;
@@ -119,6 +120,10 @@ export interface ParsedLog {
   events: LogEvent[];
   players: string[];
   unknownCount: number;
+  /** The set id this log printed for each card name (lowercase name -> "sv6_25"); lookups for this game use these. */
+  cardIds: CardIds;
+  /** Every set id the log printed for each name, in order; more than one means two printings of the same name. */
+  cardIdsSeen: Record<string, string[]>;
 }
 
 export function parseLog(text: string): ParsedLog {
@@ -129,6 +134,15 @@ export function parseLog(text: string): ParsedLog {
   let turnPlayer: string | undefined;
   let lastOpening: LogEvent | undefined;
   const ownTurns: Record<string, number> = {};
+  const cardIds: CardIds = {};
+  const cardIdsSeen: Record<string, string[]> = {};
+  const rememberIds = (original: string, names: (string | undefined)[]) => {
+    for (const [raw, name] of idsOn(original, names)) {
+      const id = raw.toLowerCase(); const k = nameKey(name);
+      cardIds[k] = id;
+      if (!(cardIdsSeen[k] ??= []).includes(id)) cardIdsSeen[k].push(id);
+    }
+  };
 
   lines.forEach((rawLine, i) => {
     // Remove table artifacts ("| ... |") some copy paths add.
@@ -185,16 +199,28 @@ export function parseLog(text: string): ParsedLog {
   if (players.length < 2) {
     for (const e of events) if (e.player && !players.includes(e.player) && players.length < 2) players.push(e.player);
   }
-  return { events, players, unknownCount: events.filter(e => e.kind === 'unknown').length };
+  return { events, players, unknownCount: events.filter(e => e.kind === 'unknown').length, cardIds, cardIdsSeen };
 }
 
-function rememberIds(original: string, names: (string | undefined)[]) {
+/** Who took the first turn: the first turn header, or the setup line where a player chose to go first or second. */
+export function firstPlayer(p: ParsedLog): string | undefined {
+  const t = p.events.find(e => e.kind === 'turn' && e.player);
+  if (t) return t.player;
+  const d = p.events.find(e => e.kind === 'first' && e.player);
+  if (!d) return undefined;
+  return d.card?.toLowerCase() === 'first' ? d.player : p.players.find(x => x !== d.player);
+}
+
+/** [set id, name] for each name that the original line prefixes with a set id. */
+function idsOn(original: string, names: (string | undefined)[]): [string, string][] {
+  const out: [string, string][] = [];
   for (const n of names) {
     if (!n) continue;
     const esc = n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     const m = original.match(new RegExp(`\\(([a-z0-9-]+_[a-z0-9-]+)\\)\\s*${esc}`, 'i'));
-    if (m) rememberId(m[1], n);
+    if (m) out.push([m[1], n]);
   }
+  return out;
 }
 
 /**
