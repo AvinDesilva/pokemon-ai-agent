@@ -1,0 +1,26 @@
+# AWS Amplify Hosting build spec (see docs/hosting-aws.md). Amplify runs this on every push to the connected branch.
+version: 1
+frontend:
+  phases:
+    preBuild:
+      commands:
+        - nvm install 24
+        - node --version
+        # Without these the build succeeds but ships a site with no sign-in, so stop here instead.
+        # Set both under Hosting > Environment variables in the Amplify console.
+        - test -n "$VITE_SUPABASE_URL" || (echo "VITE_SUPABASE_URL is not set" && exit 1)
+        - test -n "$VITE_SUPABASE_PUBLISHABLE_KEY" || (echo "VITE_SUPABASE_PUBLISHABLE_KEY is not set" && exit 1)
+        # The privacy page must name a real contact address before the site goes live.
+        - "! grep -q REPLACE-WITH public/privacy.html || (echo 'Fill in the contact address in public/privacy.html' && exit 1)"
+        - npm ci --cache .npm --prefer-offline
+    build:
+      commands:
+        - npm test
+        - npm run build
+  artifacts:
+    baseDirectory: dist
+    files:
+      - '**/*'
+  cache:
+    paths:
+      - .npm/**/*
