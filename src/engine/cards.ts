@@ -1,5 +1,5 @@
-// Card database: Scarlet & Violet + Mega Evolution sets, built by scripts/build-cards.mjs
-// from github.com/PokemonTCG/pokemon-tcg-data. Text only, no images.
+// Card database: Scarlet & Violet + Mega Evolution sets, built by scripts/build-cards-tcgdex.mjs from TCGdex
+// (tcgdex.dev, MIT licence). Text only, no images.
 import data from '../data/cards.json';
 
 export type TypeLetter = 'G' | 'R' | 'W' | 'L' | 'P' | 'F' | 'D' | 'M' | 'Y' | 'N' | 'C';
@@ -16,14 +16,21 @@ for (const c of DB.cards) {
   if (!byName.has(key)) byName.set(key, c);
 }
 
-/** Log ids look like "sv6_25", "me2-5_172", "sv6-5_64"; the data uses "sv6-25", "me2pt5-172", "sv6pt5-64". */
+/**
+ * Log ids look like "sv6_25", "me2-5_172", "mee_7"; the data is keyed by TCGdex set id and the number without leading
+ * zeros: "sv06-25", "me02.5-172", "mee-7" (see scripts/tcgdex-shape.mjs cardKey).
+ */
 export function idToKey(logId: string): string {
-  const [set, num] = logId.split('_');
-  return `${set.replace(/-(\d+)$/, 'pt$1')}-${num}`;
+  const [set, num = ''] = logId.split('_');
+  const m = set.match(/^([a-z]+)(\d+)(?:-(\d+))?$/);
+  const s = m ? `${m[1]}${m[2].padStart(2, '0')}${m[3] ? `.${m[3]}` : ''}` : set;
+  return `${s}-${num.replace(/^0+(?=\d)/, '')}`;
 }
 
 const byLogId = new Map<string, string>(); // log id -> name, filled as logs are parsed
 export function rememberId(logId: string, name: string) { byLogId.set(name.toLowerCase(), logId); }
+/** The set id a log printed for this card name (e.g. "sv6_25"), if any log has. */
+export const logIdFor = (name: string) => byLogId.get(name.toLowerCase());
 
 const ENERGY_NAMES: Record<string, TypeLetter> = { grass: 'G', fire: 'R', water: 'W', lightning: 'L', psychic: 'P', fighting: 'F', darkness: 'D', metal: 'M', fairy: 'Y' };
 

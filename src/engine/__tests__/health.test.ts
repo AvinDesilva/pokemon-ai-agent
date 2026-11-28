@@ -1,0 +1,47 @@
+import { it, expect } from 'vitest';
+import { analyze } from '../analyze';
+import { parseLog, firstPlayer } from '../parser';
+import { logHealth, deckReadiness, TRUST_MAX_UNRATED, type LogHealth } from '../health';
+import { SAMPLE_LOG } from '../../sample/sampleLog';
+
+const run = (log: string) => {
+  const a = analyze(log, '', false);
+  if ('error' in a) throw new Error(a.error);
+  return a;
+};
+
+it('finds who took the first turn', () => {
+  expect(firstPlayer(parseLog(SAMPLE_LOG))).toBe('RivalM');
+  expect(run(SAMPLE_LOG).firstPlayer).toBe('RivalM');
+  // Without turn headers, the setup line decides.
+  expect(firstPlayer(parseLog('A won the coin toss.\nA decided to go second.\nA drew 7 cards for the opening hand.\nB drew 7 cards for the opening hand.'))).toBe('B');
+});
+
+it('reports a clean log as clean', () => {
+  const h = logHealth(run(SAMPLE_LOG));
+  expect(h.unread).toEqual([]);
+  expect(h.unknownCards).toEqual([]);
+  expect(h.turns).toBeGreaterThan(0);
+});
+
+it('lists unread lines, cards missing from the card data, and why turns are Unrated', () => {
+  // The user's Arven becomes a card the data doesn't have, and a line no rule reads follows it.
+  const log = SAMPLE_LOG.replace('AshK played Arven.', 'AshK played (zz9_1) Made Up Ball.\nAshK did something new.');
+  const h = logHealth(run(log));
+  expect(h.unread.map(u => u.raw)).toContain('AshK did something new.');
+  expect(h.unknownCards).toEqual([{ name: 'Made Up Ball', logId: 'zz9_1' }]);
+  // Turn 1 used the unknown card and the engine found nothing better, so it's Unrated, with the card as the reason.
+  expect(h.unrated).toEqual([{ turn: 1, seq: 2, reasons: ["Made Up Ball isn't in the card database, so the engine doesn't know what it does."] }]);
+});
+
+it('trusts a deck only when few of its turns are Unrated', () => {
+  const h = (turns: number, unrated: number): LogHealth => ({
+    unread: [], unknownCards: [], turns, unrated: Array.from({ length: unrated }, (_, i) => ({ turn: i + 1, seq: i, reasons: [] })),
+  });
+  const r = deckReadiness([
+    { deck: 'A', health: h(10, 1) }, { deck: 'A', health: h(10, 2) },
+    { deck: 'B', health: h(10, 5) },
+  ]);
+  expect(r.map(d => [d.deck, d.games, d.turns, d.unrated, d.trusted])).toEqual([['A', 2, 20, 3, true], ['B', 1, 10, 5, false]]);
+  expect(r[0].share).toBeLessThanOrEqual(TRUST_MAX_UNRATED);
+});

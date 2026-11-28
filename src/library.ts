@@ -1,6 +1,7 @@
 // Game library and human turn labels, kept in browser storage with JSON export/import (no backend).
 // Pure functions over a small storage adapter, so they run in node tests too.
 import type { Label } from './engine/policy';
+import { parseLog, firstPlayer } from './engine/parser';
 
 export type HumanLabel = 'Best' | 'Good' | 'Inaccuracy' | 'Mistake' | 'Unsure';
 export const HUMAN_LABELS: HumanLabel[] = ['Best', 'Good', 'Inaccuracy', 'Mistake', 'Unsure'];
@@ -20,6 +21,10 @@ export interface GameRecord {
   oppDeck: string;
   winner?: string;
   turns: number;         // the user's turns in the game
+  /** Date the game was played, YYYY-MM-DD in the user's time zone. The log has no date, so the user sets it (default: the day it was saved). */
+  playedOn?: string;
+  /** Whether the user took the first turn. Read from the log. */
+  wentFirst?: boolean;
 }
 
 export interface LabelRecord {
@@ -54,6 +59,32 @@ export const archetypeKey = (name: string) => name.split(' / ').map(s => s.trim(
 
 export const labelKey = (l: Pick<LabelRecord, 'gameId' | 'seq' | 'labeler'>) => `${l.gameId}#${l.seq}#${l.labeler}`;
 
+const pad = (n: number) => String(n).padStart(2, '0');
+/** YYYY-MM-DD in local time. */
+export const localDate = (d = new Date()) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+export const isDate = (s: unknown): s is string => typeof s === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s);
+
+/** Fills in fields that games saved before they existed lack: who went first (from the log) and the date (from when it was saved). */
+export function normalizeGame(g: GameRecord): GameRecord {
+  const playedOn = isDate(g.playedOn) ? g.playedOn : g.addedAt && !isNaN(Date.parse(g.addedAt)) ? localDate(new Date(g.addedAt)) : undefined;
+  let wentFirst = g.wentFirst;
+  if (typeof wentFirst !== 'boolean') {
+    const f = firstPlayer(parseLog(g.log));
+    wentFirst = f ? f === g.user : undefined;
+  }
+  if (playedOn === g.playedOn && wentFirst === g.wentFirst) return g;
+  const out = { ...g };
+  if (playedOn) out.playedOn = playedOn;
+  if (wentFirst !== undefined) out.wentFirst = wentFirst;
+  return out;
+}
+
+export const firstLabel = (g: Pick<GameRecord, 'wentFirst'>) => (g.wentFirst === undefined ? 'Unknown' : g.wentFirst ? 'You went first' : 'You went second');
+
+export function setPlayedOn(games: GameRecord[], id: string, date: string): GameRecord[] {
+  return isDate(date) ? games.map(g => (g.id === id ? { ...g, playedOn: date } : g)) : games;
+}
+
 function read<T>(store: Store, key: string): T[] {
   try {
     const v = JSON.parse(store.getItem(key) ?? '[]');
@@ -63,7 +94,7 @@ function read<T>(store: Store, key: string): T[] {
   }
 }
 
-export const loadGames = (store: Store) => read<GameRecord>(store, KEYS.games);
+export const loadGames = (store: Store) => read<GameRecord>(store, KEYS.games).map(normalizeGame);
 export const loadLabels = (store: Store) => read<LabelRecord>(store, KEYS.labels);
 
 /** Saves both lists; returns an error message if the browser refused (storage full or blocked). */
@@ -81,10 +112,12 @@ export function saveAll(store: Store, games: GameRecord[], labels: LabelRecord[]
 export const storageBytes = (games: GameRecord[], labels: LabelRecord[]) => 2 * (JSON.stringify(games).length + JSON.stringify(labels).length);
 export const STORAGE_WARN_BYTES = 4 * 1024 * 1024;
 
-/** Adds or replaces a game, keeping the original addedAt. */
+/** Adds or replaces a game, keeping the original addedAt (and the date played, unless the new record sets one). */
 export function upsertGame(games: GameRecord[], g: GameRecord): GameRecord[] {
   const old = games.find(x => x.id === g.id);
-  return old ? games.map(x => (x.id === g.id ? { ...g, addedAt: old.addedAt } : x)) : [...games, g];
+  return old
+    ? games.map(x => (x.id === g.id ? { ...g, addedAt: old.addedAt, playedOn: g.playedOn ?? old.playedOn } : x))
+    : [...games, g];
 }
 
 export function upsertLabel(labels: LabelRecord[], l: LabelRecord): LabelRecord[] {
@@ -112,7 +145,7 @@ export function importBundle(games: GameRecord[], labels: LabelRecord[], data: u
   if (!b || b.schema !== 1 || !Array.isArray(b.games) || !Array.isArray(b.labels)) return { error: "That file isn't a Battle Review export." };
   let g = games; let l = labels; let ng = 0; let nl = 0;
   for (const x of b.games.filter(isGame)) {
-    if (!g.some(y => y.id === x.id)) { g = [...g, x]; ng++; }
+    if (!g.some(y => y.id === x.id)) { g = [...g, normalizeGame(x)]; ng++; }
   }
   const byKey = new Map(l.map(x => [labelKey(x), x]));
   for (const x of b.labels.filter(isLabel)) {

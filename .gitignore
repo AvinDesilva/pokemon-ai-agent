@@ -23,3 +23,6 @@ dist-ssr
 *.sln
 *.sw?
 dist-single
+
+# Card import responses
+scripts/.cache

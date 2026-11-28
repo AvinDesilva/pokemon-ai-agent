@@ -1,4 +1,4 @@
-import { parseLog, detectUser, type ParsedLog } from './parser';
+import { parseLog, detectUser, firstPlayer, type ParsedLog } from './parser';
 import { replay, inferHiddenHand, type Snapshot } from './game';
 import { buildKnowledge, archetype, type Knowledge } from './knowledge';
 import { reviewGame, type TurnReview } from './policy';
@@ -20,6 +20,8 @@ export interface Analysis {
   deck: DeckEntry[];
   accuracy: number | null;
   winner?: string;
+  /** Who took the first turn of the game. */
+  firstPlayer?: string;
 }
 
 export function analyze(log: string, decklist: string, swap = false): Analysis | { error: string } {
@@ -41,6 +43,6 @@ export function analyze(log: string, decklist: string, swap = false): Analysis |
     userDeck: archetype(parsed, k, user, last.sides[user].seen),
     oppDeck: archetype(parsed, k, opponent, last.sides[opponent].seen),
     reviews, hidden: inferHiddenHand(parsed, snaps, user), searches: deckSearchEvents(parsed, user), deck: decklist.trim() ? parseDecklist(decklist) : [],
-    accuracy, winner: last.winner,
+    accuracy, winner: last.winner, firstPlayer: firstPlayer(parsed),
   };
 }

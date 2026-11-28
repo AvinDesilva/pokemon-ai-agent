@@ -1,0 +1,457 @@
+{
+ "_comment": "Raw TCGdex GraphQL card records (tcgdex.dev, MIT licence) for the importer tests.",
+ "cards": [
+  {
+   "id": "me02-124",
+   "localId": "124",
+   "name": "Ignition Energy",
+   "category": "Energy",
+   "rarity": "Ultra Rare",
+   "hp": null,
+   "types": null,
+   "stage": null,
+   "suffix": null,
+   "evolveFrom": null,
+   "retreat": null,
+   "trainerType": null,
+   "energyType": "Normal",
+   "effect": "If this card is attached to 1 of your Pokémon, discard it at the end of your turn.\n\nAs long as this card is attached to a Pokémon, it provides {C} Energy.\n\nIf this card is attached to an Evolution Pokémon, it provides {C}{C}{C} Energy instead.",
+   "abilities": null,
+   "attacks": null,
+   "weaknesses": null,
+   "resistances": null,
+   "set": {
+    "id": "me02"
+   }
+  },
+  {
+   "id": "me02.5-172",
+   "localId": "172",
+   "name": "Mega Audino ex",
+   "category": "Pokemon",
+   "rarity": "Double rare",
+   "hp": 270,
+   "types": [
+    "Colorless"
+   ],
+   "stage": "Basic",
+   "suffix": "ex",
+   "evolveFrom": null,
+   "retreat": 1,
+   "trainerType": null,
+   "energyType": null,
+   "effect": null,
+   "abilities": null,
+   "attacks": [
+    {
+     "cost": [
+      "Colorless"
+     ],
+     "name": "Kaleidowaltz",
+     "effect": "Flip 3 coins. For each heads, search your deck for up to 2 Basic Energy cards and attach them to your Pokémon in any way you like. Then, shuffle your deck.",
+     "damage": null
+    },
+    {
+     "cost": [
+      "Colorless",
+      "Colorless",
+      "Colorless"
+     ],
+     "name": "Ear Force",
+     "effect": "This attack does 80 more damage for each Energy attached to your opponent's Active Pokémon.",
+     "damage": "20+"
+    }
+   ],
+   "weaknesses": [
+    {
+     "type": "Fighting",
+     "value": "×2"
+    }
+   ],
+   "resistances": null,
+   "set": {
+    "id": "me02.5"
+   }
+  },
+  {
+   "id": "me04-082",
+   "localId": "082",
+   "name": "Special Red Card",
+   "category": "Trainer",
+   "rarity": "Uncommon",
+   "hp": null,
+   "types": null,
+   "stage": null,
+   "suffix": null,
+   "evolveFrom": null,
+   "retreat": null,
+   "trainerType": "Item",
+   "energyType": null,
+   "effect": "You can use this card only if your opponent has 3 or fewer Prize cards remaining.\n\nYour opponent shuffles their hand and puts it on the bottom of their deck. If they put any cards on the bottom of their deck in this way, they draw 3 cards.",
+   "abilities": null,
+   "attacks": null,
+   "weaknesses": null,
+   "resistances": null,
+   "set": {
+    "id": "me04"
+   }
+  },
+  {
+   "id": "me05-115",
+   "localId": "115",
+   "name": "Mega Chandelure ex",
+   "category": "Pokemon",
+   "rarity": "Special illustration rare",
+   "hp": 350,
+   "types": [
+    "Psychic"
+   ],
+   "stage": "Stage2",
+   "suffix": "ex",
+   "evolveFrom": "Lampent",
+   "retreat": 2,
+   "trainerType": null,
+   "energyType": null,
+   "effect": null,
+   "abilities": [
+    {
+     "type": "Ability",
+     "name": "Binding Flame",
+     "effect": "Your opponent's Active Pokémon's Retreat Cost is {C} more."
+    }
+   ],
+   "attacks": [
+    {
+     "cost": [
+      "Psychic",
+      "Psychic"
+     ],
+     "name": "Phantom Maze",
+     "effect": "This attack does 50 more damage for each {C} in your opponent's Active Pokémon's Retreat Cost.",
+     "damage": "130+"
+    }
+   ],
+   "weaknesses": [
+    {
+     "type": "Darkness",
+     "value": "×2"
+    }
+   ],
+   "resistances": [
+    {
+     "type": "Fighting",
+     "value": "-30"
+    }
+   ],
+   "set": {
+    "id": "me05"
+   }
+  },
+  {
+   "id": "me06-023",
+   "localId": "023",
+   "name": "Heat Rotom ex",
+   "category": "Pokemon",
+   "rarity": "Double rare",
+   "hp": 190,
+   "types": [
+    "Fire"
+   ],
+   "stage": "Basic",
+   "suffix": "EX",
+   "evolveFrom": null,
+   "retreat": 1,
+   "trainerType": null,
+   "energyType": null,
+   "effect": null,
+   "abilities": null,
+   "attacks": [
+    {
+     "cost": [
+      "Colorless",
+      "Colorless"
+     ],
+     "name": "Rewarm",
+     "effect": "This attack does 30 damage for each Basic <span class=\"energy-symbol Fire\" title=\"Fire\">Fire</span> Energy card in your discard pile. Then, shuffle those cards into your deck.",
+     "damage": "30×"
+    },
+    {
+     "cost": [
+      "Fire",
+      "Fire",
+      "Colorless"
+     ],
+     "name": "Strong Flare",
+     "effect": "Discard 2 Energy from this Pokémon.",
+     "damage": "170"
+    }
+   ],
+   "weaknesses": [
+    {
+     "type": "Water",
+     "value": "×2"
+    }
+   ],
+   "resistances": null,
+   "set": {
+    "id": "me06"
+   }
+  },
+  {
+   "id": "mee-007",
+   "localId": "007",
+   "name": "Darkness Energy",
+   "category": "Energy",
+   "rarity": "Common",
+   "hp": null,
+   "types": null,
+   "stage": null,
+   "suffix": null,
+   "evolveFrom": null,
+   "retreat": null,
+   "trainerType": null,
+   "energyType": "Normal",
+   "effect": null,
+   "abilities": null,
+   "attacks": null,
+   "weaknesses": null,
+   "resistances": null,
+   "set": {
+    "id": "mee"
+   }
+  },
+  {
+   "id": "sv02-064",
+   "localId": "064",
+   "name": "Raichu",
+   "category": "Pokemon",
+   "rarity": "Uncommon",
+   "hp": 140,
+   "types": [
+    "Lightning"
+   ],
+   "stage": "Stage1",
+   "suffix": "ex",
+   "evolveFrom": "Pikachu ex",
+   "retreat": 1,
+   "trainerType": null,
+   "energyType": null,
+   "effect": null,
+   "abilities": null,
+   "attacks": [
+    {
+     "cost": [
+      "Colorless"
+     ],
+     "name": "Electrocharge",
+     "effect": "Search your deck for up to 2 Basic {L} Energy cards and attach them to this Pokémon. Then, shuffle your deck.",
+     "damage": null
+    },
+    {
+     "cost": [
+      "Lightning",
+      "Lightning",
+      "Colorless"
+     ],
+     "name": "Thunderbolt",
+     "effect": "Discard all Energy from this Pokémon.",
+     "damage": "200"
+    }
+   ],
+   "weaknesses": [
+    {
+     "type": "Fighting",
+     "value": "×2"
+    }
+   ],
+   "resistances": null,
+   "set": {
+    "id": "sv02"
+   }
+  },
+  {
+   "id": "sv05-157",
+   "localId": "157",
+   "name": "Prime Catcher",
+   "category": "Trainer",
+   "rarity": "ACE SPEC Rare",
+   "hp": null,
+   "types": null,
+   "stage": null,
+   "suffix": null,
+   "evolveFrom": null,
+   "retreat": null,
+   "trainerType": "Item",
+   "energyType": null,
+   "effect": "Switch in 1 of your opponent's Benched Pokémon to the Active Spot. If you do, switch your Active Pokémon with 1 of your Benched Pokémon.",
+   "abilities": null,
+   "attacks": null,
+   "weaknesses": null,
+   "resistances": null,
+   "set": {
+    "id": "sv05"
+   }
+  },
+  {
+   "id": "sv06-025",
+   "localId": "025",
+   "name": "Teal Mask Ogerpon ex",
+   "category": "Pokemon",
+   "rarity": "Double rare",
+   "hp": 210,
+   "types": [
+    "Grass"
+   ],
+   "stage": "Basic",
+   "suffix": "ex",
+   "evolveFrom": null,
+   "retreat": 1,
+   "trainerType": null,
+   "energyType": null,
+   "effect": null,
+   "abilities": [
+    {
+     "type": "Ability",
+     "name": "Teal Dance",
+     "effect": "Once during your turn, you may attach a Basic {G} Energy card from your hand to this Pokémon. If you attached Energy to a Pokémon in this way, draw a card."
+    }
+   ],
+   "attacks": [
+    {
+     "cost": [
+      "Grass",
+      "Grass",
+      "Grass"
+     ],
+     "name": "Myriad Leaf Shower",
+     "effect": "This attack does 30 more damage for each Energy attached to both Active Pokémon.",
+     "damage": "30+"
+    }
+   ],
+   "weaknesses": [
+    {
+     "type": "Fire",
+     "value": "×2"
+    }
+   ],
+   "resistances": null,
+   "set": {
+    "id": "sv06"
+   }
+  },
+  {
+   "id": "sv06-065",
+   "localId": "065",
+   "name": "Zapdos",
+   "category": "Pokemon",
+   "rarity": "Rare",
+   "hp": 120,
+   "types": [
+    "Lightning"
+   ],
+   "stage": "Basic",
+   "suffix": null,
+   "evolveFrom": null,
+   "retreat": 2,
+   "trainerType": null,
+   "energyType": null,
+   "effect": null,
+   "abilities": null,
+   "attacks": [
+    {
+     "cost": [
+      "Lightning"
+     ],
+     "name": "Thunder Wave",
+     "effect": "Flip a coin. If heads, your opponent's Active Pokémon is now Paralyzed.",
+     "damage": null
+    },
+    {
+     "cost": [
+      "Lightning",
+      "Lightning",
+      "Colorless"
+     ],
+     "name": "Thunderbolt",
+     "effect": "Discard all Energy from this Pokémon.",
+     "damage": "190"
+    }
+   ],
+   "weaknesses": [
+    {
+     "type": "Lightning",
+     "value": "×2"
+    }
+   ],
+   "resistances": [
+    {
+     "type": "Fighting",
+     "value": "-30"
+    }
+   ],
+   "set": {
+    "id": "sv06"
+   }
+  },
+  {
+   "id": "sv08.5-004",
+   "localId": "004",
+   "name": "Budew",
+   "category": "Pokemon",
+   "rarity": "Common",
+   "hp": 30,
+   "types": [
+    "Grass"
+   ],
+   "stage": "Basic",
+   "suffix": null,
+   "evolveFrom": null,
+   "retreat": 0,
+   "trainerType": null,
+   "energyType": null,
+   "effect": null,
+   "abilities": null,
+   "attacks": [
+    {
+     "cost": null,
+     "name": "Itchy Pollen",
+     "effect": "During your opponent's next turn, they can't play any Item cards from their hand.",
+     "damage": "10"
+    }
+   ],
+   "weaknesses": [
+    {
+     "type": "Fire",
+     "value": "×2"
+    }
+   ],
+   "resistances": null,
+   "set": {
+    "id": "sv08.5"
+   }
+  },
+  {
+   "id": "sv10-180",
+   "localId": "180",
+   "name": "Team Rocket's Watchtower",
+   "category": "Trainer",
+   "rarity": "Uncommon",
+   "hp": null,
+   "types": null,
+   "stage": null,
+   "suffix": null,
+   "evolveFrom": null,
+   "retreat": null,
+   "trainerType": "Stadium",
+   "energyType": null,
+   "effect": "{C} Pokémon in play (both yours and your opponent's) have no Abilities.",
+   "abilities": null,
+   "attacks": null,
+   "weaknesses": null,
+   "resistances": null,
+   "set": {
+    "id": "sv10"
+   }
+  }
+ ]
+}

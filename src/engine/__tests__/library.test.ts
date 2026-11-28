@@ -1,6 +1,7 @@
 import { it, expect } from 'vitest';
+import { SAMPLE_LOG } from '../../sample/sampleLog';
 import {
-  hashLog, archetypeKey, upsertGame, upsertLabel, removeGame, exportBundle, importBundle, saveAll, loadGames, loadLabels,
+  hashLog, archetypeKey, normalizeGame, setPlayedOn, localDate, upsertGame, upsertLabel, removeGame, exportBundle, importBundle, saveAll, loadGames, loadLabels,
   type GameRecord, type LabelRecord, type Store,
 } from '../../library';
 
@@ -10,7 +11,7 @@ const memStore = (): Store & { data: Record<string, string> } => {
 };
 const game = (log: string, extra: Partial<GameRecord> = {}): GameRecord => ({
   id: hashLog(log), log, deck: '', swap: false, source: 'manual', addedAt: '2026-11-27T00:00:00Z',
-  user: 'Me', opponent: 'Opp', userDeck: 'A / B', oppDeck: 'C', turns: 5, ...extra,
+  user: 'Me', opponent: 'Opp', userDeck: 'A / B', oppDeck: 'C', turns: 5, playedOn: '2026-11-27', ...extra,
 });
 const label = (gameId: string, seq: number, at: string, extra: Partial<LabelRecord> = {}): LabelRecord => ({
   gameId, seq, turn: seq, labeler: 'me', label: 'Good', confidence: 2, at, engine: { label: 'Best', gap: 0, version: 2 }, ...extra,
@@ -59,4 +60,28 @@ it('round-trips through export and import, with the newer label edit winning', (
   expect(loadLabels(store)).toEqual(r.labels);
   store.data['tcgr.games'] = 'not json';
   expect(loadGames(store)).toEqual([]);
+});
+
+it('fills in who went first and the date played for games saved before those fields existed', () => {
+  const old = game(SAMPLE_LOG, { user: 'AshK', opponent: 'RivalM', playedOn: undefined, addedAt: new Date(2026, 10, 20, 23, 30).toISOString() });
+  const g = normalizeGame(old);
+  expect(g.wentFirst).toBe(false); // RivalM took the first turn
+  expect(g.playedOn).toBe('2026-11-20'); // local date of when it was saved
+  expect(normalizeGame(g)).toBe(g); // already complete: unchanged
+  expect(normalizeGame({ ...old, user: 'RivalM' }).wentFirst).toBe(true);
+  // A date the user set is kept.
+  expect(normalizeGame({ ...old, playedOn: '2026-11-01' }).playedOn).toBe('2026-11-01');
+
+  const store = memStore();
+  store.data['tcgr.games'] = JSON.stringify([old]);
+  expect(loadGames(store)[0]).toMatchObject({ wentFirst: false, playedOn: '2026-11-20' });
+});
+
+it('sets the date played, refusing anything that is not a date, and keeps it when the game is re-saved', () => {
+  const g = game('log one', { playedOn: '2026-11-02' });
+  expect(setPlayedOn([g], g.id, '2026-11-05')[0].playedOn).toBe('2026-11-05');
+  expect(setPlayedOn([g], g.id, '')[0].playedOn).toBe('2026-11-02');
+  expect(upsertGame([g], { ...g, playedOn: undefined })[0].playedOn).toBe('2026-11-02');
+  expect(upsertGame([g], { ...g, playedOn: '2026-11-09' })[0].playedOn).toBe('2026-11-09');
+  expect(localDate(new Date(2026, 0, 3))).toBe('2026-01-03');
 });

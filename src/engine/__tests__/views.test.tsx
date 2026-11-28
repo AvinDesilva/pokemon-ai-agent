@@ -1,0 +1,32 @@
+import { it, expect } from 'vitest';
+import { renderToString } from 'react-dom/server';
+import { Library } from '../../components/Library';
+import { Stats } from '../../components/Stats';
+import { hashLog, normalizeGame, type GameRecord, type LabelRecord } from '../../library';
+import { SAMPLE_LOG } from '../../sample/sampleLog';
+
+const g: GameRecord = normalizeGame({
+  id: hashLog(SAMPLE_LOG), log: SAMPLE_LOG, deck: '', swap: false, source: 'manual', addedAt: '2026-11-20T12:00:00Z',
+  user: 'AshK', opponent: 'RivalM', userDeck: 'Gardevoir ex', oppDeck: 'Charizard ex', winner: 'RivalM', turns: 4,
+});
+const l: LabelRecord = { gameId: g.id, seq: 2, turn: 1, labeler: 'me', label: 'Good', confidence: 2, at: '2026-11-20T13:00:00Z', engine: { label: 'Best', gap: 0, version: 4 } };
+const noop = () => {};
+
+it('renders the library with who went first, the date played and the log check', () => {
+  const html = renderToString(
+    <Library games={[g]} labels={[l]} labeler="me" onLabeler={noop} onOpen={noop} onDelete={noop} onPlayedOn={noop}
+      onExport={noop} onImport={noop} onStats={noop} onBack={noop} bytes={1000} />,
+  );
+  expect(html).toContain('Went second');
+  expect(html).toContain('value="2026-11-20"');
+  expect(html).toContain('Log check');
+});
+
+it('renders stats with the first-player and month breakdowns and deck trust', () => {
+  const html = renderToString(<Stats games={[g]} labels={[l]} onOpenTurn={noop} onBack={noop} />).replace(/<!-- -->/g, "");
+  expect(html).toContain('By who went first');
+  expect(html).toContain('You went second');
+  expect(html).toContain('By month played');
+  expect(html).toContain('2026-11');
+  expect(html).toContain('can their labels be trusted?');
+});

@@ -17,8 +17,12 @@
 // stop attacks (Misty's Vitality, Geeta). Return-to-hand attacks need a log line the replay reads; until one exists, a
 // turn that used one is marked Unrated.
 
-/** Bump whenever the policy changes, so stored human labels can be compared against the engine they were made with. */
-export const ENGINE_VERSION = 4;
+/**
+ * Bump whenever the policy or the card data changes, so stored human labels can be compared against the engine they were made with.
+ * 5: card data from TCGdex instead of pokemon-tcg-data (adds Black Bolt, White Flare and the Energy sets, fixes a few cards'
+ *    stage, Prize value and free attack costs; a name with no set id now resolves to its newest main-set printing).
+ */
+export const ENGINE_VERSION = 5;
 import type { ParsedLog, LogEvent } from './parser';
 import { type Snapshot, type Side, type Mon, attachSource, inferHiddenHand } from './game';
 import { trainer, pokemon, energyType, canPay, type TypeLetter } from './cards';

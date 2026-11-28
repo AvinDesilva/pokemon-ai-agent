@@ -55,7 +55,9 @@ it('adds damage from Tools before Weakness, with their conditions', () => {
   expect(bestAttack(k, band, { defender: pidgey, attackerTaken: 3, defenderTaken: 3 })?.damage).toBe(60);
   // Weakness applies after the boost: Lucario is weak to Psychic, so (60 + 10) x 2.
   expect(bestAttack(k, mon('Munkidori', [P, P], 0, ['Vitality Band']), { defender: mon('Lucario') })?.damage).toBe(140);
-  // No boost on an attack that does no damage (rulebook p. 20).
+  // No boost on an attack that does no damage (rulebook p. 20). Lechonk sv1-154: Repelling Odor, 1 Energy, no damage
+  // (pinned the way a log's set id pins it; other printings have damaging 1-Energy attacks).
+  rememberId('sv1_154', 'Lechonk');
   expect(bestAttack(k, mon('Lechonk', [D], 0, ['Vitality Band']), { defender: pidgey })).toBeNull();
 });
 

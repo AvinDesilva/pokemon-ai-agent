@@ -1,0 +1,71 @@
+// Log checks for Phase 3b: what in a game the engine couldn't read or rate, and whether a deck's labels can be trusted yet.
+import { analyze, type Analysis } from './analyze';
+import type { EventKind } from './parser';
+import { lookup, logIdFor } from './cards';
+
+export interface UnknownCard { name: string; logId?: string }
+export interface UnratedTurn { turn: number; seq: number; reasons: string[] }
+
+export interface LogHealth {
+  /** Log lines no parser rule matched. */
+  unread: { line: number; raw: string }[];
+  /** Cards the log names that the card data doesn't have (often a set newer than the card data). */
+  unknownCards: UnknownCard[];
+  turns: number;
+  unrated: UnratedTurn[];
+}
+
+// Event fields that name a card, by kind. Other fields (a status, "their hand") aren't cards.
+const CARD_FIELDS: Partial<Record<EventKind, ('card' | 'target' | 'from' | 'cards')[]>> = {
+  draw: ['card'], drawToBench: ['card'], playToSpot: ['card'], playStadium: ['card'], playTrainer: ['card'],
+  attach: ['card', 'target'], evolve: ['card', 'from'], retreat: ['card'], nowActive: ['card'], switch: ['card', 'target'],
+  ability: ['card'], attack: ['card', 'target'], damageCounters: ['target'], ko: ['card'], addedToHand: ['cards'],
+  discardFrom: ['card', 'target'], discard: ['cards'], shuffle: ['card'], moveTo: ['card'], discardedFromMon: ['target'],
+  openingHand: ['cards'], activated: ['card'],
+};
+
+/** Notes the policy writes when a turn used something it can't simulate. */
+export const isBlindReason = (n: string) => /can't simulate|doesn't know what it does/.test(n);
+
+export function logHealth(a: Analysis): LogHealth {
+  const unread = a.parsed.events.filter(e => e.kind === 'unknown').map(e => ({ line: e.line, raw: e.raw }));
+  const names = new Set<string>();
+  for (const e of a.parsed.events) {
+    for (const f of CARD_FIELDS[e.kind] ?? []) {
+      const v = e[f];
+      for (const n of Array.isArray(v) ? v : v ? [v] : []) names.add(n);
+    }
+  }
+  const unknownCards = [...names].filter(n => !lookup(n)).sort().map(name => ({ name, logId: logIdFor(name) }));
+  const unrated = a.reviews.filter(r => r.label === 'Unrated').map(r => ({ turn: r.turn, seq: r.seq, reasons: r.notes.filter(isBlindReason) }));
+  return { unread, unknownCards, turns: a.reviews.length, unrated };
+}
+
+/** A deck's labels aren't trusted until no more than this share of its turns are Unrated. */
+export const TRUST_MAX_UNRATED = 0.15;
+
+export interface DeckReadiness { deck: string; games: number; turns: number; unrated: number; unread: number; unknownCards: string[]; share: number; trusted: boolean }
+
+/** Unrated share per deck the user played, over every saved game (labeled or not). */
+export function deckReadiness(games: { deck: string; health: LogHealth }[]): DeckReadiness[] {
+  const by = new Map<string, DeckReadiness>();
+  for (const { deck, health: h } of games) {
+    const d = by.get(deck) ?? { deck, games: 0, turns: 0, unrated: 0, unread: 0, unknownCards: [], share: 0, trusted: false };
+    d.games++; d.turns += h.turns; d.unrated += h.unrated.length; d.unread += h.unread.length;
+    d.unknownCards = [...new Set([...d.unknownCards, ...h.unknownCards.map(c => c.name)])].sort();
+    by.set(deck, d);
+  }
+  return [...by.values()].map(d => {
+    const share = d.turns ? d.unrated / d.turns : 0;
+    return { ...d, share, trusted: d.turns > 0 && share <= TRUST_MAX_UNRATED };
+  }).sort((x, y) => y.turns - x.turns);
+}
+
+const cache = new Map<string, Analysis | { error: string }>();
+/** analyze() for a saved game, memoised: the review is deterministic for a given log, deck list and swap. */
+export function analyzeSaved(g: { id: string; log: string; deck: string; swap: boolean }) {
+  const key = `${g.id}|${g.swap}|${g.deck}`;
+  let a = cache.get(key);
+  if (!a) { a = analyze(g.log, g.deck, g.swap); cache.set(key, a); }
+  return a;
+}

@@ -188,6 +188,15 @@ export function parseLog(text: string): ParsedLog {
   return { events, players, unknownCount: events.filter(e => e.kind === 'unknown').length };
 }
 
+/** Who took the first turn: the first turn header, or the setup line where a player chose to go first or second. */
+export function firstPlayer(p: ParsedLog): string | undefined {
+  const t = p.events.find(e => e.kind === 'turn' && e.player);
+  if (t) return t.player;
+  const d = p.events.find(e => e.kind === 'first' && e.player);
+  if (!d) return undefined;
+  return d.card?.toLowerCase() === 'first' ? d.player : p.players.find(x => x !== d.player);
+}
+
 function rememberIds(original: string, names: (string | undefined)[]) {
   for (const n of names) {
     if (!n) continue;
