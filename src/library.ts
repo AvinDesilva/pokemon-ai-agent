@@ -160,7 +160,8 @@ export function importBundle(games: GameRecord[], labels: LabelRecord[], data: u
   const byKey = new Map(l.map(x => [labelKey(x), x]));
   for (const x of b.labels.filter(isLabel)) {
     const old = byKey.get(labelKey(x));
-    if (!old || x.at > old.at) { byKey.set(labelKey(x), x); nl++; }
+    // Compared as times: the same moment can be spelled "...Z" or "...+00:00".
+    if (!old || Date.parse(x.at) > Date.parse(old.at)) { byKey.set(labelKey(x), x); nl++; }
   }
   l = [...byKey.values()];
   return { games: g, labels: l, added: { games: ng, labels: nl } };

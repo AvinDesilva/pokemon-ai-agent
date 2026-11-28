@@ -346,3 +346,19 @@ select, .text-input { font: inherit; font-size: 13.5px; padding: 6px 10px; borde
 .pager-buttons { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 8px !important; }
 .pager-buttons .btn { padding: 12px; font-size: 15.5px; }
 .pager-buttons .btn:disabled { opacity: .4; }
+
+/* Accounts */
+.account-bar { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 0 12px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
+.paste .account-bar { margin: 0; }
+.account-bar b { overflow-wrap: anywhere; }
+.sign-in { display: flex; flex-direction: column; gap: 12px; }
+.text-input.wide { width: 100%; font-size: 16px; padding: 10px 12px; }
+.account-bar .btn { flex: none; white-space: nowrap; }
+/* Google's sign-in button (their branding: white with a grey outline in light mode, near-black in dark mode). */
+.google-btn { display: flex; align-items: center; justify-content: center; gap: 10px; width: 100%; height: 48px; border-radius: 999px; border: 1px solid #747775; background: #fff; color: #1f1f1f; font: 500 15px/1 Roboto, system-ui, sans-serif; }
+.google-btn:active { background: #f2f2f2; }
+@media (prefers-color-scheme: dark) { .google-btn { background: #131314; border-color: #8e918f; color: #e3e3e3; } .google-btn:active { background: #202124; } }
+.or { display: flex; align-items: center; gap: 10px; color: var(--muted); font-size: 12.5px; text-transform: uppercase; letter-spacing: .06em; }
+.or::before, .or::after { content: ''; flex: 1; border-top: 1px solid var(--line); }
+.account-bar .unsaved { color: var(--mistake); font-weight: 600; }
+.paste-note { margin: 0; }
