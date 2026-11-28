@@ -1,0 +1,227 @@
+Setup
+PlayerMe chose tails for the opening coin flip.
+PlayerOpp won the coin toss.
+PlayerOpp decided to go second.
+PlayerMe drew 7 cards for the opening hand.
+- 7 drawn cards.
+   • (me1_114) Boss's Orders, (me1_114) Boss's Orders, (me4_82) Special Red Card, (sv8_239) Latias ex, (sv10_180) Team Rocket's Watchtower, (me1_86) Mega Absol ex, (sv8_170) Cyrano
+PlayerOpp drew 7 cards for the opening hand.
+- 7 drawn cards.
+PlayerMe played (sv8_239) Latias ex to the Active Spot.
+PlayerMe played (me1_86) Mega Absol ex to the Bench.
+PlayerOpp played (me1_72) Makuhita to the Active Spot.
+
+PlayerMe's Turn
+PlayerMe drew (sv6-5_64) Xerosic's Machinations.
+PlayerMe ended their turn.
+
+PlayerOpp's Turn
+PlayerOpp drew a card.
+PlayerOpp played (sv6-5_38) Fezandipiti ex to the Bench.
+PlayerOpp played (me1_76) Riolu to the Bench.
+PlayerOpp played (me1_130) Switch.
+- PlayerOpp's (sv6-5_38) Fezandipiti ex was switched with PlayerOpp's (me1_72) Makuhita to become the Active Pokémon.
+PlayerOpp's (sv6-5_38) Fezandipiti ex is now in the Active Spot.
+PlayerOpp ended their turn.
+
+PlayerMe's Turn
+PlayerMe drew (me1_88) Yveltal.
+PlayerMe played (sv8_170) Cyrano.
+- PlayerMe drew 3 cards.
+   • (me3_62) Meowth ex, (sv6-5_39) Pecharunt ex, (me1_86) Mega Absol ex
+- PlayerMe shuffled their deck.
+PlayerMe played (me3_62) Meowth ex to the Bench.
+PlayerMe's (me3_62) Meowth ex used Last-Ditch Catch.
+- PlayerMe drew (sv8_179) Lisia's Appeal.
+- PlayerMe shuffled their deck.
+PlayerMe played (me1_88) Yveltal to the Bench.
+PlayerMe played (sv6-5_39) Pecharunt ex to the Bench.
+PlayerMe retreated (sv8_239) Latias ex to the Bench.
+PlayerMe's (me1_88) Yveltal is now in the Active Spot.
+PlayerMe played (sv10_180) Team Rocket's Watchtower to the Stadium spot.
+PlayerMe ended their turn.
+
+PlayerOpp's Turn
+PlayerOpp drew a card.
+PlayerOpp evolved (me1_76) Riolu to (me1_77) Mega Lucario ex on the Bench.
+PlayerOpp played (me1_76) Riolu to the Bench.
+PlayerOpp ended their turn.
+
+PlayerMe's Turn
+PlayerMe drew (me2-5_196) Night Stretcher.
+PlayerMe ended their turn.
+
+PlayerOpp's Turn
+PlayerOpp drew a card.
+PlayerOpp played (me1_124) Premium Power Pro.
+PlayerOpp played (me1_76) Riolu to the Bench.
+PlayerOpp ended their turn.
+
+PlayerMe's Turn
+PlayerMe drew (me2-5_196) Night Stretcher.
+PlayerMe ended their turn.
+
+PlayerOpp's Turn
+PlayerOpp drew a card.
+PlayerOpp attached (mee_6) Basic Fighting Energy to (sv6-5_38) Fezandipiti ex in the Active Spot.
+PlayerOpp retreated (sv6-5_38) Fezandipiti ex to the Bench.
+- (mee_6) Basic Fighting Energy was discarded from PlayerOpp's (sv6-5_38) Fezandipiti ex.
+PlayerOpp's (me1_77) Mega Lucario ex is now in the Active Spot.
+PlayerOpp played (sv6-5_61) Night Stretcher.
+- PlayerOpp moved PlayerOpp's (mee_6) Basic Fighting Energy to their hand.
+PlayerOpp ended their turn.
+
+PlayerMe's Turn
+PlayerMe drew (sv1_186) Pokégear 3.0.
+PlayerMe played (sv1_186) Pokégear 3.0.
+- PlayerMe drew (me1_119) Lillie's Determination.
+- PlayerMe shuffled their deck.
+PlayerMe played (me1_119) Lillie's Determination.
+- PlayerMe shuffled 8 cards into their deck.
+   • (me1_114) Boss's Orders, (me1_114) Boss's Orders, (me4_82) Special Red Card, (sv6-5_64) Xerosic's Machinations, (me1_86) Mega Absol ex, (sv8_179) Lisia's Appeal, (me2-5_196) Night Stretcher, (me2-5_196) Night Stretcher
+- PlayerMe drew 8 cards.
+   • (mee_7) Basic Darkness Energy, (me2-5_172) Mega Audino ex, (sv6_95) Munkidori, (mee_5) Basic Psychic Energy, (sv10_180) Team Rocket's Watchtower, (sv10_176) Team Rocket's Petrel, (me1_115) Energy Switch, (mee_7) Basic Darkness Energy
+PlayerMe attached (mee_7) Basic Darkness Energy to (me3_62) Meowth ex on the Bench.
+PlayerMe ended their turn.
+
+PlayerOpp's Turn
+PlayerOpp drew a card.
+PlayerOpp played (me1_124) Premium Power Pro.
+PlayerOpp attached (mee_6) Basic Fighting Energy to (me1_77) Mega Lucario ex in the Active Spot.
+PlayerOpp's (me1_77) Mega Lucario ex used Aura Jab on PlayerMe’s (me1_88) Yveltal for 130 damage. PlayerMe's (me1_88) Yveltal took -30 less damage because of Fighting Resistance.
+- Damage breakdown:
+   • Base damage: 130 damage
+   • (Item) (me1_124) Premium Power Pro: 30 damage
+   • Resistance to Fighting: -30 damage
+   • Total damage: 130 damage
+
+PlayerMe's (me1_88) Yveltal was Knocked Out!
+PlayerOpp took a Prize card.
+A card was added to PlayerOpp's hand.
+PlayerMe's (sv6-5_39) Pecharunt ex is now in the Active Spot.
+
+PlayerMe's Turn
+PlayerMe drew (me1_115) Energy Switch.
+PlayerMe attached (mee_5) Basic Psychic Energy to (me3_62) Meowth ex on the Bench.
+PlayerMe played (sv10_176) Team Rocket's Petrel.
+- PlayerMe drew (me3_72) Energy Search.
+- PlayerMe shuffled their deck.
+PlayerMe played (sv6_95) Munkidori to the Bench.
+PlayerMe retreated (sv6-5_39) Pecharunt ex to the Bench.
+PlayerMe's (sv6_95) Munkidori is now in the Active Spot.
+PlayerMe ended their turn.
+
+PlayerOpp's Turn
+PlayerOpp drew a card.
+PlayerOpp attached (mee_6) Basic Fighting Energy to (me1_77) Mega Lucario ex in the Active Spot.
+PlayerOpp's (me1_77) Mega Lucario ex used Mega Brave on PlayerMe’s (sv6_95) Munkidori for 240 damage. PlayerMe's (sv6_95) Munkidori took -30 less damage because of Fighting Resistance.
+- Damage breakdown:
+   • Base damage: 270 damage
+   • Resistance to Fighting: -30 damage
+   • Total damage: 240 damage
+
+PlayerMe's (sv6_95) Munkidori was Knocked Out!
+PlayerOpp took a Prize card.
+A card was added to PlayerOpp's hand.
+PlayerMe's (me3_62) Meowth ex is now in the Active Spot.
+
+PlayerMe's Turn
+PlayerMe drew (sv10_178) Team Rocket's Transceiver.
+PlayerMe played (sv10_178) Team Rocket's Transceiver.
+- PlayerMe drew (sv10_176) Team Rocket's Petrel.
+- PlayerMe shuffled their deck.
+PlayerMe played (me3_72) Energy Search.
+- PlayerMe drew (mee_5) Basic Psychic Energy.
+- PlayerMe shuffled their deck.
+PlayerMe attached (mee_5) Basic Psychic Energy to (me3_62) Meowth ex in the Active Spot.
+PlayerMe's (me3_62) Meowth ex used Tuck Tail on PlayerOpp’s (me1_77) Mega Lucario ex for 60 damage.
+- PlayerMe moved PlayerMe's 4 cards to their hand.
+   • (me3_62) Meowth ex, (mee_7) Basic Darkness Energy, (mee_5) Basic Psychic Energy, (mee_5) Basic Psychic Energy
+PlayerMe's (sv6-5_39) Pecharunt ex is now in the Active Spot.
+
+PlayerOpp's Turn
+PlayerOpp drew a card.
+PlayerOpp attached (mee_6) Basic Fighting Energy to (me1_77) Mega Lucario ex in the Active Spot.
+PlayerOpp's (me1_77) Mega Lucario ex used Aura Jab on PlayerMe’s (sv6-5_39) Pecharunt ex for 260 damage. PlayerMe's (sv6-5_39) Pecharunt ex took 130 more damage because of Fighting Weakness.
+- Damage breakdown:
+   • Base damage: 130 damage
+   • Weakness to Fighting: 130 damage
+   • Total damage: 260 damage
+
+PlayerMe's (sv6-5_39) Pecharunt ex was Knocked Out!
+PlayerOpp took 2 Prize cards.
+A card was added to PlayerOpp's hand.
+A card was added to PlayerOpp's hand.
+PlayerMe's (me1_86) Mega Absol ex is now in the Active Spot.
+
+PlayerMe's Turn
+PlayerMe drew (me1_114) Boss's Orders.
+PlayerMe played (me1_114) Boss's Orders.
+- PlayerOpp's (sv6-5_38) Fezandipiti ex was switched with PlayerOpp's (me1_77) Mega Lucario ex to become the Active Pokémon.
+PlayerOpp's (sv6-5_38) Fezandipiti ex is now in the Active Spot.
+PlayerMe attached (mee_7) Basic Darkness Energy to (me1_86) Mega Absol ex in the Active Spot.
+PlayerMe played (me3_62) Meowth ex to the Bench.
+PlayerMe ended their turn.
+
+PlayerOpp's Turn
+PlayerOpp drew a card.
+PlayerOpp played (me1_124) Premium Power Pro.
+PlayerOpp evolved (me1_76) Riolu to (me1_77) Mega Lucario ex on the Bench.
+PlayerOpp played (me1_119) Lillie's Determination.
+- PlayerOpp shuffled 3 cards into their deck.
+- PlayerOpp drew 6 cards.
+PlayerOpp attached (sv5_154) Maximum Belt to (sv6-5_38) Fezandipiti ex in the Active Spot.
+PlayerOpp played (me1_124) Premium Power Pro.
+PlayerOpp attached (mee_6) Basic Fighting Energy to (sv6-5_38) Fezandipiti ex in the Active Spot.
+PlayerOpp evolved (me1_76) Riolu to (me1_77) Mega Lucario ex on the Bench.
+PlayerOpp retreated (sv6-5_38) Fezandipiti ex to the Bench.
+- (mee_6) Basic Fighting Energy was discarded from PlayerOpp's (sv6-5_38) Fezandipiti ex.
+PlayerOpp's (me1_77) Mega Lucario ex is now in the Active Spot.
+PlayerOpp ended their turn.
+
+PlayerMe's Turn
+PlayerMe drew (mee_7) Basic Darkness Energy.
+PlayerMe attached (mee_7) Basic Darkness Energy to (me1_86) Mega Absol ex in the Active Spot.
+PlayerMe played (sv10_176) Team Rocket's Petrel.
+- PlayerMe drew (me2_91) Jumbo Ice Cream.
+- PlayerMe shuffled their deck.
+PlayerMe ended their turn.
+
+PlayerOpp's Turn
+PlayerOpp drew a card.
+PlayerOpp played (me1_116) Fighting Gong.
+- PlayerOpp drew (me1_76) Riolu.
+- PlayerOpp shuffled their deck.
+PlayerOpp played (me1_119) Lillie's Determination.
+- PlayerOpp shuffled 2 cards into their deck.
+- PlayerOpp drew 6 cards.
+PlayerOpp attached (mee_6) Basic Fighting Energy to (me1_77) Mega Lucario ex in the Active Spot.
+PlayerOpp played (me1_116) Fighting Gong.
+- PlayerOpp drew (me2-5_122) Okidogi.
+- PlayerOpp shuffled their deck.
+PlayerOpp attached (zsv10-5_79) Air Balloon to (me1_77) Mega Lucario ex in the Active Spot.
+PlayerOpp's (me1_77) Mega Lucario ex used Aura Jab on PlayerMe’s (me1_86) Mega Absol ex for 130 damage.
+- PlayerOpp attached (mee_6) Basic Fighting Energy to (me1_77) Mega Lucario ex on the Bench.
+
+PlayerMe's Turn
+PlayerMe drew (mee_7) Basic Darkness Energy.
+PlayerMe attached (mee_5) Basic Psychic Energy to (me1_86) Mega Absol ex in the Active Spot.
+PlayerMe played (me2_91) Jumbo Ice Cream.
+- PlayerMe's (me1_86) Mega Absol ex healed 80 damage.
+PlayerMe's (me1_86) Mega Absol ex used Claw of Darkness on PlayerOpp’s (me1_77) Mega Lucario ex for 200 damage.
+- PlayerOpp discarded (me3_76) Judge.
+
+PlayerOpp's Turn
+PlayerOpp drew a card.
+PlayerOpp played (me1_116) Fighting Gong.
+- PlayerOpp drew (mee_6) Basic Fighting Energy.
+- PlayerOpp shuffled their deck.
+PlayerOpp attached (mee_6) Basic Fighting Energy to (me1_77) Mega Lucario ex in the Active Spot.
+PlayerOpp's (me1_77) Mega Lucario ex used Mega Brave on PlayerMe’s (me1_86) Mega Absol ex for 270 damage.
+PlayerMe's (me1_86) Mega Absol ex was Knocked Out!
+- 3 cards were discarded from PlayerMe's (me1_86) Mega Absol ex.
+   • (mee_7) Basic Darkness Energy, (mee_7) Basic Darkness Energy, (mee_5) Basic Psychic Energy
+PlayerOpp took 2 Prize cards.
+A card was added to PlayerOpp's hand.
+A card was added to PlayerOpp's hand.
+Opponent took all of their Prize cards. PlayerOpp wins.

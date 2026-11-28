@@ -1,6 +1,7 @@
 // Replays parsed log events into a sequence of board snapshots.
 import type { LogEvent, ParsedLog, Spot } from './parser';
 import { effectText, lookup, trainer } from './cards';
+import { returnsToHand } from './effects';
 
 export interface Mon {
   uid: number;
@@ -359,8 +360,48 @@ export function replay(parsed: ParsedLog): Snapshot[] {
           me.deck += n;
         }
         break;
+      case 'heal': {
+        // The line doesn't say which copy: take the first one with damage to heal, Active first.
+        const sd = side(e.owner);
+        const copies = sd && e.card ? allMons(sd).filter(m => m.name === e.card) : [];
+        const mon = copies.find(m => m.damage > 0) ?? copies[0];
+        if (mon) mon.damage = Math.max(0, mon.damage - (e.damage ?? 0));
+        break;
+      }
       case 'moveTo': {
         const sd = side(e.owner);
+        const toHand = /hand/i.test(e.target ?? '');
+        // What put the cards in the hand: only a sub-line belongs to the action above it.
+        const fromDiscard = e.sub && attachSource(lastTop) === 'discard';
+        if (sd && toHand && !e.card) {
+          // "moved X's 4 cards to their hand" with the cards listed under it.
+          if (!named.length) { sd.handUnknown += e.count ?? 0; break; } // no list: isUnread flags it in the log check
+          const left = [...named];
+          // Tuck Tail: the attacker goes back with its attached cards. Only an attack that says so takes a Pokemon off the board.
+          const tuck = e.sub && lastTop?.kind === 'attack' && lastTop.player === sd.name && !!lastTop.card
+            && !!returnsToHand(effectText(lastTop.card, lastTop.attack)) && named.includes(lastTop.card);
+          const mon = tuck ? (sd.active?.name === lastTop!.card ? sd.active : findMon(sd, lastTop!.card!)) : undefined;
+          if (mon) {
+            for (const c of [...mon.line.slice().reverse(), ...mon.energy, ...mon.tools]) {
+              const i = left.indexOf(c);
+              if (i >= 0) left.splice(i, 1); else sd.discard.push(c);
+            }
+            if (sd.active?.uid === mon.uid) sd.active = null; else sd.bench = sd.bench.filter(b => b.uid !== mon.uid);
+          } else if (fromDiscard) {
+            for (const c of left) { const i = sd.discard.lastIndexOf(c); if (i >= 0) sd.discard.splice(i, 1); }
+          }
+          sd.handKnown.push(...named);
+          sd.handUnknown += Math.max(0, (e.count ?? 0) - named.length);
+          break;
+        }
+        // A card put into the hand from the discard pile (Night Stretcher) never touches a same-named Pokemon in play,
+        // even if the replay's discard pile is missing it.
+        if (sd && e.card && toHand && fromDiscard) {
+          const i = sd.discard.lastIndexOf(e.card);
+          if (i >= 0) sd.discard.splice(i, 1);
+          sd.handKnown.push(e.card);
+          break;
+        }
         if (sd && e.card) {
           const mon = findMon(sd, e.card);
           if (mon) {
