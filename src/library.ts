@@ -66,16 +66,19 @@ export const isDate = (s: unknown): s is string => typeof s === 'string' && /^\d
 
 /** Fills in fields that games saved before they existed lack: who went first (from the log) and the date (from when it was saved). */
 export function normalizeGame(g: GameRecord): GameRecord {
-  const playedOn = isDate(g.playedOn) ? g.playedOn : g.addedAt && !isNaN(Date.parse(g.addedAt)) ? localDate(new Date(g.addedAt)) : undefined;
+  const savedAt = typeof g.addedAt === 'string' && !isNaN(Date.parse(g.addedAt)) ? new Date(g.addedAt) : undefined;
+  const playedOn = isDate(g.playedOn) ? g.playedOn : savedAt ? localDate(savedAt) : undefined;
   let wentFirst = g.wentFirst;
   if (typeof wentFirst !== 'boolean') {
     const f = firstPlayer(parseLog(g.log));
     wentFirst = f ? f === g.user : undefined;
   }
-  if (playedOn === g.playedOn && wentFirst === g.wentFirst) return g;
+  if (playedOn === g.playedOn && wentFirst === g.wentFirst && typeof g.addedAt === 'string') return g;
+  // Imported records can carry anything: keep only a real date and a real true/false, and a string addedAt.
   const out = { ...g };
-  if (playedOn) out.playedOn = playedOn;
-  if (wentFirst !== undefined) out.wentFirst = wentFirst;
+  if (playedOn) out.playedOn = playedOn; else delete out.playedOn;
+  if (wentFirst !== undefined) out.wentFirst = wentFirst; else delete out.wentFirst;
+  if (typeof out.addedAt !== 'string') out.addedAt = '';
   return out;
 }
 

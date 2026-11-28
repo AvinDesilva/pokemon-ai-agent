@@ -1,5 +1,5 @@
 // Parser for the text Battle Log exported from Pokemon TCG Live.
-import type { CardIds } from './cards';
+import { nameKey, type CardIds } from './cards';
 // Line shapes are based on public sample exports (2024-2025). Anything not recognised is
 // kept as an "unknown" event so it still shows in the timeline. GUESSES are marked.
 
@@ -42,8 +42,9 @@ export interface LogEvent {
 const decode = (s: string) =>
   s.replace(/&#39;|&apos;/g, "'").replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
 
+// No space before ♀/♂ ("Nidoran♀"), matching the card data, so evolves-from names compare equal to the log's.
 const norm = (s: string) =>
-  decode(s).replace(/[’‘]/g, "'").replace(/ /g, ' ').replace(/\s+/g, ' ').trim();
+  decode(s).replace(/[’‘]/g, "'").replace(/ /g, ' ').replace(/\s+/g, ' ').replace(/ (?=[♀♂])/g, '').trim();
 
 // TCG Live sometimes prefixes cards with set ids, e.g. "(sv1_181) Nest Ball".
 const ID_RE = /\(([a-z0-9-]+_[a-z0-9-]+)\)\s*/gi;
@@ -133,7 +134,7 @@ export function parseLog(text: string): ParsedLog {
   const ownTurns: Record<string, number> = {};
   const cardIds: CardIds = {};
   const rememberIds = (original: string, names: (string | undefined)[]) => {
-    for (const [id, name] of idsOn(original, names)) cardIds[name.toLowerCase()] = id;
+    for (const [id, name] of idsOn(original, names)) cardIds[nameKey(name)] = id;
   };
 
   lines.forEach((rawLine, i) => {

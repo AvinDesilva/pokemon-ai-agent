@@ -27,7 +27,11 @@ const BASIC_ENERGY = /^(basic )?(grass|fire|water|lightning|psychic|fighting|dar
 
 const letter = t => TYPE[t] ?? 'C';
 
+// No space before ♀/♂, as the parser and cards.ts nameKey write names.
+const name = n => n?.replace(/\s+(?=[♀♂])/g, '');
+
 export function toCompact(c) {
+  c = { ...c, name: name(c.name), evolveFrom: name(c.evolveFrom) };
   if (c.category === 'Pokemon') {
     const w = c.weaknesses?.[0];
     const r = c.resistances?.[0];
@@ -79,25 +83,31 @@ function previous(fallback, key, name) {
 }
 
 /**
- * Fills what TCGdex left empty (it enters a new set's details over weeks) from the previous build of the same card.
- * Blank text is filled anywhere. A blank stage can't be told apart from a Basic (TCGdex marks unfinished cards "Basic"),
- * so stage and evolves-from are filled only in a set that is visibly unfinished, where some Trainer still has no text;
- * elsewhere a Basic in TCGdex is taken as a correction.
+ * Fills an evolution TCGdex left blank. Its blank evolutions look like Basics (stage "Basic", no evolveFrom: me06, 30th),
+ * so a Basic with no evolves-from takes the stage and evolves-from of `from` when that card evolves. A species doesn't
+ * change stage between printings, so this can't undo a correction.
  */
-function fillGaps(o, old, unfinished) {
+function fillEvolution(o, from) {
+  const filled = [];
+  if (o.s !== 'P' || !from || from.s !== 'P' || !from.ef || o.ef) return filled;
+  o.ef = from.ef; filled.push('ef');
+  if (!o.st && from.st) { o.st = from.st; filled.push('st'); }
+  return filled;
+}
+
+/** Fills what TCGdex left empty (it enters a new set's details over weeks) from the previous build of the same card. */
+function fillGaps(o, old) {
   const filled = [];
   if (!old || old.s !== o.s) return filled;
   if (o.s === 'T' && !o.t && old.t) { o.t = old.t; filled.push('t'); }
   if (o.s === 'E' && o.k === 'Special' && !o.t && old.t) { o.t = old.t; filled.push('t'); }
-  if (o.s === 'P' && unfinished) {
-    if (!o.ef && old.ef) { o.ef = old.ef; filled.push('ef'); }
-    if (!o.st && old.st && old.ef) { o.st = old.st; filled.push('st'); }
-  }
+  filled.push(...fillEvolution(o, old));
   return filled;
 }
 
-/** What a set still lacks after filling: Trainers with no text, Pokémon with no attacks or abilities. */
+/** What a set still lacks after filling: Trainers with no text, evolutions with no evolves-from, Pokémon with no attacks. */
 export function gaps(o) {
+  if (o.s === 'P' && o.st > 0 && !o.ef) return 'evolves-from';
   if (o.s === 'T' && !o.t) return 'Trainer text';
   if (o.s === 'E' && o.k === 'Special' && !o.t) return 'Special Energy text';
   if (o.s === 'P' && !o.at.length && !o.ab?.length) return 'attacks';
@@ -117,14 +127,16 @@ export function buildDb(sets, { fixes = {}, fallback, source = 'TCGdex (github.c
   const sig = new Map();
   const ids = {};
   const report = { fixed: [], staleFixes: [], filled: {}, missing: {}, stages: [] };
-  // A Trainer's or Special Energy's text is the same in every printing, so a reprint TCGdex left blank takes it from another.
+  // A Trainer's or Special Energy's text, and a Pokémon's stage and evolves-from, are the same in every printing, so a
+  // reprint TCGdex left blank takes them from another printing first.
   const textByName = new Map();
+  const evoByName = new Map();
   for (const [, list] of sets) for (const c of list) {
     const o = toCompact(c);
     if (o.s !== 'P' && o.t && !textByName.has(o.n)) textByName.set(o.n, o.t);
+    if (o.s === 'P' && o.ef && !evoByName.has(o.n)) evoByName.set(o.n, o);
   }
   for (const [setId, list] of sets) {
-    const unfinished = list.some(c => c.category === 'Trainer' && !c.effect);
     for (const c of list) {
       const key = cardKey(setId, c.localId);
       let o = toCompact(c);
@@ -136,11 +148,15 @@ export function buildDb(sets, { fixes = {}, fallback, source = 'TCGdex (github.c
         if (JSON.stringify(ordered(o)) === before) report.staleFixes.push(key);
         else report.fixed.push(key);
       }
-      for (const f of fillGaps(o, previous(fallback, key, o.n), unfinished)) {
-        const r = (report.filled[setId] ??= {});
-        r[f] = (r[f] ?? 0) + 1;
-        if (f === 'st') report.stages.push(`${key} ${o.n}: Stage ${o.st} from ${o.ef}`);
-      }
+      const count = (fs, how) => {
+        for (const f of fs) {
+          const r = (report.filled[setId] ??= {});
+          r[`${f}${how}`] = (r[`${f}${how}`] ?? 0) + 1;
+          if (f === 'st') report.stages.push(`${key} ${o.n}: Stage ${o.st} from ${o.ef}${how}`);
+        }
+      };
+      count(fillEvolution(o, evoByName.get(o.n)), ' (from a reprint)');
+      count(fillGaps(o, previous(fallback, key, o.n)), '');
       if (o.s !== 'P' && !o.t && (o.s === 'T' || o.k === 'Special') && textByName.has(o.n)) {
         o.t = textByName.get(o.n);
         const r = (report.filled[setId] ??= {});

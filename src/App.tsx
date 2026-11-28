@@ -5,7 +5,7 @@ import { Mat } from './components/Mat';
 import { ReviewCard, MoveList, RevealedCards, PrizePanel, LabelBadge, HumanBadge, LabelCard, CompareCard, HandView, type LabelInput } from './components/Panels';
 import { Library } from './components/Library';
 import { Stats } from './components/Stats';
-import { logHealth } from './engine/health';
+import { logHealth, forgetSaved } from './engine/health';
 import { SAMPLE_LOG, SAMPLE_DECKLIST } from './sample/sampleLog';
 import {
   KEYS, SOURCE_LABEL, hashLog, archetypeKey, loadGames, loadLabels, saveAll, upsertGame, upsertLabel, removeGame,
@@ -258,6 +258,8 @@ export default function App() {
   const gameId = useMemo(() => (log ? hashLog(log) : ''), [log]);
 
   useEffect(() => { try { store.setItem(KEYS.labeler, labeler); } catch { /* storage blocked */ } }, [labeler]);
+  // Drop cached analyses of games that were deleted or replaced.
+  useEffect(() => forgetSaved(games.map(g => g.id)), [games]);
 
   /** Every library change goes through here: update state and write it to browser storage. */
   const commit = (g: GameRecord[], l: LabelRecord[]) => {
@@ -266,11 +268,11 @@ export default function App() {
     if (err) setMessage(err);
   };
   /** Re-save a library game after it's reviewed differently (Swap, or an edited deck list). */
-  const resync = (l: string, d: string, sw: boolean) => {
+  const resync = (l: string, d: string, sw: boolean, playedOn?: string) => {
     const g = games.find(x => x.id === hashLog(l));
     if (!g) return;
     const a = analyze(l, d, sw);
-    if (!('error' in a)) commit(upsertGame(games, gameRecord(a, l, d, sw, g.source, g.playedOn)), labels);
+    if (!('error' in a)) commit(upsertGame(games, gameRecord(a, l, d, sw, g.source, chooseDate(playedOn, g.playedOn))), labels);
   };
 
   const labelsBySeq = useMemo(
@@ -342,7 +344,7 @@ export default function App() {
         setPendingDate(playedOn);
         const sw = games.find(g => g.id === hashLog(l))?.swap ?? false;
         setLog(l); setDeck(d); setSwap(sw); setJumpSeq(undefined); setPasteError(undefined);
-        resync(l, d, sw);
+        resync(l, d, sw, playedOn); // a date picked for a saved game is kept
         try { localStorage.setItem(LS.log, l); localStorage.setItem(LS.deck, d); } catch { /* storage full or blocked */ }
         setView('review');
       }}

@@ -10,9 +10,16 @@ export interface EnergyCard { n: string; s: 'E'; k: 'Basic' | 'Special'; t?: str
 export type Card = PokemonCard | TrainerCard | EnergyCard;
 
 const DB = data as unknown as { cards: Card[]; ids: Record<string, number> };
+
+/**
+ * The form a card name is matched in: lowercase, no space before ♀/♂. TCGdex writes "Nidoran♀", pokemon-tcg-data wrote
+ * "Nidoran ♀", and no log has shown which TCG Live prints, so both match. The parser writes names without the space too.
+ */
+export const nameKey = (name: string) => name.replace(/\s+(?=[♀♂])/g, '').toLowerCase();
+
 const byName = new Map<string, Card>();
 for (const c of DB.cards) {
-  const key = c.n.toLowerCase();
+  const key = nameKey(c.n);
   if (!byName.has(key)) byName.set(key, c);
 }
 
@@ -33,7 +40,7 @@ export function idToKey(logId: string): string {
   return `${s}-${num.replace(/^0+(?=\d)/, '')}`;
 }
 
-/** Lowercase card name -> the set id a log printed for it ("sv6_25"). Each parsed log has its own (ParsedLog.cardIds). */
+/** nameKey(card name) -> the set id a log printed for it ("sv6_25"). Each parsed log has its own (ParsedLog.cardIds). */
 export type CardIds = Record<string, string>;
 
 // The ids of the game being analysed. Set only for the length of a synchronous call (withCardIds), so one log's ids never
@@ -51,7 +58,7 @@ const ENERGY_NAMES: Record<string, TypeLetter> = { grass: 'G', fire: 'R', water:
 
 /** The card a name refers to: the printing the log's set id names when there is one, else the first printing in the data. */
 export function lookup(name: string, ids: CardIds = scope): Card | undefined {
-  const key = name.toLowerCase();
+  const key = nameKey(name);
   const id = ids[key];
   if (id) {
     const i = DB.ids[idToKey(id)];

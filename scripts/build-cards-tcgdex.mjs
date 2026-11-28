@@ -5,6 +5,7 @@
 //   node scripts/build-cards-tcgdex.mjs            fetch every set and write src/data/cards.json
 //   node scripts/build-cards-tcgdex.mjs --offline  rebuild from the responses cached by the last run
 //   node scripts/build-cards-tcgdex.mjs --out x.json  write somewhere else (to compare before replacing)
+//   node scripts/build-cards-tcgdex.mjs --fallback old.json  fill blanks from that build instead of src/data/cards.json
 //
 // About 60 requests (100 cards each, one at a time). Responses are cached in scripts/.cache/tcgdex (not committed).
 // TCGdex enters a new set's details over a few weeks, so fields it has left empty are filled from the previous
@@ -79,7 +80,9 @@ for (const s of SERIES) {
 const main = id => /^(sv|me)\d/.test(id);
 sets.splice(0, sets.length, ...sets.filter(([id]) => main(id)).reverse(), ...sets.filter(([id]) => !main(id)));
 
-const current = path.join(here, '../src/data/cards.json');
+// --fallback old.json fills blanks from another build (e.g. `git show main:src/data/cards.json`) instead of the current one.
+const fbArg = args.indexOf('--fallback');
+const current = fbArg >= 0 ? path.resolve(args[fbArg + 1]) : path.join(here, '../src/data/cards.json');
 const fallback = fs.existsSync(current) ? JSON.parse(fs.readFileSync(current, 'utf8')) : undefined;
 const fixes = JSON.parse(fs.readFileSync(path.join(here, 'card-fixes.json'), 'utf8'));
 delete fixes._comment;
@@ -89,7 +92,7 @@ console.log(`${sets.length} sets, ${db.cards.length} unique cards, ${Object.keys
 if (report.fixed.length) console.log(`Fixed from card-fixes.json: ${report.fixed.join(', ')}`);
 if (report.staleFixes.length) console.warn(`TCGdex already agrees with these fixes; remove them from card-fixes.json: ${report.staleFixes.join(', ')}`);
 for (const [set, f] of Object.entries(report.filled)) console.log(`${set}: filled where TCGdex is still blank:`, f);
-if (report.stages.length) console.log(`Stages taken from the previous build (check none is a TCGdex correction):\n  ${report.stages.join('\n  ')}`);
+if (report.stages.length) console.log(`Stages filled where TCGdex has the card as a Basic with no evolves-from:\n  ${report.stages.join('\n  ')}`);
 for (const [set, m] of Object.entries(report.missing)) {
   console.warn(`${set}: ${m.length} cards still incomplete in TCGdex, with nothing to fill them from:\n  ${m.slice(0, 10).join('\n  ')}${m.length > 10 ? '\n  ...' : ''}`);
 }

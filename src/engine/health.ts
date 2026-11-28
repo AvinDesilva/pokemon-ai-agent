@@ -1,7 +1,7 @@
 // Log checks for Phase 3b: what in a game the engine couldn't read or rate, and whether a deck's labels can be trusted yet.
 import { analyze, type Analysis } from './analyze';
 import type { EventKind } from './parser';
-import { lookup } from './cards';
+import { lookup, nameKey } from './cards';
 
 export interface UnknownCard { name: string; logId?: string }
 export interface UnratedTurn { turn: number; seq: number; reasons: string[] }
@@ -24,6 +24,9 @@ const CARD_FIELDS: Partial<Record<EventKind, ('card' | 'target' | 'from' | 'card
   openingHand: ['cards'], activated: ['card'],
 };
 
+// Places and phrases that fill a card field on some lines ("Ultra Ball was discarded from Me's hand.") but aren't cards.
+const NOT_A_CARD = /^(their |the )?(hand|deck|discard pile|bench|active spot|prize cards?|lost zone|stadium)$|^(a|an|\d+|all|the) cards?\b/i;
+
 /** Notes the policy writes when a turn used something it can't simulate. */
 export const isBlindReason = (n: string) => /can't simulate|doesn't know what it does/.test(n);
 
@@ -36,7 +39,8 @@ export function logHealth(a: Analysis): LogHealth {
       for (const n of Array.isArray(v) ? v : v ? [v] : []) names.add(n);
     }
   }
-  const unknownCards = [...names].filter(n => !lookup(n, a.parsed.cardIds)).sort().map(name => ({ name, logId: a.parsed.cardIds[name.toLowerCase()] }));
+  const unknownCards = [...names].filter(n => !NOT_A_CARD.test(n) && !lookup(n, a.parsed.cardIds)).sort()
+    .map(name => ({ name, logId: a.parsed.cardIds[nameKey(name)] }));
   const unrated = a.reviews.filter(r => r.label === 'Unrated').map(r => ({ turn: r.turn, seq: r.seq, reasons: r.notes.filter(isBlindReason) }));
   return { unread, unknownCards, turns: a.reviews.length, unrated };
 }
@@ -71,4 +75,10 @@ export function analyzeSaved(g: { id: string; log: string; deck: string; swap: b
   const a = analyze(g.log, g.deck, g.swap);
   cache.set(g.id, { key, a });
   return a;
+}
+
+/** Drops cached analyses of games no longer in the library. */
+export function forgetSaved(keep: Iterable<string>) {
+  const ids = new Set(keep);
+  for (const id of cache.keys()) if (!ids.has(id)) cache.delete(id);
 }

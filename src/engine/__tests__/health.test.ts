@@ -1,7 +1,7 @@
 import { it, expect } from 'vitest';
 import { analyze } from '../analyze';
 import { parseLog, firstPlayer } from '../parser';
-import { logHealth, deckReadiness, TRUST_MAX_UNRATED, type LogHealth } from '../health';
+import { logHealth, deckReadiness, analyzeSaved, forgetSaved, TRUST_MAX_UNRATED, type LogHealth } from '../health';
 import { SAMPLE_LOG } from '../../sample/sampleLog';
 
 const run = (log: string) => {
@@ -51,4 +51,17 @@ it("shows the set id each game's own log printed for an unknown card", () => {
   const a = run(withId('zz9_1'));
   run(withId('zz9_2')); // parsed later: must not change what the first game reports
   expect(logHealth(a).unknownCards).toEqual([{ name: 'Made Up Ball', logId: 'zz9_1' }]);
+});
+
+it("doesn't list places as missing cards", () => {
+  const log = SAMPLE_LOG.replace('AshK played Arven.', "AshK played Arven.\n- Ultra Ball was discarded from AshK's hand.");
+  expect(logHealth(run(log)).unknownCards).toEqual([]);
+});
+
+it('drops cached analyses of games that left the library', () => {
+  const g = { id: 'x1', log: SAMPLE_LOG, deck: '', swap: false };
+  const a = analyzeSaved(g);
+  expect(analyzeSaved(g)).toBe(a);
+  forgetSaved(['other']);
+  expect(analyzeSaved(g)).not.toBe(a);
 });

@@ -1,6 +1,6 @@
 import { it, expect } from 'vitest';
 import { toCompact, cardKey, legacyKey, buildDb, text } from '../../../scripts/tcgdex-shape.mjs';
-import { idToKey, lookup, pokemon, withCardIds } from '../cards';
+import { idToKey, lookup, pokemon, withCardIds, nameKey } from '../cards';
 import { analyze } from '../analyze';
 import { SAMPLE_LOG } from '../../sample/sampleLog';
 import raw from './fixtures/tcgdex-cards.json';
@@ -99,11 +99,26 @@ it('fills what TCGdex left blank from the previous build, applies fixes, and rep
   expect(report.filled.me06).toEqual({ t: 1, ef: 1, st: 1 });
   expect(report.fixed).toEqual(['me06-11']);
   expect(report.stages).toEqual(['me06-11 Bug ex: Stage 1 from Bug']);
-  // In a finished set (every Trainer has text), a Basic in TCGdex is taken as a correction, not a blank to fill.
-  const done = buildDb([['me06', [{ ...blank, effect: 'Draw 2 cards.' }, evo]]], { fallback });
-  expect(done.db.cards[done.db.ids['me06-11']]).toMatchObject({ st: 0 });
-  expect(done.db.cards[done.db.ids['me06-11']].ef).toBeUndefined();
+  // A blank evolution takes its stage from another TCGdex printing of the same name first, in any set (30th's Greninja ex).
+  const printed = { ...evo, id: 'sv06-020', localId: '020', stage: 'Stage2', evolveFrom: 'Frog' };
+  const r = buildDb([['sv06', [printed]], ['30th', [{ ...evo, id: '30th-021', localId: '021' }]]], {});
+  expect(r.db.cards[r.db.ids['30th-21']]).toMatchObject({ st: 2, ef: 'Frog' });
+  expect(r.report.filled['30th']).toEqual({ 'ef (from a reprint)': 1, 'st (from a reprint)': 1 });
+  // An evolution left with no evolves-from is reported.
+  const lone = buildDb([['me06', [{ ...evo, stage: 'Stage1' }]]], {});
+  expect(lone.report.missing.me06).toEqual(['me06-11 Bug ex: no evolves-from']);
   // A different card under the same number isn't used to fill.
   const other = buildDb([['me06', [{ ...blank, name: 'Other' }]]], { fallback });
   expect(other.report.missing.me06).toEqual(['me06-90 Other: no Trainer text']);
+});
+
+it('matches Nidoran with or without a space before the symbol', () => {
+  expect(nameKey('Nidoran ♀')).toBe(nameKey('Nidoran♀'));
+  expect(pokemon('Nidoran ♀')?.n).toBe('Nidoran♀');
+  expect(pokemon('Nidorina')?.ef).toBe('Nidoran♀');
+  // The parser drops the space too, so a log's name equals the card's evolves-from.
+  const a = analyze(SAMPLE_LOG.replace('AshK played Ralts to the Bench.', 'AshK played Nidoran ♀ to the Bench.'), '', false);
+  if ('error' in a) throw new Error(a.error);
+  expect(a.parsed.events.some(e => e.card === 'Nidoran♀')).toBe(true);
+  expect(toCompact({ category: 'Pokemon', name: 'Nidorino', evolveFrom: 'Nidoran ♂', stage: 'Stage1', localId: '1' }).ef).toBe('Nidoran♂');
 });

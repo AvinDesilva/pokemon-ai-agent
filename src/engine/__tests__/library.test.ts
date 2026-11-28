@@ -93,3 +93,11 @@ it('saves with the picked date, else the stored one, else today; a cleared field
   expect(chooseDate('', '2026-11-02', '2026-11-27')).toBe('2026-11-02');
   expect(chooseDate('', undefined, '2026-11-27')).toBe('2026-11-27');
 });
+
+it('keeps only well-formed dates and times from imported records', () => {
+  const bad = game(SAMPLE_LOG, { user: 'AshK', playedOn: 20261120 as unknown as string, addedAt: undefined as unknown as string });
+  const g = normalizeGame(bad);
+  expect(g.playedOn).toBeUndefined();
+  expect(g.addedAt).toBe('');
+  expect(g.wentFirst).toBe(false);
+});

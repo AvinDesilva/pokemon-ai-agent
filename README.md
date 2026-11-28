@@ -36,8 +36,9 @@ node scripts/compare-cards.mjs src/data/cards.json /tmp/cards.json  # what chang
 cp /tmp/cards.json src/data/cards.json                          # then run npm test
 ```
 Re-import when a new set comes out, or when a game's log check lists cards that aren't in the card data. TCGdex enters
-a new set's details over a few weeks. Until then the build fills its blank fields (Trainer text, evolves-from, stage) from the
-previous `cards.json` for the same card number and name, and warns about anything still blank. `scripts/card-fixes.json`
+a new set's details over a few weeks, and leaves some reprints blank. Until then the build fills blank fields (Trainer text,
+evolves-from, stage) from another printing of the same name, then from the previous `cards.json` (same card number and name;
+`--fallback file` uses another build). It lists every fill and warns about anything still blank. `scripts/card-fixes.json`
 corrects its known errors, and the build says when a fix is no longer needed. Cards are keyed by TCGdex set id and number
 (`sv06-25`, `me02.5-172`); `idToKey` in `src/engine/cards.ts` maps log ids (`sv6_25`, `me2-5_172`) onto that.
 
