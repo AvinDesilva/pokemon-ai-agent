@@ -91,6 +91,7 @@ function PasteScreen({ onAnalyze, onSave, onLibrary, libraryCount, initialLog, i
       </div>
       <p className="muted small center">
         {signedIn ? 'Games you review are saved to your account, where only you can see them.' : 'Everything runs in your browser. Nothing is uploaded.'}
+        {' '}<a href={`${import.meta.env.BASE_URL}privacy.html`}>Privacy policy</a>
       </p>
       <details className="muted small center licence">
         <summary>Card data: TCGdex, MIT License</summary>
