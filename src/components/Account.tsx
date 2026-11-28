@@ -103,7 +103,7 @@ export function SignIn({ onSend, onGoogle, methods, onBack }: {
                 {state.step === 'sending' ? 'Sending…' : 'Email me a sign-in link'}
               </button>
             </form>
-            <p className="muted small">Signing in saves the games you review, and your labels, to your account. Only you can see them.</p>
+            <p className="muted small">Signing in saves the games you review, and your labels, to your account. Only you can see them. <a href={`${import.meta.env.BASE_URL}privacy.html`}>Privacy policy</a></p>
           </>
         )}
       </section>

@@ -12,6 +12,9 @@ npm run build        # normal build to dist/
 npm run build:single # one self-contained HTML file in dist-single/
 ```
 
+The hosted site runs on AWS Amplify (`amplify.yml`, `customHttp.yml`); [docs/hosting-aws.md](docs/hosting-aws.md) walks through
+setting it up, along with the domain, Supabase, Google and email.
+
 ## Layout
 - `src/engine/parser.ts`: log line rules (format based on public sample exports; guesses are marked).
 - `src/engine/game.ts`: replays events into board snapshots.
