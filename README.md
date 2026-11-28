@@ -38,5 +38,8 @@ never in the browser, because Scrydex needs an API key.
 ## Move policy
 Three agents debated the engine design (rule-based priority scorer, whole-turn evaluator, determinized
 sampler). The shipped policy is the hybrid they converged on: whole turns scored by the board they leave,
-missed-KO overrides, and the opponent's gust threat as a probability. See `docs/` and the header of
-`src/engine/policy.ts`.
+missed-KO overrides, and the opponent's gust threat as a probability. The best few lines (and the user's own)
+are then re-ranked by a short look-ahead: the opponent's best reply, the user's best follow-up attack, and how
+exposed that attacker is afterwards. Turns where the user did something the engine can't simulate, and it found
+nothing better, are marked Unrated instead of Best. Card effects the engine simulates from card text live in
+`src/engine/effects.ts`. See `docs/` and the header of `src/engine/policy.ts`.

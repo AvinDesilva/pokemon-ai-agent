@@ -10,6 +10,7 @@ export interface Mon {
   tools: string[];
   damage: number;
   enteredTurn: number;   // global half-turn (seq) it entered play or last evolved
+  status?: string;       // Special Condition on the Active (e.g. Confused); cleared when it leaves the Active Spot or evolves
 }
 
 export interface Side {
@@ -85,7 +86,7 @@ function promote(side: Side, name?: string) {
   const i = side.bench.findIndex(b => b.name === name);
   if (i < 0) return;
   const [m] = side.bench.splice(i, 1);
-  if (side.active) side.bench.push(side.active);
+  if (side.active) { side.active.status = undefined; side.bench.push(side.active); }
   side.active = m;
 }
 
@@ -102,7 +103,7 @@ export function visibleCounts(side: Side, stadium?: Snapshot['stadium']): Record
 }
 
 /** Where did an energy in an "attached" sub-line come from? Uses the card text of the parent action. */
-function attachSource(parent: LogEvent | undefined): 'hand' | 'deck' | 'discard' | 'move' | 'unknown' {
+export function attachSource(parent: LogEvent | undefined): 'hand' | 'deck' | 'discard' | 'move' | 'unknown' {
   if (!parent?.card) return 'unknown';
   const t = effectText(parent.card, parent.attack).toLowerCase();
   if (/\bmove\b/.test(t)) return 'move';
@@ -218,11 +219,14 @@ export function replay(parsed: ParsedLog): Snapshot[] {
         if (me && e.card && e.from) {
           removeFromHand(me, e.card);
           const mon = findMon(me, e.from, e.spot);
-          if (mon) { mon.name = e.card; mon.line.push(e.card); mon.enteredTurn = s.seq; }
+          if (mon) { mon.name = e.card; mon.line.push(e.card); mon.enteredTurn = s.seq; mon.status = undefined; }
         }
         break;
       case 'retreat':
-        if (me?.active && me.active.name === e.card) { me.bench.push(me.active); me.active = null; }
+        if (me?.active && me.active.name === e.card) { me.active.status = undefined; me.bench.push(me.active); me.active = null; }
+        break;
+      case 'status':
+        if (me?.active && e.card && e.target && me.active.name === e.card) me.active.status = e.target;
         break;
       case 'nowActive':
         if (me && e.card && me.active?.name !== e.card) promote(me, e.card);
@@ -365,6 +369,45 @@ export function replay(parsed: ParsedLog): Snapshot[] {
     snaps.push(s);
   }
   return snaps;
+}
+
+/**
+ * Cards we can prove were in a player's hand but couldn't name at the time: the unnamed part of the hand
+ * (e.g. the hand kept after a mulligan) is revealed later when those cards are played, discarded or shuffled
+ * back by Judge/Iono. Walks the game backwards; result[i] lists those cards in hand at snapshot i.
+ */
+export function inferHiddenHand(parsed: ParsedLog, snaps: Snapshot[], player: string): string[][] {
+  const evs = parsed.events;
+  const out: string[][] = new Array(snaps.length);
+  let pending: string[] = [];
+  out[snaps.length - 1] = [];
+  for (let i = evs.length - 1; i >= 0; i--) {
+    const e = evs[i];
+    const before = snaps[i].sides[player];
+    const after = snaps[i + 1].sides[player];
+    if (before && after && e.player === player) {
+      const handBefore = before.handKnown.length + before.handUnknown;
+      // A whole hand going back to the deck: what's in hand afterwards wasn't in hand before.
+      if (e.kind === 'shuffleHand' || e.kind === 'mulligan' || (e.kind === 'shuffleN' && !e.cards?.length && (e.count ?? 0) >= handBefore)) pending = [];
+      const exits: string[] = [];
+      if (e.kind === 'shuffleN' && e.cards?.length) exits.push(...e.cards);
+      else if (['playTrainer', 'playToSpot', 'playStadium', 'evolve'].includes(e.kind) && e.card) exits.push(e.card);
+      else if (e.kind === 'attach' && !e.sub && e.card) exits.push(e.card);
+      else if (e.kind === 'discard' && e.cards?.length && after.handUnknown < before.handUnknown) exits.push(...e.cards);
+      const known: Record<string, number> = {};
+      for (const c of before.handKnown) known[c] = (known[c] ?? 0) + 1;
+      for (const c of exits) {
+        if (c === '(card)') continue;
+        if ((known[c] ?? 0) > 0) known[c]--;
+        else pending.push(c);
+      }
+      if (pending.length > before.handUnknown) pending = pending.slice(pending.length - before.handUnknown);
+    } else if (before && pending.length > before.handUnknown) {
+      pending = pending.slice(pending.length - before.handUnknown);
+    }
+    out[i] = [...pending];
+  }
+  return out;
 }
 
 export { allMons, isEnergy };

@@ -2,7 +2,8 @@
 // (observed damage, KO thresholds) as a fallback for cards outside the database.
 import type { ParsedLog } from './parser';
 import type { Snapshot, Mon } from './game';
-import { pokemon, canPay, type PokemonCard, type Attack } from './cards';
+import { pokemon, canPay, type PokemonCard, type Attack, type TypeLetter } from './cards';
+import { energyUnits } from './effects';
 
 export interface AttackInfo { name: string; damages: number[]; energyAtUse: number[] }
 
@@ -85,7 +86,8 @@ export function koChance(k: Knowledge, mon: Mon, dmg: number): number {
   return total >= hp - 30 ? 0.2 : 0;
 }
 
-export interface AttackCtx { defender?: Mon; myBench?: number; oppBench?: number }
+/** myBoost / oppBoost: Energy types that count double on the attacker's / defender's side (Wild Growth). */
+export interface AttackCtx { defender?: Mon; myBench?: number; oppBench?: number; myBoost?: TypeLetter[]; oppBoost?: TypeLetter[] }
 
 /** Damage of a database attack, handling the common "+N for each ..." patterns. Null if we can't tell. */
 function dbDamage(card: PokemonCard, a: Attack, me: Mon, ctx: AttackCtx): number | null {
@@ -97,11 +99,12 @@ function dbDamage(card: PokemonCard, a: Attack, me: Mon, ctx: AttackCtx): number
   const per = t.match(/(\d+) (?:more )?damage for each/);
   if (a.d.endsWith('+') || a.d.endsWith('×') || a.d.endsWith('x')) {
     const n = per ? +per[1] : base;
-    const defE = ctx.defender?.energy.length ?? 0;
+    const defE = energyUnits(ctx.defender?.energy ?? [], ctx.oppBoost);
+    const myE = energyUnits(me.energy, ctx.myBoost);
     let count: number | null = null;
-    if (/energy attached to both active/.test(t)) count = me.energy.length + defE;
+    if (/energy attached to both active/.test(t)) count = myE + defE;
     else if (/energy attached to your opponent's active/.test(t)) count = defE;
-    else if (/energy attached to this pok/.test(t)) count = me.energy.length;
+    else if (/energy attached to this pok/.test(t)) count = myE;
     else if (/damage counter on your opponent's active/.test(t)) count = (ctx.defender?.damage ?? 0) / 10;
     else if (/damage counter on this pok/.test(t)) count = me.damage / 10;
     else if (/your benched pok/.test(t)) count = ctx.myBench ?? 0;
@@ -125,7 +128,7 @@ export function bestAttack(k: Knowledge, mon: Mon, ctx: AttackCtx = {}): Planned
   let best: PlannedAttack | null = null;
   if (c) {
     for (const a of c.at) {
-      if (!canPay(a.c, mon.energy)) continue;
+      if (!canPay(a.c, mon.energy, ctx.myBoost)) continue;
       let d = dbDamage(c, a, mon, ctx);
       const seen = k.mons[mon.name]?.attacks[a.n];
       if (d === null && seen?.damages.length) d = Math.max(...seen.damages);
@@ -139,7 +142,7 @@ export function bestAttack(k: Knowledge, mon: Mon, ctx: AttackCtx = {}): Planned
   for (const a of Object.values(m.attacks)) {
     if (!a.damages.length) continue;
     const cost = Math.min(...a.energyAtUse);
-    if (mon.energy.length < cost) continue;
+    if (energyUnits(mon.energy, ctx.myBoost) < cost) continue;
     const sorted = [...a.damages].sort((x, y) => x - y);
     const dmg = sorted[Math.floor(sorted.length / 2)];
     if (!best || dmg > best.damage) best = { name: a.name, damage: dmg, cost, fromDb: false };

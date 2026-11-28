@@ -32,7 +32,8 @@ export function analyze(log: string, decklist: string, swap = false): Analysis |
   const k = buildKnowledge(parsed, snaps);
   const last = snaps[snaps.length - 1];
   const reviews = reviewGame(parsed, snaps, k, user, opponent);
-  const accuracy = reviews.length ? Math.round(reviews.reduce((a, r) => a + r.accuracy, 0) / reviews.length) : null;
+  const rated = reviews.flatMap(r => (r.accuracy === null ? [] : [r.accuracy]));
+  const accuracy = rated.length ? Math.round(rated.reduce((a, x) => a + x, 0) / rated.length) : null;
   return {
     parsed, snaps, k, user, opponent, confidence: det.confidence,
     userDeck: archetype(parsed, k, user, last.sides[user].seen),

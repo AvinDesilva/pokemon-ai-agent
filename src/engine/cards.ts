@@ -57,9 +57,12 @@ export function energyType(name: string): TypeLetter {
   return 'C';
 }
 
-/** Can these attached energies pay this cost string (e.g. "GGC")? */
-export function canPay(cost: string, energies: string[]): boolean {
-  const have = energies.map(energyType);
+/** Can these attached energies pay this cost string (e.g. "GGC")? Basic Energy of a boosted type provides 2 of that type. */
+export function canPay(cost: string, energies: string[], boost: TypeLetter[] = []): boolean {
+  const have = energies.flatMap(e => {
+    const t = energyType(e);
+    return boost.includes(t) && /^basic /i.test(e) ? [t, t] : [t];
+  });
   const need = cost.split('') as TypeLetter[];
   const pool = [...have];
   for (const t of need.filter(t => t !== 'C')) {
