@@ -1,0 +1,123 @@
+Setup
+PlayerMe chose heads for the opening coin flip.
+PlayerMe won the coin toss.
+PlayerMe decided to go first.
+PlayerMe drew 7 cards for the opening hand.
+- 7 drawn cards.
+   • (me1_114) Boss's Orders, (me1_119) Lillie's Determination, (me2-5_196) Night Stretcher, (sv10_176) Team Rocket's Petrel, (me1_119) Lillie's Determination, (sv10_178) Team Rocket's Transceiver, (sv1_186) Pokégear 3.0
+PlayerOpp drew 7 cards for the opening hand.
+- 7 drawn cards.
+PlayerMe took a mulligan.
+- Cards revealed from Mulligan 1
+   • (me1_114) Boss's Orders, (me1_119) Lillie's Determination, (me2-5_196) Night Stretcher, (sv10_176) Team Rocket's Petrel, (me1_119) Lillie's Determination, (sv10_178) Team Rocket's Transceiver, (sv1_186) Pokégear 3.0
+PlayerMe took 2 mulligans.
+- Cards revealed from Mulligan 2
+   • (sv10_178) Team Rocket's Transceiver, (sv1_186) Pokégear 3.0, (sv8_179) Lisia's Appeal, (sv1_186) Pokégear 3.0, (me2_91) Jumbo Ice Cream, (mee_7) Basic Darkness Energy, (sv10_178) Team Rocket's Transceiver
+PlayerOpp drew 2 more cards because PlayerMe took at least 1 mulligan.
+- PlayerOpp drew 2 cards.
+PlayerMe played (sv6_95) Munkidori to the Active Spot.
+PlayerOpp played (sv6_95) Munkidori to the Active Spot.
+
+PlayerMe's Turn
+PlayerMe drew (sv6-5_39) Pecharunt ex.
+PlayerMe played (sv6-5_39) Pecharunt ex to the Bench.
+PlayerMe played (sv1_186) Pokégear 3.0.
+- PlayerMe drew (me1_119) Lillie's Determination.
+- PlayerMe shuffled their deck.
+PlayerMe attached (mee_7) Basic Darkness Energy to (sv6_95) Munkidori in the Active Spot.
+PlayerMe ended their turn.
+
+PlayerOpp's Turn
+PlayerOpp drew a card.
+PlayerOpp attached (mee_7) Basic Darkness Energy to (sv6_95) Munkidori in the Active Spot.
+PlayerOpp played (sv6-5_39) Pecharunt ex to the Bench.
+PlayerOpp played (me1_119) Lillie's Determination.
+- PlayerOpp shuffled 6 cards into their deck.
+- PlayerOpp drew 8 cards.
+PlayerOpp played (sv9_152) N's Castle to the Stadium spot.
+PlayerOpp played (me2-5_155) N's Zekrom to the Bench.
+PlayerOpp ended their turn.
+
+PlayerMe's Turn
+PlayerMe drew (me4_82) Special Red Card.
+PlayerMe attached (mee_7) Basic Darkness Energy to (sv6-5_39) Pecharunt ex on the Bench.
+PlayerMe played (me1_119) Lillie's Determination.
+- PlayerMe shuffled 4 cards into their deck.
+   • (mee_7) Basic Darkness Energy, (me1_115) Energy Switch, (me4_82) Special Red Card, (me4_82) Special Red Card
+- PlayerMe drew 8 cards.
+   • (me1_115) Energy Switch, (me3_62) Meowth ex, (me4_82) Special Red Card, (sv6-5_64) Xerosic's Machinations, (sv1_186) Pokégear 3.0, (me1_115) Energy Switch, (sv10_178) Team Rocket's Transceiver, (me1_88) Yveltal
+PlayerMe played (me1_88) Yveltal to the Bench.
+PlayerMe played (sv1_186) Pokégear 3.0.
+- PlayerMe drew (me1_114) Boss's Orders.
+- PlayerMe shuffled their deck.
+PlayerMe played (sv10_178) Team Rocket's Transceiver.
+- PlayerMe drew (sv10_176) Team Rocket's Petrel.
+- PlayerMe shuffled their deck.
+PlayerMe retreated (sv6_95) Munkidori to the Bench.
+- (mee_7) Basic Darkness Energy was discarded from PlayerMe's (sv6_95) Munkidori.
+PlayerMe's (me1_88) Yveltal is now in the Active Spot.
+PlayerMe played (me1_115) Energy Switch.
+- PlayerMe attached (mee_7) Basic Darkness Energy to (me1_88) Yveltal in the Active Spot.
+PlayerMe played (me3_62) Meowth ex to the Bench.
+PlayerMe's (me3_62) Meowth ex used Last-Ditch Catch.
+- PlayerMe drew (sv8_170) Cyrano.
+- PlayerMe shuffled their deck.
+PlayerMe's (me1_88) Yveltal used Clutch on PlayerOpp’s (sv6_95) Munkidori for 40 damage. PlayerOpp's (sv6_95) Munkidori took 20 more damage because of Darkness Weakness.
+- Damage breakdown:
+   • Base damage: 20 damage
+   • Weakness to Darkness: 20 damage
+   • Total damage: 40 damage
+
+
+PlayerOpp's Turn
+PlayerOpp drew a card.
+PlayerOpp played (sv6_95) Munkidori to the Bench.
+PlayerOpp attached (mee_7) Basic Darkness Energy to (sv6_95) Munkidori on the Bench.
+PlayerOpp's (sv6_95) Munkidori used Adrena-Brain.
+- PlayerOpp moved 3 damage counters from PlayerOpp's (sv6_95) Munkidori to PlayerOpp's (me3_62) Meowth ex.
+PlayerOpp's (sv6_95) Munkidori used Adrena-Brain.
+- PlayerOpp moved a damage counter from PlayerOpp's (sv6_95) Munkidori to PlayerOpp's (me3_62) Meowth ex.
+PlayerOpp played (me1_119) Lillie's Determination.
+- PlayerOpp shuffled 4 cards into their deck.
+- PlayerOpp drew 8 cards.
+PlayerOpp played (me3_62) Meowth ex to the Bench.
+PlayerOpp's (me3_62) Meowth ex used Last-Ditch Catch.
+- PlayerOpp drew (me1_119) Lillie's Determination.
+- PlayerOpp shuffled their deck.
+PlayerOpp ended their turn.
+
+PlayerMe's Turn
+PlayerMe drew (sv10_176) Team Rocket's Petrel.
+PlayerMe played (sv8_170) Cyrano.
+- PlayerMe drew 3 cards.
+   • (me1_86) Mega Absol ex, (me2-5_172) Mega Audino ex, (sv8_239) Latias ex
+- PlayerMe shuffled their deck.
+PlayerMe played (me2-5_172) Mega Audino ex to the Bench.
+PlayerMe played (me1_86) Mega Absol ex to the Bench.
+PlayerMe's (sv6-5_39) Pecharunt ex used Subjugating Chains.
+- PlayerMe's (me1_86) Mega Absol ex was switched with PlayerMe's (me1_88) Yveltal to become the Active Pokémon.
+- PlayerMe's (me1_86) Mega Absol ex is now Poisoned.
+PlayerMe's (me1_86) Mega Absol ex is now in the Active Spot.
+PlayerMe played (me1_115) Energy Switch.
+- PlayerMe attached (mee_7) Basic Darkness Energy to (sv6_95) Munkidori on the Bench.
+PlayerMe's (sv6_95) Munkidori used Adrena-Brain.
+- PlayerMe moved 3 damage counters from PlayerMe's (me3_62) Meowth ex to PlayerMe's (sv6_95) Munkidori.
+PlayerMe ended their turn.
+
+Pokémon Checkup
+1 damage counter was placed on PlayerMe's (me1_86) Mega Absol ex for the Special Condition Poisoned.
+
+PlayerOpp's Turn
+PlayerOpp drew a card.
+PlayerOpp played (me1_119) Lillie's Determination.
+- PlayerOpp shuffled 8 cards into their deck.
+- PlayerOpp drew 8 cards.
+PlayerOpp played (me1_131) Ultra Ball.
+- PlayerOpp discarded 2 cards.
+   • (me2-5_155) N's Zekrom, (sv9_98) N's Zoroark ex
+- PlayerOpp drew (sv9_97) N's Zorua.
+- PlayerOpp shuffled their deck.
+PlayerOpp played (sv9_97) N's Zorua to the Bench.
+PlayerOpp's (sv6_95) Munkidori used Adrena-Brain.
+- PlayerOpp moved 3 damage counters from PlayerOpp's (sv6_95) Munkidori to PlayerOpp's (me3_62) Meowth ex.
+You conceded. PlayerOpp wins.

@@ -232,8 +232,15 @@ export function replay(parsed: ParsedLog): Snapshot[] {
         if (me && e.card && me.active?.name !== e.card) promote(me, e.card);
         break;
       case 'switch': {
-        const owner = side(e.targetOwner) ?? side(e.owner);
-        if (owner && e.target && !(owner.active?.name === e.target && e.card === e.target && !owner.bench.some(b => b.name === e.target))) promote(owner, e.target);
+        // "A was switched with B to become the Active Pokémon." Real logs name the new Active first (Pecharunt ex's
+        // Subjugating Chains: "Mega Absol ex was switched with Yveltal", Yveltal was Active). Promote whichever of the two
+        // is on the Bench while the other is Active, so a Special Condition on the next line lands on the right Pokemon.
+        const owner = side(e.owner) ?? side(e.targetOwner);
+        if (!owner) break;
+        const benched = (n?: string) => !!n && owner.bench.some(b => b.name === n);
+        if (benched(e.card) && owner.active?.name === e.target) promote(owner, e.card);
+        else if (benched(e.target) && owner.active?.name === e.card) promote(owner, e.target);
+        else if (benched(e.target)) promote(owner, e.target);
         break;
       }
       case 'attack': {
@@ -248,6 +255,21 @@ export function replay(parsed: ParsedLog): Snapshot[] {
         const tgtSide = side(e.targetOwner);
         const mon = tgtSide && e.target ? findMon(tgtSide, e.target) : undefined;
         if (mon) mon.damage += 10 * (e.count ?? 0);
+        break;
+      }
+      case 'moveCounters': {
+        // The log names the mover as both owners. Card text decides: "to 1 of your opponent's Pokémon" (Adrena-Brain)
+        // puts the counters on the other player's Pokemon; otherwise the named owner stands.
+        const from = side(e.owner) ?? me;
+        const text = lastTop?.card ? effectText(lastTop.card, lastTop.attack) : '';
+        const toOpp = /damage counters? from 1 of your Pok[eé]mon to 1 of your opponent's Pok[eé]mon/i.test(text);
+        const to = toOpp ? side(Object.keys(s.sides).find(n => n !== e.player)) : side(e.targetOwner);
+        const n = 10 * (e.count ?? 0);
+        // With two Pokemon of the same name, the counters can only come off one that has them.
+        const src = from && e.card ? allMons(from).filter(m => m.name === e.card).sort((a, b) => b.damage - a.damage)[0] : undefined;
+        if (src) src.damage = Math.max(0, src.damage - n);
+        const dst = to && e.target ? findMon(to, e.target) : undefined;
+        if (dst) dst.damage += n;
         break;
       }
       case 'ko': {
