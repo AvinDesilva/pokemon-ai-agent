@@ -303,5 +303,8 @@ Use a private browser window, so you start with no saved sign-in:
 - **Rollback:** Amplify → the branch → pick an earlier deployment → **Redeploy this version**.
 - **Branch previews:** Amplify can give every branch its own URL, but sign-in won't work on those until each URL is
   added to Supabase's redirect list. Leave previews off for now.
-- **Supabase free plan:** free projects have been paused after about a week with no activity. Check the plan rules in
-  the Supabase dashboard, and upgrade before players rely on the site.
+- **Supabase free plan:** Free projects pause after about 7 days of low database activity, and have no automatic
+  backups. [.github/workflows/supabase-keep-alive.yml](../.github/workflows/supabase-keep-alive.yml) calls the
+  database once a day to keep it awake; if a run fails, GitHub emails you, and a paused project comes back with
+  **Resume project** in the dashboard (possible for up to a year). Back up now and then with
+  `supabase db dump -f backup.sql`, and move to Pro (never paused, daily backups) once players rely on the site.
