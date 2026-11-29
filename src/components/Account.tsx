@@ -75,10 +75,9 @@ export function SignIn({ onSend, onGoogle, methods, onBack }: {
       </header>
       <section className="page">
         <Announce text={state.step === 'sent' ? `Sign-in link sent to ${email.trim()}. Check your email.` : undefined} />
-        <h1 className="page-title">Sign in</h1>
         {state.step === 'sent' ? (
           <>
-            <RotomSays mood="joyous">
+            <RotomSays mood="joyous" title={<h1 className="page-title">Sign in</h1>}>
               <p>Zip, zap! I sent a sign-in link to <b>{email.trim()}</b>. Check your email.</p>
               <p>Open it in this browser and you'll come back here signed in. The link works once and expires after an hour. No email? Check spam, or try again in a minute.</p>
             </RotomSays>
@@ -89,6 +88,9 @@ export function SignIn({ onSend, onGoogle, methods, onBack }: {
           </>
         ) : (
           <>
+            <RotomSays title={<h1 className="page-title">Sign in</h1>}>
+              <p>{offer?.google ? 'Continue with Google, or I can email you a sign-in link.' : "I'll email you a link to sign in. There's no password to remember."}</p>
+            </RotomSays>
             {offer?.google && (
               <>
                 <button className="google-btn" onClick={google}><GoogleG /> <span>Continue with Google</span></button>
@@ -96,9 +98,6 @@ export function SignIn({ onSend, onGoogle, methods, onBack }: {
                 <div className="or"><span>or</span></div>
               </>
             )}
-            <RotomSays>
-              <p>{offer?.google ? "I can email you a sign-in link instead." : "I'll email you a link to sign in. There's no password to remember."}</p>
-            </RotomSays>
             <form className="sign-in" onSubmit={e => { e.preventDefault(); if (valid) send(); }}>
               <label className="field">
                 <span>Email</span>

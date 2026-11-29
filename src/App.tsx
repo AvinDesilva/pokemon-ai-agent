@@ -223,8 +223,7 @@ function GameScreen({ a, deck, initial, onBack, onSwap, onEditDeck, labelMode, o
       )}
       {page.id === 'replay' && (
         <section className="page">
-          <h1 className="page-title">Replay</h1>
-          <RotomSays><p>Step through the whole game, move by move, with ◀ ▶ or your arrow keys. Tap a red or green marker to jump to a Knock Out.</p></RotomSays>
+          <RotomSays title={<h1 className="page-title">Replay</h1>}><p>Step through the whole game, move by move, with ◀ ▶ or your arrow keys. Tap a red or green marker to jump to a Knock Out.</p></RotomSays>
           <ReviewScreen key={replayIdx.n} a={a} onEditDeck={onEditDeck} labelMode={labelMode} labels={labels} onSaveLabel={onSaveLabel} initialIdx={replayIdx.idx} />
         </section>
       )}

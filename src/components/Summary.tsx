@@ -174,8 +174,7 @@ export function SummaryPage({ a, curve, mine, hidden, labeled, onOpen }: {
   const said = verdict(a, curve);
   return (
     <section className="page">
-      <h1 className="page-title">Summary</h1>
-      <RotomSays mood={said.mood}>
+      <RotomSays mood={said.mood} title={<h1 className="page-title">Summary</h1>}>
         <p>{said.text}</p>
         <p>{hidden
           ? `Finish labeling your turns (${labeled} of ${a.reviews.length} done) and I'll show you your Strategy score.`
@@ -234,16 +233,16 @@ export function KeyTurnsPage({ a, items, turns, hidden, labeled, onOpen }: {
   a: Analysis; items: KeyTurnItem[]; turns: HalfTurn[]; hidden: boolean; labeled: number; onOpen: (seq: number) => void;
 }) {
   const words = ['no', 'one', 'two', 'three', 'four', 'five', 'six'];
+  const title = <h1 className="page-title">The key turns we'll review</h1>;
   return (
     <section className="page">
-      <h1 className="page-title">The key turns we'll review</h1>
       {hidden ? (
-        <RotomSays mood="determined">
+        <RotomSays mood="determined" title={title}>
           <p>Key turns come from the engine's ratings, so they stay hidden until you finish labeling this game ({labeled} of {a.reviews.length} turns labeled).</p>
         </RotomSays>
       ) : (
         <>
-          <RotomSays mood={items.length ? 'inspired' : 'grin'}>
+          <RotomSays mood={items.length ? 'inspired' : 'grin'} title={title}>
             <p>{items.length ? `We'll review ${words[items.length] ?? items.length} key turn${items.length === 1 ? '' : 's'}. Tap one to jump straight to it.` : 'No turn stood out. Nice and steady!'}</p>
             <p>You can open any other turn from the bar at the bottom.</p>
           </RotomSays>
@@ -346,15 +345,29 @@ export function TurnPage({ a, t, review, labelMode, mine, onSaveLabel, onNextUnl
     if (r.top > window.innerHeight * 0.5 || r.bottom < 80) el.scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
   };
 
+  const head = (
+    <div className="turn-head">
+      <div className="eyebrow">{t.mine ? 'Your turn' : `${they}'s turn`} {t.turn}</div>
+      <h1 className="page-title">{t.title}</h1>
+    </div>
+  );
+
   // Narrow (a phone, or a foldable folded): title, suggested lines, the lines, then the board, in one column.
   // Wide (a foldable opened, a tablet, a desktop): the board on the left, and the same column on the right.
   return (
     <section className="page turn-page" ref={pageRef}>
       <div className="turn-main">
-        <div className="turn-head">
-          <div className="eyebrow">{t.mine ? 'Your turn' : `${they}'s turn`} {t.turn}</div>
-          <h1 className="page-title">{t.title}</h1>
-        </div>
+        {/* The title sits beside Rotom's portrait when Rotom speaks: the engine's verdict on your turn, or a note on theirs.
+            While a turn is being labeled blind, Rotom stays quiet and the title stands alone. */}
+        {!blind && review ? (
+          <RotomSays mood={mood} title={head}>
+            <p>{say}</p>
+            {review.engineBetter && <p>{review.reason}</p>}
+            {rows.length > 1 && <p className="muted">Tap <b>View</b> on a line to see it on the board.</p>}
+          </RotomSays>
+        ) : !t.mine ? (
+          <RotomSays title={head}><p>Your opponent's hand is hidden, so the engine doesn't rate their turns. Step through it with ◀ ▶ on the board to see what they did.</p></RotomSays>
+        ) : head}
 
         {blind && review && (
           <LabelCard
@@ -370,11 +383,6 @@ export function TurnPage({ a, t, review, labelMode, mine, onSaveLabel, onNextUnl
         {!blind && review && (
           <>
             <h2 className="section-title">Suggested lines</h2>
-            <RotomSays mood={mood}>
-              <p>{say}</p>
-              {review.engineBetter && <p>{review.reason}</p>}
-              {rows.length > 1 && <p className="muted">Tap <b>View</b> on a line to see it on the board.</p>}
-            </RotomSays>
             <table className="lines">
               <thead><tr><th scope="col">Line</th><th scope="col">Strategy</th><th scope="col"><span className="sr-only">View</span></th></tr></thead>
               <tbody>
@@ -388,9 +396,6 @@ export function TurnPage({ a, t, review, labelMode, mine, onSaveLabel, onNextUnl
             </table>
             {review.notes.length > 0 && <ul className="notes">{review.notes.map((n, i) => <li key={i}>{n}</li>)}</ul>}
           </>
-        )}
-        {!t.mine && (
-          <RotomSays><p>Your opponent's hand is hidden, so the engine doesn't rate their turns. Step through it with ◀ ▶ on the board to see what they did.</p></RotomSays>
         )}
       </div>
 

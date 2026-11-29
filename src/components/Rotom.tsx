@@ -14,16 +14,20 @@ const portrait = (mood: Mood) => PORTRAITS[`../assets/rotom/${mood}.png`];
 
 /**
  * Rotom saying something: its portrait above the left end of a dialogue box, the name in yellow, the words in white.
+ * `title` (the page's heading) sits to the right of the portrait, filling the space beside it.
  * A box that appears after an action isn't announced by itself: pair it with <Announce>.
  */
-export function RotomSays({ mood = 'standard', children, className = '' }: {
-  mood?: Mood; children: ReactNode; className?: string;
+export function RotomSays({ mood = 'standard', title, children, className = '' }: {
+  mood?: Mood; title?: ReactNode; children: ReactNode; className?: string;
 }) {
+  const frame = (
+    <div className="rotom-frame">
+      <img src={portrait(mood)} alt="" width={80} height={80} />
+    </div>
+  );
   return (
     <div className={`rotom ${className}`}>
-      <div className="rotom-frame">
-        <img src={portrait(mood)} alt="" width={80} height={80} />
-      </div>
+      {title ? <div className="rotom-head">{frame}<div className="rotom-title">{title}</div></div> : frame}
       <div className="rotom-box">
         <span className="rotom-name">Rotom</span>
         <div className="rotom-text">{children}</div>
