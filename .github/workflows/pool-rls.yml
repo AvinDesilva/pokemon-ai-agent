@@ -1,0 +1,32 @@
+# Checks the training pool's access rules (supabase/tests/pool_rls.sql) whenever the database migrations, the check
+# or this workflow change: who can share, label, read the gold answers, set a status or freeze a snapshot. It starts
+# only the local Supabase database in the runner, applies every migration, and runs the checks in a rolled-back
+# transaction. It needs no secrets and never touches the live project.
+name: Training pool access rules
+
+on:
+  pull_request:
+    paths: ['supabase/**', 'scripts/check-pool-rls.sh', '.github/workflows/pool-rls.yml']
+  push:
+    branches: [main]
+    paths: ['supabase/**', 'scripts/check-pool-rls.sh', '.github/workflows/pool-rls.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  rls:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      # Pinned to the CLI version supabase/config.toml is written for: v3 refuses its [inbucket] section. Raise it
+      # together with a config.toml update.
+      - uses: supabase/setup-cli@v1
+        with:
+          version: 2.84.2
+      - name: Start the local database with every migration
+        run: supabase db start
+      - name: Check the access rules
+        run: scripts/check-pool-rls.sh

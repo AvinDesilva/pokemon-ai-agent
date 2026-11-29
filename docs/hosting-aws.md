@@ -321,6 +321,23 @@ Use a private browser window, so you start with no saved sign-in:
   GitHub switches off scheduled workflows in public repos after 60 days with no commits, and emails you when it does;
   switch it back on from the Actions tab.
 
+  **The training pool** (docs/training-pool-plan.md), once it's on `main`:
+  1. Add its tables to the live database: `supabase db push`. The list it shows should be only
+     `20261129120100_training_pool.sql`; if there's anything else, answer no and find out why.
+  2. Make yourself an admin. In the Supabase dashboard → SQL Editor, run (with your sign-in email):
+
+     ```sql
+     insert into public.admins (user_id) select id from auth.users where email = 'you@example.com';
+     ```
+
+     Admins can read every shared game and set its status, so add only people you trust. Remove one with
+     `delete from public.admins where user_id = '…';`. An account that labeled gold turns can't be deleted (the
+     answer key would go with it): first move its gold labels to another admin with
+     `update public.gold_labels set labeled_by = '<other admin>' where labeled_by = '…';`. To take a gold game out of
+     calibration, set `active = false`; one that players have answered can't be deleted.
+  3. Before changing a migration that touches the pool, run the access checks locally: `supabase db start`, then
+     `scripts/check-pool-rls.sh`. They also run on every pull request that changes `supabase/`.
+
   **Backups:** save the players' data now and then:
 
   ```sh
