@@ -18,7 +18,7 @@ export interface PoolProps {
 
 /** What the engine couldn't read or rate in this game (Phase 3b: check every new log). */
 function LogCheck({ h }: { h: LogHealth }) {
-  const issues = h.unread.length + h.unknownCards.length + h.unmatchedIds.length + h.mixedIds.length + h.unrated.length;
+  const issues = h.unread.length + h.unknownCards.length + h.unmatchedIds.length + h.mixedIds.length + h.unrated.length + h.fixes.length;
   if (!issues) return <span className="small muted">Log check: all clear</span>;
   const parts = [
     h.unread.length && `${h.unread.length} unread line${h.unread.length > 1 ? 's' : ''}`,
@@ -26,6 +26,7 @@ function LogCheck({ h }: { h: LogHealth }) {
     h.unmatchedIds.length && `${h.unmatchedIds.length} unmatched set id${h.unmatchedIds.length > 1 ? 's' : ''}`,
     h.mixedIds.length && `${h.mixedIds.length} card${h.mixedIds.length > 1 ? 's' : ''} in two printings`,
     h.unrated.length && `${h.unrated.length}/${h.turns} turns Unrated`,
+    h.fixes.length && `${h.fixes.length} board correction${h.fixes.length > 1 ? 's' : ''}`,
   ].filter(Boolean);
   return (
     <details className="log-check small">
@@ -54,6 +55,12 @@ function LogCheck({ h }: { h: LogHealth }) {
         <>
           <div className="muted">Printed with more than one set id (the engine uses the last for every copy, so some may be the wrong printing):</div>
           <ul>{h.mixedIds.map(c => <li key={c.name}>{c.name} <span className="muted">({c.logIds.join(', ')})</span></li>)}</ul>
+        </>
+      )}
+      {h.fixes.length > 0 && (
+        <>
+          <div className="muted">Board corrections (a later line showed the replay's board was wrong; it fixed it there):</div>
+          <ul>{h.fixes.map((f, i) => <li key={i}><code>{f.line}</code>: {f.text}</li>)}</ul>
         </>
       )}
       {h.unrated.length > 0 && (

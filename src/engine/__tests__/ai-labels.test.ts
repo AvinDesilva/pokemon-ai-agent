@@ -212,3 +212,18 @@ it('reads replies from models that slip into typographic quotes or trailing comm
 it('names nothing model-specific in what it sends', () => {
   expect(text).not.toMatch(/claude|anthropic|chatgpt|openai|gemini/i);
 });
+
+it('prints Adrena-Brain moves with the owner the counters landed on, not the mover twice', () => {
+  // realLog2: TCG Live writes "PlayerOpp moved 3 damage counters from PlayerOpp's Munkidori to PlayerOpp's Meowth ex."
+  // while Meowth ex is PlayerMe's.
+  const src = readFileSync(new URL('../../sample/realLog2.txt', import.meta.url), 'utf8');
+  const b = analyze(src, '') as Analysis;
+  const out = exportForAi(b, hashLog(src));
+  const moves = out.split('\n').filter(l => / moved (a|\d+) damage counters? from /.test(l));
+  expect(moves.length).toBe(4);
+  for (const l of moves) {
+    const m = l.match(/^(Me|Opp) moved .* from (Me|Opp)'s .* to (Me|Opp)'s /)!;
+    expect(m[2]).toBe(m[1]);
+    expect(m[3]).not.toBe(m[1]);
+  }
+});

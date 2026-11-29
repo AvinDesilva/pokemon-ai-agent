@@ -34,8 +34,14 @@
  *    Bench without a gust; a Prize card taken during a turn isn't usable earlier in it; Psychic Embrace and other
  *    Energy Abilities limited to one type (or to the Bench), with their damage counters; Infernal Reign and other
  *    "when you evolve, attach Energy from your deck" Abilities.
+ * 9: board fixes from two AI reviews. With two same-named Pokemon (two Mega Absol ex, two Munkidori) the replay now puts
+ *    Energy on the copy later lines prove had it (the cards listed when one is Knocked Out; a second Adrena-Brain that
+ *    turn; an attack the switched-in copy couldn't pay for). Risky Ruins' damage counters go on the Pokemon just benched
+ *    whatever owner the log names; Special Red Card's and Great Haul Net's lines no longer throw the hand count off; and
+ *    "prevent all damage from attacks done to this Pokémon" (Chaos Crawler, also through Memory Helix) is kept on the
+ *    board. The log check lists each correction.
  */
-export const ENGINE_VERSION = 8;
+export const ENGINE_VERSION = 9;
 import { type ParsedLog, type LogEvent, isUnread } from './parser';
 import { type Snapshot, type Side, type Mon, attachSource, inferHiddenHand } from './game';
 import { trainer, pokemon, energyType, canPay, type TypeLetter } from './cards';

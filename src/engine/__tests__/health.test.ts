@@ -36,7 +36,7 @@ it('lists unread lines, cards missing from the card data, and why turns are Unra
 
 it('trusts a deck only when few of its turns are Unrated', () => {
   const h = (turns: number, unrated: number): LogHealth => ({
-    unread: [], unknownCards: [], unmatchedIds: [], mixedIds: [], turns, unrated: Array.from({ length: unrated }, (_, i) => ({ turn: i + 1, seq: i, reasons: [] })),
+    unread: [], unknownCards: [], unmatchedIds: [], mixedIds: [], fixes: [], turns, unrated: Array.from({ length: unrated }, (_, i) => ({ turn: i + 1, seq: i, reasons: [] })),
   });
   const r = deckReadiness([
     { deck: 'A', health: h(10, 1) }, { deck: 'A', health: h(10, 2) },

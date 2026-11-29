@@ -75,6 +75,18 @@ export function onEvolveAttach(name: string): DeckAttach | null {
  * `attack` names the one attack it locks; without it, every attack is locked. Only as a sentence of its own: a lock that
  * hangs on a condition ("Flip a coin. If tails, during your next turn ...") isn't treated as certain.
  */
+/**
+ * "During your opponent's next turn, prevent all damage from attacks done to this Pokémon" (Chaos Crawler). Not when a
+ * coin flip decides it (Deep Submergence): the log doesn't say how the flip went in a way the replay reads.
+ * effects: it also stops the attacks' effects ("prevent all damage from and effects of attacks"), so a Knock Out by effect
+ * (Terminal Period) is stopped too.
+ */
+export function attackShield(text: string | undefined): { effects: boolean } | null {
+  if (!text || /flip a coin/i.test(text)) return null;
+  const m = text.match(/During your opponent['’]s next turn, prevent all damage (from and effects of|from) attacks done to this Pok[eé]mon/i);
+  return m ? { effects: /effects/i.test(m[1]) } : null;
+}
+
 export function attackLock(text: string | undefined): { attack?: string } | null {
   const m = text?.match(/(?:^|[.!]\s+)During your next turn, this Pok[eé]mon can['’]t (?:use (.+?)|attack)\./);
   if (!m) return null;
@@ -170,6 +182,13 @@ export function counterMove(name: string): { count: number; needType?: TypeLette
 
 /** "If your opponent's Active Pokemon has exactly N damage counters on it, that Pokemon is Knocked Out" (Terminal Period),
  *  or "Knock Out 1 of your opponent's Pokemon that has exactly N damage counters on it" (Euclase). */
+/** The Energy type an Ability needs on its own Pokemon ("if this Pokémon has any Darkness Energy attached"), if any. */
+export function abilityNeedsEnergy(name: string, ability: string | undefined): TypeLetter | null {
+  const a = pokemon(name)?.ab?.find(x => x.n === ability);
+  const m = a?.t.match(/if this Pok[eé]mon has any (\w+) Energy attached/i);
+  return m ? TYPE_LETTER[m[1].toLowerCase()] ?? null : null;
+}
+
 export function exactCounterKO(text: string | undefined): { n: number; any: boolean } | null {
   if (!text) return null;
   const a = text.match(/Active Pok[eé]mon has exactly (\d+) damage counters on it, that Pok[eé]mon is Knocked Out/i);

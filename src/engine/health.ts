@@ -2,6 +2,7 @@
 import { tryAnalyze, type Analysis } from './analyze';
 import { type EventKind, isUnread } from './parser';
 import { lookup, nameKey, idMatch } from './cards';
+import type { BoardFix } from './game';
 
 export interface UnknownCard { name: string; logId?: string; /** Found by card number in a set whose code isn't known yet. */ matched?: string }
 export interface UnratedTurn { turn: number; seq: number; reasons: string[] }
@@ -18,6 +19,9 @@ export interface LogHealth {
   mixedIds: { name: string; logIds: string[] }[];
   turns: number;
   unrated: UnratedTurn[];
+  /** Places where a later line proved the replay's board wrong and it corrected it (a missed draw, the wrong copy of two
+   * same-named Pokemon, a line naming the wrong owner). The boards after them are right; the turns before may not be. */
+  fixes: BoardFix[];
 }
 
 // Event fields that name a card, by kind. Other fields (a status, "their hand") aren't cards.
@@ -56,7 +60,8 @@ export function logHealth(a: Analysis): LogHealth {
   const unrated = a.reviews.filter(r => r.label === 'Unrated').map(r => ({ turn: r.turn, seq: r.seq, reasons: r.notes.filter(isBlindReason) }));
   const mixedIds = Object.entries(a.parsed.cardIdsSeen).filter(([, v]) => v.length > 1)
     .map(([k, logIds]) => ({ name: [...names].find(n => nameKey(n) === k) ?? k, logIds })).sort((x, y) => x.name.localeCompare(y.name));
-  return { unread, unknownCards, unmatchedIds, mixedIds, turns: a.reviews.length, unrated };
+  const fixes = a.snaps.flatMap(s => s.fixes ?? []);
+  return { unread, unknownCards, unmatchedIds, mixedIds, turns: a.reviews.length, unrated, fixes };
 }
 
 /** A deck's labels aren't trusted until no more than this share of its turns are Unrated. */
