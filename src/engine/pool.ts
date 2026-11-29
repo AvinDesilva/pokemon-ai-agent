@@ -35,6 +35,8 @@ export const CHECK = {
   maxMissing: 0.1,
   /** The reason column takes 2000 bytes: reasons are cut to this many characters. */
   reasonChars: 600,
+  /** A deck's name is kept to this many characters (check_deck takes 500 bytes), in readings and rows alike. */
+  deckChars: 120,
 } as const;
 
 // ---------- Tiers ----------
@@ -153,13 +155,19 @@ export interface GameCheck {
   reused: boolean;
   /** The log is one of the gold games. */
   gold: boolean;
+  /**
+   * It was approved under an older engine version and is being checked again. Its labels were made with that engine,
+   * so if they no longer fit the game's turns, the new engine reads the log differently: that holds the game for an
+   * admin rather than rejecting it.
+   */
+  recheck?: boolean;
 }
 
 export interface Decision { status: Exclude<PoolStatus, 'pending'>; reason: string | null }
 
 const HUMAN = new Set<string>(['Best', 'Good', 'Inaccuracy', 'Mistake', 'Unsure']);
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
-const clip = (s: string) => (s.length > CHECK.reasonChars ? `${s.slice(0, CHECK.reasonChars - 1)}…` : s);
+export const clipReason = (s: string) => (s.length > CHECK.reasonChars ? `${s.slice(0, CHECK.reasonChars - 1)}…` : s);
 
 /** Why a game's labelers keep it held: each labeler on it who isn't trusted, in words the player sees. */
 export function labelerHolds(labels: Pick<CheckLabel, 'kind' | 'model'>[], userId: string, tiers: Map<string, Tier>): string[] {
@@ -180,7 +188,10 @@ export function labelerHolds(labels: Pick<CheckLabel, 'kind' | 'model'>[], userI
  */
 export function decideGame(g: GameCheck): Decision {
   const r = g.reading;
-  const reject = (reason: string): Decision => ({ status: 'rejected', reason: clip(reason) });
+  const reject = (reason: string): Decision => ({ status: 'rejected', reason: clipReason(reason) });
+  const misfit = (reason: string): Decision => (g.recheck
+    ? { status: 'held', reason: clipReason(`${reason} This engine version reads the game differently from the one it was approved under, so an admin will look at it.`) }
+    : reject(reason));
   if ('error' in r) {
     return r.engineFault
       ? { status: 'held', reason: "The engine failed while reading this game. It's checked again when the engine is fixed." }
@@ -194,10 +205,10 @@ export function decideGame(g: GameCheck): Decision {
   if (bad) return reject(`Its label on turn ${bad.turn} isn't a valid label.`);
   const missing = g.labels.filter(l => !r.turns.has(l.seq));
   if (missing.length / g.labels.length > CHECK.maxMissing) {
-    return reject(`${missing.length} of its ${plural(g.labels.length, 'label')} point at turns the game doesn't have.`);
+    return misfit(`${missing.length} of its ${plural(g.labels.length, 'label')} point at turns the game doesn't have.`);
   }
   const moved = g.labels.find(l => r.turns.has(l.seq) && r.turns.get(l.seq) !== l.turn);
-  if (moved) return reject(`A label says turn ${moved.turn}, but that move is on turn ${r.turns.get(moved.seq)} of the log.`);
+  if (moved) return misfit(`A label says turn ${moved.turn}, but that move is on turn ${r.turns.get(moved.seq)} of the log.`);
 
   const holds: string[] = [];
   if (g.gold) holds.push("It's one of the calibration games, which are never used for training.");
@@ -216,7 +227,7 @@ export function decideGame(g: GameCheck): Decision {
     ];
     holds.push(`The engine found ${parts.join(' and ')}. It's checked again when the parser or card data is updated.`);
   }
-  return holds.length ? { status: 'held', reason: clip(holds.join(' ')) } : { status: 'approved', reason: null };
+  return holds.length ? { status: 'held', reason: clipReason(holds.join(' ')) } : { status: 'approved', reason: null };
 }
 
 // ---------- A run ----------
@@ -259,11 +270,18 @@ export function reusedIds(rows: PoolRow[]): Set<string> {
   return new Set(rows.filter(r => r.logKey && first.get(r.logKey)!.userId !== r.userId).map(r => r.id));
 }
 
-/** Every deck's turns and Unrated turns across the pool, from games checked under this engine version. */
-export function poolDecks(rows: PoolRow[], version: number): Map<string, DeckCount> {
+/**
+ * Every deck's turns and Unrated turns across the pool, from each game's last check. Each log counts once (its first
+ * share), so sharing one log from many accounts can't weigh a deck, and rejected and gold games don't count. Right
+ * after an engine version change most games still have the older engine's counts: those stand in until each game is
+ * read again, so a deck isn't judged on the few games one run reads.
+ */
+export function poolDecks(rows: PoolRow[], goldKeys: ReadonlySet<string> = new Set()): Map<string, DeckCount> {
   const out = new Map<string, DeckCount>();
-  for (const r of rows) {
-    if (r.checkedVersion !== version || r.deck === null || r.turns === null || r.unrated === null) continue;
+  const seen = new Set<string>();
+  for (const r of [...rows].sort((p, q) => p.createdAt.localeCompare(q.createdAt) || p.id.localeCompare(q.id))) {
+    if (r.logKey) { if (seen.has(r.logKey)) continue; seen.add(r.logKey); }
+    if (r.status === 'rejected' || goldKeys.has(r.logKey) || r.deck === null || r.turns === null || r.unrated === null) continue;
     const k = archetypeKey(r.deck);
     const c = out.get(k) ?? { turns: 0, unrated: 0 };
     out.set(k, { turns: c.turns + r.turns, unrated: c.unrated + r.unrated });
@@ -282,6 +300,6 @@ export function checkPatch(row: PoolRow, d: Decision, r: GameReading, version: n
     ...(row.status !== d.status ? { status: d.status } : {}),
     reason: d.reason,
     checked_version: version, checked_at: now,
-    check_deck: c.deck === null ? null : c.deck.slice(0, 120), check_turns: c.turns, check_unrated: c.unrated,
+    check_deck: c.deck, check_turns: c.turns, check_unrated: c.unrated,
   };
 }

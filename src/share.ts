@@ -4,7 +4,7 @@
 import { anonymiser, gameCardNames } from './engine/aiLabels';
 import { REVIEW_FAILED, tryAnalyze, type Analysis } from './engine/analyze';
 import { logHealth } from './engine/health';
-import type { GameReading } from './engine/pool';
+import { CHECK, type GameReading } from './engine/pool';
 import { isAiLabeler, type HumanLabel, type LabelRecord } from './library';
 
 /** The two players' names in a pool log: the player who shares it, and their opponent. */
@@ -70,8 +70,9 @@ export function readPoolGame(log: string, deck = ''): GameReading {
   const a = analyzePool(log, deck);
   if ('error' in a) return { error: a.error, engineFault: a.error.startsWith(REVIEW_FAILED) };
   const h = logHealth(a);
+  const turns = new Map(a.reviews.map(r => [r.seq, r.turn]));
   return {
-    deck: a.userDeck, turns: new Map(a.reviews.map(r => [r.seq, r.turn])), unrated: h.unrated.length,
+    deck: a.userDeck.slice(0, CHECK.deckChars), turns, unrated: Math.min(h.unrated.length, turns.size),
     unread: h.unread.length, unknownCards: h.unknownCards.map(c => c.name),
   };
 }

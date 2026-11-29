@@ -8,7 +8,9 @@
 //      of anyone who lost trust back on hold;
 //   2. reads up to 200 shared games with the current engine (pending, then approved under an older engine version,
 //      then held) and approves, holds or rejects each, with its reason (src/engine/pool.ts decides).
-// A game an admin decided by hand is left alone. A game's status is written only when the decision changes, and only if
+// A game an admin decided by hand is left alone. A game that fails (a write refused, the engine throwing outside its
+// own guard) is skipped and counted, so it can't hold up the rest of the queue, and the run then ends as failed so
+// GitHub emails you. A game's status is written only when the decision changes, and only if
 // nobody changed it since it was read. --dry-run (or DRY_RUN=true) reads everything and writes nothing.
 //
 // It uses the secret key, which bypasses row-level security: it never ships in the site. The repo is public, so its
@@ -16,7 +18,7 @@
 import { createClient } from '@supabase/supabase-js';
 import { ENGINE_VERSION } from '../src/engine/policy';
 import {
-  checkPatch, computeTiers, countsOf, decideGame, labelerHolds, labelerKey, lostTrust, pickBatch, poolDecks, reusedIds,
+  checkPatch, clipReason, computeTiers, countsOf, decideGame, labelerHolds, labelerKey, lostTrust, pickBatch, poolDecks, reusedIds,
   tierChanges, type CheckLabel, type GameReading, type GoldAnswer, type PoolRow, type Tier, type TierAnswer, type TierRecord,
 } from '../src/engine/pool';
 import type { HumanLabel } from '../src/library';
@@ -34,14 +36,17 @@ const db = createClient(url, key, { auth: { persistSession: false, autoRefreshTo
 type Result<T> = PromiseLike<{ data: T[] | null; error: { message: string } | null }>;
 const PAGE = 1000; // the API's default most rows per request
 
-/** Every row a query returns, a page at a time. The query must have a stable order. */
+/**
+ * Every row a query returns, a page at a time, until a page comes back empty: the project's "Max rows" setting may
+ * return fewer than PAGE without saying so. The query must have a stable order.
+ */
 async function all<T>(query: (from: number, to: number) => Result<T>): Promise<T[]> {
   const out: T[] = [];
   for (let from = 0; ; from += PAGE) {
     const { data, error } = await query(from, from + PAGE - 1);
     if (error) throw new Error(error.message);
     out.push(...(data ?? []));
-    if (!data || data.length < PAGE) return out;
+    if (!data?.length) return out;
   }
 }
 
@@ -67,15 +72,8 @@ const tiers = computeTiers(answers, gold, prevTiers);
 const changedTiers = tierChanges(prevTiers, tiers);
 const lost = lostTrust(prevTiers, tiers);
 const tierOf = new Map(tiers.map(t => [labelerKey(t.userId, t.model), t.tier]));
-if (!dry && changedTiers.length) {
-  const now = new Date().toISOString();
-  const { error } = await db.from('labeler_tiers').upsert(changedTiers.map(t => ({
-    user_id: t.userId, model: t.model, tier: t.tier, gold_n: t.goldN, gold_kappa: t.goldKappa, updated_at: now,
-  })), { onConflict: 'user_id,model' });
-  if (error) throw new Error(`Writing tiers: ${error.message}`);
-}
-const count = (tier: Tier) => tiers.filter(t => t.tier === tier).length;
-console.log(`Tiers: ${tiers.length} labelers (${count('trusted')} trusted, ${count('calibrating')} calibrating, ${count('demoted')} demoted); ${changedTiers.length} changed, ${lost.size} lost trust.`);
+// The new tiers are written after the games of anyone who lost trust are back on hold (below): if this run stops in
+// between, the next one still sees the old tiers, finds the same loss of trust, and holds them then.
 
 // ---------- The pool, without logs ----------
 
@@ -116,6 +114,12 @@ async function write(row: PoolRow, patch: Record<string, unknown>): Promise<bool
 
 const moves: string[] = [];
 let skipped = 0;
+const failed = new Set<string>();
+/** A game that failed: logged (its id and the error, never its log), and left for the next run. */
+function fail(id: string, what: string, e: unknown) {
+  failed.add(id);
+  console.error(`  ${short(id)}: failed while ${what}: ${e instanceof Error ? e.message : String(e)}`);
+}
 
 // ---------- A labeler who lost trust: their approved games go back on hold ----------
 
@@ -127,10 +131,21 @@ if (theirs.length) {
   for (const r of theirs) {
     const ls = labels.get(r.id) ?? [];
     if (!ls.some(l => lost.has(labelerKey(r.userId, l.kind === 'ai' ? l.model : '')))) continue;
-    const reason = labelerHolds(ls, r.userId, tierOf).join(' ');
+    // Labels on turns the game doesn't have are counted here too: the next check reads the log and puts that right.
+    const reason = clipReason(labelerHolds(ls, r.userId, tierOf).join(' '));
     if (await write(r, { status: 'held', reason })) { moves.push(`${short(r.id)}: approved → held (labeler lost trust)`); reheld.add(r.id); } else skipped++;
   }
 }
+
+if (!dry && changedTiers.length) {
+  const now = new Date().toISOString();
+  const { error } = await db.from('labeler_tiers').upsert(changedTiers.map(t => ({
+    user_id: t.userId, model: t.model, tier: t.tier, gold_n: t.goldN, gold_kappa: t.goldKappa, updated_at: now,
+  })), { onConflict: 'user_id,model' });
+  if (error) throw new Error(`Writing tiers: ${error.message}`);
+}
+const count = (tier: Tier) => tiers.filter(t => t.tier === tier).length;
+console.log(`Tiers: ${tiers.length} labelers (${count('trusted')} trusted, ${count('calibrating')} calibrating, ${count('demoted')} demoted); ${changedTiers.length} changed, ${lost.size} lost trust.`);
 
 // ---------- 2. Check a batch of games ----------
 
@@ -139,34 +154,42 @@ const readings = new Map<string, GameReading>();
 for (const part of chunks(batch.map(r => r.id), 20)) {
   const { data, error } = await db.from('pool_games').select('id, log, deck').in('id', part);
   if (error) throw new Error(`Reading logs: ${error.message}`);
-  for (const g of data ?? []) readings.set(g.id, readPoolGame(g.log, g.deck ?? ''));
+  for (const g of data ?? []) {
+    try { readings.set(g.id, readPoolGame(g.log, g.deck ?? '')); } catch (e) { fail(g.id, 'reading', e); }
+  }
 }
 // The deck counts across the pool include what this run just read.
 const fresh = rows.map(r => {
   const reading = readings.get(r.id);
   return reading ? { ...r, ...countsOf(reading), checkedVersion: ENGINE_VERSION } : r;
 });
-const decks = poolDecks(fresh, ENGINE_VERSION);
-const reused = reusedIds(rows);
-const goldKeys = new Set(await Promise.all((await all<{ id: string; log: string }>(
+const goldKeys = new Set((await Promise.all((await all<{ id: string; log: string }>(
   (f, t) => db.from('gold_games').select('id, log').order('id').range(f, t),
-)).map(g => logKey(g.log))));
+)).map(g => logKey(g.log)))).filter((k): k is string => !!k));
+const decks = poolDecks(fresh, goldKeys);
+const reused = reusedIds(rows);
 const labels = await labelsOf([...readings.keys()]);
 
 const tally: Record<string, number> = { approved: 0, held: 0, rejected: 0 };
 const now = new Date().toISOString();
 for (const row of batch) {
   const reading = readings.get(row.id);
-  if (!reading) { skipped++; continue; } // withdrawn since the pool was listed
-  const d = decideGame({
-    reading, labels: labels.get(row.id) ?? [], userId: row.userId, tiers: tierOf, decks,
-    reused: reused.has(row.id), gold: goldKeys.has(row.logKey),
-  });
-  tally[d.status]++;
-  if (!(await write(row, checkPatch(row, d, reading, ENGINE_VERSION, now)))) { skipped++; continue; }
-  if (d.status !== row.status) moves.push(`${short(row.id)}: ${row.status} → ${d.status}`);
+  if (!reading) { if (!failed.has(row.id)) skipped++; continue; } // withdrawn since the pool was listed, or failed
+  try {
+    const d = decideGame({
+      reading, labels: labels.get(row.id) ?? [], userId: row.userId, tiers: tierOf, decks,
+      reused: reused.has(row.id), gold: goldKeys.has(row.logKey), recheck: row.status === 'approved',
+    });
+    if (!(await write(row, checkPatch(row, d, reading, ENGINE_VERSION, now)))) { skipped++; continue; }
+    tally[d.status]++;
+    if (d.status !== row.status) moves.push(`${short(row.id)}: ${row.status} → ${d.status}`);
+  } catch (e) { fail(row.id, 'checking', e); }
 }
 
 console.log(`Pool: ${rows.length} games. Checked ${batch.length} with engine v${ENGINE_VERSION}: ${tally.approved} approved, ${tally.held} held, ${tally.rejected} rejected.`);
 console.log(`${moves.length} status changes${skipped ? `, ${skipped} skipped (withdrawn or changed during the run)` : ''}${dry ? ' (dry run: nothing written)' : ''}.`);
 for (const m of moves) console.log(`  ${m}`);
+if (failed.size) {
+  console.error(`${failed.size} games failed and were left as they were.`);
+  process.exitCode = 1;
+}

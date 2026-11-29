@@ -101,6 +101,13 @@ describe('deciding a game', () => {
     expect(decide({ labels: [label(10), label(20, { turn: 4 })] }).reason).toBe('A label says turn 4, but that move is on turn 3 of the log.');
   });
 
+  it('holds, not rejects, an approved game whose labels no longer fit under a new engine version', () => {
+    const d = decide({ labels: [label(10), label(20, { turn: 4 })], recheck: true });
+    expect(d.status).toBe('held');
+    expect(d.reason).toMatch(/^A label says turn 4.*reads the game differently/);
+    expect(decide({ labels: [], recheck: true }).status).toBe('rejected');
+  });
+
   it('holds a game for each labeler who is not trusted, naming them', () => {
     const labels = [label(10), label(20, { kind: 'ai', model: 'gpt-5' }), label(30, { kind: 'ai', model: 'claude' })];
     const d = decide({ labels, tiers: new Map([[labelerKey('alice', ''), 'demoted'], [labelerKey('alice', 'claude'), 'trusted']]) });
@@ -164,14 +171,20 @@ describe('a run', () => {
     expect([...reusedIds(rows)].sort()).toEqual(['b', 'c']);
   });
 
-  it('counts each deck across the pool, from this engine version only', () => {
+  it('counts each deck across the pool, each log once, leaving out rejected and gold games', () => {
     const rows = [
       row('1', { checkedVersion: 8, deck: 'A / B', turns: 10, unrated: 1 }),
       row('2', { checkedVersion: 8, deck: 'B / A', turns: 10, unrated: 3 }),
-      row('3', { checkedVersion: 7, deck: 'A / B', turns: 10, unrated: 10 }),
+      // An older engine's counts stand in until the game is read again.
+      row('3', { checkedVersion: 7, deck: 'A / B', turns: 10, unrated: 2 }),
       row('4', { checkedVersion: 8 }),
+      // The same log shared again by other accounts counts once.
+      row('5', { userId: 'bob', logKey: 'k-1', createdAt: '2026-11-29T01:00:00Z', checkedVersion: 8, deck: 'A / B', turns: 10, unrated: 0 }),
+      row('6', { userId: 'carol', logKey: 'k-1', createdAt: '2026-11-29T02:00:00Z', checkedVersion: 8, deck: 'A / B', turns: 10, unrated: 0 }),
+      row('7', { status: 'rejected', checkedVersion: 8, deck: 'A / B', turns: 10, unrated: 0 }),
+      row('8', { logKey: 'gold', checkedVersion: 8, deck: 'A / B', turns: 10, unrated: 0 }),
     ];
-    expect(poolDecks(rows, 8)).toEqual(new Map([['A / B', { turns: 20, unrated: 4 }]]));
+    expect(poolDecks(rows, new Set(['gold']))).toEqual(new Map([['A / B', { turns: 30, unrated: 6 }]]));
   });
 
   it('changes a game\'s status only when the decision changes', () => {
