@@ -62,7 +62,17 @@ export const TERM_LABEL: Record<keyof Terms, string> = {
 export interface PlanStep { text: string }
 export interface Highlight { attacker?: string; target?: string; attachTo?: string; gust?: string; benched?: string[]; evolved?: string[] }
 /** Another line the engine scored for the turn: its steps, its score and how it compares with the engine's best. */
-export interface Alternative { plan: PlanStep[]; highlight: Highlight; score: number; accuracy: number; label: Label }
+/**
+ * The look-ahead's raw parts, before weighting: their reply's expected Prize cards and chance to win, and your
+ * follow-up's. reply = -(W.prizes·replyPrizes + W.win·replyWin); followUp = LOOK.follow·(W.prizes·followPrizes +
+ * W.win·followWin). A weight fit (tuning.ts) needs them to re-weight the look-ahead along with W.
+ */
+export interface LookParts { replyPrizes: number; replyWin: number; followPrizes: number; followWin: number }
+export const lookParts = (d?: { reply: { prizes: number; pWin: number }; follow: { prizes: number; pWin: number } }): LookParts =>
+  ({ replyPrizes: d?.reply.prizes ?? 0, replyWin: d?.reply.pWin ?? 0, followPrizes: d?.follow.prizes ?? 0, followWin: d?.follow.pWin ?? 0 });
+
+/** terms and look: the line's score by term (they sum to its score) and its look-ahead parts, so a weight fit can re-score it (tuning.ts). */
+export interface Alternative { plan: PlanStep[]; highlight: Highlight; score: number; accuracy: number; label: Label; terms: Terms; look: LookParts }
 
 export interface TurnReview {
   turn: number;            // the user's own turn number
@@ -76,6 +86,9 @@ export interface TurnReview {
   actualScore: number;
   engineTerms: Terms;
   actualTerms: Terms;
+  /** The look-ahead parts behind engineTerms and actualTerms (see LookParts). */
+  engineLook: LookParts;
+  actualLook: LookParts;
   plan: PlanStep[];
   highlight: Highlight;
   reason: string;
@@ -1091,7 +1104,7 @@ export function reviewGame(parsed: ParsedLog, snaps: Snapshot[], k: Knowledge, u
       .filter(d => (d.maxOppPrizes === undefined || oppStart.prizesLeft <= d.maxOppPrizes) && (!d.needKoLastTurn || koLastTurn));
     const shortlist = cands.map(c => ({ c, one: evalBoard(c.board, ctx0).total })).sort((x, y) => y.one - x.one).slice(0, LOOK.top);
     let best: { c?: Candidate; e: ReturnType<typeof evalDeep> } = { e: actual };
-    const scored: { c: Candidate; total: number }[] = [];
+    const scored: { c: Candidate; total: number; terms: Terms; look: LookParts }[] = [];
     for (const { c } of shortlist) {
       const left = without(res, c.uses);
       const canPlay = (d: Disruption) => left.includes(d.card) && (!isSupporter(d.card)
@@ -1100,7 +1113,7 @@ export function reviewGame(parsed: ParsedLog, snaps: Snapshot[], k: Knowledge, u
         const cx = ctxFor(d ? [d] : [], !!c.claw);
         const e = evalDeep(c.board, cx, d?.selfShuffle ? false : holdsGust(d ? without(left, [d.card]) : left));
         const line = d ? withDisruption(c, d, oppStart, ctx0.pGust, cx.pGust) : c;
-        scored.push({ c: line, total: e.total });
+        scored.push({ c: line, total: e.total, terms: e.terms, look: lookParts(e.detail) });
         if (e.total > best.e.total) best = { c: line, e };
       }
     }
@@ -1142,14 +1155,14 @@ export function reviewGame(parsed: ParsedLog, snaps: Snapshot[], k: Knowledge, u
       const g = Math.max(0, top - x.total);
       alternatives.push({
         plan: x.c.plan.length ? x.c.plan : [{ text: 'Pass' }], highlight: x.c.hl, score: Math.round(x.total),
-        accuracy: accuracyFor(g), label: labelFor(g),
+        accuracy: accuracyFor(g), label: labelFor(g), terms: x.terms, look: x.look,
       });
     }
     out.push({
       turn: h.count ?? 0, seq: h.seq, startEvent: h.idx, endEvent, label, gap: Math.round(gap),
       accuracy: unrated ? null : accuracyFor(gap),
       engineScore: Math.round(best.e.total), actualScore: Math.round(actual.total),
-      engineTerms: best.e.terms, actualTerms: actual.terms,
+      engineTerms: best.e.terms, actualTerms: actual.terms, engineLook: lookParts(best.e.detail), actualLook: lookParts(actual.detail),
       plan: best.c ? (best.c.plan.length ? best.c.plan : [{ text: 'Pass' }]) : [{ text: 'Your line' }],
       highlight: best.c?.hl ?? {},
       reason: engineBetter ? reasonFor(best.e.terms, actual.terms, actual.detail, best.e.detail)

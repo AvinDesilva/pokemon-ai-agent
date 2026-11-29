@@ -44,7 +44,7 @@ export interface LabelRecord {
 }
 
 export interface Store { getItem(key: string): string | null; setItem(key: string, value: string): void }
-export const KEYS = { games: 'tcgr.games', labels: 'tcgr.labels', labeler: 'tcgr.labeler' };
+export const KEYS = { games: 'tcgr.games', labels: 'tcgr.labels', labeler: 'tcgr.labeler', aiModel: 'tcgr.aiModel' };
 
 /** FNV-1a (32-bit) of the log with line endings and outer whitespace normalised. */
 export function hashLog(log: string): string {
@@ -110,14 +110,16 @@ function read<T>(store: Store, key: string): T[] {
 export const loadGames = (store: Store) => read<GameRecord>(store, KEYS.games).map(normalizeGame);
 export const loadLabels = (store: Store) => read<LabelRecord>(store, KEYS.labels);
 
-/** The default labeler name for labels pasted back from Claude. */
-export const CLAUDE_LABELER = 'claude';
 /**
- * Labels pasted back from Claude are saved under a name starting with "claude" (claude, claude-opus, ...), and a
- * person's own labeler name can't start with it. So Claude's labels are told apart from people's on every device,
- * from the labels alone: labeling as one would show Claude's labels as yours, and the engine's view with them.
+ * Labels pasted back from an AI model (any model: Claude, GPT, Gemini, ...) are saved as "ai:<model>", and a person's
+ * own labeler name can't start with "ai:". So AI labels are told apart from people's on every device, from the labels
+ * alone: labeling under one would show the model's labels as yours, and the engine's view with them.
  */
-export const isClaudeLabeler = (name: string) => /^claude/i.test(name.trim());
+export const AI_PREFIX = 'ai:';
+/** The labeler name for a model's labels: "ai:" and the model's name, lowercase, spaces as dashes. */
+export const aiLabeler = (model: string) => `${AI_PREFIX}${model.trim().toLowerCase().replace(/\s+/g, '-')}`;
+/** Whether a labeler name holds AI labels. Names starting with "claude" are too: labels saved before "ai:" names. */
+export const isAiLabeler = (name: string) => /^(ai:|claude)/i.test(name.trim());
 
 /** Saves both lists; returns an error message if the browser refused (storage full or blocked). */
 export function saveAll(store: Store, games: GameRecord[], labels: LabelRecord[]): string | null {
@@ -156,25 +158,79 @@ export interface Bundle { schema: 1; exportedAt: string; games: GameRecord[]; la
 export const exportBundle = (games: GameRecord[], labels: LabelRecord[], now = new Date().toISOString()): Bundle =>
   ({ schema: 1, exportedAt: now, games, labels });
 
-const isGame = (g: unknown): g is GameRecord => !!g && typeof g === 'object' && typeof (g as GameRecord).id === 'string' && typeof (g as GameRecord).log === 'string';
-const isLabel = (l: unknown): l is LabelRecord => !!l && typeof l === 'object' && typeof (l as LabelRecord).gameId === 'string'
-  && typeof (l as LabelRecord).seq === 'number' && HUMAN_LABELS.includes((l as LabelRecord).label);
+/**
+ * Limits on what one imported file can bring in. Bundles can come from other players, so sizes are capped: a huge or
+ * padded file can't fill the library or slow the fit. labelerChars is also the longest name the labeler box takes.
+ */
+export const IMPORT_LIMITS = { games: 5000, labels: 50000, logChars: 256_000, labelerChars: 40, betterLineChars: 500 };
 
-/** Merges an exported bundle into the library: games by id, labels by (game, turn, labeler) with the newer edit winning. */
-export function importBundle(games: GameRecord[], labels: LabelRecord[], data: unknown):
-  { games: GameRecord[]; labels: LabelRecord[]; added: { games: number; labels: number } } | { error: string } {
+const isGame = (g: unknown): g is GameRecord => !!g && typeof g === 'object' && typeof (g as GameRecord).id === 'string' && typeof (g as GameRecord).log === 'string'
+  && (g as GameRecord).log.length <= IMPORT_LIMITS.logChars;
+/** A label the library can use: every field the app reads is there and in range (a bad confidence would break the weight fit). */
+const isLabel = (l: unknown): l is LabelRecord => {
+  const x = l as LabelRecord;
+  return !!l && typeof l === 'object' && typeof x.gameId === 'string' && Number.isInteger(x.seq) && Number.isInteger(x.turn)
+    && HUMAN_LABELS.includes(x.label) && [1, 2, 3].includes(x.confidence) && typeof x.at === 'string' && !isNaN(Date.parse(x.at))
+    && typeof x.labeler === 'string' && !!x.labeler.trim() && x.labeler.trim().length <= IMPORT_LIMITS.labelerChars
+    && !!x.engine && typeof x.engine === 'object';
+};
+/** Whether an imported label should replace the library's copy: the newer edit wins, compared as times. */
+const newer = (x: LabelRecord, old?: LabelRecord) => !old || Date.parse(x.at) > Date.parse(old.at);
+
+/**
+ * How many of a file's labels are under this labeler name and not in the library yet. When there are some, the user
+ * says whether they're their own (a backup) or another player's: another player's labels must not join yours, since
+ * yours are the reference the weight fit trusts.
+ */
+export function newLabelsUnder(games: GameRecord[], labels: LabelRecord[], data: unknown, name: string): number {
+  // A dry run of the import, so the count follows exactly the labels it would add or replace under that name.
+  const r = importBundle(games, labels, data, { mine: name, theirs: false });
+  if ('error' in r) return 0;
+  const before = new Map(labels.map(x => [labelKey(x), x.at]));
+  return r.labels.filter(x => x.labeler === name && before.get(labelKey(x)) !== x.at).length;
+}
+
+/**
+ * Merges an exported bundle into the library: games by id, labels by (game, turn, labeler) with the newer edit winning.
+ * theirs: the file's labels under the user's own name (mine) are another player's, so they're kept under
+ * "<name> (file <code>)" instead of joining the user's own.
+ */
+export function importBundle(games: GameRecord[], labels: LabelRecord[], data: unknown, opts: { mine?: string; theirs?: boolean } = {}):
+  { games: GameRecord[]; labels: LabelRecord[]; added: { games: number; labels: number }; skipped: number; renamedTo?: string } | { error: string } {
   const b = data as Partial<Bundle> | null;
   if (!b || b.schema !== 1 || !Array.isArray(b.games) || !Array.isArray(b.labels)) return { error: "That file isn't a Battle Review export." };
-  let g = games; let l = labels; let ng = 0; let nl = 0;
-  for (const x of b.games.filter(isGame)) {
-    if (!g.some(y => y.id === x.id)) { g = [...g, normalizeGame(x)]; ng++; }
+  let g = games; let ng = 0; let nl = 0;
+  const inGames = b.games.slice(0, IMPORT_LIMITS.games);
+  const inLabels = b.labels.slice(0, IMPORT_LIMITS.labels);
+  const okGames = inGames.filter(isGame);
+  const okLabels = inLabels.filter(isLabel);
+  let skipped = b.games.length - okGames.length + b.labels.length - okLabels.length;
+  // A game's id is the hash of its log. A record whose id isn't (an older save, or a file passing one log off as
+  // another game) is filed under its log's own hash, and its labels move with it.
+  const rekey = new Map<string, string>();
+  const have = new Set(g.map(y => y.id));
+  for (const raw of okGames) {
+    const id = hashLog(raw.log);
+    if (raw.id !== id) rekey.set(raw.id, id);
+    if (!have.has(id)) { g = [...g, normalizeGame({ ...raw, id })]; have.add(id); ng++; }
   }
-  const byKey = new Map(l.map(x => [labelKey(x), x]));
-  for (const x of b.labels.filter(isLabel)) {
-    const old = byKey.get(labelKey(x));
+  const suffix = ` (file ${hashLog(JSON.stringify(okLabels.map(labelKey)))})`;
+  // Another player's labels under the user's name get a name of their own: the name part is shortened, never the
+  // code, so it can't come out equal to the user's name or to another file's.
+  const renamedTo = opts.theirs && opts.mine ? `${opts.mine.slice(0, IMPORT_LIMITS.labelerChars - suffix.length)}${suffix}` : undefined;
+  const byKey = new Map(labels.map(x => [labelKey(x), x]));
+  for (const raw of okLabels) {
+    const name = raw.labeler.trim();
+    const gameId = rekey.get(raw.gameId) ?? raw.gameId;
+    // A label for a game that isn't in the file or the library has nothing to belong to.
+    if (!have.has(gameId)) { skipped++; continue; }
+    const x: LabelRecord = {
+      ...raw, gameId, labeler: renamedTo && name === opts.mine ? renamedTo : name,
+      ...(typeof raw.betterLine === 'string' ? { betterLine: raw.betterLine.slice(0, IMPORT_LIMITS.betterLineChars) } : { betterLine: undefined }),
+    };
+    if (x.betterLine === undefined) delete x.betterLine;
     // Compared as times: the same moment can be spelled "...Z" or "...+00:00".
-    if (!old || Date.parse(x.at) > Date.parse(old.at)) { byKey.set(labelKey(x), x); nl++; }
+    if (newer(x, byKey.get(labelKey(x)))) { byKey.set(labelKey(x), x); nl++; }
   }
-  l = [...byKey.values()];
-  return { games: g, labels: l, added: { games: ng, labels: nl } };
+  return { games: g, labels: [...byKey.values()], added: { games: ng, labels: nl }, skipped, renamedTo };
 }

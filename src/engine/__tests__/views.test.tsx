@@ -46,15 +46,15 @@ it('renders stats with the first-player and month breakdowns and deck trust', ()
 it('shows labeler x labeler agreement only once there are two labelers', () => {
   const one = renderToString(<Stats games={[g]} labels={[l]} onOpenTurn={noop} onBack={noop} />);
   expect(one).not.toContain('Labeler × labeler');
-  const claude = { ...l, labeler: 'claude', label: 'Mistake' as const };
+  const claude = { ...l, labeler: 'ai:claude', label: 'Mistake' as const };
   const two = renderToString(<Stats games={[g]} labels={[l, claude]} onOpenTurn={noop} onBack={noop} />).replace(/<!-- -->/g, '');
   expect(two).toContain('Labeler × labeler');
   expect(two).toContain('turns both labeled');
   expect(two).toContain('2 steps');
 });
 
-it('starts You vs the engine on your own labels, and warns off labeling under Claude\'s name', () => {
-  const claude = { ...l, labeler: 'claude', label: 'Mistake' as const };
+it('starts You vs the engine on your own labels, and warns off labeling under an AI model\'s name', () => {
+  const claude = { ...l, labeler: 'ai:claude', label: 'Mistake' as const };
   const html = renderToString(<Stats games={[g]} labels={[l, claude]} labeler="me" onOpenTurn={noop} onBack={noop} />).replace(/<!-- -->/g, '');
   expect(html).toContain(' 1 labeled turns');
   expect(html).toMatch(/<option value="me" selected="">/);
@@ -62,20 +62,35 @@ it('starts You vs the engine on your own labels, and warns off labeling under Cl
     <Library games={[g]} labels={[l, claude]} labeler={labeler} onLabeler={noop} onOpen={noop} onDelete={noop} onPlayedOn={noop}
       onExport={noop} onImport={noop} onStats={noop} bytes={0} />,
   );
-  const warning = 'are kept for Claude&#x27;s labels';
-  expect(lib('claude')).toContain(warning);
-  expect(lib(' Claude-opus ')).toContain(warning);
+  const warning = 'is an AI model&#x27;s labeler name';
+  expect(lib('ai:claude')).toContain(warning);
+  expect(lib(' AI:Gemini ')).toContain(warning);
+  expect(lib('claude')).toContain(warning); // an older name for Claude's labels
+  // An emptied box (while typing a new name) means the default name, and shows it as the placeholder.
+  expect(lib('')).toContain('placeholder="me"');
+  expect(lib('')).not.toContain(warning);
   expect(lib('me')).not.toContain(warning);
 });
 
-it('renders the Claude labeling card without anything from the engine', async () => {
-  const { ClaudeLabels } = await import('../../components/ClaudeLabels');
+it('offers the weight fit on Stats, and not to an AI model as the reference', async () => {
+  const { Tuning } = await import('../../components/Tuning');
+  const html = renderToString(<Stats games={[g]} labels={[l]} labeler="me" onDownload={noop} onOpenTurn={noop} onBack={noop} />);
+  expect(html).toContain('Refine the engine');
+  expect(html).toContain('Fit weights');
+  expect(renderToString(<Stats games={[g]} labels={[l]} labeler="me" onOpenTurn={noop} onBack={noop} />)).not.toContain('Refine the engine');
+  const aiRef = renderToString(<Tuning games={[g]} labels={[{ ...l, labeler: 'ai:gpt' }]} labeler="ai:gpt" onOpenTurn={noop} onDownload={noop} />);
+  expect(aiRef).toContain('looks like an AI model');
+});
+
+it('renders the AI labeling card, for any model, without anything from the engine', async () => {
+  const { AiLabels } = await import('../../components/AiLabels');
   const { analyze } = await import('../analyze');
   const a = analyze(SAMPLE_LOG, '');
   if ('error' in a) throw new Error(a.error);
-  const html = renderToString(<ClaudeLabels a={a} gameId={g.id} existing={() => new Set()} onImport={() => undefined} onDownload={noop} />);
-  expect(html).toContain('Copy for Claude');
-  expect(html).toContain('value="claude"');
+  const html = renderToString(<AiLabels a={a} gameId={g.id} existing={() => new Set()} onImport={() => undefined} onDownload={noop} />);
+  expect(html).toContain('Copy for the AI');
+  expect(html).toContain('Label with an AI model');
+  expect(html).toContain('<option value="gemini">');
   expect(html).not.toMatch(/Mistake|Inaccuracy/);
 });
 

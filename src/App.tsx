@@ -6,8 +6,8 @@ import { AccountBar, SignIn } from './components/Account';
 import { tryAnalyze, type Analysis } from './engine/analyze';
 import { ENGINE_VERSION, type TurnReview } from './engine/policy';
 import { Mat } from './components/Mat';
-import { ClaudeLabels } from './components/ClaudeLabels';
-import type { ImportedLabel } from './engine/claudeExport';
+import { AiLabels } from './components/AiLabels';
+import type { ImportedLabel } from './engine/aiLabels';
 import { ReviewCard, MoveList, RevealedCards, PrizePanel, LabelBadge, HumanBadge, LabelCard, CompareCard, HandView, type LabelInput } from './components/Panels';
 import { Library } from './components/Library';
 import { RotomSays, Announce } from './components/Rotom';
@@ -23,7 +23,7 @@ import { logHealth, forgetSaved } from './engine/health';
 import { DEMO_LOG, DEMO_DECKLIST } from './sample/demoGame';
 import {
   KEYS, SOURCE_LABEL, hashLog, archetypeKey, loadGames, loadLabels, saveAll, upsertGame, upsertLabel, removeGame,
-  exportBundle, importBundle, storageBytes, localDate, isDate, chooseDate, setPlayedOn, type GameRecord, type LabelRecord, type Source, type Store,
+  exportBundle, importBundle, newLabelsUnder, IMPORT_LIMITS, storageBytes, localDate, isDate, chooseDate, setPlayedOn, type GameRecord, type LabelRecord, type Source, type Store,
 } from './library';
 
 const LS = { log: 'tcgr.log', deck: 'tcgr.deck' };
@@ -167,7 +167,7 @@ function PasteScreen({ onAnalyze, onSave, libraryCount, initialLog, initialDeck,
  * The guided review: Summary, Key turns, one page per half-turn, then the full replay. A fixed bar at the bottom moves
  * between them. `initial` picks the first page: the summary, the replay, or a turn (by its half-turn number).
  */
-function GameScreen({ a, deck, initial, onSwap, onEditDeck, labelMode, onToggleLabel, labels, onSaveLabel, message, onDismiss, footer, claude }: {
+function GameScreen({ a, deck, initial, onSwap, onEditDeck, labelMode, onToggleLabel, labels, onSaveLabel, message, onDismiss, footer, aiCard }: {
   a: Analysis; deck: string; initial: Start; onSwap: () => void; onEditDeck: () => void;
   /** The site footer, given this game's note about the card data. */
   footer: (note: React.ReactNode) => React.ReactNode;
@@ -175,8 +175,8 @@ function GameScreen({ a, deck, initial, onSwap, onEditDeck, labelMode, onToggleL
   message?: string; onDismiss: () => void;
   labelMode: boolean; onToggleLabel: () => void; labels: Map<number, LabelRecord>;
   onSaveLabel: (r: TurnReview, l: LabelInput) => void;
-  /** The Claude labeling card, shown on the summary page. */
-  claude?: React.ReactNode;
+  /** The AI labeling card, shown on the summary page. */
+  aiCard?: React.ReactNode;
 }) {
   const curve = useMemo(() => winCurve(a), [a]);
   const topbar = useRef<HTMLElement>(null);
@@ -257,7 +257,7 @@ function GameScreen({ a, deck, initial, onSwap, onEditDeck, labelMode, onToggleL
       {page.id === 'summary' && (
         <>
           <SummaryPage a={a} curve={curve} mine={mineLuck} hidden={hidden} labeled={labels.size} onOpen={p => go(p.seq ? pageOfSeq(p.seq) : 2)} />
-          {claude && <section className="page">{claude}</section>}
+          {aiCard && <section className="page">{aiCard}</section>}
         </>
       )}
       {page.id === 'keys' && <KeyTurnsPage a={a} items={keys} turns={turns} hidden={hidden} labeled={labels.size} onOpen={seq => go(pageOfSeq(seq))} />}
@@ -614,7 +614,7 @@ export default function App() {
     commit(g, upsertLabel(labels, rec));
   };
 
-  /** Saves Claude's labels for this game under their own labeler name, in one save (the game too, if it's new). Returns why it couldn't. */
+  /** Saves an AI model's labels for this game under their own labeler name, in one save (the game too, if it's new). Returns why it couldn't. */
   const importLabels = (items: ImportedLabel[], name: string): string | undefined => {
     if (!result || 'error' in result) return 'This game failed to load, so its labels can\'t be saved.';
     const g = games.some(x => x.id === gameId) ? games : upsertGame(games, gameRecord(result, log, deck, swap, 'manual', chooseDate(pendingDate)));
@@ -639,11 +639,11 @@ export default function App() {
           return <SignIn onSend={email => sendSignInLink(c, email)} onGoogle={() => signInWithGoogle(c)} methods={signInMethods} onBack={() => navigate(PATHS.home)} footer={footer()} />;
         }
       case 'stats':
-        return <Stats games={games} labels={labels} labeler={labeler} onBack={() => navigate(PATHS.battlelogs)} onOpenTurn={(id, seq) => openGame(id, true, seq)} footer={footer()} />;
+        return <Stats games={games} labels={labels} labeler={labeler} onDownload={download} onBack={() => navigate(PATHS.battlelogs)} onOpenTurn={(id, seq) => openGame(id, true, seq)} footer={footer()} />;
       case 'battlelogs':
         return (
           <Library
-            games={games} labels={labels} labeler={labelerInput} onLabeler={n => setLabeler(n.trim() ? n : 'me')}
+            games={games} labels={labels} labeler={labelerInput} onLabeler={n => setLabeler(n.slice(0, IMPORT_LIMITS.labelerChars))}
             message={message} bytes={storageBytes(games, labels)}
             accountBar={accountBar} signedIn={!!userId} browserOnly={browserOnly.length} onAddBrowser={addBrowserGames}
             onOpen={(id, label) => openGame(id, label)}
@@ -652,13 +652,19 @@ export default function App() {
             onExport={() => download(`battle-review-${new Date().toISOString().slice(0, 10)}.json`, JSON.stringify(exportBundle(games, labels), null, 1))}
             onImport={async f => {
               try {
-                const r = importBundle(games, labels, JSON.parse(await f.text()));
+                const data: unknown = JSON.parse(await f.text());
+                // Your labels are the reference the weight fit trusts, so another player's file can't add to them
+                // just because they kept the default labeler name too.
+                const own = newLabelsUnder(games, labels, data, labeler);
+                const theirs = own > 0 && !confirm(`This file has ${own} label${own === 1 ? '' : 's'} under your labeler name “${labeler}”.\n\nOK: they're mine (a backup of my own labels).\nCancel: they're another player's. Keep them under a separate name.`);
+                const r = importBundle(games, labels, data, { mine: labeler, theirs });
                 if ('error' in r) { setMessage(r.error); return; }
                 // Into an account, records the database can't take are filled in or left out.
                 const fit = userId ? fitForAccount(r.games, r.labels) : { games: r.games, labels: r.labels, dropped: { games: 0, labels: 0 } };
                 commit(fit.games, fit.labels);
                 const left = fit.dropped.games + fit.dropped.labels;
-                setMessage(`Imported ${r.added.games} games and ${r.added.labels} labels.${left ? ` ${left} incomplete record${left === 1 ? ' was' : 's were'} left out.` : ''}`);
+                const bad = left + r.skipped;
+                setMessage(`Imported ${r.added.games} games and ${r.added.labels} labels.${r.renamedTo ? ` Their labels are under “${r.renamedTo}”.` : ''}${bad ? ` ${bad} record${bad === 1 ? ' was' : 's were'} left out (incomplete, too big, or a game whose log doesn't match its id).` : ''}`);
               } catch {
                 setMessage("Couldn't read that file.");
               }
@@ -688,8 +694,8 @@ export default function App() {
               onEditDeck={() => { setOpenDeck(true); navigate(PATHS.home); }}
               labelMode={labelMode} onToggleLabel={() => setLabelMode(m => !m)} labels={labelsBySeq} onSaveLabel={saveLabel}
               message={message} onDismiss={() => setMessage(undefined)} footer={footer}
-              claude={
-                <ClaudeLabels a={result} gameId={gameId} onImport={importLabels} onDownload={download}
+              aiCard={
+                <AiLabels a={result} gameId={gameId} onImport={importLabels} onDownload={download}
                   existing={name => new Set(labels.filter(x => x.gameId === gameId && x.labeler === name).map(x => x.seq))} />
               }
             />

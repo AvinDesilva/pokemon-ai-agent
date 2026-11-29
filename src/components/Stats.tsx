@@ -5,6 +5,7 @@ import { agreement, busiestPair, confusion, distance, ENGINE_COLS, HUMAN_ROWS, O
 import { SOURCE_LABEL, firstLabel, type GameRecord, type LabelRecord } from '../library';
 import { HumanBadge, LabelBadge } from './Panels';
 import { SiteBar } from './SiteNav';
+import { Tuning } from './Tuning';
 
 type Basis = 'live' | 'stored';
 interface Row extends Pair { l: LabelRecord; g: GameRecord }
@@ -12,10 +13,12 @@ interface Row extends Pair { l: LabelRecord; g: GameRecord }
 const pct = (x: number | null) => (x === null ? '–' : `${Math.round(100 * x)}%`);
 const kap = (x: number | null) => (x === null ? '–' : x.toFixed(2));
 
-export function Stats({ games, labels, labeler, onOpenTurn, onBack, footer }: {
+export function Stats({ games, labels, labeler, onOpenTurn, onBack, onDownload, footer }: {
   games: GameRecord[]; labels: LabelRecord[];
   /** The user's own labeler name: 'You vs the engine' starts on their labels, not every labeler's pooled. */
-  labeler?: string; onOpenTurn: (gameId: string, seq: number) => void; onBack: () => void;
+  labeler?: string;
+  /** Saves a file (the weight-fit proposal). Without it, the fit isn't offered. */
+  onDownload?: (name: string, text: string) => void; onOpenTurn: (gameId: string, seq: number) => void; onBack: () => void;
   /** The site footer, shown at the end of the page. */
   footer?: React.ReactNode;
 }) {
@@ -230,6 +233,7 @@ export function Stats({ games, labels, labeler, onOpenTurn, onBack, footer }: {
           ))}
         </ul>
       </div>
+      {labeler && onDownload && <Tuning games={games} labels={labels} labeler={labeler} onOpenTurn={onOpenTurn} onDownload={onDownload} />}
       {footer}
     </main>
   );

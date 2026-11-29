@@ -24,7 +24,8 @@ setting it up, along with the domain, Supabase, Google and email.
 - `docs/`: brief and round-1 notes from the agent debate on the policy.
 - `docs/rules-checklist.md`: the rulebook rules the engine relies on, with page numbers and test status.
 - `src/library.ts`, `src/components/Library.tsx`, `src/components/Stats.tsx`: game library, blind turn labeling and human-vs-engine agreement stats (stored in the browser; JSON export/import).
-- `src/engine/claudeExport.ts`, `src/components/ClaudeLabels.tsx`: the Claude labeling loop (a game exported as a revised battle log for Claude to label, and its reply read back as labels).
+- `src/engine/tuning.ts`, `src/components/Tuning.tsx`: the weight fit (Phase 5), its validation and review gate.
+- `src/engine/aiLabels.ts`, `src/components/AiLabels.tsx`: the AI labeling loop, for any chat model (a game exported as a revised battle log for a model to label, and its reply read back as labels).
 
 The sample game on the home page (`src/sample/demoGame.ts`) and the test game in `src/sample/sampleLog.ts` are synthetic; `src/sample/realLog1.txt` is a real export (player names anonymised) used in tests.
 
@@ -61,18 +62,29 @@ Both show up in the Stats breakdowns. Every library game has a log check that li
 
 Stats shows whether each of your decks' labels can be trusted yet, which needs no more than 15% of its turns Unrated.
 
-## Labeling with Claude (Phase 4)
-A second labeler before the app is hosted. On a game's summary, open **Label with Claude**:
-1. **Copy for Claude** copies a revised battle log: the labeling instructions, the log with player names replaced by
+## Labeling with an AI model (Phase 4)
+A second labeler before the app is hosted, from any chat model (Claude, ChatGPT, Gemini, a local model...). On a
+game's summary, open **Label with an AI model**:
+1. **Copy for the AI** copies a revised battle log: the labeling instructions, the log with player names replaced by
    Me and Opp, and after each of your turns the board, your hand and the engine's candidate lines. The candidates are
-   shuffled and lettered, with none of the engine's labels, scores or reasons, so Claude labels blind as you do.
-2. Paste it into a Claude chat. Claude replies with a JSON block of labels, one per turn.
-3. Paste the reply back and save. The labels go under their own labeler name (`claude` by default, never your own),
-   so your Label mode stays blind and Stats can compare Claude with the engine and with you.
+   shuffled and lettered, with none of the engine's labels, scores or reasons, so the model labels blind as you do.
+2. Paste it into a chat with the model. It replies with a JSON block of labels, one per turn.
+3. Type the model's name, paste the reply and save. The labels go under `ai:<model>` (for example `ai:claude`,
+   `ai:gpt-5`), a name your own labeler name can't take, so your Label mode stays blind and Stats can compare the model
+   with the engine and with you. Labels saved earlier under `claude` count as an AI model's too.
+
+Your own labeler name is set in Battle logs (an empty box means the default, `me`).
 
 Stats' **Labeler × labeler** card compares any two labelers on the turns both labeled (exact, within one step, weighted
 kappa, confusion table, biggest disagreements). Agreement between labelers is the ceiling for the engine's agreement
 with any one of them. Other players' labels arrive the same way once they export their library and you import it.
+
+## Refining the engine (Phase 5)
+Stats → **Refine the engine** fits the engine's weights to the labeled turns. It checks the fit on games and decks it
+didn't see, and downloads a proposal for review. Nothing changes the engine until a person edits `W` / `LABEL_GAPS` and
+raises `ENGINE_VERSION`. Your own labels are the trust root: other players' and AI models' count only once they agree
+with yours, and together they never outweigh you. The model, the review gate and the abuse guards are in
+`docs/engine-tuning.md`.
 
 ## Move policy
 Three agents debated the engine design (rule-based priority scorer, whole-turn evaluator, determinized
