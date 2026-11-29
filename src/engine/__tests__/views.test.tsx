@@ -43,6 +43,42 @@ it('renders stats with the first-player and month breakdowns and deck trust', ()
   expect(months.indexOf('2026-11')).toBeLessThan(months.indexOf('Unknown'));
 });
 
+it('shows labeler x labeler agreement only once there are two labelers', () => {
+  const one = renderToString(<Stats games={[g]} labels={[l]} onOpenTurn={noop} onBack={noop} />);
+  expect(one).not.toContain('Labeler × labeler');
+  const claude = { ...l, labeler: 'claude', label: 'Mistake' as const };
+  const two = renderToString(<Stats games={[g]} labels={[l, claude]} onOpenTurn={noop} onBack={noop} />).replace(/<!-- -->/g, '');
+  expect(two).toContain('Labeler × labeler');
+  expect(two).toContain('turns both labeled');
+  expect(two).toContain('2 steps');
+});
+
+it('starts You vs the engine on your own labels, and warns off labeling under Claude\'s name', () => {
+  const claude = { ...l, labeler: 'claude', label: 'Mistake' as const };
+  const html = renderToString(<Stats games={[g]} labels={[l, claude]} labeler="me" onOpenTurn={noop} onBack={noop} />).replace(/<!-- -->/g, '');
+  expect(html).toContain(' 1 labeled turns');
+  expect(html).toMatch(/<option value="me" selected="">/);
+  const lib = (labeler: string) => renderToString(
+    <Library games={[g]} labels={[l, claude]} labeler={labeler} onLabeler={noop} onOpen={noop} onDelete={noop} onPlayedOn={noop}
+      onExport={noop} onImport={noop} onStats={noop} bytes={0} />,
+  );
+  const warning = 'are kept for Claude&#x27;s labels';
+  expect(lib('claude')).toContain(warning);
+  expect(lib(' Claude-opus ')).toContain(warning);
+  expect(lib('me')).not.toContain(warning);
+});
+
+it('renders the Claude labeling card without anything from the engine', async () => {
+  const { ClaudeLabels } = await import('../../components/ClaudeLabels');
+  const { analyze } = await import('../analyze');
+  const a = analyze(SAMPLE_LOG, '');
+  if ('error' in a) throw new Error(a.error);
+  const html = renderToString(<ClaudeLabels a={a} gameId={g.id} existing={() => new Set()} onImport={() => undefined} onDownload={noop} />);
+  expect(html).toContain('Copy for Claude');
+  expect(html).toContain('value="claude"');
+  expect(html).not.toMatch(/Mistake|Inaccuracy/);
+});
+
 it('ships the TCGdex licence notice with the app', async () => {
   const { default: App } = await import('../../App');
   const html = renderToString(<App />);

@@ -3,7 +3,7 @@ import type { Analysis } from '../engine/analyze';
 import type { TurnReview, Label, Terms } from '../engine/policy';
 import { TERM_LABEL, ENGINE_VERSION } from '../engine/policy';
 import { distance } from '../engine/agreement';
-import { HUMAN_LABELS, type HumanLabel, type LabelRecord } from '../library';
+import { HUMAN_LABELS, type HumanLabel, type LabelInput, type LabelRecord } from '../library';
 import type { Side, Snapshot } from '../engine/game';
 import { prizeCandidates } from '../engine/prizes';
 import { energyColor } from './Mat';
@@ -22,7 +22,7 @@ export function HumanBadge({ label, small }: { label: HumanLabel; small?: boolea
     : <LabelBadge label={label} small={small} />;
 }
 
-export interface LabelInput { label: HumanLabel; confidence: 1 | 2 | 3; betterLine?: string }
+export type { LabelInput } from '../library';
 
 /** Blind labeling: the user rates the turn before seeing anything the engine thinks. */
 export function LabelCard({ turn, initial, onSave, onCancel, onJumpEnd, onNextUnlabeled, atTurnEnd }: {

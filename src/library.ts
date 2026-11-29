@@ -27,6 +27,9 @@ export interface GameRecord {
   wentFirst?: boolean;
 }
 
+/** What a labeler gives for one turn. */
+export interface LabelInput { label: HumanLabel; confidence: 1 | 2 | 3; betterLine?: string }
+
 export interface LabelRecord {
   gameId: string;
   seq: number;           // TurnReview.seq: stable for a given log
@@ -106,6 +109,15 @@ function read<T>(store: Store, key: string): T[] {
 
 export const loadGames = (store: Store) => read<GameRecord>(store, KEYS.games).map(normalizeGame);
 export const loadLabels = (store: Store) => read<LabelRecord>(store, KEYS.labels);
+
+/** The default labeler name for labels pasted back from Claude. */
+export const CLAUDE_LABELER = 'claude';
+/**
+ * Labels pasted back from Claude are saved under a name starting with "claude" (claude, claude-opus, ...), and a
+ * person's own labeler name can't start with it. So Claude's labels are told apart from people's on every device,
+ * from the labels alone: labeling as one would show Claude's labels as yours, and the engine's view with them.
+ */
+export const isClaudeLabeler = (name: string) => /^claude/i.test(name.trim());
 
 /** Saves both lists; returns an error message if the browser refused (storage full or blocked). */
 export function saveAll(store: Store, games: GameRecord[], labels: LabelRecord[]): string | null {

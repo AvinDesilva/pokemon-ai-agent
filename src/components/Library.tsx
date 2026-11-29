@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { SOURCE_LABEL, STORAGE_WARN_BYTES, localDate, type GameRecord, type LabelRecord } from '../library';
+import { SOURCE_LABEL, STORAGE_WARN_BYTES, isClaudeLabeler, localDate, type GameRecord, type LabelRecord } from '../library';
 import { analyzeSaved, logHealth, type LogHealth } from '../engine/health';
 import { RotomSays } from './Rotom';
 import { SiteBar } from './SiteNav';
@@ -54,7 +54,7 @@ function LogCheck({ h }: { h: LogHealth }) {
   );
 }
 
-export function Library({ games, labels, labeler, onLabeler, onOpen, onDelete, onPlayedOn, onExport, onImport, onStats, message, bytes, accountBar, signedIn = false, browserOnly = 0, onAddBrowser, footer }: {
+export function Library({ games, labels, labeler: typed, onLabeler, onOpen, onDelete, onPlayedOn, onExport, onImport, onStats, message, bytes, accountBar, signedIn = false, browserOnly = 0, onAddBrowser, footer }: {
   games: GameRecord[]; labels: LabelRecord[]; labeler: string; onLabeler: (n: string) => void;
   onOpen: (id: string, label: boolean) => void; onDelete: (id: string) => void; onPlayedOn: (id: string, date: string) => void;
   onExport: () => void; onImport: (file: File) => void; onStats: () => void;
@@ -67,6 +67,7 @@ export function Library({ games, labels, labeler, onLabeler, onOpen, onDelete, o
   footer?: React.ReactNode;
 }) {
   const file = useRef<HTMLInputElement>(null);
+  const labeler = typed.trim();
   const done = (g: GameRecord) => new Set(labels.filter(l => l.gameId === g.id && l.labeler === labeler).map(l => l.seq)).size;
   const sorted = [...games].sort((a, b) => (b.playedOn ?? '').localeCompare(a.playedOn ?? '') || (b.addedAt ?? '').localeCompare(a.addedAt ?? ''));
   // Log checks need the full review of each game, so they're worked out one game at a time after the list shows,
@@ -93,13 +94,18 @@ export function Library({ games, labels, labeler, onLabeler, onOpen, onDelete, o
       </SiteBar>
       <div className="card row gap wrap">
         <label className="row gap small">Labeler
-          <input className="text-input" value={labeler} onChange={e => onLabeler(e.target.value)} aria-label="Your labeler name" />
+          <input className="text-input" value={typed} onChange={e => onLabeler(e.target.value)} aria-label="Your labeler name" />
         </label>
         <span style={{ flex: 1 }} />
         <button className="btn small" onClick={onExport} disabled={!games.length}>Export</button>
         <button className="btn small" onClick={() => file.current?.click()}>Import</button>
         <input ref={file} type="file" accept="application/json,.json" hidden onChange={e => { const f = e.target.files?.[0]; if (f) onImport(f); e.target.value = ''; }} />
       </div>
+      {isClaudeLabeler(labeler) && (
+        <RotomSays mood="worried">
+          <p>Names starting with “claude” are kept for Claude's labels. Labeling as “{labeler}” would show Claude's labels as yours, and the engine's view of those turns with them. Pick your own name.</p>
+        </RotomSays>
+      )}
       {message && <RotomSays><p>{message}</p></RotomSays>}
       {accountBar}
       {signedIn && browserOnly > 0 && onAddBrowser && (

@@ -267,6 +267,8 @@ select, .text-input { font-size: 13.5px; padding: 6px 10px; border-radius: 0; bo
 .choice.mistake.on { background: var(--mistake); }
 .choice.unsure.on { background: var(--muted); }
 .small-field { font-size: 13.5px; }
+.claude-labels > summary { cursor: pointer; }
+.claude-labels[open] > summary { margin-bottom: 10px; }
 .compare { border-left-width: 6px; }
 .compare.agree { border-left-color: var(--best); }
 .compare.far { border-left-color: var(--mistake); }

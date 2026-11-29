@@ -6,6 +6,8 @@ import { AccountBar, SignIn } from './components/Account';
 import { tryAnalyze, type Analysis } from './engine/analyze';
 import { ENGINE_VERSION, type TurnReview } from './engine/policy';
 import { Mat } from './components/Mat';
+import { ClaudeLabels } from './components/ClaudeLabels';
+import type { ImportedLabel } from './engine/claudeExport';
 import { ReviewCard, MoveList, RevealedCards, PrizePanel, LabelBadge, HumanBadge, LabelCard, CompareCard, HandView, type LabelInput } from './components/Panels';
 import { Library } from './components/Library';
 import { RotomSays, Announce } from './components/Rotom';
@@ -165,7 +167,7 @@ function PasteScreen({ onAnalyze, onSave, libraryCount, initialLog, initialDeck,
  * The guided review: Summary, Key turns, one page per half-turn, then the full replay. A fixed bar at the bottom moves
  * between them. `initial` picks the first page: the summary, the replay, or a turn (by its half-turn number).
  */
-function GameScreen({ a, deck, initial, onSwap, onEditDeck, labelMode, onToggleLabel, labels, onSaveLabel, message, onDismiss, footer }: {
+function GameScreen({ a, deck, initial, onSwap, onEditDeck, labelMode, onToggleLabel, labels, onSaveLabel, message, onDismiss, footer, claude }: {
   a: Analysis; deck: string; initial: Start; onSwap: () => void; onEditDeck: () => void;
   /** The site footer, given this game's note about the card data. */
   footer: (note: React.ReactNode) => React.ReactNode;
@@ -173,6 +175,8 @@ function GameScreen({ a, deck, initial, onSwap, onEditDeck, labelMode, onToggleL
   message?: string; onDismiss: () => void;
   labelMode: boolean; onToggleLabel: () => void; labels: Map<number, LabelRecord>;
   onSaveLabel: (r: TurnReview, l: LabelInput) => void;
+  /** The Claude labeling card, shown on the summary page. */
+  claude?: React.ReactNode;
 }) {
   const curve = useMemo(() => winCurve(a), [a]);
   const topbar = useRef<HTMLElement>(null);
@@ -251,7 +255,10 @@ function GameScreen({ a, deck, initial, onSwap, onEditDeck, labelMode, onToggleL
         </RotomSays>
       )}
       {page.id === 'summary' && (
-        <SummaryPage a={a} curve={curve} mine={mineLuck} hidden={hidden} labeled={labels.size} onOpen={p => go(p.seq ? pageOfSeq(p.seq) : 2)} />
+        <>
+          <SummaryPage a={a} curve={curve} mine={mineLuck} hidden={hidden} labeled={labels.size} onOpen={p => go(p.seq ? pageOfSeq(p.seq) : 2)} />
+          {claude && <section className="page">{claude}</section>}
+        </>
       )}
       {page.id === 'keys' && <KeyTurnsPage a={a} items={keys} turns={turns} hidden={hidden} labeled={labels.size} onOpen={seq => go(pageOfSeq(seq))} />}
       {turn && (
@@ -415,7 +422,7 @@ function gameRecord(a: Analysis, log: string, deck: string, swap: boolean, sourc
 }
 
 function download(name: string, text: string) {
-  const url = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
+  const url = URL.createObjectURL(new Blob([text], { type: name.endsWith('.txt') ? 'text/plain' : 'application/json' }));
   const el = document.createElement('a');
   el.href = url; el.download = name; el.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
@@ -431,7 +438,9 @@ export default function App() {
   const [openDeck, setOpenDeck] = useState(false);
   // This browser's library. Signed in, the account's library (below) is shown instead, and this one is left as it is.
   const [local, setLocal] = useState(() => ({ games: loadGames(store), labels: loadLabels(store) }));
-  const [labeler, setLabeler] = useState(() => store.getItem(KEYS.labeler) || 'me');
+  // The box keeps what was typed; everything else uses the trimmed name.
+  const [labelerInput, setLabeler] = useState(() => store.getItem(KEYS.labeler) || 'me');
+  const labeler = labelerInput.trim() || 'me';
   const [labelMode, setLabelMode] = useState(false);
   const [startPage, setStartPage] = useState<Start>({ page: 'summary' });
   // A message belongs to the page it was left on ('*': whichever page is showing, for news from the account): moving to
@@ -530,10 +539,15 @@ export default function App() {
   useEffect(() => forgetSaved(games.map(g => g.id)), [games]);
 
   /** Every library change goes through here: update state, and save it to the account or to browser storage. */
-  const commit = (g: GameRecord[], l: LabelRecord[]) => {
+  /** Saves the library; returns why it couldn't, if it couldn't (that is also shown as the page's message). */
+  const commit = (g: GameRecord[], l: LabelRecord[]): string | undefined => {
     if (cloud && userId) {
       // Until the account's library has loaded, a change would be worked out against the wrong library.
-      if (account !== 'ready') { setMessage(account === 'error' ? "Your games didn't load, so changes can't be saved. Sign out and in again." : 'Your games are still loading. Try again in a moment.'); return; }
+      if (account !== 'ready') {
+        const err = account === 'error' ? "Your games didn't load, so changes can't be saved. Sign out and in again." : 'Your games are still loading. Try again in a moment.';
+        setMessage(err);
+        return err;
+      }
       const next = { uid: userId, games: g, labels: l };
       setRemote(next);
       saver.set(next);
@@ -542,6 +556,7 @@ export default function App() {
     setLocal({ games: g, labels: l });
     const err = saveAll(store, g, l);
     if (err) setMessage(err);
+    return err ?? undefined;
   };
   /** Copies the games (and labels) saved in this browser into the account. The browser keeps its copies. */
   const addBrowserGames = () => {
@@ -599,6 +614,18 @@ export default function App() {
     commit(g, upsertLabel(labels, rec));
   };
 
+  /** Saves Claude's labels for this game under their own labeler name, in one save (the game too, if it's new). Returns why it couldn't. */
+  const importLabels = (items: ImportedLabel[], name: string): string | undefined => {
+    if (!result || 'error' in result) return 'This game failed to load, so its labels can\'t be saved.';
+    const g = games.some(x => x.id === gameId) ? games : upsertGame(games, gameRecord(result, log, deck, swap, 'manual', chooseDate(pendingDate)));
+    const at = new Date().toISOString();
+    let l = labels;
+    for (const { review: r, input } of items) {
+      l = upsertLabel(l, { gameId, seq: r.seq, turn: r.turn, labeler: name, ...input, at, engine: { label: r.label, gap: r.gap, version: ENGINE_VERSION } });
+    }
+    return commit(g, l);
+  };
+
   const footer = (text?: React.ReactNode) => <SiteFooter note={text} signedIn={!!userId} />;
   const mb = (storageBytes(games, labels) / 1024 / 1024).toFixed(2);
 
@@ -612,11 +639,11 @@ export default function App() {
           return <SignIn onSend={email => sendSignInLink(c, email)} onGoogle={() => signInWithGoogle(c)} methods={signInMethods} onBack={() => navigate(PATHS.home)} footer={footer()} />;
         }
       case 'stats':
-        return <Stats games={games} labels={labels} onBack={() => navigate(PATHS.battlelogs)} onOpenTurn={(id, seq) => openGame(id, true, seq)} footer={footer()} />;
+        return <Stats games={games} labels={labels} labeler={labeler} onBack={() => navigate(PATHS.battlelogs)} onOpenTurn={(id, seq) => openGame(id, true, seq)} footer={footer()} />;
       case 'battlelogs':
         return (
           <Library
-            games={games} labels={labels} labeler={labeler} onLabeler={n => setLabeler(n.trim() ? n : 'me')}
+            games={games} labels={labels} labeler={labelerInput} onLabeler={n => setLabeler(n.trim() ? n : 'me')}
             message={message} bytes={storageBytes(games, labels)}
             accountBar={accountBar} signedIn={!!userId} browserOnly={browserOnly.length} onAddBrowser={addBrowserGames}
             onOpen={(id, label) => openGame(id, label)}
@@ -661,6 +688,10 @@ export default function App() {
               onEditDeck={() => { setOpenDeck(true); navigate(PATHS.home); }}
               labelMode={labelMode} onToggleLabel={() => setLabelMode(m => !m)} labels={labelsBySeq} onSaveLabel={saveLabel}
               message={message} onDismiss={() => setMessage(undefined)} footer={footer}
+              claude={
+                <ClaudeLabels a={result} gameId={gameId} onImport={importLabels} onDownload={download}
+                  existing={name => new Set(labels.filter(x => x.gameId === gameId && x.labeler === name).map(x => x.seq))} />
+              }
             />
           );
         }
