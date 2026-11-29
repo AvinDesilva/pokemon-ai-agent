@@ -365,8 +365,8 @@ Use a private browser window, so you start with no saved sign-in:
      the secret. To run the job from your own machine:
      `SUPABASE_URL=… SUPABASE_SECRET_KEY=… npx tsx scripts/pool-check.ts --dry-run`.
 
-     The job leaves alone a game an admin decided: one whose status an admin set through the site (part 5's queue),
-     which marks it `decided_by = 'admin'`. An admin hands it back by setting it to `pending`. The SQL Editor has no
+     The job leaves alone a game an admin decided: any change an admin makes to it through the site (the queue at
+     `/admin/pool`) marks it `decided_by = 'admin'`. **Hand back to the check** there (status `pending`) undoes that. The SQL Editor has no
      signed-in user, so there set both yourself: `update public.pool_games set status = 'approved', reason = '…',
      decided_by = 'admin' where id = '…';` (or `status = 'pending', decided_by = 'job'` to hand it back).
 

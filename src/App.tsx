@@ -6,6 +6,7 @@ import { answersBy, offerRecheck, progress, readGold } from './calibration';
 import { RECHECK_ODDS } from './engine/pool';
 import { CalibratePage } from './components/Calibrate';
 import { AdminPage } from './components/Admin';
+import { PoolQueuePage } from './components/PoolQueue';
 import { ShareCard } from './components/Share';
 import { fitForAccount, createSaver } from './sync';
 import { AccountBar, SignIn } from './components/Account';
@@ -536,6 +537,8 @@ export default function App() {
           <AdminPage c={cloud} userId={userId} admin={admin} id={route.id} games={games} labels={labels} labeler={labeler}
             libraryReady={account === 'ready'} footer={footer} />
         );
+      case 'pool':
+        return <PoolQueuePage c={cloud} userId={userId} admin={admin} id={route.id} footer={footer} />;
       case 'notfound':
         return <NotFound path={route.path} footer={footer()} />;
       default:

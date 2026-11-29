@@ -144,8 +144,9 @@ Guards enforced by the database:
     - `check_deck`, `check_turns`, `check_unrated`: what the last check read. A deck's Unrated share is across the
       whole pool, and reading a game takes up to a second or more, so the job can't re-read every game each hour.
       Only games checked under the current `ENGINE_VERSION` count.
-    - `decided_by` (`job` / `admin`), set by a trigger: an admin who sets a status through the API makes the game
-      theirs, and the job leaves it alone. Setting it back to `pending` hands it back.
+    - `decided_by` (`job` / `admin`), set by a trigger: any change an admin makes through the API makes the game
+      theirs (`20261129120300_admin_decides.sql`; at first only a change of status did), and the job leaves it alone.
+      Setting it back to `pending` hands it back.
   - **Tiers:** an answer is paired with every admin's gold label on that turn except the labeler's own. An admin who
     labeled gold is trusted for their own labels (`gold_kappa` null: theirs are the answers). Between the two
     thresholds a labeler keeps the tier they had. A labeler who loses trust has their approved games put back on hold
@@ -162,6 +163,9 @@ Guards enforced by the database:
     games (the longest unchecked first), 200 in all.
 
 ## 5. Admin page and fitting on the pool
+Status: the queue is built on branch `pool-queue` (`src/queue.ts`, `src/components/PoolQueue.tsx`, at `/admin/pool`).
+Tiers on the admin page, snapshots and the pool fit are not built yet.
+
 - **Route:** `/admin`. It's shown only when `is_admin()` returns true, and RLS is the real gate.
 - **The queue:** filter by status and reason, open a game read-only, approve or reject it with a note, and see every
   account's and model's tier.
