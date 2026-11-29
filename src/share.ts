@@ -2,7 +2,9 @@
 // PlayerOpp, its labels in the shape the database's share_pool_game takes, and the key the database files it under, so
 // a library game can be matched to its share. Pure, apart from the hash (Web Crypto), so tests run it in node.
 import { anonymiser, gameCardNames } from './engine/aiLabels';
-import { tryAnalyze, type Analysis } from './engine/analyze';
+import { REVIEW_FAILED, tryAnalyze, type Analysis } from './engine/analyze';
+import { logHealth } from './engine/health';
+import { CHECK, type GameReading } from './engine/pool';
 import { isAiLabeler, type HumanLabel, type LabelRecord } from './library';
 
 /** The two players' names in a pool log: the player who shares it, and their opponent. */
@@ -57,6 +59,22 @@ export function analyzePool(log: string, deck = ''): Analysis | { error: string 
     return { error: 'This log names players other than PlayerMe and PlayerOpp.' };
   }
   return b;
+}
+
+/**
+ * What the checker job needs from a pool game (src/engine/pool.ts decides from it): PlayerMe's deck and turns, how many
+ * the engine couldn't rate, and what in the log it couldn't read. An error says whether it is the log's fault (the game
+ * is rejected) or the engine's (it threw, so the game waits for a fix).
+ */
+export function readPoolGame(log: string, deck = ''): GameReading {
+  const a = analyzePool(log, deck);
+  if ('error' in a) return { error: a.error, engineFault: a.error.startsWith(REVIEW_FAILED) };
+  const h = logHealth(a);
+  const turns = new Map(a.reviews.map(r => [r.seq, r.turn]));
+  return {
+    deck: a.userDeck.slice(0, CHECK.deckChars), turns, unrated: Math.min(h.unrated.length, turns.size),
+    unread: h.unread.length, unknownCards: h.unknownCards.map(c => c.name),
+  };
 }
 
 /**

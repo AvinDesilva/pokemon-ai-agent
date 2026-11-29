@@ -1,0 +1,51 @@
+# The training pool's checker job (docs/training-pool-plan.md, part 4): every hour it sets labelers' tiers from their
+# calibration answers, and approves, holds or rejects shared games, re-running the engine on each one
+# (scripts/pool-check.ts). Run it by hand from the Actions tab, with "Dry run" ticked to see what it would do without
+# writing anything.
+#
+# Needs two repository secrets (Settings → Secrets and variables → Actions):
+#   SUPABASE_URL         https://<ref>.supabase.co (already set for the keep-alive)
+#   SUPABASE_SECRET_KEY  a secret key from the Supabase dashboard (Project Settings → API Keys → Secret keys). It
+#                        bypasses row-level security: only this workflow uses it, and it never goes in the site or .env.
+# The repo is public, so the run's log is too: the script prints only counts and the first characters of game ids.
+#
+# Scheduled workflows run from main only. GitHub switches them off in public repos after 60 days with no commits.
+name: Training pool check
+
+on:
+  schedule:
+    - cron: '41 * * * *' # hourly, at :41
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Dry run (read everything, write nothing)
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+# One run at a time: a run that's still going when the next is due finishes first.
+concurrency:
+  group: pool-check
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: Check the pool
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
+          DRY_RUN: ${{ inputs.dry_run || false }}
+        run: npx tsx scripts/pool-check.ts

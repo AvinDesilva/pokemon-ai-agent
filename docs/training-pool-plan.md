@@ -2,9 +2,11 @@
 
 Status: part 1 (the database) is live, merged in PR #19: `supabase/migrations/20261129120100_training_pool.sql`,
 checked by `supabase/tests/pool_rls.sql` (`scripts/check-pool-rls.sh`, and CI on changes to `supabase/`). Part 2
-(sharing) is live, merged in PR #21: `src/share.ts`, `src/components/Share.tsx`. Part 3 (calibration) is built on
-branch `calibration`: `src/calibration.ts`, `src/engine/pool.ts` (the tier thresholds), `src/components/Calibrate.tsx`
-and `src/components/Admin.tsx`. It needs no migration. Parts 4-5 are not built yet. It builds on the weight fit merged in PR #18 (`src/engine/tuning.ts`).
+(sharing) is live, merged in PR #21: `src/share.ts`, `src/components/Share.tsx`. Part 3 (calibration) is live, merged
+in PR #22: `src/calibration.ts`, `src/components/Calibrate.tsx` and `src/components/Admin.tsx`. Part 4 (the checker job)
+is built on branch `pool-check`: `src/engine/pool.ts`, `scripts/pool-check.ts`, `.github/workflows/pool-check.yml` and
+`supabase/migrations/20261129120200_pool_check.sql`. Part 5 is not built yet. It builds on the weight fit merged in PR
+#18 (`src/engine/tuning.ts`).
 
 Today the fit trusts one person, the owner of the library. To refine the engine that judges every player's games,
 games and labels from many players go into a shared, curated pool. The design combines three of the options:
@@ -137,6 +139,27 @@ Guards enforced by the database:
   3. After an `ENGINE_VERSION` change, re-check approved games too (`checked_version`).
 - **Safety:** each run is idempotent. A game's status changes only when the decision changes. Every decision is kept
   with its reason, so the admin page can show why.
+- **As built** (decided while building it, 2026-11-29):
+  - **A migration** (`20261129120200_pool_check.sql`) adds two things to `pool_games`:
+    - `check_deck`, `check_turns`, `check_unrated`: what the last check read. A deck's Unrated share is across the
+      whole pool, and reading a game takes up to a second or more, so the job can't re-read every game each hour.
+      Only games checked under the current `ENGINE_VERSION` count.
+    - `decided_by` (`job` / `admin`), set by a trigger: an admin who sets a status through the API makes the game
+      theirs, and the job leaves it alone. Setting it back to `pending` hands it back.
+  - **Tiers:** an answer is paired with every admin's gold label on that turn except the labeler's own. An admin who
+    labeled gold is trusted for their own labels (`gold_kappa` null: theirs are the answers). Between the two
+    thresholds a labeler keeps the tier they had. A labeler who loses trust has their approved games put back on hold
+    in the same run, and they're checked again from then on.
+  - **Every labeler on a game must be trusted** (the player and each AI model they shared), or the game is held, and
+    the reason names each one. A labeler whose labels all point at missing turns doesn't count.
+  - **Reused logs:** the first share of a log goes on to the other checks; later shares by other accounts are held.
+  - **Gold games** in the pool (the same `log_key` as a gold game, retired ones included) are held, not rejected,
+    so a game comes back if it leaves the gold set.
+  - **A log that breaks the engine** (it throws) is held, not rejected: that's the engine's fault.
+  - **Invalid labels:** none at all, a label or confidence outside the five labels and 1-3, a person label with a
+    model (or an AI label without one), or a label whose turn number isn't its move's turn in the log.
+  - **Order:** pending games first (oldest first), then approved games from an older engine version, then held
+    games (the longest unchecked first), 200 in all.
 
 ## 5. Admin page and fitting on the pool
 - **Route:** `/admin`. It's shown only when `is_admin()` returns true, and RLS is the real gate.
@@ -171,7 +194,8 @@ Guards enforced by the database:
 2. **Sharing (A):** consent, share, status chips, withdraw, the anonymiser change, and the privacy page.
 3. **Calibration (D):** gold set tools on the admin page, and the player's calibration page. No migration; the
    access checks cover the requests both pages send.
-4. **Checker job (C):** `pool.ts` with unit tests, the script, the workflow, and setup steps in `docs/hosting-aws.md`.
+4. **Checker job (C):** `pool.ts` with unit tests, the script, the workflow, a migration for the check counts and
+   admin decisions, and setup steps in `docs/hosting-aws.md`.
 5. **Admin queue and pool fit:** the queue, overrides, snapshots, and `tuning.ts` pool mode with its gold-set gate.
 
 ## Open points

@@ -7,7 +7,7 @@
 begin;
 
 create schema rls_test;
-grant usage on schema rls_test to anon, authenticated;
+grant usage on schema rls_test to anon, authenticated, service_role;
 
 -- Run a statement; true if it was refused, and then its effects are rolled back (the block is a savepoint). A
 -- statement that succeeds keeps its effects. Refused means no privilege or a row-level security policy (42501), a
@@ -42,7 +42,7 @@ returns jsonb language sql as $$
     'label', label, 'confidence', confidence, 'better_line', better_line, 'at', '2026-11-28T10:00:00Z')))
 $$;
 
-grant execute on all functions in schema rls_test to anon, authenticated;
+grant execute on all functions in schema rls_test to anon, authenticated, service_role;
 
 -- Act as a signed-in player (uid), or as anon (null). Only for the rest of the transaction.
 create function rls_test.act(uid uuid) returns void language plpgsql as $$
@@ -77,7 +77,7 @@ select rls_test.check(not public.is_admin(), 'a player is not an admin');
 select rls_test.check(rls_test.fails($q$insert into public.pool_games (log, consent_at, consent_version) values ('x', now(), 1)$q$), 'a player shares only through share_pool_game, not a plain insert');
 select public.share_pool_game(:alice_log, 1, '',
   rls_test.label(1, 'person', null, 'Good', 2) || rls_test.label(1, 'ai', 'claude', 'Best', 3, 'Attach first')) as g1 \gset
-select rls_test.check((select status = 'pending' and reason is null and checked_version is null from public.pool_games where id = :'g1'), 'a new shared game is pending');
+select rls_test.check((select status = 'pending' and reason is null and checked_version is null and check_turns is null and decided_by = 'job' from public.pool_games where id = :'g1'), 'a new shared game is pending, and the job''s to decide');
 select rls_test.check((select consent_at = now() from public.pool_games where id = :'g1'), 'the consent time is the server''s');
 select rls_test.check((select log_key = encode(sha256(convert_to(E'Turn # 1 - Player''s Turn\nPlayer drew (sv6-5_39) Pecharunt ex.\nPlayer ended their turn.', 'UTF8')), 'hex') from public.pool_games where id = :'g1'), 'log_key is the hash of the log with line endings normalised and both names blanked');
 select rls_test.check(rls_test.n(format('select * from public.pool_labels where pool_game_id = %L', :'g1')) = 2, 'a game is shared with its labels');
@@ -121,11 +121,28 @@ select rls_test.act('00000000-0000-0000-0000-0000000000ad');
 select rls_test.check(public.is_admin(), 'an admin is an admin');
 select rls_test.check(rls_test.n('select * from public.pool_games') = 3, 'an admin reads every shared game');
 update public.pool_games set status = 'held', reason = 'finish calibration' where id = :'g1';
-select rls_test.check((select status = 'held' from public.pool_games where id = :'g1'), 'an admin sets a status');
+select rls_test.check((select status = 'held' and decided_by = 'admin' from public.pool_games where id = :'g1'), 'an admin sets a status, and the game is then the admin''s decision');
+update public.pool_games set reason = 'look again later' where id = :'g1';
+select rls_test.check((select decided_by = 'admin' from public.pool_games where id = :'g1'), 'changing only the reason keeps it the admin''s decision');
+select rls_test.check(rls_test.fails(format($q$update public.pool_games set decided_by = 'job' where id = %L$q$, :'g1')), 'not even an admin sets who decided a game');
+select rls_test.check(rls_test.fails(format($q$update public.pool_games set check_turns = 3 where id = %L$q$, :'g1')), 'only the job writes a game''s check counts');
+update public.pool_games set status = 'pending', reason = null where id = :'g1';
+select rls_test.check((select decided_by = 'job' from public.pool_games where id = :'g1'), 'an admin hands a game back to the job by setting it to pending');
 select rls_test.check(rls_test.fails(format($q$update public.pool_games set log = 'changed' where id = %L$q$, :'g1')), 'not even an admin can change a shared log');
 select rls_test.check(rls_test.fails(format($q$update public.pool_games set log_key = 'x' where id = %L$q$, :'g1')), 'nobody can change a game''s key');
 select rls_test.check(rls_test.fails(format($q$update public.pool_games set consent_at = '2020-01-01' where id = %L$q$, :'g1')), 'nobody can change when consent was given');
 reset role;
+
+-- ---------- The checker job (the secret key: service_role, no signed-in user) ----------
+select set_config('request.jwt.claims', json_build_object('role', 'service_role')::text, true);
+set local role service_role;
+update public.pool_games set status = 'held', reason = 'its log is reused', checked_version = 8, checked_at = now(),
+  check_deck = 'Mega Absol ex', check_turns = 10, check_unrated = 1 where id = :'g3';
+select rls_test.check((select status = 'held' and decided_by = 'job' and check_turns = 10 from public.pool_games where id = :'g3'), 'the job sets a status and check counts, and the game stays the job''s');
+select rls_test.check(rls_test.fails(format($q$update public.pool_games set check_unrated = 11 where id = %L$q$, :'g3')), 'a game can''t have more Unrated turns than turns');
+select rls_test.check(rls_test.fails(format($q$update public.pool_games set log = 'changed' where id = %L$q$, :'g3')), 'not even the job can change a shared log');
+reset role;
+select set_config('request.jwt.claims', '', true);
 
 -- ---------- The gold set ----------
 select rls_test.act('00000000-0000-0000-0000-00000000000a');

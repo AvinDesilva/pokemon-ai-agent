@@ -350,6 +350,25 @@ Use a private browser window, so you start with no saved sign-in:
   3. A migration that's live is never edited: a change to the pool is a new migration. Before merging one, run the
      access checks locally: `supabase db start` (or `supabase db reset --local` after a change), then
      `scripts/check-pool-rls.sh`. They also run on every pull request that changes `supabase/`.
+  4. Switch on the checker job ([.github/workflows/pool-check.yml](../.github/workflows/pool-check.yml)), which
+     sets tiers and approves, holds or rejects shared games every hour. Its columns
+     (`20261129120200_pool_check.sql`) go live when its pull request merges. Then:
+     1. In the Supabase dashboard → Project Settings → **API Keys** → **Secret keys**, create a secret key named
+        `pool-check`. It bypasses row-level security: never put it in `.env.local`, Amplify or the site.
+     2. Add it as a repository secret named `SUPABASE_SECRET_KEY` (GitHub → Settings → Secrets and variables →
+        Actions). `SUPABASE_URL` is already there from the keep-alive.
+     3. Run it once by hand with **Dry run** ticked: Actions → **Training pool check** → **Run workflow**. The log
+        lists the tiers and what it would decide, and writes nothing. Then run it without Dry run, or wait for the
+        hour.
+
+     If the key leaks, delete it in the same dashboard page (that stops it at once), create a new one and update
+     the secret. To run the job from your own machine:
+     `SUPABASE_URL=… SUPABASE_SECRET_KEY=… npx tsx scripts/pool-check.ts --dry-run`.
+
+     The job leaves alone a game an admin decided: one whose status an admin set through the site (part 5's queue),
+     which marks it `decided_by = 'admin'`. An admin hands it back by setting it to `pending`. The SQL Editor has no
+     signed-in user, so there set both yourself: `update public.pool_games set status = 'approved', reason = '…',
+     decided_by = 'admin' where id = '…';` (or `status = 'pending', decided_by = 'job'` to hand it back).
 
   **Backups:** save the players' data now and then:
 
