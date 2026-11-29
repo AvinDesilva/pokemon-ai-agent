@@ -530,7 +530,6 @@ interface GenArgs {
   prizeCards?: string[];
 }
 
-/** Ways to spread fetched Energy: all on one Pokemon, or split between two. */
 /**
  * Ways to spread fetched Energy: all on one Pokemon, split between two, or "just enough": first the one Energy each
  * Ability needs (Darkness for each Munkidori without it), then what each attacker still lacks for its costliest attack
@@ -682,7 +681,7 @@ function counterVariants(me: SimSide, op: SimSide, k: Knowledge, stadium: Stadiu
  * made its Energy attachment.
  */
 function prizeChains(cv: CounterVariant, prizeCards: string[], k: Knowledge, stadium: Stadium, canAttack: boolean): CounterVariant[] {
-  if (cv.taken <= 0) return [];
+  if (cv.taken <= 0 || cv.taken >= cv.me.prizesLeft) return [];
   const out: CounterVariant[] = [];
   for (const e of new Set(prizeCards.filter(c => /energy$/i.test(c) && !trainer(c)))) {
     for (const m of mons(cv.me)) {
@@ -690,8 +689,10 @@ function prizeChains(cv: CounterVariant, prizeCards: string[], k: Knowledge, sta
       if (!need || energyType(e) !== need || cv.users.includes(m.uid) || m.energy.some(x => energyType(x) === need)) continue;
       const me2 = cloneSide(cv.me);
       mons(me2).find(x => x.uid === m.uid)!.energy.push(e);
+      me2.prizesLeft -= cv.taken; // a second Knock Out takes only what's left
       for (const v of counterVariants(me2, cv.op, k, stadium, canAttack, cv.users)) {
         if (!v.steps.length) continue;
+        v.me.prizesLeft += cv.taken; // the line's own Prize count is taken off once, when it's recorded
         out.push({
           me: v.me, op: v.op, taken: cv.taken + v.taken, target: v.target ?? cv.target, users: [...cv.users, ...v.users],
           steps: [...cv.steps, { text: `Attach ${e} (from the Prize card just taken) to ${m.name}` }, ...v.steps],
@@ -785,6 +786,11 @@ function generate({ start, user, opp, res, k, seq, ownTurn, canAttack, canSuppor
   const crispin = res.find(c => energySearchSupporter(c) && mayPlay(c));
   const kinds = [...new Set([...myEnergy, defaultEnergy])].filter(e => /^basic \w+ energy$/i.test(e)).slice(0, 2);
   const left = (uses: string[], c: string) => (resCount[c] ?? 0) - uses.filter(u => u === c).length;
+  /** Could this Pokemon attack now, or next turn after one more Energy of a kind the user plays? */
+  const soon = (m: Mon, side: SimSide) => {
+    const boost = boostedTypes(mons(side), stadium);
+    return !!pokemon(m.name)?.at.some(x => (x.d || exactCounterKO(x.t)) && [null, ...kinds].some(e => canPay(x.c, e ? [...m.energy, e] : m.energy, boost)));
+  };
 
   // Two lines that leave the same board: keep the one that spends fewer cards (attaching to Munkidori, not attaching to
   // Mega Audino ex and then moving it over with Energy Switch).
@@ -866,7 +872,8 @@ function generate({ start, user, opp, res, k, seq, ownTurn, canAttack, canSuppor
       const plan = [...steps0]; const hl: Highlight = { ...hl0 };
       const uses: string[] = [];
       const hand = countOf([...res, ...crHand]);
-      /** The line puts up a Pokemon worth more Prize cards than the one it replaces, which can't attack this turn or next. */
+      /** A switch that puts up a Pokemon worth more Prize cards than the one it replaces (from a Pokemon with no Special
+       *  Condition to escape); judged once the line's Energy is in place (see soon). */
       let exposed = false;
       if (cr) {
         uses.push(crispin!);
@@ -921,11 +928,8 @@ function generate({ start, user, opp, res, k, seq, ownTurn, canAttack, canSuppor
             plan.push({ text: `${supSwitch}: bring up ${newA.name}` }); uses.push(supSwitch);
           } else continue;
         }
+        exposed = prizeValue(newA.name) > prizeValue(me.active.name) && !me.active.status;
         me.active.status = undefined; me.active.lock = undefined; me.active.shield = undefined;
-        const boost = boostedTypes(mons(me), stadium);
-        const soon = !!pokemon(newA.name)?.at.some(x => (x.d || exactCounterKO(x.t))
-          && [null, ...kinds].some(e => canPay(x.c, e ? [...newA.energy, e] : newA.energy, boost)));
-        exposed = prizeValue(newA.name) > prizeValue(me.active.name) && !me.active.status && !soon;
         me.bench.splice(a, 1); me.bench.push(me.active); me.active = newA; newA.status = status;
       }
       if (g !== null) {
@@ -963,10 +967,11 @@ function generate({ start, user, opp, res, k, seq, ownTurn, canAttack, canSuppor
       // Energy Switch and friends ("Move a Basic Energy from 1 of your Pokémon to another of your Pokémon"): onto the
       // Active, or onto a Pokemon whose attack or Ability that Energy switches on or goes toward. One Energy per card; with two cards, two
       // Energy from the same Pokemon to the same one.
-      type EnergyMove = { from: number; to: number; e: string; n: number };
+      // Each card moves its own count (Energy Switch 1, Poppy up to 2); two single-Energy cards can move 2 together. A
+      // Supporter (Poppy) needs the turn's Supporter. Up to 6 moves that switch something on, and 4 onto the Active.
+      type EnergyMove = { from: number; to: number; e: string; n: number; cards: string[] };
       const moveOpts: (EnergyMove | null)[] = [null];
       if (moveCards.length) {
-        const movable = (e: string) => !moveEnergy(moveCards[0])!.basicOnly || /^basic /i.test(e);
         const boost = boostedTypes(mons(me), stadium);
         const switchesOn = (r: Mon, e: string) => {
           const need = counterMove(r.name)?.needType;
@@ -975,26 +980,34 @@ function generate({ start, user, opp, res, k, seq, ownTurn, canAttack, canSuppor
           // a Kaleidowaltz.
           return !!pokemon(r.name)?.at.some(x => (x.d || exactCounterKO(x.t)) && !canPay(x.c, r.energy, boost) && (canPay(x.c, [...r.energy, e], boost) || x.c.includes(energyType(e))));
         };
-        const opts: EnergyMove[] = [];
-        for (const r of mons(me)) for (const d of mons(me)) {
-          if (d.uid === r.uid) continue;
-          for (const e of new Set(d.energy.filter(movable))) {
-            if (r.uid !== me.active?.uid && !switchesOn(r, e)) continue;
-            opts.push({ from: d.uid, to: r.uid, e, n: 1 });
-            if (moveCards.length >= 2 && d.energy.filter(x => x === e).length >= 2) opts.push({ from: d.uid, to: r.uid, e, n: 2 });
+        const cardSets: string[][] = [...new Set(moveCards)].map(c => [c]);
+        const single = moveCards.filter(c => moveEnergy(c)!.count === 1 && !isSupporter(c));
+        if (single.length >= 2) cardSets.push(single.slice(0, 2));
+        const onOther: EnergyMove[] = []; const onActive: EnergyMove[] = [];
+        for (const cards of cardSets) {
+          if (cards.some(c => isSupporter(c) && (!mayPlay(c) || uses.some(isSupporter)))) continue;
+          const most = cards.reduce((n, c) => n + moveEnergy(c)!.count, 0);
+          const movable = (e: string) => cards.every(c => !moveEnergy(c)!.basicOnly || /^basic /i.test(e));
+          for (const r of mons(me)) for (const d of mons(me)) {
+            if (d.uid === r.uid) continue;
+            for (const e of new Set(d.energy.filter(movable))) {
+              const toActive = r.uid === me.active?.uid;
+              if (!toActive && !switchesOn(r, e)) continue;
+              for (let n = cards.length; n <= Math.min(most, d.energy.filter(x => x === e).length); n++) (toActive ? onActive : onOther).push({ from: d.uid, to: r.uid, e, n, cards });
+            }
           }
         }
-        // Moves that switch something on first, then the rest onto the Active.
-        opts.sort((x, y) => +(y.to !== me.active?.uid) - +(x.to !== me.active?.uid));
-        moveOpts.push(...opts.slice(0, 8));
+        moveOpts.push(...onOther.slice(0, 6), ...onActive.slice(0, 4));
       }
       for (const base of bases) for (const mv of moveOpts) {
         const me2 = cloneSide(base.me); const plan2 = [...base.plan]; const uses2 = [...uses];
         if (mv) {
           const d = mons(me2).find(x => x.uid === mv.from); const r = mons(me2).find(x => x.uid === mv.to);
           if (!d || !r || d.energy.filter(x => x === mv.e).length < mv.n) continue;
-          for (let i = 0; i < mv.n; i++) { d.energy.splice(d.energy.indexOf(mv.e), 1); r.energy.push(mv.e); uses2.push(moveCards[i]); }
-          plan2.push({ text: `${moveCards[0]}${mv.n > 1 ? ` ×${mv.n}` : ''}: move ${mv.n > 1 ? `${mv.n} ${mv.e}` : mv.e} from ${d.name} to ${d.name === r.name ? 'the other ' : ''}${r.name}` });
+          for (let i = 0; i < mv.n; i++) { d.energy.splice(d.energy.indexOf(mv.e), 1); r.energy.push(mv.e); }
+          uses2.push(...mv.cards);
+          const by = mv.cards.length > 1 && mv.cards.every(c => c === mv.cards[0]) ? `${mv.cards[0]} ×${mv.cards.length}` : mv.cards.join(' + ');
+          plan2.push({ text: `${by}: move ${mv.n > 1 ? `${mv.n} ${mv.e}` : mv.e} from ${d.name} to ${d.name === r.name ? 'the other ' : ''}${r.name}` });
         }
 
         // Option 1: the best damaging attack, after any damage-counter moves (Adrena-Brain), healing Items, a Tool on the
@@ -1003,6 +1016,8 @@ function generate({ start, user, opp, res, k, seq, ownTurn, canAttack, canSuppor
         if (prizeCards.length && !at) cvs.push(...cvs.flatMap(cv => prizeChains(cv, prizeCards, k, stadium, canAttack)));
         for (const cv of cvs) {
           const me3 = cv.me; const op2 = cv.op; const hl2 = { ...hl }; const plan3 = [...plan2, ...cv.steps]; const uses3 = [...uses2];
+          // Their Active Knocked Out by damage counters: they put a new one up before the attack (and before any boost is chosen).
+          if (!op2.active && me3.prizesLeft - cv.taken > 0.01) oppPromote(k, me3, op2, stadium, []);
           if (cv.target) hl2.target = cv.target;
           const heal = healCard && healItem(healCard)!;
           if (heal && me3.active && me3.active.damage > 0 && energyUnits(me3.active.energy, boostedTypes(mons(me3), stadium)) >= heal.minEnergy) {
@@ -1022,8 +1037,6 @@ function generate({ start, user, opp, res, k, seq, ownTurn, canAttack, canSuppor
             const turn = tb ? [turnBoost(tb)!] : [];
             if (tb) { uses4.push(tb); plan4.push({ text: `${tb}: attacks do ${turn[0].amount} more damage this turn${BOOST_VS[turn[0].vs]}` }); }
             let koP = 0; let taken = cv.taken; let claw = false; let ret: 'must' | 'may' | null = null;
-            // Their Active Knocked Out by damage counters: they put a new one up before the attack.
-            if (!op4.active && me4.prizesLeft - taken > 0.01) oppPromote(k, me4, op4, stadium, turn);
             const first = canAttack ? strike(k, me4, op4, stadium, turn, taken, seq) : null;
             if (!tb && first && first.koP >= 0.9) koWithout = true;
             if (first) {
@@ -1042,7 +1055,7 @@ function generate({ start, user, opp, res, k, seq, ownTurn, canAttack, canSuppor
             } else if (tb) continue; // a boost with no attack does nothing
             if (!(g === null || first || cv.steps.length)) continue;
             // Not attacking, so the switch gains nothing: don't hand them a bigger Prize to take.
-            if (exposed && !first) continue;
+            if (exposed && !first && me4.active && !soon(me4.active, me4)) continue;
             // Tuck Tail: the attacker goes back to the hand with its cards, and a Benched Pokemon moves up.
             if (ret && me4.active && me4.bench.length) {
               for (let i = 0; i < me4.bench.length; i++) {
@@ -1193,13 +1206,14 @@ function withDisruption(c: Candidate, d: Disruption, opp: Side, before: number, 
 
 /**
  * Cards that may still be in the user's deck at the start of a turn: their deck list (or, without one, every card of
- * theirs the game showed: a player knows their own list) less what they can see outside the deck then. Prize cards
- * can't be told apart from the deck, so a card here may be prized.
+ * theirs the game showed: a player knows their own list) less what they can see outside the deck then, and less the
+ * cards that reach their hand later in the turn (`gotLater`). Prize cards can't be told apart from the deck, so a card
+ * here may be prized.
  */
-function deckPool(deck: DeckEntry[], seenEnd: Record<string, number>, start: Side, stadium: Snapshot['stadium'], hiddenStart: string[]): Record<string, number> {
+function deckPool(deck: DeckEntry[], seenEnd: Record<string, number>, start: Side, stadium: Snapshot['stadium'], hiddenStart: string[], gotLater: string[]): Record<string, number> {
   const total: Record<string, number> = deck.length ? Object.fromEntries(deck.map(d => [d.name, d.count])) : { ...seenEnd };
   const vis = visibleCounts(start, stadium);
-  for (const c of hiddenStart) vis[c] = (vis[c] ?? 0) + 1;
+  for (const c of [...hiddenStart, ...gotLater]) vis[c] = (vis[c] ?? 0) + 1;
   const out: Record<string, number> = {};
   for (const [c, n] of Object.entries(total)) if (n - (vis[c] ?? 0) > 0) out[c] = n - (vis[c] ?? 0);
   return out;
@@ -1343,7 +1357,8 @@ export function reviewGame(parsed: ParsedLog, snaps: Snapshot[], k: Knowledge, u
     // Search cards (Team Rocket's Transceiver, Team Rocket's Petrel): lines that search the deck for a card the engine can
     // use, then use it. Only lines that do use what they found are kept.
     if (res.some(c => tutor(c))) {
-      const pool = deckPool(deck, snaps[snaps.length - 1].sides[user].seen, start.sides[user], start.stadium, hidden[startEvent + 1] ?? []);
+      const startHand = [...start.sides[user].handKnown, ...(hidden[startEvent + 1] ?? [])];
+      const pool = deckPool(deck, snaps[snaps.length - 1].sides[user].seen, start.sides[user], start.stadium, hidden[startEvent + 1] ?? [], without(res, startHand));
       const oppBench = start.sides[opp].bench.length > 0;
       const wanted = (c: string) => {
         if (isGust(c)) return !first && oppBench ? 6 : 0;
@@ -1362,7 +1377,7 @@ export function reviewGame(parsed: ParsedLog, snaps: Snapshot[], k: Knowledge, u
         const givesUp = needsSupporter && without(playedSupporters, v.uses).length > 0;
         // Spending the Supporter on the search (or on what it found) gives up the one the user played, and what that found.
         const args = needsSupporter
-          ? { res: without(v.res, [...without(playedSupporters, v.uses), ...viaSupporter]), supporterGust: !v.supporter, supporterFree: !v.supporter, canSupporter: !v.supporter, played: [] }
+          ? { res: without(v.res, [...without(playedSupporters, v.uses), ...without(viaSupporter, v.uses.flatMap(t => (tutorFound.get(t) ?? []).slice(0, 1)))]), supporterGust: !v.supporter, supporterFree: !v.supporter, canSupporter: !v.supporter, played: [] }
           : { res: v.res, supporterGust: !playedSupporters.length || playedSupporters.some(isGust), supporterFree: !playedSupporters.length, played: playedSupporters };
         for (const c of generate({ ...gen, ...args })) {
           if (!c.uses.includes(v.target) || (givesUp && c.board.prizesTaken <= taken)) continue;
@@ -1425,6 +1440,7 @@ export function reviewGame(parsed: ParsedLog, snaps: Snapshot[], k: Knowledge, u
     }
     // A hand-disruption Item shuffled away by the user's own "shuffle your hand into your deck" Supporter (Lillie's
     // Determination) could have been played first: Items don't use up the Supporter.
+    const shuffledAway = new Set<string>();
     for (const e of evs.slice(startEvent + 1, endEvent + 1)) {
       if (e.kind !== 'playTrainer' || e.player !== user || !e.card || !/shuffle your hand into your deck/i.test(trainer(e.card)?.t ?? '')) continue;
       const held = [...snaps[e.idx].sides[user].handKnown, ...(hidden[e.idx] ?? [])];
@@ -1433,10 +1449,12 @@ export function reviewGame(parsed: ParsedLog, snaps: Snapshot[], k: Knowledge, u
         if (!d || trainer(c)?.k !== 'Item') continue;
         if ((d.maxOppPrizes !== undefined && oppStart.prizesLeft > d.maxOppPrizes) || (d.needKoLastTurn && !koLastTurn)) continue;
         notes.push(`${e.card} shuffled ${c} back into your deck. Playing ${c} first would have cost nothing.`);
+        shuffledAway.add(c);
       }
       break;
     }
     for (const c of unusedDisruption(res, used, start.sides[opp].prizesLeft)) {
+      if (shuffledAway.has(c)) continue;
       notes.push(`You had ${c} available. The engine doesn't score hand disruption, so weigh it yourself.`);
     }
     const unrated = label === 'Unrated';

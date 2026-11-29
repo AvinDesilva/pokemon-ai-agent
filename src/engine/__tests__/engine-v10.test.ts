@@ -188,3 +188,33 @@ PlayerMe ended their turn.
   const t2 = a.reviews.find(r => r.turn === 2)!;
   expect(t2.notes).toContain("Lillie's Determination shuffled Special Red Card back into your deck. Playing Special Red Card first would have cost nothing.");
 });
+
+it('never chains a second Adrena-Brain Knock Out past the Prize cards left', () => {
+  const start = snap(
+    side('me', mon('Mega Absol ex', [D, D, P], 90), [mon('Munkidori', [D, D]), mon('Latias ex')], { prizesLeft: 1 }),
+    side('opp', mon('Mega Kangaskhan ex'), [mon('Snorunt', [], 50), mon('Froakie', [W_], 50)]),
+  );
+  const cands = gen(start, ['Munkidori'], { prizeCards: [D] });
+  expect(cands.some(c => /Prize card just taken/.test(planText(c)))).toBe(false);
+  expect(Math.max(...cands.map(c => c.board.prizesTaken))).toBeLessThanOrEqual(1);
+});
+
+it('still switches out of a Special Condition into a bigger, unready Pokemon', () => {
+  const start = snap(
+    side('me', mon('Munkidori', [], 0, { status: 'Confused' }), [mon('Mega Absol ex')]),
+    side('opp', mon('Mega Kangaskhan ex')),
+  );
+  expect(gen(start, ['Switch']).some(c => /Switch: bring up Mega Absol ex/.test(planText(c)))).toBe(true);
+});
+
+it('moves up to 2 Energy with Poppy, using the Supporter', () => {
+  const start = snap(
+    side('me', mon('Mega Absol ex'), [mon('Munkidori', [D, D])]),
+    side('opp', mon('Mega Kangaskhan ex', [], 100)),
+  );
+  const cands = gen(start, ['Poppy', "Boss's Orders"]);
+  const two = cands.find(c => /^Poppy: move 2 Basic Darkness Energy from Munkidori to Mega Absol ex/.test(planText(c)));
+  expect(two, cands.map(planText).join('\n')).toBeDefined();
+  // Poppy and Boss's Orders are both Supporters: never in one line.
+  expect(cands.some(c => /Poppy/.test(planText(c)) && /Boss's Orders/.test(planText(c)))).toBe(false);
+});
