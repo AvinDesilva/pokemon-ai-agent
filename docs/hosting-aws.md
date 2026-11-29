@@ -303,6 +303,18 @@ Use a private browser window, so you start with no saved sign-in:
 - **Rollback:** Amplify → the branch → pick an earlier deployment → **Redeploy this version**.
 - **Branch previews:** Amplify can give every branch its own URL, but sign-in won't work on those until each URL is
   added to Supabase's redirect list. Leave previews off for now.
+- **Database changes go live when they merge.** The Supabase GitHub integration (the **Supabase Preview** check on
+  pull requests) applies every new file in `supabase/migrations/` to the live database as soon as its pull request
+  merges to `main`. There's no separate step, and nothing to stop it once merged, so treat merging a migration as
+  deploying it:
+  - Read a migration before merging it, above all one that drops or rewrites tables, columns or rows.
+  - Never edit a migration that's already live: the live database won't run it again. Add a new one instead.
+  - Run the access checks locally first if it touches the training pool (below). CI runs them too.
+  - A new migration's version (the number in its file name) must be later than every one already applied, or it is
+    refused. `supabase migration new <name>` picks the current time, which is right, unless an existing file has a
+    later, future-dated version.
+  - To see what's applied: `supabase migration list` (local and live, side by side). A manual `supabase db push` after
+    a merge says "Remote database is up to date", which is expected.
 - **Supabase free plan:** Free projects pause after about 7 days of low database activity, and have no automatic
   backups. [.github/workflows/supabase-keep-alive.yml](../.github/workflows/supabase-keep-alive.yml) calls the
   database once a day to keep it awake; if a run fails, GitHub emails you, and a paused project comes back with
@@ -310,8 +322,8 @@ Use a private browser window, so you start with no saved sign-in:
   players rely on the site.
 
   To switch the keep-alive on (once):
-  1. Add the function it calls to the live database: `supabase db push`. The list it shows should be only
-     `20261129120000_keep_alive.sql`; if there's anything else, answer no and find out why.
+  1. Its function (`20261129120000_keep_alive.sql`) is already on the live database: it went live with its pull
+     request.
   2. Add two repository secrets (GitHub → Settings → Secrets and variables → Actions), named `SUPABASE_URL` and
      `SUPABASE_PUBLISHABLE_KEY`, with the values of `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` from
      `.env.local`. Never the secret key.
@@ -321,9 +333,9 @@ Use a private browser window, so you start with no saved sign-in:
   GitHub switches off scheduled workflows in public repos after 60 days with no commits, and emails you when it does;
   switch it back on from the Actions tab.
 
-  **The training pool** (docs/training-pool-plan.md), once it's on `main`:
-  1. Add its tables to the live database: `supabase db push`. The list it shows should be only
-     `20261129120100_training_pool.sql`; if there's anything else, answer no and find out why.
+  **The training pool** (docs/training-pool-plan.md):
+  1. Its tables (`20261129120100_training_pool.sql`) went live when PR #19 merged. `supabase migration list` shows
+     it under both Local and Remote.
   2. Make yourself an admin. In the Supabase dashboard → SQL Editor, run (with your sign-in email):
 
      ```sql
@@ -335,7 +347,8 @@ Use a private browser window, so you start with no saved sign-in:
      answer key would go with it): first move its gold labels to another admin with
      `update public.gold_labels set labeled_by = '<other admin>' where labeled_by = '…';`. To take a gold game out of
      calibration, set `active = false`; one that players have answered can't be deleted.
-  3. Before changing a migration that touches the pool, run the access checks locally: `supabase db start`, then
+  3. A migration that's live is never edited: a change to the pool is a new migration. Before merging one, run the
+     access checks locally: `supabase db start` (or `supabase db reset --local` after a change), then
      `scripts/check-pool-rls.sh`. They also run on every pull request that changes `supabase/`.
 
   **Backups:** save the players' data now and then:
