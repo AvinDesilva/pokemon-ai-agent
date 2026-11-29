@@ -58,7 +58,8 @@ it('critiques the Kaleidowaltz game (realLog1)', () => {
   // Look-ahead: the Darkness Energy should go to Audino so it can Knock Out Ogerpon next turn.
   const t2 = a.reviews[1];
   expect(t2.plan.map(p => p.text).join(' > ')).toMatch(/Attach Basic Darkness Energy to Mega Audino ex/);
-  expect(t2.reason).toMatch(/Mega Audino ex can then Knock Out/);
+  // Since version 10 it also finds Petrel for Energy Switch, so Mega Audino ex can Knock Out Meowth ex this turn.
+  expect(t2.plan.map(p => p.text).join(' > ')).toMatch(/Team Rocket's Petrel: search your deck for Energy Switch > .*Ear Force for \d+ on Meowth ex, Knocking it Out/);
   // With them on 3 Prizes, leaving a Mega in the Active hands them the game; a 1-Prize Munkidori should take the hit.
   expect(t4.reason).toMatch(/win the game/);
   expect(t4.plan.map(p => p.text).join(' > ')).toMatch(/Retreat Mega Audino ex for Munkidori/);

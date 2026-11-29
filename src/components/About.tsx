@@ -3,7 +3,7 @@
 // stays true when the engine changes.
 import { useMemo, type ReactNode } from 'react';
 import { analyze } from '../engine/analyze';
-import { ACCURACY_SCALE, ENGINE_VERSION, LABEL_GAPS, LOOK, W, accuracyFor, labelFor, type Label } from '../engine/policy';
+import { ACCURACY_SCALE, ENGINE_VERSION, LABEL_GAPS, LOOK, READY_FULL_DAMAGE, READY_MAX, TERM_LABEL, W, accuracyFor, labelFor, type Label } from '../engine/policy';
 import { WIN_WEIGHTS } from '../engine/summary';
 import { DEMO_LOG, DEMO_DECKLIST } from '../sample/demoGame';
 import { linkProps } from '../router';
@@ -95,10 +95,10 @@ function SearchFan() {
 function Weights() {
   const rows: { name: string; pts: number; per: string }[] = [
     { name: 'Prize cards taken this turn', pts: W.prizes, per: 'each' },
-    { name: 'Attackers ready for next turn', pts: W.readyNext, per: 'each, up to 2' },
+    { name: 'Attackers ready for next turn (and Abilities their Energy switches on)', pts: W.readyNext, per: `each hitting for ${READY_FULL_DAMAGE}+ (less for weaker attacks; half for an Ability), up to ${READY_MAX}` },
     { name: 'Damage on their Pokémon', pts: W.pressure, per: 'per Prize card it is worth, by how close to a Knock Out' },
     { name: 'Evolutions in play', pts: W.evolution, per: 'each stage' },
-    { name: 'Energy in play', pts: W.energy, per: 'each' },
+    { name: TERM_LABEL.energy, pts: W.energy, per: 'each, up to what its Pokémon can use' },
     { name: 'Benched Pokémon', pts: W.bench, per: 'each, up to 4' },
     { name: 'Prize cards they could take back', pts: W.exposure, per: 'each, by the odds they can' },
   ];

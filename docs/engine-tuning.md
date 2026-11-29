@@ -1,9 +1,15 @@
 # Refining the engine from labeled turns (Phase 5)
 
 The engine scores each line of a turn as the sum of ten terms (Prizes this turn, Winning now, Their next attack, Your
-next attack, Risk after that, Attackers ready, Damage on board, Evolutions, Bench, Energy in play). The weights behind
+next attack, Risk after that, Attackers ready, Damage on board, Evolutions, Bench, Energy that does something). The weights behind
 those terms (`W` in `src/engine/policy.ts`) were set by hand. It labels a turn by the **gap** between its best line and
 the line you played (`LABEL_GAPS`: Best up to 15 points, Good up to 60, Inaccuracy up to 150, Mistake beyond).
+
+Since ENGINE_VERSION 10 two terms measure something narrower than their names once did: **Energy** counts only Energy
+its Pokémon can use (up to its costliest attack, or its evolutions', or the one Energy its Ability needs), and
+**Attackers ready** weighs each Pokémon by how hard its attack hits (full at 120 damage or a Knock Out by effect; half
+for an Energy-fetching attack or a switched-on Ability), up to 3. A line that wins scores only the win and its Prizes.
+Labels made with earlier versions are compared against the engine they were made with, so refit on version 10 turns.
 
 A labeled turn says how big that gap should have been. Hundreds of them say which terms the engine over- or
 under-values. The fit in `src/engine/tuning.ts` turns that into a proposal for new weights. It runs from **Stats →

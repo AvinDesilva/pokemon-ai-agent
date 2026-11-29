@@ -75,7 +75,7 @@ it('refuses what the database would refuse', () => {
   const s = prepareShare(a, { log: named, deck: '' }, [label(r.seq, 'me', { betterLine: 'é'.repeat(900) })], 'me', []);
   if ('error' in s) throw new Error(s.error);
   expect(s.labels[0].better_line).toHaveLength(POOL_LIMITS.betterLineChars);
-});
+}, 15_000); // prepareShare analyses the game on each of its five calls (about 1 s each since ENGINE_VERSION 10)
 
 it('refuses a log in which a third name acts', () => {
   const extra = named.replace(/\nMew drew a card\./, '\nGary drew a card.');

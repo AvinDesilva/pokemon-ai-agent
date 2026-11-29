@@ -83,6 +83,18 @@ export function attackShield(text: string | undefined): { effects: boolean } | n
 }
 
 /**
+ * A Trainer that searches the deck for one Trainer card and puts it in the hand: Team Rocket's Petrel ("a Trainer card"),
+ * Team Rocket's Transceiver ("a Supporter card that has \"Team Rocket\" in its name"). find: the kind it finds; named:
+ * text the found card's name must have.
+ */
+export function tutor(card: string): { find: 'Trainer' | 'Supporter' | 'Item' | 'Pokémon Tool'; named?: string } | null {
+  const m = (trainer(card)?.t ?? '').match(/^Search your deck for an? (Trainer|Supporter|Item|Pok[eé]mon Tool) card(?: that has "(.+?)" in its name)?, reveal it, and put it into your hand/i);
+  if (!m) return null;
+  const find = /^pok/i.test(m[1]) ? 'Pokémon Tool' : (m[1][0].toUpperCase() + m[1].slice(1).toLowerCase()) as 'Trainer' | 'Supporter' | 'Item';
+  return { find, named: m[2] };
+}
+
+/**
  * "During your next turn, this Pokémon can't use <attack> / can't use attacks / can't attack" (Mega Brave, Eon Blade).
  * `attack` names the one attack it locks; without it, every attack is locked. Only as a sentence of its own: a lock that
  * hangs on a condition ("Flip a coin. If tails, during your next turn ...") isn't treated as certain.
