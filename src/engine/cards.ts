@@ -120,6 +120,25 @@ export function isMoveName(name: string): boolean {
   return moves.has(name.toLowerCase());
 }
 
+let evoCosts: Map<string, number> | undefined;
+/**
+ * The most Energy any attack of a Pokemon that evolves from this one costs (through Stage 2): Energy on a Riolu is for the
+ * Mega Lucario ex it becomes. 0 when nothing in the data evolves from it.
+ */
+export function evolutionCost(name: string): number {
+  if (!evoCosts) {
+    const kids = new Map<string, { key: string; cost: number }[]>();
+    for (const c of DB.cards) {
+      if (c.s !== 'P' || !c.ef) continue;
+      const k = nameKey(c.ef);
+      kids.set(k, [...(kids.get(k) ?? []), { key: nameKey(c.n), cost: Math.max(0, ...c.at.map(a => a.c.length)) }]);
+    }
+    const walk = (k: string, depth: number): number => depth > 2 ? 0 : Math.max(0, ...(kids.get(k) ?? []).map(x => Math.max(x.cost, walk(x.key, depth + 1))));
+    evoCosts = new Map([...kids.keys()].map(k => [k, walk(k, 1)]));
+  }
+  return evoCosts.get(nameKey(name)) ?? 0;
+}
+
 export function lookup(name: string, ids: CardIds = scope): Card | undefined {
   const key = nameKey(name);
   const id = ids[key];

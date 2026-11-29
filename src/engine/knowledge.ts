@@ -107,7 +107,12 @@ export function koChance(k: Knowledge, mon: Mon, dmg: number): number {
 export interface AttackCtx {
   defender?: Mon; myBench?: number; oppBench?: number; myBoost?: TypeLetter[]; oppBoost?: TypeLetter[]; attackerTaken?: number; defenderTaken?: number;
   turn?: DamageBoost[]; twice?: boolean; benched?: boolean; snipeOnly?: boolean; when?: 'now' | 'next';
+  /** The attacker's side's Benched Pokemon, whose attacks an Ability may lend it (Mew ex's Memory Helix). */
+  lenders?: Mon[];
 }
+
+/** "This Pokémon can use the attacks of any of your Benched Pokémon" (Mew ex's Memory Helix). */
+const borrowsBenchAttacks = (c: PokemonCard) => !!c.ab?.some(x => /can use the attacks of any of your Benched Pok[eé]mon/i.test(x.t));
 
 /** Is this attack locked for the turn in question ("During your next turn, this Pokémon can't use Mega Brave")? */
 export function locked(mon: Mon, attack: string, when: 'now' | 'next' = 'now'): boolean {
@@ -185,7 +190,9 @@ export function bestAttack(k: Knowledge, mon: Mon, ctx: AttackCtx = {}): Planned
   const c = pokemon(mon.name);
   let best: PlannedAttack | null = null;
   if (c) {
-    for (const a of c.at) {
+    // Its own attacks, and its Benched Pokemon's when an Ability lends them (still paid with its own Energy).
+    const lent = borrowsBenchAttacks(c) ? (ctx.lenders ?? []).filter(l => l.uid !== mon.uid).flatMap(l => pokemon(l.name)?.at ?? []) : [];
+    for (const a of [...c.at, ...lent]) {
       if (!canPay(a.c, mon.energy, ctx.myBoost) || locked(mon, a.n, ctx.when)) continue;
       const sn = !a.d ? snipeAttack(a.t) : null;
       if (sn) {

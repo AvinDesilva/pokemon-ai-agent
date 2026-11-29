@@ -38,14 +38,15 @@ export function analyze(log: string, decklist: string, swap = false): Analysis |
     const snaps = replay(parsed);
     const k = buildKnowledge(parsed, snaps);
     const last = snaps[snaps.length - 1];
-    const reviews = reviewGame(parsed, snaps, k, user, opponent);
+    const deck = decklist.trim() ? parseDecklist(decklist) : [];
+    const reviews = reviewGame(parsed, snaps, k, user, opponent, deck);
     const rated = reviews.flatMap(r => (r.accuracy === null ? [] : [r.accuracy]));
     const accuracy = rated.length ? Math.round(rated.reduce((a, x) => a + x, 0) / rated.length) : null;
     return {
       parsed, snaps, k, user, opponent, confidence: det.confidence,
       userDeck: archetype(parsed, k, user, last.sides[user].seen),
       oppDeck: archetype(parsed, k, opponent, last.sides[opponent].seen),
-      reviews, hidden: inferHiddenHand(parsed, snaps, user), searches: deckSearchEvents(parsed, user), deck: decklist.trim() ? parseDecklist(decklist) : [],
+      reviews, hidden: inferHiddenHand(parsed, snaps, user), searches: deckSearchEvents(parsed, user), deck,
       accuracy, winner: last.winner, firstPlayer: firstPlayer(parsed),
     };
   });

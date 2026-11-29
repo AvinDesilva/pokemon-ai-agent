@@ -116,5 +116,8 @@ it("doesn't list the user's own line again as one of the engine's", () => {
   const a = run(readFileSync(new URL('../../sample/realLog2.txt', import.meta.url), 'utf8'));
   const t1 = a.reviews.find(r => r.turn === 1)!;
   expect(t1.alternatives.length).toBeGreaterThan(0);
-  expect(t1.alternatives.some(x => x.score === t1.actualScore)).toBe(false);
+  // The user benched Pecharunt ex and put the Darkness Energy on Munkidori. (Another board can tie it on score: Darkness on
+  // Pecharunt ex readies an attacker as Darkness on Munkidori switches Adrena-Brain on.)
+  const own = /^Bench Pecharunt ex > Attach Basic Darkness Energy to Munkidori$/;
+  expect(t1.alternatives.some(x => own.test(x.plan.map(p => p.text).join(' > ')))).toBe(false);
 });

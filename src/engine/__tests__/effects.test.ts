@@ -74,3 +74,11 @@ it('tracks Confused from the log and clears it when the Pokemon leaves the Activ
   // Their next Knock Out promotes a fresh Ogerpon, which isn't Confused.
   expect(snaps[snaps.length - 1].sides.PlayerOpp.active?.status).toBeUndefined();
 });
+
+it('reads search-a-Trainer cards (Team Rocket\'s Petrel, Team Rocket\'s Transceiver)', async () => {
+  const { tutor } = await import('../effects');
+  expect(tutor("Team Rocket's Petrel")).toEqual({ find: 'Trainer', named: undefined });
+  expect(tutor("Team Rocket's Transceiver")).toEqual({ find: 'Supporter', named: 'Team Rocket' });
+  expect(tutor("Boss's Orders")).toBeNull();
+  expect(tutor('Cyrano')).toBeNull();
+});
