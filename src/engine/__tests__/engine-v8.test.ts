@@ -19,6 +19,9 @@ it('reads the three wordings of an attack lock', () => {
   expect(attackLock("During your next turn, this Pokémon can't attack.")).toEqual({});
   expect(attackLock("During your next turn, this Pokémon can't use attacks.")).toEqual({});
   expect(attackLock('Discard an Energy from this Pokémon.')).toBeNull();
+  // A lock that hangs on a coin flip or a choice isn't certain, so it isn't applied.
+  expect(attackLock("Flip a coin. If tails, during your next turn, this Pokémon can't attack.")).toBeNull();
+  expect(attackLock("You may do 100 more damage. If you do, during your next turn, this Pokémon can't attack.")).toBeNull();
 });
 
 it("doesn't plan Mega Brave on the turn after it was used, by the replay or the engine", () => {
@@ -56,6 +59,31 @@ it("doesn't count a Prize card taken this turn as playable earlier in it", () =>
   // Turn 2's Prize card was the second Mega Lucario ex (played on turn 3): it couldn't have been evolved on turn 2.
   const t2 = run(DEMO_LOG, DEMO_DECKLIST).reviews.find(r => r.turn === 2)!;
   expect(t2.resources.filter(c => c === 'Mega Lucario ex')).toHaveLength(1);
+});
+
+it('keeps cards played after a mid-turn Prize card, without counting them twice', () => {
+  // A Knock Out that takes a Prize card, then more plays: the cards played after it were in hand all along.
+  const log = DEMO_LOG.replace(`Kestrel drew Basic Fighting Energy.
+Kestrel attached Basic Fighting Energy to Mega Lucario ex in the Active Spot.
+Kestrel played Boss's Orders.`, `Kestrel drew Basic Fighting Energy.
+Kestrel played Boss's Orders.`).replace(`Kestrel took a Prize card.
+A card was added to Kestrel's hand.
+Morrow's Munkidori is now in the Active Spot.
+Kestrel ended their turn.
+
+Turn # 5`, `Kestrel took a Prize card.
+Switch was added to Kestrel's hand.
+Morrow's Munkidori is now in the Active Spot.
+Kestrel attached Basic Fighting Energy to Mega Lucario ex in the Active Spot.
+Kestrel ended their turn.
+
+Turn # 5`);
+  expect(log).toContain('Switch was added to Kestrel');
+  expect(log).toMatch(/Munkidori is now in the Active Spot\.\nKestrel attached Basic Fighting Energy/);
+  const t4 = run(log, DEMO_DECKLIST).reviews.find(r => r.turn === 4)!;
+  expect(t4.resources.filter(c => c === 'Basic Fighting Energy')).toHaveLength(1);
+  expect(t4.resources.filter(c => c === "Boss's Orders")).toHaveLength(1);
+  expect(t4.resources).not.toContain('Switch');
 });
 
 it('simulates Psychic Embrace, damage counters and all', () => {

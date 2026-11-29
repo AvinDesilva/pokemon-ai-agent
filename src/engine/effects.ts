@@ -72,10 +72,11 @@ export function onEvolveAttach(name: string): DeckAttach | null {
 
 /**
  * "During your next turn, this Pokémon can't use <attack> / can't use attacks / can't attack" (Mega Brave, Eon Blade).
- * `attack` names the one attack it locks; without it, every attack is locked.
+ * `attack` names the one attack it locks; without it, every attack is locked. Only as a sentence of its own: a lock that
+ * hangs on a condition ("Flip a coin. If tails, during your next turn ...") isn't treated as certain.
  */
 export function attackLock(text: string | undefined): { attack?: string } | null {
-  const m = text?.match(/During your next turn, this Pok[eé]mon can.t (?:use (.+?)|attack)\./i);
+  const m = text?.match(/(?:^|[.!]\s+)During your next turn, this Pok[eé]mon can['’]t (?:use (.+?)|attack)\./);
   if (!m) return null;
   return m[1] && !/^attacks$/i.test(m[1]) ? { attack: m[1] } : {};
 }

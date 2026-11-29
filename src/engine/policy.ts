@@ -41,7 +41,7 @@ import { type Snapshot, type Side, type Mon, attachSource, inferHiddenHand } fro
 import { trainer, pokemon, energyType, canPay, type TypeLetter } from './cards';
 import {
   type Knowledge, type AttackCtx, prizeValue, koChance, bestAttack, attackCost, hpEstimate, maxHp,
-  isBasicPokemon, evolvesFrom, basicOf, retreatFor, type PlannedAttack,
+  isBasicPokemon, evolvesFrom, basicOf, retreatFor, locked, type PlannedAttack,
 } from './knowledge';
 import {
   type Stadium, type Disruption, type DamageBoost, abilitiesOn, accelAbility, deckAttach, expectedDeckAttach, moveEnergy, freeRetreat, boostedTypes,
@@ -162,13 +162,13 @@ const TYPE_NAME: Record<string, string> = { G: 'Grass', R: 'Fire', W: 'Water', L
  * The opponent's Pokemon after their next turn's energy: one manual attachment of its own type, plus
  * any energy-acceleration Abilities on their board we understand (e.g. Teal Dance on this Pokemon).
  */
-function withAttach(m: Mon, board: Mon[], stadium: Stadium): Mon {
+function withAttach(m: Mon, board: Mon[], stadium: Stadium, onBench: boolean): Mon {
   const t = pokemon(m.name)?.ty?.[0];
   const extra = [t && TYPE_NAME[t] ? `Basic ${TYPE_NAME[t]} Energy` : 'Colorless Energy'];
   for (const o of board) {
     if (!abilitiesOn(o.name, stadium)) continue;
     const ab = accelAbility(o.name);
-    if (ab && (ab.self ? o.uid === m.uid : accelFits(ab, m, true)) && TYPE_NAME[ab.type]) extra.push(`Basic ${TYPE_NAME[ab.type]} Energy`);
+    if (ab && (ab.self ? o.uid === m.uid : accelFits(ab, m, onBench)) && TYPE_NAME[ab.type]) extra.push(`Basic ${TYPE_NAME[ab.type]} Energy`);
   }
   return { ...m, energy: [...m.energy, ...extra] };
 }
@@ -183,7 +183,7 @@ function evolvedOpp(opp: SimSide, c: EvalCtx): SimSide | null {
   const out = cloneSide(opp);
   for (const m of mons(out)) {
     const evo = Object.keys(c.oppSeen).find(n => evolvesFrom(c.k, n) === m.name && (inPlay[n] ?? 0) < c.oppSeen[n]);
-    if (evo) { m.name = evo; m.line.push(evo); inPlay[evo] = (inPlay[evo] ?? 0) + 1; changed = true; }
+    if (evo) { m.name = evo; m.line.push(evo); m.status = undefined; m.lock = undefined; inPlay[evo] = (inPlay[evo] ?? 0) + 1; changed = true; }
   }
   return changed ? out : null;
 }
@@ -216,16 +216,17 @@ function attackOptions(k: Knowledge, m: Mon, ctx: AttackCtx, onActive: boolean, 
   return out;
 }
 
-function lossFrom(opp: SimSide, me: SimSide, c: EvalCtx): Threat {
+/** `when`: 'next' for their next turn (a lock from their last attack holds); 'now' for a later one (it has worn off). */
+function lossFrom(opp: SimSide, me: SimSide, c: EvalCtx, when: 'now' | 'next' = 'next'): Threat {
   let best: Threat = { loss: 0 };
   const oppBoost = boostedTypes(mons(opp), c.stadium);
   const myBoost = boostedTypes(mons(me), c.stadium);
   for (const a0 of mons(opp)) {
     const isActive = opp.active?.uid === a0.uid;
     const act = isActive ? statusOdds(a0) : !opp.active ? 1 : 0.6; // a benched attacker needs a switch or retreat
-    const powered = withAttach(a0, mons(opp), c.stadium);
+    const powered = withAttach(a0, mons(opp), c.stadium, !isActive);
     for (const t of mons(me)) {
-      const ctx = { ...atkCtx(opp, me, t, oppBoost, myBoost), twice: attacksTwice(a0.name, c.stadium), when: 'next' as const };
+      const ctx = { ...atkCtx(opp, me, t, oppBoost, myBoost), twice: attacksTwice(a0.name, c.stadium), when };
       for (const [m, pe] of [[a0, 1], [powered, c.pAttach]] as const) {
         for (const o of attackOptions(c.k, m, ctx, me.active?.uid === t.uid, c.pGust)) {
           const l = act * pe * o.reach * koChance(c.k, t, o.atk.damage) * prizeValue(t.name);
@@ -302,7 +303,7 @@ function bestReply(me: SimSide, opp: SimSide, c: EvalCtx): Reply {
   const myBoost = boostedTypes(mons(me), c.stadium);
   for (const a0 of mons(opp)) {
     const act = opp.active?.uid === a0.uid ? statusOdds(a0) : !opp.active ? 1 : 0.6;
-    const powered = withAttach(a0, mons(opp), c.stadium);
+    const powered = withAttach(a0, mons(opp), c.stadium, opp.active?.uid !== a0.uid);
     for (const t of mons(me)) {
       const ctx = { ...atkCtx(opp, me, t, oppBoost, myBoost), twice: attacksTwice(a0.name, c.stadium), when: 'next' as const };
       for (const [m, pe] of [[a0, 1], [powered, c.pAttach]] as const) for (const { atk, reach } of attackOptions(c.k, m, ctx, me.active?.uid === t.uid, c.pGust)) {
@@ -349,7 +350,8 @@ function bestFollowUp(me: SimSide, opp: SimSide, c: EvalCtx, gustNext: boolean):
   }
   opts.sort((x, y) => y.quick - x.quick);
   // Not attacking at all is an option too: then the risk is just their next reply to this board.
-  const idle = lossFrom(opp, me, c).loss;
+  // (Both look two turns past this one, when a lock from their last attack has worn off.)
+  const idle = lossFrom(opp, me, c, 'now').loss;
   let best: FollowUp = { prizes: 0, pWin: 0, loss3: idle, value: W.exposure * LOOK.later * idle };
   const seen = new Set<string>();
   for (const o of opts) {
@@ -369,7 +371,7 @@ function bestFollowUp(me: SimSide, opp: SimSide, c: EvalCtx, gustNext: boolean):
       const tgt = mons(opp2).find(x => x.uid === o.t.uid)!;
       if (o.koP >= 0.5) { if (opp2.active?.uid === tgt.uid) opp2.active = null; else opp2.bench = opp2.bench.filter(x => x.uid !== tgt.uid); }
       else tgt.damage += o.dmg;
-      loss3 = lossFrom(opp2, me2, c).loss;
+      loss3 = lossFrom(opp2, me2, c, 'now').loss;
     }
     const value = W.prizes * prizes + W.win * pWin + W.exposure * LOOK.later * loss3;
     if (value > best.value) best = { prizes, pWin, loss3, by: o.m.name, target: o.t.name, value };
@@ -390,7 +392,7 @@ function lookAhead(b: SimBoard, c: EvalCtx, gustNext: boolean): { reply: number;
     if (a && r.attacker) {
       a.energy = [...r.attacker.energy];
       if (o.active?.uid !== a.uid) { o.bench = o.bench.filter(x => x.uid !== a.uid); if (o.active) o.bench.push(o.active); o.active = a; }
-    } else if (o.active) o.active = withAttach(o.active, mons(o), c.stadium);
+    } else if (o.active) o.active = withAttach(o.active, mons(o), c.stadium, false);
     else if (o.bench.length) { // they promote: assume their sturdiest Pokemon
       const i = o.bench.reduce((bi, m, j) => (maxHp(c.k, m) - m.damage > maxHp(c.k, o.bench[bi]) - o.bench[bi].damage ? j : bi), 0);
       [o.active] = o.bench.splice(i, 1);
@@ -437,6 +439,8 @@ interface GenArgs {
   supporterGust: boolean;
   /** Energy a search-and-attach attack actually fetched this turn (null: it wasn't used). */
   fetched: string[] | null; defaultEnergy: string;
+  /** Energy an "when you evolve, attach from your deck" Ability (Infernal Reign) actually fetched this turn. */
+  fetchedEvolve: string[] | null;
   /** True when the line doesn't rely on a Supporter the user played (so it may spend the Supporter itself). */
   supporterFree?: boolean;
   /** Supporters the user played this turn (a line that isn't supporterFree may play only these). */
@@ -593,7 +597,7 @@ function oppPromote(k: Knowledge, me: SimSide, op: SimSide, stadium: Stadium, tu
 
 const BOOST_VS: Record<DamageBoost['vs'], string> = { any: '', ex: ' to Pokémon ex', V: ' to Pokémon V', exOrV: ' to Pokémon ex and V' };
 
-function generate({ start, user, opp, res, k, seq, ownTurn, canAttack, canSupporter, supporterGust, stadium, fetched, defaultEnergy, supporterFree, played = [], myEnergy = [] }: GenArgs): Candidate[] {
+function generate({ start, user, opp, res, k, seq, ownTurn, canAttack, canSupporter, supporterGust, stadium, fetched, fetchedEvolve, defaultEnergy, supporterFree, played = [], myEnergy = [] }: GenArgs): Candidate[] {
   const out: Candidate[] = [];
   const seenBoards = new Set<string>();
   const resCount = countOf(res);
@@ -643,10 +647,10 @@ function generate({ start, user, opp, res, k, seq, ownTurn, canAttack, canSuppor
     if (ownTurn > 1) {
       // "When you play this Pokémon from your hand to evolve, attach Energy from your deck" (Infernal Reign): onto the
       // Pokemon that evolved. What the user's own use of it fetched is used once; otherwise the most it can find.
-      let fetchedLeft = fetched;
+      let fetchedLeft = fetchedEvolve;
       const onEvolve = (m: Mon) => {
         const ie = onEvolveAttach(m.name);
-        if (!ie || ie.isAttack) return;
+        if (!ie || ie.isAttack || !abilitiesOn(m.name, stadium)) return;
         const pool = fetchedLeft ?? Array(expectedDeckAttach(ie)).fill(ie.type ? `Basic ${TYPE_NAME[ie.type]} Energy` : defaultEnergy);
         fetchedLeft = null;
         if (!pool.length) return;
@@ -765,27 +769,32 @@ function generate({ start, user, opp, res, k, seq, ownTurn, canAttack, canSuppor
       // Energy Abilities that cost damage counters (Psychic Embrace), onto the attacker: until it can attack, or, when its
       // damage grows with its own damage counters (Balloon Blast, Roaring Scream), as often as it safely can. Never onto a
       // Pokemon it would Knock Out.
+      // Lines are tried both with and without it, and only on a turn that can attack.
+      const bases = [{ me, plan }];
       const embrace = mons(me).map(m => (abilitiesOn(m.name, stadium) ? { m, ab: accelAbility(m.name) } : null))
         .find(x => x?.ab && x.ab.counters > 0 && !x.ab.self && !x.ab.benchOnly);
-      if (embrace && me.active && accelFits(embrace.ab!, me.active, false)) {
-        const ab = embrace.ab!; const tgt = me.active;
-        const pool = ab.from === 'hand' ? hand : discardPool;
+      if (embrace && canAttack && me.active && accelFits(embrace.ab!, me.active, false)) {
+        const ab = embrace.ab!; const me1 = cloneSide(me); const plan1 = [...plan]; const tgt = me1.active!;
+        const pool = { ...(ab.from === 'hand' ? hand : discardPool) };
         const en = Object.keys(pool).find(n => pool[n] > 0 && energyType(n) === ab.type);
-        const boost = boostedTypes(mons(me), stadium);
+        const boost = boostedTypes(mons(me1), stadium);
         const scales = !!pokemon(tgt.name)?.at.some(x => /damage counter on this pok/i.test(x.t ?? '') && (!x.d || /[+×x]$/.test(x.d)));
         const ready = () => !!pokemon(tgt.name)?.at.some(x => (x.d || snipeAttack(x.t)) && canPay(x.c, tgt.energy, boost));
         let n = 0;
         while (en && pool[en] > 0 && n < 8 && tgt.damage + 10 * ab.counters < maxHp(k, tgt) && (scales || !ready())) {
           tgt.energy.push(en); tgt.damage += 10 * ab.counters; pool[en]--; n++;
         }
-        if (n) plan.push({ text: `${embrace.m.name}: ${ab.ability} ×${n} (${en} to ${tgt.name}, ${n * ab.counters} damage counters)` });
+        if (n) {
+          plan1.push({ text: `${embrace.m.name}: ${ab.ability} ×${n} (${en} to ${tgt.name}, ${n * ab.counters} damage counters)` });
+          bases.push({ me: me1, plan: plan1 });
+        }
       }
 
       // Energy Switch and friends: move Energy from one Benched Pokemon onto the Active.
       const moveOpts: (number | null)[] = [null];
       if (moveCount && me.active) for (const d of me.bench) if (d.energy.some(e => !moveEnergy(moveCards[0])!.basicOnly || /^basic /i.test(e))) moveOpts.push(d.uid);
-      for (const mv of moveOpts) {
-        const me2 = cloneSide(me); const plan2 = [...plan]; const uses2 = [...uses];
+      for (const base of bases) for (const mv of moveOpts) {
+        const me2 = cloneSide(base.me); const plan2 = [...base.plan]; const uses2 = [...uses];
         if (mv !== null && me2.active) {
           const d = me2.bench.find(x => x.uid === mv)!;
           const moved = d.energy.filter(e => !moveEnergy(moveCards[0])!.basicOnly || /^basic /i.test(e)).slice(0, moveCount);
@@ -855,7 +864,7 @@ function generate({ start, user, opp, res, k, seq, ownTurn, canAttack, canSuppor
         const da = pokemon(act.name)?.at.map(x => deckAttach(act.name, x.n)).find(d => d?.isAttack);
         if (!da) continue;
         const myBoost = boostedTypes(mons(me2), stadium);
-        if (!canPay(da.cost, act.energy, myBoost)) continue;
+        if (!canPay(da.cost, act.energy, myBoost) || locked(act, da.name)) continue;
         const pool = fetched ?? Array(expectedDeckAttach(da)).fill(da.type ? `Basic ${TYPE_NAME[da.type]} Energy` : defaultEnergy);
         for (const p of placements(me2, pool, da.to)) {
           const hl3 = { ...hl, attacker: act.name };
@@ -877,8 +886,8 @@ function without(cards: string[], remove: string[]): string[] {
 }
 
 /** Cards the user could use this turn: known hand at the start, plus anything found and used during it. */
-function resources(start: Side, endHand: string[], used: string[], inferred: string[]): string[] {
-  const a = countOf(start.handKnown); const u = countOf(used); const e = countOf([...endHand, ...inferred]);
+function resources(start: Side, end: Side, used: string[], inferred: string[]): string[] {
+  const a = countOf(start.handKnown); const u = countOf(used); const e = countOf([...end.handKnown, ...inferred]);
   const out: string[] = [];
   for (const n of new Set([...Object.keys(a), ...Object.keys(u), ...Object.keys(e)])) {
     const c = Math.max(a[n] ?? 0, (u[n] ?? 0) + (e[n] ?? 0));
@@ -1001,7 +1010,8 @@ export function reviewGame(parsed: ParsedLog, snaps: Snapshot[], k: Knowledge, u
     const end = snaps[endEvent + 1];
     const used: string[] = [];
     const notes: string[] = [];
-    let fetched: string[] | null = null;
+    let fetched: string[] | null = null; // by a search-and-attach attack (Kaleidowaltz)
+    let fetchedEvolve: string[] | null = null; // by a search-and-attach Ability (Infernal Reign)
     const viaSupporter: string[] = []; // cards a Supporter the user played found for them
     let lastTop: LogEvent | undefined;
     let actualClaw = false;
@@ -1015,8 +1025,9 @@ export function reviewGame(parsed: ParsedLog, snaps: Snapshot[], k: Knowledge, u
       }
       if (['playToSpot', 'playTrainer', 'evolve', 'playStadium', 'drawToBench'].includes(e.kind) && e.card) used.push(e.card);
       if (e.kind === 'drawManyToBench') used.push(...(e.cards ?? []));
-      if (e.kind === 'attach' && e.card && e.sub && lastTop?.kind === 'ability' && lastTop.card && lastTop.attack && deckAttach(lastTop.card, lastTop.attack)) {
-        (fetched ??= []).push(e.card);
+      const da = e.kind === 'attach' && e.sub && lastTop?.kind === 'ability' && lastTop.card && lastTop.attack ? deckAttach(lastTop.card, lastTop.attack) : null;
+      if (da && e.card) {
+        if (da.isAttack) (fetched ??= []).push(e.card); else (fetchedEvolve ??= []).push(e.card);
       } else if (e.kind === 'attach' && e.card && (!e.sub || (lastTop?.kind === 'ability' && attachSource(lastTop) !== 'deck'))) used.push(e.card);
       const atkText = e.kind === 'attack' && e.card ? pokemon(e.card)?.at.find(a => a.n === e.attack)?.t : undefined;
       if (attackDiscardsFromHand(atkText)) actualClaw = true;
@@ -1030,13 +1041,20 @@ export function reviewGame(parsed: ParsedLog, snaps: Snapshot[], k: Knowledge, u
     for (const t of tucked) {
       if (endMons.some(m => m?.uid === t.uid)) notes.push(`Engine can't simulate ${t.name} going back to your hand: the log line for it wasn't recognised.`);
     }
-    // A Prize card taken this turn reaches the hand after the attack that took it, so it couldn't have been used before:
-    // the turn's cards are the hand just before the first Prize card. (It does count for next turn, below.)
-    const prizeAt = evs.slice(startEvent + 1, endEvent + 1).find(e => e.kind === 'prize' && e.player === user)?.idx;
-    const cut = prizeAt ?? endEvent + 1;
-    const inferred = hidden[cut] ?? [];
+    // A Prize card taken this turn reaches the hand after what took it (the attack, as a rule), so the turn couldn't have
+    // used it: the cards each Prize event brought (named, or hidden and revealed later) come off the turn's cards. They
+    // still count for next turn (holdsGust, below).
+    const inHand = (i: number) => [...snaps[i].sides[user].handKnown, ...(hidden[i] ?? [])];
+    const gained: string[] = [];
+    for (const p of evs.slice(startEvent + 1, endEvent + 1)) {
+      if (p.kind !== 'prize' || p.player !== user) continue;
+      let j = p.idx + 1;
+      while (j <= endEvent && (evs[j].kind === 'addedToHand' || evs[j].kind === 'cardAddedHidden')) j++;
+      gained.push(...without(inHand(j), inHand(p.idx)));
+    }
     const inferredEnd = hidden[endEvent + 1] ?? [];
-    const res = resources(start.sides[user], snaps[cut].sides[user].handKnown, used, inferred);
+    const inferred = without(inferredEnd, gained);
+    const res = without(resources(start.sides[user], end.sides[user], used, inferredEnd), gained);
     const first = h.seq === 1;
     const stadium = end.stadium;
     const userSeen = end.sides[user].seen;
@@ -1048,7 +1066,7 @@ export function reviewGame(parsed: ParsedLog, snaps: Snapshot[], k: Knowledge, u
     const ctxFor = (ds: Disruption[], claw: boolean) => oppCtx({ k, stadium, oppSeen: end.sides[opp].seen, myEnergy }, oppStart, ds, claw);
     const prevH = headers[hi - 1];
     const koLastTurn = !!prevH && (snaps[prevH.idx]?.sides[opp]?.prizesLeft ?? 0) > oppStart.prizesLeft;
-    const gen = { start, user, opp, k, seq: h.seq, ownTurn: h.count ?? 1, canAttack: !first, canSupporter: !first, stadium, fetched, defaultEnergy, myEnergy };
+    const gen = { start, user, opp, k, seq: h.seq, ownTurn: h.count ?? 1, canAttack: !first, canSupporter: !first, stadium, fetched, fetchedEvolve, defaultEnergy, myEnergy };
     const playedSupporters = used.filter(isSupporter);
     const cands = generate({ ...gen, res, supporterGust: !playedSupporters.length || playedSupporters.some(isGust), supporterFree: !playedSupporters.length, played: playedSupporters });
     // A line that spends the turn's Supporter on an unplayed Supporter the engine can simulate (a gust, disruption, switch,
