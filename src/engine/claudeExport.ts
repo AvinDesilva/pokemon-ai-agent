@@ -34,17 +34,47 @@ not how it turned out.
 Give a confidence from 1 (low) to 3 (high). If a better line existed, give it in
 "better": a candidate letter (for example "B") or your own line in a few words. "note" is optional: one short reason.
 
-Reply with only this JSON, one entry for every LABEL TURN block:
-{"battleReview":1,"game":"GAME_ID","labels":[{"turn":1,"label":"Good","confidence":2,"better":"B","note":"..."}]}`;
+Reply with only this JSON, one entry for every LABEL TURN block. Copy "game" and "check" exactly as given here:
+{"battleReview":1,"game":"GAME_ID","check":"CHECK_CODE","labels":[{"turn":1,"label":"Good","confidence":2,"better":"B","note":"..."}]}`;
 
 const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
-/** Replaces the two players' names with Me / Opp (longer name first, so one name inside the other is safe). */
-function anonymiser(user: string, opp: string): (s: string) => string {
+/** Every card name the game mentions: in the log's events and on the board, in hands and discard piles at any point. */
+function gameCardNames(a: Analysis): Set<string> {
+  const names = new Set<string>();
+  const add = (n?: string) => { if (n) names.add(n); };
+  for (const e of a.parsed.events) { add(e.card); add(e.target); add(e.from); e.cards?.forEach(add); }
+  for (const snap of a.snaps) {
+    for (const sd of Object.values(snap.sides)) {
+      for (const m of [sd.active, ...sd.bench]) { if (m) { add(m.name); m.line.forEach(add); m.energy.forEach(add); m.tools.forEach(add); } }
+      sd.handKnown.forEach(add); sd.discard.forEach(add); sd.prizeCardsSeen.forEach(add);
+    }
+    add(snap.stadium?.name);
+  }
+  a.hidden.forEach(h => h.forEach(add));
+  a.reviews.forEach(r => r.resources.forEach(add));
+  return names;
+}
+
+/**
+ * Replaces the two players' names with Me / Opp. A name only matches as a whole word, and never inside a card name the
+ * game mentions, so a player called "Iron" or "Mew" leaves Iron Hands ex, Mewtwo and Mew ex alone. (A player named
+ * exactly like a card still has that card renamed: there's no telling the two apart in a line.)
+ */
+export function anonymiser(user: string, opp: string, cardNames: Iterable<string> = []): (s: string) => string {
   const pairs = ([[user, ME], [opp, OPP]] as const).filter(([n]) => n).sort((a, b) => b[0].length - a[0].length);
-  const re = pairs.length ? new RegExp(pairs.map(([n]) => escape(n)).join('|'), 'g') : null;
+  if (!pairs.length) return s => s;
+  const word = (n: string) => `(?<![\\p{L}\\p{N}_])${escape(n)}(?![\\p{L}\\p{N}_])`;
+  const re = new RegExp(pairs.map(([n]) => word(n)).join('|'), 'gu');
   const to = new Map<string, string>(pairs);
-  return s => (re ? s.replace(re, m => to.get(m) ?? m) : s);
+  // Card names that hold a player's name as a word, longest first; a name match inside one of them is left alone.
+  const guards = [...new Set(cardNames)].filter(c => pairs.some(([n]) => c !== n && new RegExp(word(n), 'u').test(c)))
+    .sort((x, y) => y.length - x.length).map(c => new RegExp(escape(c), 'g'));
+  return s => {
+    const kept: [number, number][] = [];
+    for (const g of guards) for (const m of s.matchAll(g)) kept.push([m.index, m.index + m[0].length]);
+    return s.replace(re, (m, at: number) => (kept.some(([x, y]) => at >= x && at < y) ? m : to.get(m) ?? m));
+  };
 }
 
 /** Mulberry32 seeded from FNV-1a of the key: the same game and turn always shuffle the same way. */
@@ -98,12 +128,25 @@ export function candidates(r: TurnReview, gameId: string): string[] {
   return shuffle([...new Set(lines)], `${gameId}#${r.seq}`);
 }
 
+/**
+ * A short code for every turn's candidate lines, in the order the export letters them. Claude's reply echoes it, so a
+ * letter answer is only matched to a line when the candidates are still the ones Claude saw (adding a deck list,
+ * swapping players or a new engine version can change them).
+ */
+export function candidateCheck(a: Analysis, gameId: string): string {
+  const s = JSON.stringify(a.reviews.map(r => [r.seq, candidates(r, gameId)]));
+  let h = 0x811c9dc5;
+  for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; }
+  return h.toString(36);
+}
+
 /** The game as a revised battle log for Claude: the prompt, then the log with a LABEL TURN block after each of the user's turns. */
 export function exportForClaude(a: Analysis, gameId: string): string {
   return withCardIds(a.parsed.cardIds, () => {
-    const anon = anonymiser(a.user, a.opponent);
+    const anon = anonymiser(a.user, a.opponent, gameCardNames(a));
     const after = new Map<number, TurnReview>(a.reviews.map(r => [r.endEvent, r]));
-    const out: string[] = [CLAUDE_PROMPT.replace('GAME_ID', gameId), '', `Game: ${gameId}`, `${ME}: ${a.userDeck || 'deck unknown'}`, `${OPP}: ${a.oppDeck || 'deck unknown'}`, '', '--- BATTLE LOG ---'];
+    const prompt = CLAUDE_PROMPT.replace('GAME_ID', gameId).replace('CHECK_CODE', candidateCheck(a, gameId));
+    const out: string[] = [prompt, '', `Game: ${gameId}`, `${ME}: ${a.userDeck || 'deck unknown'}`, `${OPP}: ${a.oppDeck || 'deck unknown'}`, '', '--- BATTLE LOG ---'];
     const block = (r: TurnReview) => {
       const i = r.startEvent + 1;
       const snap = a.snaps[i];
@@ -135,11 +178,13 @@ export function exportForClaude(a: Analysis, gameId: string): string {
   });
 }
 
+const isObj = (x: unknown): x is Record<string, unknown> => !!x && typeof x === 'object' && !Array.isArray(x);
+
 export interface ImportedLabel { review: TurnReview; input: LabelInput }
 export type ClaudeImport = { labels: ImportedLabel[]; skipped: string[] } | { error: string };
 
-/** The first JSON object in the text that parses (Claude may wrap it in a ```json fence or a sentence). */
-function findJson(text: string): unknown {
+/** The first JSON object in the text with a labels list (Claude may wrap it in a ```json fence, or show an example first). */
+function findLabels(text: string): Record<string, unknown> | undefined {
   const fenced = [...text.matchAll(/```(?:json)?\s*([\s\S]*?)```/g)].map(m => m[1]);
   for (const t of [...fenced, text]) {
     for (let s = t.indexOf('{'); s >= 0; s = t.indexOf('{', s + 1)) {
@@ -150,7 +195,11 @@ function findJson(text: string): unknown {
         if (c === '"') str = true;
         else if (c === '{') depth++;
         else if (c === '}' && --depth === 0) {
-          try { return JSON.parse(t.slice(s, i + 1)); } catch { break; }
+          try {
+            const v: unknown = JSON.parse(t.slice(s, i + 1));
+            if (isObj(v) && Array.isArray(v.labels)) return v;
+          } catch { /* not JSON: try the next brace */ }
+          break;
         }
       }
     }
@@ -158,15 +207,23 @@ function findJson(text: string): unknown {
   return undefined;
 }
 
-const isObj = (x: unknown): x is Record<string, unknown> => !!x && typeof x === 'object' && !Array.isArray(x);
-
 /** Reads Claude's reply into labels for this game's turns, skipping (with a reason) entries it can't use. */
 export function parseClaudeLabels(text: string, a: Analysis, gameId: string): ClaudeImport {
-  const data = findJson(text);
-  if (!isObj(data) || !Array.isArray(data.labels)) return { error: "I couldn't find the labels in that reply. Paste Claude's whole answer, including the JSON." };
+  const data = findLabels(text);
+  if (!data || !Array.isArray(data.labels)) return { error: "I couldn't find the labels in that reply. Paste Claude's whole answer, including the JSON." };
   if (data.game !== undefined && String(data.game) !== gameId) return { error: `Those labels are for another game (${String(data.game)}). Open that game, or export this one again.` };
   const byTurn = new Map(a.reviews.map(r => [r.turn, r]));
   const labels: ImportedLabel[] = []; const skipped: string[] = []; const seen = new Set<number>();
+  // Letters name lines only while the candidates are the ones Claude saw.
+  const current = data.check !== undefined && String(data.check) === candidateCheck(a, gameId);
+  let warned = false;
+  const stale = () => {
+    if (warned) return;
+    warned = true;
+    skipped.push(data.check === undefined
+      ? 'the reply has no check code, so candidate letters weren\'t matched to lines'
+      : 'the candidate lines changed since this game was copied (deck list, swap or engine version), so candidate letters weren\'t matched to lines');
+  };
   for (const x of data.labels) {
     if (!isObj(x)) { skipped.push('an entry that isn\'t a label'); continue; }
     const turn = Number(x.turn);
@@ -180,8 +237,12 @@ export function parseClaudeLabels(text: string, a: Analysis, gameId: string): Cl
     seen.add(turn);
     const cands = candidates(r, gameId);
     const better = typeof x.better === 'string' ? x.better.trim() : '';
-    const k = /^[A-Z]\.?$/i.test(better) ? LETTERS.indexOf(better[0].toUpperCase()) : -1;
-    const line = k >= 0 && cands[k] ? `${LETTERS[k]}: ${cands[k]}` : better;
+    const letter = /^[A-Z]\.?$/i.test(better) ? better[0].toUpperCase() : '';
+    const k = LETTERS.indexOf(letter);
+    let line = better;
+    if (letter && current && cands[k]) line = `${letter}: ${cands[k]}`;
+    else if (letter && current) { skipped.push(`turn ${turn}: better line ${letter} isn't one of its candidates (kept the label)`); line = ''; }
+    else if (letter) { stale(); line = `candidate ${letter} of an earlier copy`; }
     const note = typeof x.note === 'string' ? x.note.trim() : '';
     const betterLine = [line, note && `(${note})`].filter(Boolean).join(' ') || undefined;
     labels.push({ review: r, input: { label, confidence: c as 1 | 2 | 3, betterLine } });

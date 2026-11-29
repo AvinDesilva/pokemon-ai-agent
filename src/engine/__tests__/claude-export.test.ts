@@ -1,7 +1,7 @@
 import { it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { analyze, type Analysis } from '../analyze';
-import { candidates, exportForClaude, parseClaudeLabels } from '../claudeExport';
+import { anonymiser, candidateCheck, candidates, exportForClaude, parseClaudeLabels } from '../claudeExport';
 import { hashLog } from '../../library';
 
 const log = readFileSync(new URL('../../sample/realLog3.txt', import.meta.url), 'utf8');
@@ -14,7 +14,7 @@ const blocks = [...text.matchAll(/>>> LABEL TURN (\d+)\n([\s\S]*?)<<</g)].map(m 
 
 it('adds one LABEL TURN block after each of the user turns, in order', () => {
   expect(blocks.map(b => b.turn)).toEqual(a.reviews.map(r => r.turn));
-  expect(text).toContain(`"game":"${id}"`);
+  expect(text).toContain(`"game":"${id}","check":"${candidateCheck(a, id)}"`);
   // Claude is told it can see past each turn, and to set that hindsight aside.
   expect(text).toContain('you have an advantage Me didn\'t');
   expect(text.indexOf('rate the decision')).toBeLessThan(text.indexOf('--- BATTLE LOG ---'));
@@ -52,7 +52,8 @@ it('leaves out the engine\'s verdicts and the real player names', () => {
 
 it('reads Claude\'s reply from a fenced block inside prose, mapping a letter to its line', () => {
   const [r1, r2] = a.reviews.filter(r => r.alternatives.length > 1);
-  const reply = `Here are my labels:\n\`\`\`json\n${JSON.stringify({ battleReview: 1, game: id, labels: [
+  // An example object before the real block doesn't hide it.
+  const reply = `Each entry looks like {"turn":1,"label":"Good"}. Here are my labels:\n\`\`\`json\n${JSON.stringify({ battleReview: 1, game: id, check: candidateCheck(a, id), labels: [
     { turn: r1.turn, label: 'mistake', confidence: 3, better: 'B', note: 'missed the KO' },
     { turn: r2.turn, label: 'Good' },
   ] })}\n\`\`\`\nLet me know if you want reasons.`;
@@ -68,7 +69,7 @@ it('refuses another game\'s labels and skips entries it can\'t use', () => {
   expect(parseClaudeLabels(JSON.stringify({ game: 'ffffffff', labels: [] }), a, id)).toHaveProperty('error');
   expect(parseClaudeLabels('no json here', a, id)).toHaveProperty('error');
   const t = a.reviews[0].turn;
-  const out = parseClaudeLabels(JSON.stringify({ game: id, labels: [
+  const out = parseClaudeLabels(JSON.stringify({ game: id, check: candidateCheck(a, id), labels: [
     { turn: t, label: 'Best', better: 'my own line' }, { turn: t, label: 'Good' }, { turn: 99, label: 'Good' },
     { turn: a.reviews[1].turn, label: 'Great' }, { turn: a.reviews[2].turn, label: 'Good', confidence: 5 },
   ] }), a, id);
@@ -77,4 +78,39 @@ it('refuses another game\'s labels and skips entries it can\'t use', () => {
   expect(out.labels[0].input.betterLine).toBe('my own line');
   expect(out.skipped).toHaveLength(4);
   expect(out.skipped.join(' ')).toContain('turn 99 isn\'t one of your turns');
+});
+
+it('matches a candidate letter only while the candidates are the ones Claude saw', () => {
+  const r = a.reviews.find(x => x.alternatives.length > 1)!;
+  const none = a.reviews.find(x => !x.alternatives.length) ?? a.reviews.find(x => x !== r)!;
+  const n = candidates(none, id).length;
+  const reply = (check?: string) => JSON.stringify({ game: id, check, labels: [
+    { turn: r.turn, label: 'Inaccuracy', better: 'B' }, { turn: none.turn, label: 'Good', better: LETTERS[n] },
+  ] });
+  // The current check: B is its line; a letter past the last candidate is dropped, with a note, and the label kept.
+  const ok = parseClaudeLabels(reply(candidateCheck(a, id)), a, id);
+  if ('error' in ok) throw new Error(ok.error);
+  expect(ok.labels[0].input.betterLine).toBe(`B: ${candidates(r, id)[1]}`);
+  expect(ok.labels[1].input).toMatchObject({ label: 'Good', betterLine: undefined });
+  expect(ok.skipped).toEqual([`turn ${none.turn}: better line ${LETTERS[n]} isn't one of its candidates (kept the label)`]);
+  // A different check (the deck list, swap or engine changed) or none: labels kept, letters not matched, one note.
+  for (const check of ['old', undefined]) {
+    const out = parseClaudeLabels(reply(check), a, id);
+    if ('error' in out) throw new Error(out.error);
+    expect(out.labels.map(l => l.input.betterLine)).toEqual(['candidate B of an earlier copy', `candidate ${LETTERS[n]} of an earlier copy`]);
+    expect(out.skipped).toHaveLength(1);
+    expect(out.skipped[0]).toMatch(check ? /changed since/ : /no check code/);
+  }
+});
+const LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+
+it('replaces player names only as whole words, never inside a card name', () => {
+  const anon = anonymiser('Iron', 'Mew', ['Iron Hands ex', 'Mew ex', 'Mewtwo', 'Iron Valiant']);
+  expect(anon("Iron's Iron Hands ex used Amp You Very Much on Mew's Mew ex.")).toBe("Me's Iron Hands ex used Amp You Very Much on Opp's Mew ex.");
+  expect(anon('Mew played Mewtwo to the Bench.')).toBe('Opp played Mewtwo to the Bench.');
+  expect(anon('Turn # 3 - Iron\'s Turn')).toBe("Turn # 3 - Me's Turn");
+  // A name inside a longer word that isn't a card is left alone too.
+  expect(anon('Ironclad and Mewing')).toBe('Ironclad and Mewing');
+  // The longer name wins where one name holds the other.
+  expect(anonymiser('Ash', 'Ash K')('Ash K drew a card. Ash drew a card.')).toBe('Opp drew a card. Me drew a card.');
 });

@@ -2,6 +2,7 @@ import { useState } from 'react';
 import type { Analysis } from '../engine/analyze';
 import { exportForClaude, parseClaudeLabels, type ImportedLabel } from '../engine/claudeExport';
 import { RotomSays } from './Rotom';
+import { CLAUDE_LABELER } from '../library';
 
 /**
  * The Claude labeling loop on a game's summary: copy the game as a revised battle log, paste it into Claude, and paste
@@ -14,10 +15,11 @@ export function ClaudeLabels({ a, gameId, labeler, existing, onImport, onDownloa
   labeler: string;
   /** The turns (seq) of this game a labeler name has labeled already. */
   existing: (name: string) => Set<number>;
-  onImport: (labels: ImportedLabel[], name: string) => void;
+  /** Saves the labels; returns why they couldn't be saved, if they couldn't. */
+  onImport: (labels: ImportedLabel[], name: string) => string | undefined;
   onDownload: (name: string, text: string) => void;
 }) {
-  const [name, setName] = useState('claude');
+  const [name, setName] = useState(CLAUDE_LABELER);
   const [reply, setReply] = useState('');
   const [status, setStatus] = useState<{ ok: boolean; text: string }>();
   const who = name.trim();
@@ -40,7 +42,9 @@ export function ClaudeLabels({ a, gameId, labeler, existing, onImport, onDownloa
     if (!r.labels.length) { setStatus({ ok: false, text: `No labels to save.${r.skipped.length ? ` Skipped: ${r.skipped.join('; ')}.` : ''}` }); return; }
     const before = existing(who);
     const replaced = r.labels.filter(x => before.has(x.review.seq)).length;
-    onImport(r.labels, who);
+    const err = onImport(r.labels, who);
+    // The reply stays in the box when the save failed, so it isn't lost.
+    if (err) { setStatus({ ok: false, text: `Not saved: ${err}` }); return; }
     setStatus({
       ok: true,
       text: `Saved ${r.labels.length} label${r.labels.length > 1 ? 's' : ''} as “${who}” (${a.reviews.length} turns in this game)`

@@ -12,13 +12,15 @@ interface Row extends Pair { l: LabelRecord; g: GameRecord }
 const pct = (x: number | null) => (x === null ? '–' : `${Math.round(100 * x)}%`);
 const kap = (x: number | null) => (x === null ? '–' : x.toFixed(2));
 
-export function Stats({ games, labels, onOpenTurn, onBack, footer }: {
-  games: GameRecord[]; labels: LabelRecord[]; onOpenTurn: (gameId: string, seq: number) => void; onBack: () => void;
+export function Stats({ games, labels, labeler, onOpenTurn, onBack, footer }: {
+  games: GameRecord[]; labels: LabelRecord[];
+  /** The user's own labeler name: 'You vs the engine' starts on their labels, not every labeler's pooled. */
+  labeler?: string; onOpenTurn: (gameId: string, seq: number) => void; onBack: () => void;
   /** The site footer, shown at the end of the page. */
   footer?: React.ReactNode;
 }) {
   const [basis, setBasis] = useState<Basis>('live');
-  const [who, setWho] = useState('all');
+  const [chosen, setWho] = useState<string>();
   /** The two labelers compared with each other (the pair with the most shared turns until one is picked). */
   const [pick, setPick] = useState<[string, string]>();
   // The current engine's label for every turn: re-run the review on each stored log (deterministic).
@@ -37,6 +39,8 @@ export function Stats({ games, labels, onOpenTurn, onBack, footer }: {
   })), [games]);
   const trust = new Map(ready.map(d => [d.deck, d]));
   const labelers = [...new Set(labels.map(l => l.labeler))].sort();
+  // Until one is picked: the user's own labels when they have any, else everyone's.
+  const who = chosen ?? (labeler && labelers.includes(labeler) ? labeler : 'all');
   const byId = new Map(games.map(g => [g.id, g]));
   const rows: Row[] = labels.flatMap(l => {
     const g = byId.get(l.gameId);

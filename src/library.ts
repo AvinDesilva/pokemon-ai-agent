@@ -44,7 +44,7 @@ export interface LabelRecord {
 }
 
 export interface Store { getItem(key: string): string | null; setItem(key: string, value: string): void }
-export const KEYS = { games: 'tcgr.games', labels: 'tcgr.labels', labeler: 'tcgr.labeler' };
+export const KEYS = { games: 'tcgr.games', labels: 'tcgr.labels', labeler: 'tcgr.labeler', imported: 'tcgr.imported' };
 
 /** FNV-1a (32-bit) of the log with line endings and outer whitespace normalised. */
 export function hashLog(log: string): string {
@@ -109,6 +109,18 @@ function read<T>(store: Store, key: string): T[] {
 
 export const loadGames = (store: Store) => read<GameRecord>(store, KEYS.games).map(normalizeGame);
 export const loadLabels = (store: Store) => read<LabelRecord>(store, KEYS.labels);
+
+/** The default labeler name for labels pasted back from Claude. */
+export const CLAUDE_LABELER = 'claude';
+/**
+ * Labeler names that hold labels pasted in from Claude (always including the default). Picking one as your own name
+ * would show those labels as yours, and the engine's view of those turns with them.
+ */
+export function loadImported(store: Store): string[] {
+  let names: unknown = [];
+  try { names = JSON.parse(store.getItem(KEYS.imported) ?? '[]'); } catch { /* unreadable: start again */ }
+  return [...new Set([CLAUDE_LABELER, ...(Array.isArray(names) ? names.filter((n): n is string => typeof n === 'string') : [])])];
+}
 
 /** Saves both lists; returns an error message if the browser refused (storage full or blocked). */
 export function saveAll(store: Store, games: GameRecord[], labels: LabelRecord[]): string | null {

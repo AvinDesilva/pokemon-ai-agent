@@ -54,8 +54,10 @@ function LogCheck({ h }: { h: LogHealth }) {
   );
 }
 
-export function Library({ games, labels, labeler, onLabeler, onOpen, onDelete, onPlayedOn, onExport, onImport, onStats, message, bytes, accountBar, signedIn = false, browserOnly = 0, onAddBrowser, footer }: {
+export function Library({ games, labels, labeler, onLabeler, importedNames = [], onOpen, onDelete, onPlayedOn, onExport, onImport, onStats, message, bytes, accountBar, signedIn = false, browserOnly = 0, onAddBrowser, footer }: {
   games: GameRecord[]; labels: LabelRecord[]; labeler: string; onLabeler: (n: string) => void;
+  /** Labeler names holding labels pasted in from Claude: the user is warned off using one as their own. */
+  importedNames?: string[];
   onOpen: (id: string, label: boolean) => void; onDelete: (id: string) => void; onPlayedOn: (id: string, date: string) => void;
   onExport: () => void; onImport: (file: File) => void; onStats: () => void;
   message?: string; bytes: number;
@@ -100,6 +102,11 @@ export function Library({ games, labels, labeler, onLabeler, onOpen, onDelete, o
         <button className="btn small" onClick={() => file.current?.click()}>Import</button>
         <input ref={file} type="file" accept="application/json,.json" hidden onChange={e => { const f = e.target.files?.[0]; if (f) onImport(f); e.target.value = ''; }} />
       </div>
+      {importedNames.includes(labeler.trim()) && (
+        <RotomSays mood="worried">
+          <p>“{labeler.trim()}” is the name Claude's labels are saved under. Labeling as it shows Claude's labels as yours, and the engine's view of those turns with them. Pick your own name.</p>
+        </RotomSays>
+      )}
       {message && <RotomSays><p>{message}</p></RotomSays>}
       {accountBar}
       {signedIn && browserOnly > 0 && onAddBrowser && (

@@ -23,7 +23,7 @@ import { logHealth, forgetSaved } from './engine/health';
 import { DEMO_LOG, DEMO_DECKLIST } from './sample/demoGame';
 import {
   KEYS, SOURCE_LABEL, hashLog, archetypeKey, loadGames, loadLabels, saveAll, upsertGame, upsertLabel, removeGame,
-  exportBundle, importBundle, storageBytes, localDate, isDate, chooseDate, setPlayedOn, type GameRecord, type LabelRecord, type Source, type Store,
+  exportBundle, importBundle, loadImported, storageBytes, localDate, isDate, chooseDate, setPlayedOn, type GameRecord, type LabelRecord, type Source, type Store,
 } from './library';
 
 const LS = { log: 'tcgr.log', deck: 'tcgr.deck' };
@@ -439,6 +439,14 @@ export default function App() {
   // This browser's library. Signed in, the account's library (below) is shown instead, and this one is left as it is.
   const [local, setLocal] = useState(() => ({ games: loadGames(store), labels: loadLabels(store) }));
   const [labeler, setLabeler] = useState(() => store.getItem(KEYS.labeler) || 'me');
+  /** Labeler names that hold labels pasted in from Claude. */
+  const [imported, setImported] = useState(() => loadImported(store));
+  const rememberImported = (name: string) => {
+    if (imported.includes(name)) return;
+    const next = [...imported, name];
+    setImported(next);
+    try { store.setItem(KEYS.imported, JSON.stringify(next)); } catch { /* storage blocked */ }
+  };
   const [labelMode, setLabelMode] = useState(false);
   const [startPage, setStartPage] = useState<Start>({ page: 'summary' });
   // A message belongs to the page it was left on ('*': whichever page is showing, for news from the account): moving to
@@ -537,10 +545,15 @@ export default function App() {
   useEffect(() => forgetSaved(games.map(g => g.id)), [games]);
 
   /** Every library change goes through here: update state, and save it to the account or to browser storage. */
-  const commit = (g: GameRecord[], l: LabelRecord[]) => {
+  /** Saves the library; returns why it couldn't, if it couldn't (that is also shown as the page's message). */
+  const commit = (g: GameRecord[], l: LabelRecord[]): string | undefined => {
     if (cloud && userId) {
       // Until the account's library has loaded, a change would be worked out against the wrong library.
-      if (account !== 'ready') { setMessage(account === 'error' ? "Your games didn't load, so changes can't be saved. Sign out and in again." : 'Your games are still loading. Try again in a moment.'); return; }
+      if (account !== 'ready') {
+        const err = account === 'error' ? "Your games didn't load, so changes can't be saved. Sign out and in again." : 'Your games are still loading. Try again in a moment.';
+        setMessage(err);
+        return err;
+      }
       const next = { uid: userId, games: g, labels: l };
       setRemote(next);
       saver.set(next);
@@ -549,6 +562,7 @@ export default function App() {
     setLocal({ games: g, labels: l });
     const err = saveAll(store, g, l);
     if (err) setMessage(err);
+    return err ?? undefined;
   };
   /** Copies the games (and labels) saved in this browser into the account. The browser keeps its copies. */
   const addBrowserGames = () => {
@@ -606,16 +620,18 @@ export default function App() {
     commit(g, upsertLabel(labels, rec));
   };
 
-  /** Saves Claude's labels for this game under their own labeler name, in one save (the game too, if it's new). */
-  const importLabels = (items: ImportedLabel[], name: string) => {
-    if (!result || 'error' in result) return;
+  /** Saves Claude's labels for this game under their own labeler name, in one save (the game too, if it's new). Returns why it couldn't. */
+  const importLabels = (items: ImportedLabel[], name: string): string | undefined => {
+    if (!result || 'error' in result) return 'This game failed to load, so its labels can\'t be saved.';
     const g = games.some(x => x.id === gameId) ? games : upsertGame(games, gameRecord(result, log, deck, swap, 'manual', chooseDate(pendingDate)));
     const at = new Date().toISOString();
     let l = labels;
     for (const { review: r, input } of items) {
       l = upsertLabel(l, { gameId, seq: r.seq, turn: r.turn, labeler: name, ...input, at, engine: { label: r.label, gap: r.gap, version: ENGINE_VERSION } });
     }
-    commit(g, l);
+    const err = commit(g, l);
+    if (!err) rememberImported(name);
+    return err;
   };
 
   const footer = (text?: React.ReactNode) => <SiteFooter note={text} signedIn={!!userId} />;
@@ -631,11 +647,11 @@ export default function App() {
           return <SignIn onSend={email => sendSignInLink(c, email)} onGoogle={() => signInWithGoogle(c)} methods={signInMethods} onBack={() => navigate(PATHS.home)} footer={footer()} />;
         }
       case 'stats':
-        return <Stats games={games} labels={labels} onBack={() => navigate(PATHS.battlelogs)} onOpenTurn={(id, seq) => openGame(id, true, seq)} footer={footer()} />;
+        return <Stats games={games} labels={labels} labeler={labeler} onBack={() => navigate(PATHS.battlelogs)} onOpenTurn={(id, seq) => openGame(id, true, seq)} footer={footer()} />;
       case 'battlelogs':
         return (
           <Library
-            games={games} labels={labels} labeler={labeler} onLabeler={n => setLabeler(n.trim() ? n : 'me')}
+            games={games} labels={labels} labeler={labeler} onLabeler={n => setLabeler(n.trim() ? n : 'me')} importedNames={imported}
             message={message} bytes={storageBytes(games, labels)}
             accountBar={accountBar} signedIn={!!userId} browserOnly={browserOnly.length} onAddBrowser={addBrowserGames}
             onOpen={(id, label) => openGame(id, label)}
