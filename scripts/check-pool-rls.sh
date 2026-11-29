@@ -8,7 +8,9 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-container="supabase_db_$(basename "$PWD")"
+# The CLI names the container from project_id in supabase/config.toml (not the folder, which differs in a clone or worktree).
+project_id=$(sed -n 's/^project_id *= *"\(.*\)".*/\1/p' supabase/config.toml | head -n 1)
+container="supabase_db_${project_id}"
 if ! docker ps --format '{{.Names}}' | grep -qx "$container"; then
   echo "The local database isn't running. Start it with: supabase db start" >&2
   exit 1

@@ -6,8 +6,9 @@
 -- override any decision, curate the gold set, and freeze snapshots for the weight fit.
 --
 -- Who can do what (enforced here, not in the app):
---   players  share and withdraw their own games, add labels to their own pending games, label gold games blind, and
---            read their own rows. They can never set a game's status, read gold labels, or see their gold agreement.
+--   players  share and withdraw their own games (at most 50 shares a day, withdrawn or not), add labels to their own
+--            pending games, label gold games blind (themselves and at most 3 AI models), and read their own rows. They
+--            can never set a game's status, read gold labels or gold notes, or see their gold agreement.
 --   admins   (user ids in public.admins, added by SQL in the dashboard) read everything, set a game's status and
 --            reason, curate gold games and gold labels, and freeze snapshots.
 --   the job  uses the secret key: it writes statuses and labeler tiers.
@@ -70,8 +71,20 @@ set search_path = ''
 as $$ select btrim(regexp_replace(log, E'\r\n?', E'\n', 'g')) $$;
 
 /**
+ * Every share, kept when the game is withdrawn, so withdrawing a game doesn't free a share for the day. Only the trigger
+ * below reads and writes it (no policies): it drops an account's shares older than a day as it goes.
+ */
+create table public.pool_share_log (
+  user_id uuid        not null references auth.users (id) on delete cascade,
+  at      timestamptz not null default now()
+);
+create index pool_share_log_user_time on public.pool_share_log (user_id, at);
+alter table public.pool_share_log enable row level security;
+
+/**
  * On a new shared game: the server sets everything the client mustn't choose (status, keys, check fields, time), and
- * an account can share at most 50 games in 24 hours.
+ * an account can share at most 50 games in 24 hours, counted from the share log (withdrawals don't give shares back).
+ * A lock per account makes shares sent at the same time take turns, so they can't all count the same total.
  */
 create function public.pool_games_before_insert()
 returns trigger
@@ -83,11 +96,13 @@ declare
   recent integer;
   normal text := public.pool_normal_log(new.log);
 begin
-  select count(*) into recent from public.pool_games
-    where user_id = new.user_id and created_at > now() - interval '24 hours';
+  perform pg_advisory_xact_lock(hashtextextended('pool_share ' || new.user_id::text, 0));
+  delete from public.pool_share_log where user_id = new.user_id and at <= now() - interval '24 hours';
+  select count(*) into recent from public.pool_share_log where user_id = new.user_id;
   if recent >= 50 then
     raise exception 'At most 50 shared games a day. Try again tomorrow.' using errcode = 'P0001';
   end if;
+  insert into public.pool_share_log (user_id) values (new.user_id);
   new.status := 'pending';
   new.reason := null;
   new.checked_version := null;
@@ -147,7 +162,7 @@ create table public.pool_labels (
   check ((kind = 'person' and model = '') or (kind = 'ai' and model ~ '^[a-z0-9][a-z0-9._-]{0,36}$'))
 );
 
-/** At most 200 labels on one shared game. */
+/** At most 200 labels on one shared game. A lock per game makes labels sent at the same time take turns counting. */
 create function public.pool_labels_before_insert()
 returns trigger
 language plpgsql
@@ -155,6 +170,7 @@ security definer
 set search_path = ''
 as $$
 begin
+  perform pg_advisory_xact_lock(hashtextextended('pool_labels ' || new.pool_game_id::text, 0));
   if (select count(*) from public.pool_labels where pool_game_id = new.pool_game_id) >= 200 then
     raise exception 'At most 200 labels on one shared game.' using errcode = 'P0001';
   end if;
@@ -190,7 +206,8 @@ create table public.gold_games (
 );
 
 alter table public.gold_games enable row level security;
--- Signed-in players read active gold games: they label them blind.
+-- Signed-in players read active gold games: they label them blind. Only the game itself (the column grants below): an
+-- admin's note can hint at the answers, and added_by would say who the admins are.
 create policy "Players read active gold games; admins read all" on public.gold_games for select to authenticated
   using (active or (select public.is_admin()));
 create policy "Admins add gold games" on public.gold_games for insert to authenticated
@@ -199,6 +216,18 @@ create policy "Admins change gold games" on public.gold_games for update to auth
   using ((select public.is_admin())) with check ((select public.is_admin()));
 create policy "Admins remove gold games" on public.gold_games for delete to authenticated
   using ((select public.is_admin()));
+
+/** Every gold game with its note and who added it, for admins. Others get no rows. */
+create function public.admin_gold_games()
+returns setof public.gold_games
+language sql
+stable
+security definer
+set search_path = ''
+as $$ select * from public.gold_games where (select public.is_admin()) order by created_at desc $$;
+
+revoke execute on function public.admin_gold_games() from public, anon;
+grant execute on function public.admin_gold_games() to authenticated;
 
 -- The answers. Admins only, so players can't copy them.
 create table public.gold_labels (
@@ -236,6 +265,31 @@ create table public.calibration_labels (
   primary key (user_id, gold_game_id, seq, kind, model),
   check ((kind = 'person' and model = '') or (kind = 'ai' and model ~ '^[a-z0-9][a-z0-9._-]{0,36}$'))
 );
+
+/**
+ * At most 3 AI model names per account in calibration. Each model name earns its own tier, and answers are final per
+ * name, so a fresh name would be a fresh try: probing the gold answers with name after name, and reading which tiers
+ * turn trusted. Calibration answers can't be deleted, so the names used stay counted. A lock per account makes answers
+ * sent at the same time take turns counting.
+ */
+create function public.calibration_labels_before_insert()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  if new.kind <> 'ai' then return new; end if;
+  perform pg_advisory_xact_lock(hashtextextended('calibration_models ' || new.user_id::text, 0));
+  if not exists (select 1 from public.calibration_labels where user_id = new.user_id and kind = 'ai' and model = new.model)
+     and (select count(distinct model) from public.calibration_labels where user_id = new.user_id and kind = 'ai') >= 3 then
+    raise exception 'At most 3 AI models per account can calibrate.' using errcode = 'P0001';
+  end if;
+  return new;
+end $$;
+
+create trigger calibration_labels_before_insert before insert on public.calibration_labels
+  for each row execute function public.calibration_labels_before_insert();
 
 alter table public.calibration_labels enable row level security;
 create policy "Players add their calibration labels" on public.calibration_labels for insert to authenticated
@@ -295,13 +349,14 @@ create policy "Admins freeze snapshots" on public.training_snapshots for insert 
 -- ---------- Table privileges ----------
 -- Row-level security narrows these to the rows above. anon gets nothing.
 
-revoke all on public.admins, public.pool_games, public.pool_labels, public.gold_games, public.gold_labels,
+revoke all on public.admins, public.pool_share_log, public.pool_games, public.pool_labels, public.gold_games, public.gold_labels,
   public.calibration_labels, public.labeler_tiers, public.training_snapshots from anon, authenticated;
 
 grant select, insert, delete on public.pool_games to authenticated;
 grant update (status, reason, checked_version, checked_at) on public.pool_games to authenticated;
 grant select, insert on public.pool_labels to authenticated;
-grant select, insert, update, delete on public.gold_games, public.gold_labels to authenticated;
+grant select (id, log, deck, active, created_at), insert, update, delete on public.gold_games to authenticated;
+grant select, insert, update, delete on public.gold_labels to authenticated;
 grant select, insert on public.calibration_labels to authenticated;
 grant select (user_id, model, tier, updated_at) on public.labeler_tiers to authenticated;
 grant select, insert on public.training_snapshots to authenticated;

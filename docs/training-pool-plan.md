@@ -39,14 +39,16 @@ Every table has row-level security (RLS). The job uses Supabase's secret key, wh
 | `admins` | `user_id`s of admins | Changed only by SQL in the dashboard. `is_admin()` is a `security definer` function that reads it |
 | `pool_games` | `id`, `user_id`, the **anonymised** log (players become PlayerMe / PlayerOpp), deck list, `consent_at`, `consent_version`, `game_key`, `side_key`, `status` (`pending` / `held` / `approved` / `rejected`), `reason`, `checked_version`, `checked_at`, `created_at` | Players insert their own games (status forced to `pending`), read their own, and delete their own (that is the withdrawal). Admins read all and set status. Players can never set status |
 | `pool_labels` | `pool_game_id`, `seq`, `turn`, `kind` (`person` / `ai`), `model` (for AI), `label`, `confidence`, `better_line`, `at` | Players insert only for their own `pending` games and read their own. Admins read all. To change labels, a player shares the game again |
-| `gold_games`, `gold_labels` | The calibration set: anonymised logs, and your gold labels for each turn | Signed-in players can read **gold games** (they label them). Only admins can read or write **gold labels**, so the answers can't be copied |
+| `gold_games`, `gold_labels` | The calibration set: anonymised logs, and your gold labels for each turn | Signed-in players can read **gold games** (they label them), but not an admin's note on one or who added it. Only admins can read or write **gold labels**, so the answers can't be copied |
 | `calibration_labels` | A player's (or one of their models') blind labels on gold turns | Players insert and read their own. Admins read all |
 | `labeler_tiers` | Per (`user_id`, `model`): `tier` (`calibrating` / `trusted` / `demoted`), `gold_n`, `gold_kappa`, `updated_at` | Written by the job only. Players read their own row. Admins read all |
 | `training_snapshots` | `id`, `created_at`, `created_by`, `engine_version`, `fingerprint`, the approved `pool_game_id`s | Admins only |
 
 Guards enforced by the database:
 - **Sizes:** each log is at most 256 KB, each better line at most 500 characters, each game at most 200 labels.
-- **Rate limit:** a trigger refuses more than 50 shared games per account in 24 hours.
+- **Rate limit:** a trigger refuses more than 50 shared games per account in 24 hours. It counts shares in a log that
+  withdrawals don't touch, and shares sent at the same time take turns, so neither withdrawing nor sending in parallel
+  gets past it.
 - **Duplicates:**
   - `game_key` is the SHA-256 of the log with both player names blanked, computed in SQL so a client can't forge it.
     Two players sharing the same game is allowed: they labeled different turns.
@@ -75,7 +77,8 @@ Guards enforced by the database:
 - **The player's page** (`/calibrate`): it reuses the game screen's blind label mode on a gold game. Saving writes
   `calibration_labels`, not the library. Gold verdicts are never shown, only the number of turns done.
 - **AI models:** the AI card works on gold games too. The model's reply goes into `calibration_labels` with its model
-  name, so each model earns its own tier.
+  name, so each model earns its own tier. An account can calibrate at most 3 model names: answers are final per name,
+  so unlimited names would let a player probe the gold answers and read which tiers turn trusted.
 - **Tiers:** the job sets them, with thresholds in `src/engine/pool.ts`:
   - `calibrating` until there are 15 comparable gold turns (Unsure doesn't count);
   - then `trusted` at a weighted kappa of 0.5 or more, or `demoted` below 0.3;

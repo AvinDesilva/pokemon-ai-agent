@@ -9,12 +9,14 @@ begin;
 create schema rls_test;
 grant usage on schema rls_test to anon, authenticated;
 
--- Run a statement; true if it raised an error (its effects are rolled back either way: the block is a savepoint).
+-- Run a statement; true if it was refused (its effects are rolled back either way: the block is a savepoint). Refused
+-- means no privilege or a row-level security policy (42501), a broken constraint, or one of the triggers' own
+-- exceptions (P0001). Any other error (a typo, a missing column) is raised, so a check can't pass by accident.
 create function rls_test.fails(q text) returns boolean language plpgsql as $$
 begin
   execute q;
   return false;
-exception when others then
+exception when insufficient_privilege or check_violation or unique_violation or not_null_violation or raise_exception then
   return true;
 end $$;
 
@@ -112,18 +114,31 @@ select rls_test.act('00000000-0000-0000-0000-00000000000a');
 select rls_test.check(rls_test.fails($q$insert into public.gold_games (log) values ('g')$q$), 'a player cannot add gold games');
 reset role;
 select rls_test.act('00000000-0000-0000-0000-0000000000ad');
-insert into public.gold_games (id, log) values ('20000000-0000-0000-0000-000000000001', 'gold log'), ('20000000-0000-0000-0000-000000000002', 'retired log');
+insert into public.gold_games (id, log, note) values ('20000000-0000-0000-0000-000000000001', 'gold log', 'T1 was the mistake'), ('20000000-0000-0000-0000-000000000002', 'retired log', null);
 update public.gold_games set active = false where id = '20000000-0000-0000-0000-000000000002';
 insert into public.gold_labels (gold_game_id, seq, turn, label, confidence) values ('20000000-0000-0000-0000-000000000001', 1, 1, 'Mistake', 3);
 select rls_test.check(rls_test.fails($q$insert into public.gold_labels (gold_game_id, seq, turn, label, confidence, labeled_by) values ('20000000-0000-0000-0000-000000000001', 2, 2, 'Good', 3, '00000000-0000-0000-0000-00000000000a')$q$), 'an admin labels gold turns only as themselves');
 reset role;
 select rls_test.act('00000000-0000-0000-0000-00000000000a');
-select rls_test.check(rls_test.n('select * from public.gold_games') = 1, 'a player reads active gold games only');
+select rls_test.check(rls_test.n('select id, log, deck, active, created_at from public.gold_games') = 1, 'a player reads active gold games only');
+select rls_test.check(rls_test.fails('select note from public.gold_games'), 'a player cannot read an admin''s note on a gold game');
+select rls_test.check(rls_test.fails('select added_by from public.gold_games'), 'a player cannot see which admin added a gold game');
+select rls_test.check(rls_test.n('select * from public.admin_gold_games()') = 0, 'the admin gold list is empty for players');
 select rls_test.check(rls_test.n('select * from public.gold_labels') = 0, 'a player cannot read the gold answers');
 insert into public.calibration_labels (gold_game_id, seq, turn, kind, model, label, confidence) values ('20000000-0000-0000-0000-000000000001', 1, 1, 'person', '', 'Good', 2);
 select rls_test.check(rls_test.fails($q$update public.calibration_labels set label = 'Mistake'$q$), 'a calibration answer is final');
 select rls_test.check(rls_test.fails($q$insert into public.calibration_labels (gold_game_id, seq, turn, kind, model, label, confidence) values ('20000000-0000-0000-0000-000000000002', 1, 1, 'person', '', 'Good', 2)$q$), 'no calibration on a retired gold game');
 select rls_test.check(rls_test.fails($q$insert into public.calibration_labels (user_id, gold_game_id, seq, turn, kind, model, label, confidence) values ('00000000-0000-0000-0000-00000000000b', '20000000-0000-0000-0000-000000000001', 2, 2, 'person', '', 'Good', 2)$q$), 'a player cannot answer calibration as another player');
+-- AI models: at most 3 names per account, so new names can't be used to probe the gold answers.
+insert into public.calibration_labels (gold_game_id, seq, turn, kind, model, label, confidence) values
+  ('20000000-0000-0000-0000-000000000001', 1, 1, 'ai', 'model-a', 'Good', 2),
+  ('20000000-0000-0000-0000-000000000001', 1, 1, 'ai', 'model-b', 'Best', 2),
+  ('20000000-0000-0000-0000-000000000001', 1, 1, 'ai', 'model-c', 'Mistake', 2),
+  ('20000000-0000-0000-0000-000000000001', 2, 2, 'ai', 'model-a', 'Good', 2);
+select rls_test.check(rls_test.fails($q$insert into public.calibration_labels (gold_game_id, seq, turn, kind, model, label, confidence) values ('20000000-0000-0000-0000-000000000001', 1, 1, 'ai', 'model-d', 'Inaccuracy', 2)$q$), 'at most 3 AI models per account calibrate');
+reset role;
+select rls_test.act('00000000-0000-0000-0000-0000000000ad');
+select rls_test.check(rls_test.n('select * from public.admin_gold_games()') = 2 and rls_test.n($q$select * from public.admin_gold_games() where note = 'T1 was the mistake'$q$) = 1, 'an admin reads every gold game with its note');
 reset role;
 
 -- ---------- Tiers (the job writes them) ----------
@@ -159,14 +174,18 @@ select rls_test.check(not exists (select 1 from public.pool_games where id = '10
 select rls_test.check(not exists (select 1 from public.pool_labels where pool_game_id = '10000000-0000-0000-0000-000000000001'), 'withdrawing removes its labels');
 
 -- ---------- Rate limit ----------
+-- Alice has shared one game today (withdrawn above). Withdrawing doesn't give a share back.
 select rls_test.act('00000000-0000-0000-0000-00000000000a');
 do $$
 begin
-  for i in 1..50 loop
+  for i in 1..49 loop
     insert into public.pool_games (log, consent_at, consent_version) values ('game ' || i, now(), 1);
   end loop;
 end $$;
-select rls_test.check(rls_test.fails($q$insert into public.pool_games (log, consent_at, consent_version) values ('game 51', now(), 1)$q$), 'at most 50 shared games a day');
+select rls_test.check(rls_test.fails($q$insert into public.pool_games (log, consent_at, consent_version) values ('game 50', now(), 1)$q$), 'at most 50 shared games a day, withdrawn ones included');
+delete from public.pool_games;
+select rls_test.check(rls_test.fails($q$insert into public.pool_games (log, consent_at, consent_version) values ('game 51', now(), 1)$q$), 'withdrawing games doesn''t free shares for the day');
+select rls_test.check(rls_test.fails('select * from public.pool_share_log'), 'a player cannot read the share log');
 reset role;
 
 select 'All training pool access checks passed.' as result;
