@@ -8,6 +8,7 @@ import { ENGINE_VERSION, type TurnReview } from './engine/policy';
 import { Mat } from './components/Mat';
 import { ReviewCard, MoveList, RevealedCards, PrizePanel, LabelBadge, HumanBadge, LabelCard, CompareCard, HandView, type LabelInput } from './components/Panels';
 import { Library } from './components/Library';
+import { RotomSays } from './components/Rotom';
 import { Stats } from './components/Stats';
 import { SummaryPage, KeyTurnsPage, TurnPage, PagerBar, type PageRef } from './components/Summary';
 import { winCurve, luck, halfTurns, keyTurnList } from './engine/summary';
@@ -60,14 +61,28 @@ function PasteScreen({ onAnalyze, onSave, onLibrary, libraryCount, initialLog, i
   return (
     <main className="paste">
       {account}
-      {notice && <p className="callout paste-note" role="status">{notice}</p>}
       {/* index.html repeats this name and tagline (its meta description and static placeholder, which Google's
           verification reads): change them there too. */}
       <header className="hero">
-        <img className="logo" src={`${import.meta.env.BASE_URL}logo.png`} alt="" width={48} height={48} />
+        <img className="logo" src={`${import.meta.env.BASE_URL}logo.png`} alt="" width={64} height={64} />
         <h1>Battle Review</h1>
-        <p>Paste a battle log from Pokémon TCG Live to replay the game, see what your opponent showed, and find the turns where a better line existed.</p>
       </header>
+      {/* Rotom says what to do next: paste a log, then review it. */}
+      {error ? (
+        <RotomSays mood="dizzy" live><p>Bzzt… I couldn't read that log.</p><p className="error-text">{error}</p></RotomSays>
+      ) : notice ? (
+        <RotomSays live><p>{notice}</p></RotomSays>
+      ) : log.trim() ? (
+        <RotomSays mood="grin">
+          <p>Got your log! Tap <b>Review game</b> and I'll walk you through it, turn by turn.</p>
+          {!deck.trim() && <p>Add your deck list below too, and I can work out your Prize odds.</p>}
+        </RotomSays>
+      ) : (
+        <RotomSays mood="joyous">
+          <p>Paste a battle log from Pokémon TCG Live to replay the game, see what your opponent showed, and find the turns where a better line existed.</p>
+          <p>In TCG Live, open the <b>Battle Log</b> after a match and tap export. No log handy? Load the sample game.</p>
+        </RotomSays>
+      )}
       <label className="field">
         <span>Battle log</span>
         <textarea value={log} onChange={e => setLog(e.target.value)} placeholder={'In TCG Live: after a match, open Battle Log and tap the export button. Then paste here.\n\nTurn # 1 - YourName\'s Turn\nYourName drew Nest Ball.\n...'} rows={9} spellCheck={false} />
@@ -80,7 +95,6 @@ function PasteScreen({ onAnalyze, onSave, onLibrary, libraryCount, initialLog, i
         <summary>Your deck list <span className="muted">(optional, unlocks Prize odds)</span></summary>
         <textarea value={deck} onChange={e => setDeck(e.target.value)} placeholder={'Export from TCG Live deck builder, e.g.\nPokémon: 16\n4 Ralts SVI 84\n...'} rows={6} spellCheck={false} />
       </details>
-      {error && <p className="error">{error}</p>}
       <button className="btn primary block" disabled={!log.trim()} onClick={() => onAnalyze(log, deck, playedOn)}>Review game</button>
       <div className="row gap wrap">
         <button className="btn" disabled={!log.trim()} onClick={() => onSave(log, deck, source, playedOn)}>Save to library</button>
@@ -175,16 +189,16 @@ function GameScreen({ a, deck, initial, onBack, onSwap, onEditDeck, labelMode, o
         <div className={`result ${result.toLowerCase()}`}>{result}</div>
       </header>
       {a.confidence < 0.5 && (
-        <div className="callout row space">
-          <span>Is <b>{a.user}</b> you? We guessed from whose draws are named.</span>
-          <button className="btn small" onClick={onSwap}>Swap</button>
-        </div>
+        <RotomSays mood="worried">
+          <p>Hmm, is <b>{a.user}</b> you? I guessed from whose draws are named.</p>
+          <div className="rotom-actions"><button className="btn small" onClick={onSwap}>No, swap players</button></div>
+        </RotomSays>
       )}
       {message && (
-        <div className="callout row space" role="status">
-          <span>{message}</span>
-          <button className="btn small ghost" onClick={onDismiss}>OK</button>
-        </div>
+        <RotomSays mood="surprised" live>
+          <p>{message}</p>
+          <div className="rotom-actions"><button className="btn small" onClick={onDismiss}>OK</button></div>
+        </RotomSays>
       )}
       {page.id === 'summary' && (
         <SummaryPage a={a} curve={curve} mine={mineLuck} hidden={hidden} labeled={labels.size} onOpen={p => go(p.seq ? pageOfSeq(p.seq) : 2)} />
@@ -197,7 +211,7 @@ function GameScreen({ a, deck, initial, onBack, onSwap, onEditDeck, labelMode, o
       {page.id === 'replay' && (
         <section className="page">
           <h1 className="page-title">Replay</h1>
-          <p className="lede">Step through the whole game, move by move.</p>
+          <RotomSays><p>Step through the whole game, move by move, with ◀ ▶ or your arrow keys. Tap a red or green marker to jump to a Knock Out.</p></RotomSays>
           <ReviewScreen key={replayIdx.n} a={a} onEditDeck={onEditDeck} labelMode={labelMode} labels={labels} onSaveLabel={onSaveLabel} initialIdx={replayIdx.idx} />
         </section>
       )}

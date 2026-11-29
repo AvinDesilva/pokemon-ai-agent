@@ -1,5 +1,6 @@
 // Signing in (with Google, or by an emailed link), and the bar that shows who is signed in.
 import { useEffect, useState } from 'react';
+import { RotomSays } from './Rotom';
 
 /** Who is signed in, or an offer to sign in. Shown on the paste screen and the library. */
 export function AccountBar({ email, loading, unsaved, onRetry, onSignIn, onSignOut }: {
@@ -76,8 +77,10 @@ export function SignIn({ onSend, onGoogle, methods, onBack }: {
         <h1 className="page-title">Sign in</h1>
         {state.step === 'sent' ? (
           <>
-            <p className="lede">Check your email. We sent a sign-in link to <b>{email.trim()}</b>.</p>
-            <p className="muted small">Open it in this browser and you'll come back here signed in. The link works once and expires after an hour. No email? Check spam, or try again in a minute.</p>
+            <RotomSays mood="joyous" live>
+              <p>Zip, zap! I sent a sign-in link to <b>{email.trim()}</b>. Check your email.</p>
+              <p>Open it in this browser and you'll come back here signed in. The link works once and expires after an hour. No email? Check spam, or try again in a minute.</p>
+            </RotomSays>
             <div className="row gap">
               <button className="btn" onClick={() => setState({ step: 'form' })}>Use another email</button>
               <button className="btn ghost" onClick={onBack}>Back</button>
@@ -92,7 +95,9 @@ export function SignIn({ onSend, onGoogle, methods, onBack }: {
                 <div className="or"><span>or</span></div>
               </>
             )}
-            <p className="lede">{offer?.google ? 'Email me a sign-in link instead.' : "We'll email you a link to sign in. There's no password to remember."}</p>
+            <RotomSays>
+              <p>{offer?.google ? "I can email you a sign-in link instead." : "I'll email you a link to sign in. There's no password to remember."}</p>
+            </RotomSays>
             <form className="sign-in" onSubmit={e => { e.preventDefault(); if (valid) send(); }}>
               <label className="field">
                 <span>Email</span>

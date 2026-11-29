@@ -8,6 +8,7 @@ import type { Luck, WinPoint, HalfTurn, KeyTurnItem } from '../engine/summary';
 import type { LabelRecord } from '../library';
 import { HandView, LabelCard, CompareCard, type LabelInput } from './Panels';
 import { Mat } from './Mat';
+import { RotomSays, type Mood } from './Rotom';
 
 const pct = (p: number) => `${Math.round(100 * p)}%`;
 
@@ -107,18 +108,22 @@ export function WinChart({ a, curve, onOpen }: { a: Analysis; curve: WinPoint[];
 
 // ---------- Summary ----------
 
-function verdict(a: Analysis, curve: WinPoint[]): string {
+/** How the game went, in Rotom's words, and the face Rotom makes saying it. */
+function verdict(a: Analysis, curve: WinPoint[]): { text: string; mood: Mood } {
   const beforeEnd = curve[curve.length - (a.winner ? 2 : 1)]?.p ?? 0.5;
   const standing = beforeEnd > 0.55 ? 'ahead' : beforeEnd < 0.45 ? 'behind' : 'level';
   const conceded = a.parsed.events.find(e => e.kind === 'concede');
   if (a.winner === a.user) {
-    return conceded ? `Your opponent conceded while you were ${standing}. Let's review your game.` : "You won this game. Let's review it.";
+    return conceded
+      ? { text: `Your opponent conceded while you were ${standing}. Let's review your game.`, mood: 'joyous' }
+      : { text: "You won this game! Let's review it.", mood: 'joyous' };
   }
   if (a.winner) {
     const how = conceded?.player === a.user ? 'You conceded' : 'You lost';
-    return `${how} when you were ${standing}. Let's review your game.`;
+    const mood: Mood = standing === 'ahead' ? 'teary-eyed' : standing === 'level' ? 'sad' : 'sigh';
+    return { text: `${how} when you were ${standing}. Let's review your game.`, mood };
   }
-  return `The log ends with you ${standing}. Let's review your game.`;
+  return { text: `The log ends with you ${standing}. Let's review your game.`, mood: 'standard' };
 }
 
 export function SummaryPage({ a, curve, mine, hidden, labeled, onOpen }: {
@@ -129,10 +134,16 @@ export function SummaryPage({ a, curve, mine, hidden, labeled, onOpen }: {
   const last = a.snaps[a.snaps.length - 1];
   const taken = 6 - (last.sides[a.user]?.prizesLeft ?? 6);
   const num = (v: number | null) => (v === null ? '–' : v);
+  const said = verdict(a, curve);
   return (
     <section className="page">
       <h1 className="page-title">Summary</h1>
-      <p className="lede">{verdict(a, curve)}</p>
+      <RotomSays mood={said.mood}>
+        <p>{said.text}</p>
+        <p>{hidden
+          ? `Finish labeling your turns (${labeled} of ${a.reviews.length} done) and I'll show you your Strategy score.`
+          : <>Tap <b>Start review</b> below and I'll take you through the turns that mattered.</>}</p>
+      </RotomSays>
       <table className="versus">
         <tbody>
           <tr>
@@ -190,12 +201,15 @@ export function KeyTurnsPage({ a, items, turns, hidden, labeled, onOpen }: {
     <section className="page">
       <h1 className="page-title">The key turns we'll review</h1>
       {hidden ? (
-        <p className="lede">Key turns come from the engine's ratings, so they stay hidden until you finish labeling this game ({labeled} of {a.reviews.length} turns labeled).</p>
+        <RotomSays mood="determined">
+          <p>Key turns come from the engine's ratings, so they stay hidden until you finish labeling this game ({labeled} of {a.reviews.length} turns labeled).</p>
+        </RotomSays>
       ) : (
         <>
-          <p className="lede">
-            {items.length ? `We'll review ${words[items.length] ?? items.length} key turn${items.length === 1 ? '' : 's'}.` : 'No turn stood out.'} You can open any other turn from the bar at the bottom.
-          </p>
+          <RotomSays mood={items.length ? 'inspired' : 'grin'}>
+            <p>{items.length ? `We'll review ${words[items.length] ?? items.length} key turn${items.length === 1 ? '' : 's'}. Tap one to jump straight to it.` : 'No turn stood out. Nice and steady!'}</p>
+            <p>You can open any other turn from the bar at the bottom.</p>
+          </RotomSays>
           {items.length > 0 && (
             <table className="key-table">
               <thead><tr><th scope="col">Turn</th><th scope="col">Move</th><th scope="col">Strategy</th></tr></thead>
@@ -273,13 +287,15 @@ export function TurnPage({ a, t, review, labelMode, mine, onSaveLabel, onNextUnl
 
   // Said from the turn's rating, which a missed Knock Out lowers even when the scores are close.
   let say = '';
+  let mood: Mood = 'standard';
   if (review) {
     const ko = review.notes.find(n => n.startsWith('You had a KO'));
-    if (review.label === 'Unrated') say = "The engine can't rate this turn: it used an effect the engine can't simulate.";
-    else if (ko) say = /won the game/.test(ko) ? 'You missed a Knock Out that would have won the game.' : 'You missed a Knock Out the engine found.';
-    else if (review.label === 'Best') say = 'You played the best line the engine found.';
-    else if (review.label === 'Good') say = 'Close: the engine found a slightly better line.';
-    else say = 'The engine found a better line.';
+    if (review.label === 'Unrated') { say = "The engine can't rate this turn: it used an effect the engine can't simulate."; mood = 'dizzy'; }
+    else if (ko && /won the game/.test(ko)) { say = 'You missed a Knock Out that would have won the game.'; mood = 'stunned'; }
+    else if (ko) { say = 'You missed a Knock Out the engine found.'; mood = 'surprised'; }
+    else if (review.label === 'Best') { say = 'You played the best line the engine found.'; mood = 'joyous'; }
+    else if (review.label === 'Good') { say = 'Close: the engine found a slightly better line.'; mood = 'grin'; }
+    else { say = 'The engine found a better line.'; mood = review.label === 'Mistake' ? 'pained' : 'worried'; }
   }
 
   return (
@@ -314,7 +330,11 @@ export function TurnPage({ a, t, review, labelMode, mine, onSaveLabel, onNextUnl
       {!blind && review && (
         <>
           <h2 className="section-title">Suggested lines</h2>
-          <p className="lede small-lede">{say}</p>
+          <RotomSays mood={mood}>
+            <p>{say}</p>
+            {review.engineBetter && <p>{review.reason}</p>}
+            {rows.length > 1 && <p className="muted">Tap <b>View</b> on a line to see it on the board.</p>}
+          </RotomSays>
           <table className="lines">
             <thead><tr><th scope="col">Line</th><th scope="col">Strategy</th><th scope="col"><span className="sr-only">View</span></th></tr></thead>
             <tbody>
@@ -325,11 +345,12 @@ export function TurnPage({ a, t, review, labelMode, mine, onSaveLabel, onNextUnl
               ))}
             </tbody>
           </table>
-          {review.engineBetter && <p className="reason">{review.reason}</p>}
           {review.notes.length > 0 && <ul className="notes">{review.notes.map((n, i) => <li key={i}>{n}</li>)}</ul>}
         </>
       )}
-      {!t.mine && <p className="muted small">Your opponent's hand is hidden, so the engine doesn't rate their turns. Step through it to see what they did.</p>}
+      {!t.mine && (
+        <RotomSays><p>Your opponent's hand is hidden, so the engine doesn't rate their turns. Step through it with ◀ ▶ to see what they did.</p></RotomSays>
+      )}
     </section>
   );
 }
