@@ -14,13 +14,13 @@ const portrait = (mood: Mood) => PORTRAITS[`../assets/rotom/${mood}.png`];
 
 /**
  * Rotom saying something: its portrait above the left end of a dialogue box, the name in yellow, the words in white.
- * `live` announces changes to screen readers (for messages that appear after an action).
+ * A box that appears after an action isn't announced by itself: pair it with <Announce>.
  */
-export function RotomSays({ mood = 'standard', children, live, className = '' }: {
-  mood?: Mood; children: ReactNode; live?: boolean; className?: string;
+export function RotomSays({ mood = 'standard', children, className = '' }: {
+  mood?: Mood; children: ReactNode; className?: string;
 }) {
   return (
-    <div className={`rotom ${className}`} role={live ? 'status' : undefined}>
+    <div className={`rotom ${className}`}>
       <div className="rotom-frame">
         <img src={portrait(mood)} alt="" width={80} height={80} />
       </div>
@@ -30,4 +30,12 @@ export function RotomSays({ mood = 'standard', children, live, className = '' }:
       </div>
     </div>
   );
+}
+
+/**
+ * Tells screen readers about a message that appears after an action. Screen readers announce changes inside a live
+ * region that is already on the page, so this stays mounted on its screen and only its text changes.
+ */
+export function Announce({ text }: { text?: string }) {
+  return <p className="sr-only" role="status" aria-live="polite">{text ?? ''}</p>;
 }

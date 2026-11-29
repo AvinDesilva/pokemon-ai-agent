@@ -1,6 +1,6 @@
 // Signing in (with Google, or by an emailed link), and the bar that shows who is signed in.
 import { useEffect, useState } from 'react';
-import { RotomSays } from './Rotom';
+import { RotomSays, Announce } from './Rotom';
 
 /** Who is signed in, or an offer to sign in. Shown on the paste screen and the library. */
 export function AccountBar({ email, loading, unsaved, onRetry, onSignIn, onSignOut }: {
@@ -74,10 +74,11 @@ export function SignIn({ onSend, onGoogle, methods, onBack }: {
         <div className="matchup"><b>Sign in</b></div>
       </header>
       <section className="page">
+        <Announce text={state.step === 'sent' ? `Sign-in link sent to ${email.trim()}. Check your email.` : undefined} />
         <h1 className="page-title">Sign in</h1>
         {state.step === 'sent' ? (
           <>
-            <RotomSays mood="joyous" live>
+            <RotomSays mood="joyous">
               <p>Zip, zap! I sent a sign-in link to <b>{email.trim()}</b>. Check your email.</p>
               <p>Open it in this browser and you'll come back here signed in. The link works once and expires after an hour. No email? Check spam, or try again in a minute.</p>
             </RotomSays>

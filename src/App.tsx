@@ -8,7 +8,8 @@ import { ENGINE_VERSION, type TurnReview } from './engine/policy';
 import { Mat } from './components/Mat';
 import { ReviewCard, MoveList, RevealedCards, PrizePanel, LabelBadge, HumanBadge, LabelCard, CompareCard, HandView, type LabelInput } from './components/Panels';
 import { Library } from './components/Library';
-import { RotomSays } from './components/Rotom';
+import { RotomSays, Announce } from './components/Rotom';
+import FONT_LICENSE from './assets/fonts/pmd/license.txt?raw';
 import { Stats } from './components/Stats';
 import { SummaryPage, KeyTurnsPage, TurnPage, PagerBar, type PageRef } from './components/Summary';
 import { winCurve, luck, halfTurns, keyTurnList } from './engine/summary';
@@ -42,7 +43,9 @@ function PasteScreen({ onAnalyze, onSave, onLibrary, libraryCount, initialLog, i
   /** The date already stored for this log, when it's in the library. */
   savedDate: (log: string) => string | undefined;
   onLibrary: () => void; libraryCount: number;
-  initialLog: string; initialDeck: string; error?: string; openDeck?: boolean;
+  initialLog: string; initialDeck: string; openDeck?: boolean;
+  /** Why the log in `log` couldn't be reviewed or saved. Shown only while that log is still the one in the box. */
+  error?: { text: string; log: string };
   /** The account bar, when the app is set up for accounts. */
   account?: React.ReactNode; signedIn: boolean;
   /** A note about saving to the account. */
@@ -55,23 +58,26 @@ function PasteScreen({ onAnalyze, onSave, onLibrary, libraryCount, initialLog, i
   const [picked, setPicked] = useState<{ log: string; date: string }>();
   const pickedDate = picked?.log === hashLog(log) ? picked.date : undefined;
   const playedOn = isDate(pickedDate) ? pickedDate : undefined;
+  // Editing the log (or loading another) clears the error about the old one.
+  const failed = error && error.log === log ? error.text : undefined;
   const paste = async () => {
     try { setLog(await navigator.clipboard.readText()); } catch { /* clipboard blocked; user can paste manually */ }
   };
   return (
     <main className="paste">
       {account}
-      {/* index.html repeats this name and tagline (its meta description and static placeholder, which Google's
-          verification reads): change them there too. */}
+      <Announce text={failed ?? notice} />
+      {/* index.html repeats this name, and the tagline in Rotom's first box below (its meta description and static
+          placeholder, which Google's verification reads): change them there too. */}
       <header className="hero">
         <img className="logo" src={`${import.meta.env.BASE_URL}logo.png`} alt="" width={64} height={64} />
         <h1>Battle Review</h1>
       </header>
+      {/* A note about the account gets its own box, so an error about the log never hides it. */}
+      {notice && <RotomSays><p>{notice}</p></RotomSays>}
       {/* Rotom says what to do next: paste a log, then review it. */}
-      {error ? (
-        <RotomSays mood="dizzy" live><p>Bzzt… I couldn't read that log.</p><p className="error-text">{error}</p></RotomSays>
-      ) : notice ? (
-        <RotomSays live><p>{notice}</p></RotomSays>
+      {failed ? (
+        <RotomSays mood="dizzy"><p>Bzzt… I couldn't read that log.</p><p className="error-text">{failed}</p></RotomSays>
       ) : log.trim() ? (
         <RotomSays mood="grin">
           <p>Got your log! Tap <b>Review game</b> and I'll walk you through it, turn by turn.</p>
@@ -95,6 +101,8 @@ function PasteScreen({ onAnalyze, onSave, onLibrary, libraryCount, initialLog, i
         <summary>Your deck list <span className="muted">(optional, unlocks Prize odds)</span></summary>
         <textarea value={deck} onChange={e => setDeck(e.target.value)} placeholder={'Export from TCG Live deck builder, e.g.\nPokémon: 16\n4 Ralts SVI 84\n...'} rows={6} spellCheck={false} />
       </details>
+      {/* Also by the buttons, so the error shows where the user tapped even when Rotom's box is scrolled away. */}
+      {failed && <p className="error">{failed}</p>}
       <button className="btn primary block" disabled={!log.trim()} onClick={() => onAnalyze(log, deck, playedOn)}>Review game</button>
       <div className="row gap wrap">
         <button className="btn" disabled={!log.trim()} onClick={() => onSave(log, deck, source, playedOn)}>Save to library</button>
@@ -112,6 +120,10 @@ function PasteScreen({ onAnalyze, onSave, onLibrary, libraryCount, initialLog, i
       <details className="muted small center licence">
         <summary>Card data: TCGdex, MIT License</summary>
         <pre>{TCGDEX_LICENSE}</pre>
+      </details>
+      <details className="muted small center licence">
+        <summary>Font: PKMN Mystery Dungeon by N0tHumqn, SIL Open Font License</summary>
+        <pre>{FONT_LICENSE}</pre>
       </details>
     </main>
   );
@@ -194,8 +206,9 @@ function GameScreen({ a, deck, initial, onBack, onSwap, onEditDeck, labelMode, o
           <div className="rotom-actions"><button className="btn small" onClick={onSwap}>No, swap players</button></div>
         </RotomSays>
       )}
+      <Announce text={message} />
       {message && (
-        <RotomSays mood="surprised" live>
+        <RotomSays mood="surprised">
           <p>{message}</p>
           <div className="rotom-actions"><button className="btn small" onClick={onDismiss}>OK</button></div>
         </RotomSays>
@@ -385,7 +398,7 @@ export default function App() {
   const [labelMode, setLabelMode] = useState(false);
   const [startPage, setStartPage] = useState<Start>({ page: 'summary' });
   const [message, setMessage] = useState<string>();
-  const [pasteError, setPasteError] = useState<string>();
+  const [pasteError, setPasteError] = useState<{ text: string; log: string }>();
   /** The date picked on the paste screen for the game being reviewed, used if labeling saves it to the library. */
   const [pendingDate, setPendingDate] = useState<string>();
   // Accounts: the signed-in session, and whether the account's library has loaded. Signed in, the library is the
@@ -494,6 +507,8 @@ export default function App() {
     const g = games.find(x => x.id === id);
     if (!g) return;
     // A turn opened from Stats opens that turn's page; labeling opens the first unlabeled turn; reviewing starts at the summary.
+    // A note left on the library (such as "Saved: …") isn't about this game, so it doesn't follow it in.
+    setMessage(undefined);
     setLog(g.log); setDeck(g.deck); setSwap(g.swap); setLabelMode(label); setStartPage(seq !== undefined ? { page: 'turn', seq } : label ? { page: 'label' } : { page: 'summary' }); setView('review');
   };
 
@@ -561,7 +576,7 @@ export default function App() {
     <PasteScreen
       initialLog={log} initialDeck={deck} openDeck={openDeck} libraryCount={games.length} account={accountBar} signedIn={!!userId} notice={message}
       savedDate={l => { const id = hashLog(l); return games.find(g => g.id === id)?.playedOn; }}
-      error={pasteError ?? (view === 'review' && result && 'error' in result ? result.error : undefined)}
+      error={pasteError ?? (view === 'review' && result && 'error' in result ? { text: result.error, log } : undefined)}
       onAnalyze={(l, d, playedOn) => {
         setPendingDate(playedOn);
         const sw = games.find(g => g.id === hashLog(l))?.swap ?? false;
@@ -578,7 +593,7 @@ export default function App() {
       onSave={(l, d, source, playedOn) => {
         const existing = games.find(g => g.id === hashLog(l));
         const a = analyze(l, d, existing?.swap ?? false);
-        if ('error' in a) { setPasteError(a.error); return; }
+        if ('error' in a) { setPasteError({ text: a.error, log: l }); return; }
         setPasteError(undefined);
         // Re-saving a game keeps its stored date unless the user picked another one.
         commit(upsertGame(games, gameRecord(a, l, d, existing?.swap ?? false, source, chooseDate(playedOn, existing?.playedOn))), labels);
