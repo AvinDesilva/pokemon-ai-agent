@@ -50,3 +50,15 @@ export function analyze(log: string, decklist: string, swap = false): Analysis |
     };
   });
 }
+
+/**
+ * analyze, but a log that makes the engine throw comes back as an error for that log instead of crashing the screen
+ * showing it.
+ */
+export function tryAnalyze(log: string, decklist: string, swap = false): Analysis | { error: string } {
+  try {
+    return analyze(log, decklist, swap);
+  } catch (e) {
+    return { error: `The review failed on this game: ${e instanceof Error ? e.message : String(e)}` };
+  }
+}

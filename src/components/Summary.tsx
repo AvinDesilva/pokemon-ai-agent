@@ -8,6 +8,7 @@ import type { Luck, WinPoint, HalfTurn, KeyTurnItem } from '../engine/summary';
 import type { LabelRecord } from '../library';
 import { HandView, LabelCard, CompareCard, type LabelInput } from './Panels';
 import { Mat } from './Mat';
+import { useBarHeight } from '../useBarHeight';
 import { RotomSays, type Mood } from './Rotom';
 
 const pct = (p: number) => `${Math.round(100 * p)}%`;
@@ -41,10 +42,15 @@ function useKeepPlace(page: React.RefObject<HTMLElement | null>) {
     note();
     window.addEventListener('scroll', note, { passive: true });
     window.addEventListener('resize', freeze);
-    mq.addEventListener('change', restore);
+    // Safari before 14 has only the older addListener on a media query.
+    const watch = (on: boolean) => {
+      if (typeof mq.addEventListener === 'function') { if (on) mq.addEventListener('change', restore); else mq.removeEventListener('change', restore); }
+      else if (on) mq.addListener(restore); else mq.removeListener(restore);
+    };
+    watch(true);
     return () => {
       window.removeEventListener('scroll', note); window.removeEventListener('resize', freeze);
-      mq.removeEventListener('change', restore); clearTimeout(frozen);
+      watch(false); clearTimeout(frozen);
     };
   }, [page]);
 }
@@ -337,13 +343,15 @@ export function TurnPage({ a, t, review, labelMode, mine, onSaveLabel, onNextUnl
     else { say = 'The engine found a better line.'; mood = review.label === 'Mistake' ? 'pained' : 'worried'; }
   }
 
-  /** Showing a line on the board: bring the board into view when it's off-screen (below the lines on a narrow screen). */
-  const showOnBoard = () => {
+  // Showing a line on the board brings the board into view when it's off-screen (below the lines on a narrow screen).
+  // It runs after the page has updated, once the line's steps have opened above the board and moved it down.
+  const [toBoard, setToBoard] = useState(0);
+  useEffect(() => {
     const el = board.current;
-    if (!el) return;
+    if (!toBoard || !el) return;
     const r = el.getBoundingClientRect();
     if (r.top > window.innerHeight * 0.5 || r.bottom < 80) el.scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
-  };
+  }, [toBoard]);
 
   const head = (
     <div className="turn-head">
@@ -388,8 +396,10 @@ export function TurnPage({ a, t, review, labelMode, mine, onSaveLabel, onNextUnl
               <tbody>
                 {rows.map(r => (
                   <LineRow key={r.key} r={r} open={view === r.key} onView={() => {
-                    if (r.yours) go(t.end); else setView(view === r.key ? null : r.key);
-                    showOnBoard();
+                    // Closing a line stays put; opening one (or your own, which shows your end of turn) goes to the board.
+                    const closing = !r.yours && view === r.key;
+                    if (r.yours) go(t.end); else setView(closing ? null : r.key);
+                    if (!closing) setToBoard(n => n + 1);
                   }} />
                 ))}
               </tbody>
@@ -451,13 +461,16 @@ export function PagerBar({ pages, at, onGo, backLabel, nextLabel, onBack, onNext
   backLabel: string; nextLabel: string; onBack?: () => void; onNext?: () => void;
 }) {
   const strip = useRef<HTMLDivElement>(null);
+  const bar = useRef<HTMLElement>(null);
+  // The page makes room at its end for this bar, and a pinned board fits above it (--pager-h in index.css).
+  useBarHeight(bar, '--pager-h');
   useEffect(() => {
     const el = strip.current?.querySelector<HTMLElement>('.chip.on');
     const box = strip.current;
     if (el && box) box.scrollTo({ left: el.offsetLeft - box.clientWidth / 2 + el.clientWidth / 2, behavior: 'smooth' });
   }, [at]);
   return (
-    <nav className="pager-bar" aria-label="Review pages">
+    <nav className="pager-bar" aria-label="Review pages" ref={bar}>
       <div className="pager">
         <button className="icon-btn" onClick={() => onGo(at - 1)} disabled={at <= 0} aria-label="Previous page">‹</button>
         <div className="chips" ref={strip}>

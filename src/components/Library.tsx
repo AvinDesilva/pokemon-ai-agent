@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { SOURCE_LABEL, STORAGE_WARN_BYTES, localDate, type GameRecord, type LabelRecord } from '../library';
 import { analyzeSaved, logHealth, type LogHealth } from '../engine/health';
-import { RotomSays, Announce } from './Rotom';
+import { RotomSays } from './Rotom';
 
 /** What the engine couldn't read or rate in this game (Phase 3b: check every new log). */
 function LogCheck({ h }: { h: LogHealth }) {
@@ -99,7 +99,6 @@ export function Library({ games, labels, labeler, onLabeler, onOpen, onDelete, o
         <button className="btn small" onClick={() => file.current?.click()}>Import</button>
         <input ref={file} type="file" accept="application/json,.json" hidden onChange={e => { const f = e.target.files?.[0]; if (f) onImport(f); e.target.value = ''; }} />
       </div>
-      <Announce text={message} />
       {message && <RotomSays><p>{message}</p></RotomSays>}
       {accountBar}
       {signedIn && browserOnly > 0 && onAddBrowser && (

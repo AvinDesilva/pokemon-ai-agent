@@ -6,7 +6,8 @@
 
 @font-face {
   font-family: 'PKMN Mystery Dungeon';
-  /* SIL Open Font License; license.txt and readme.txt sit beside the font and ship with it. */
+  /* SIL Open Font License. The font's terms ask that it travel with the other files from its archive: the paste screen
+     shows readme.txt and license.txt (bundled with the font in every build). */
   src: url('./assets/fonts/pmd/pkmn-mystery-dungeon-extended.otf.woff2') format('woff2');
   font-display: swap;
 }
@@ -310,7 +311,8 @@ select, .text-input { font-size: 13.5px; padding: 6px 10px; border-radius: 0; bo
 .licence summary { cursor: pointer; }
 
 /* Guided review: Summary, Key turns, turn pages (one column, hairline tables, a fixed bar at the bottom) */
-.review-screen.guided { padding-bottom: 160px; }
+/* Room at the end of the page for the fixed page bar: its measured height (set by PagerBar), and a little more. */
+.review-screen.guided { padding-bottom: calc(var(--pager-h, 170px) + 16px); }
 .page { padding: 18px 20px 8px; display: flex; flex-direction: column; gap: 14px; }
 .page .mat, .page .card, .page .moves, .page .tabs, .page .callout, .page .turn-strip, .page .scrub-wrap { margin-left: 0; margin-right: 0; }
 .page .controls { padding: 0; }
@@ -373,7 +375,7 @@ select, .text-input { font-size: 13.5px; padding: 6px 10px; border-radius: 0; bo
 .lines tr.yours td { background: var(--accent-soft); }
 .lines .line-name { font-size: 13.5px; font-weight: 400; color: var(--yellow); }
 .line-rest { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; color: var(--muted); font-size: 13.5px; margin-top: 2px; }
-.lines .view-cell { width: 64px; text-align: right; }
+.lines .view-cell { width: 68px; text-align: right; }
 .lines tr.plan-row td { background: var(--well); padding-top: 2px; }
 .lines tr.plan-row .plan { margin: 4px 0; }
 .score { display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; }
@@ -477,12 +479,17 @@ select, .text-input { font-size: 13.5px; padding: 6px 10px; border-radius: 0; bo
   .lines .meter { display: none; }
   .lines .view-cell { width: auto; }
 }
-.turn-board { scroll-margin-top: 72px; }
+.turn-board { scroll-margin-top: calc(var(--topbar-h, 64px) + 8px); }
+/* Pinned beside the lines, the board fits between the top bar and the page bar (their measured heights), scrolling by
+   itself when it's taller, so its step buttons are always reachable. */
+/* The room is worked out from where the board starts before any scrolling (the review screen's 12px gap below the top
+   bar, then the page's 18px top padding), so it fits both there and once pinned. */
+.turn-page { --board-top: calc(var(--topbar-h, 64px) + 8px); --board-room: calc(100dvh - var(--topbar-h, 64px) - 30px - var(--pager-h, 170px) - 8px); }
 .turn-main > .section-title:first-of-type { margin-top: 4px; }
 @media (min-width: 600px) and (min-height: 540px) and (min-aspect-ratio: 1/1) {
   #root:has(.turn-page) { max-width: 1120px; }
   .turn-page { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 40px; align-items: start; }
-  .turn-board { grid-column: 1; grid-row: 1; position: sticky; top: 72px; }
+  .turn-board { grid-column: 1; grid-row: 1; position: sticky; top: var(--board-top); max-height: var(--board-room); overflow-y: auto; overscroll-behavior: contain; }
   .turn-main { grid-column: 2; grid-row: 1; }
 }
 @media (horizontal-viewport-segments: 2) {
@@ -492,7 +499,7 @@ select, .text-input { font-size: 13.5px; padding: 6px 10px; border-radius: 0; bo
     grid-template-columns: env(viewport-segment-width 0 0, 1fr) env(viewport-segment-width 1 0, 1fr);
     column-gap: calc(env(viewport-segment-left 1 0, 0px) - env(viewport-segment-right 0 0, 0px));
   }
-  .turn-board { grid-column: 1; grid-row: 1; position: sticky; top: 72px; padding: 0 16px; }
+  .turn-board { grid-column: 1; grid-row: 1; position: sticky; top: var(--board-top); max-height: var(--board-room); overflow-y: auto; overscroll-behavior: contain; padding: 0 16px; }
   .turn-main { grid-column: 2; grid-row: 1; padding: 0 16px; }
 }
 
@@ -504,7 +511,6 @@ select, .text-input { font-size: 13.5px; padding: 6px 10px; border-radius: 0; bo
   .chip { padding: 3px 10px; }
   .pager-buttons { margin-top: 6px !important; gap: 10px; }
   .pager-buttons .btn { padding: 7px; font-size: 13.5px; }
-  .review-screen.guided { padding-bottom: 120px; }
 }
 
 /* Touch targets: every control is at least 44×44 points (Apple's minimum; one CSS pixel is one point on iPhone).
@@ -518,6 +524,8 @@ select, .text-input { font-size: 13.5px; padding: 6px 10px; border-radius: 0; bo
 summary { min-height: 44px; padding-block: 11px; }
 .field summary { padding: 11px 0; }
 .scrub { height: 44px; }
-a, .link { padding-block: 13px; }
+a { padding-block: 13px; }
+/* A link-style button is inline-block, so padding would push its line apart: an invisible layer widens its hit area. */
+.link { position: relative; }
+.link::after { content: ''; position: absolute; inset: -13px -2px; }
 .link-row { display: inline-block; min-width: 44px; padding-block: 12px; margin-block: -12px; }
-.lines .view-cell { width: 68px; }
