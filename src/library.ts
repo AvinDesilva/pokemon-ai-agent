@@ -44,7 +44,7 @@ export interface LabelRecord {
 }
 
 export interface Store { getItem(key: string): string | null; setItem(key: string, value: string): void }
-export const KEYS = { games: 'tcgr.games', labels: 'tcgr.labels', labeler: 'tcgr.labeler' };
+export const KEYS = { games: 'tcgr.games', labels: 'tcgr.labels', labeler: 'tcgr.labeler', aiModel: 'tcgr.aiModel' };
 
 /** FNV-1a (32-bit) of the log with line endings and outer whitespace normalised. */
 export function hashLog(log: string): string {
@@ -110,14 +110,16 @@ function read<T>(store: Store, key: string): T[] {
 export const loadGames = (store: Store) => read<GameRecord>(store, KEYS.games).map(normalizeGame);
 export const loadLabels = (store: Store) => read<LabelRecord>(store, KEYS.labels);
 
-/** The default labeler name for labels pasted back from Claude. */
-export const CLAUDE_LABELER = 'claude';
 /**
- * Labels pasted back from Claude are saved under a name starting with "claude" (claude, claude-opus, ...), and a
- * person's own labeler name can't start with it. So Claude's labels are told apart from people's on every device,
- * from the labels alone: labeling as one would show Claude's labels as yours, and the engine's view with them.
+ * Labels pasted back from an AI model (any model: Claude, GPT, Gemini, ...) are saved as "ai:<model>", and a person's
+ * own labeler name can't start with "ai:". So AI labels are told apart from people's on every device, from the labels
+ * alone: labeling under one would show the model's labels as yours, and the engine's view with them.
  */
-export const isClaudeLabeler = (name: string) => /^claude/i.test(name.trim());
+export const AI_PREFIX = 'ai:';
+/** The labeler name for a model's labels: "ai:" and the model's name, lowercase, spaces as dashes. */
+export const aiLabeler = (model: string) => `${AI_PREFIX}${model.trim().toLowerCase().replace(/\s+/g, '-')}`;
+/** Whether a labeler name holds AI labels. Names starting with "claude" are too: labels saved before "ai:" names. */
+export const isAiLabeler = (name: string) => /^(ai:|claude)/i.test(name.trim());
 
 /** Saves both lists; returns an error message if the browser refused (storage full or blocked). */
 export function saveAll(store: Store, games: GameRecord[], labels: LabelRecord[]): string | null {

@@ -19,7 +19,7 @@ Refine the engine**.
   after adopting new weights, check Stats again. Under *m*, the gap is the best line's score minus the played line's. An ordinal logistic model links the gap to the label through three thresholds, which are
   fitted too. With *m* = 1 and today's thresholds, the model gives exactly today's labels, and the proposal reports
   this as `reproduces`.
-- **Letter answers.** When Claude names a candidate as the better line ("B"), the fit adds a pairwise term saying
+- **Letter answers.** When an AI model names a candidate as the better line ("B"), the fit adds a pairwise term saying
   that line should outscore the played one.
 - **Left out:**
   - Unsure labels.
@@ -53,7 +53,7 @@ Only adopt a proposal you produced yourself, from a library you trust. Someone e
 evidence: re-run the fit on the data instead.
 
 ## Guarding against abuse
-Once the app is hosted, labels come from other players (through exported files) and from Claude. A fit is only as
+Once the app is hosted, labels come from other players (through exported files) and from AI models. A fit is only as
 good as its labels, so the pipeline assumes some of them are wrong, careless, or written to steer the engine.
 
 | Threat | Guard |
@@ -64,8 +64,8 @@ good as its labels, so the pipeline assumes some of them are wrong, careless, or
 | Another player's file merging into your labels (both kept the default name "me") | On import, if the file has new labels under your name, the app asks whether they're yours. If not, they're kept under "me (file …)", a separate labeler that has to pass the gate. |
 | A game passed off under another game's id | An imported game is filed under the hash of its own log, and its labels move with it, so a file can't simply claim an id. This is not a forgery guard: the hash is 32-bit FNV-1a, and a log can be padded to hit any id in about 65,000 tries. What protects the fit is the agreement gate and the caps, not the id. A cryptographic id (SHA-256) would need every saved game re-keyed. |
 | Oversized, padded or broken files | Imports are capped (games, labels, log size, labeler names at 40 characters, better-line length). Every label field the app reads is checked, including confidence, which would otherwise make every fitted weight NaN. Labels for games that aren't in the file or the library are dropped. The fit is capped at 3000 rows and 2000 games, with a fixed number of iterations. |
-| Prompt injection through a log sent to Claude | Player names become Me / Opp. A line goes to Claude only if every player name is one of the game's two players, every card is in the card data, every attack or Ability name is a known one, and every word left over (with those names taken out) is one the log patterns or real TCG Live lines use. Other lines are replaced with a placeholder. The board, hand, candidate lines and deck names print only cards the card data knows. The prompt says the log is data, not instructions. |
-| Claude's labels posing as yours | Claude's labels are saved under a name starting with "claude", which a person's labeler name can't use. Claude can't be the reference, and its labels pass the same agreement gate (or can be left out). |
+| Prompt injection through a log sent to an AI model | Player names become Me / Opp. A line goes to the model only if every player name is one of the game's two players, every card is in the card data, every attack or Ability name is a known one, and every word left over (with those names taken out) is one the log patterns or real TCG Live lines use. Other lines are replaced with a placeholder. The board, hand, candidate lines and deck names print only cards the card data knows. The prompt says the log is data, not instructions. |
+| An AI model's labels posing as yours | A model's labels are saved as "ai:<model>" (older ones under "claude…"), names a person's labeler name can't use. A model can't be the reference, and its labels pass the same agreement gate (or can be left out). |
 | A crafted proposal | There is no way to load a proposal into the app, and adopting one is a reviewed code change. |
 
 Still open, for when labels are pooled on the server instead of passed around as files:

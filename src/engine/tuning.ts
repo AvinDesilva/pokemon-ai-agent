@@ -10,10 +10,10 @@
 // The model is ordinal logistic:
 //   z = max(0, max over the engine's lines of m·terms − m·terms of the played line)   (z = the gap; m = 1 gives today's)
 //   P(label is Best or better) = σ((θ_Best − z) / S), P(Good or better) = σ((θ_Good − z) / S), ...
-// A labeler who named one of the candidate lines as better (Claude's letter answers) adds a pairwise term:
+// A labeler who named one of the candidate lines as better (an AI model's letter answers) adds a pairwise term:
 //   P(that line beats the played one) = σ((m·terms_line − m·terms_played) / S).
 //
-// Guarding the fit (labels can come from other players and from Claude, and a fit is only as good as its labels):
+// Guarding the fit (labels can come from other players and from AI models, and a fit is only as good as its labels):
 // - Trust root: the user's own labels (the reference labeler). Anyone else's labels count only once they have labeled
 //   enough of the same turns as the reference and agree with them (weighted kappa); their weight is that agreement.
 //   Labelers who don't qualify are quarantined and listed with the reason.
@@ -30,8 +30,8 @@
 import { analyzeSaved, deckReadiness, logHealth } from './health';
 import { LABEL_GAPS, labelFor, LOOK, W, type LookParts, type TurnReview, type Terms } from './policy';
 import { ORDINAL, ordinalAgreement, raterPairs } from './agreement';
-import { planText } from './claudeExport';
-import { isClaudeLabeler, type GameRecord, type LabelRecord } from '../library';
+import { planText } from './aiLabels';
+import { isAiLabeler, type GameRecord, type LabelRecord } from '../library';
 
 /** The weights the fit can change: W's entries, one multiplier each. */
 export const TERM_KEYS = ['prizes', 'win', 'exposure', 'readyNext', 'pressure', 'evolution', 'bench', 'energy'] as const satisfies readonly (keyof typeof W)[];
@@ -73,7 +73,7 @@ export interface TuneRow {
 }
 
 export interface LabelerInfo {
-  name: string; kind: 'reference' | 'person' | 'claude';
+  name: string; kind: 'reference' | 'person' | 'ai';
   rows: number; shared: number; kappa: number | null;
   /** Weight per row after the agreement gate and the caps (0 when quarantined). */
   weight: number; share: number;
@@ -114,9 +114,9 @@ function hash(s: string): number {
 
 /**
  * Turns the library into rows to fit, re-running today's engine on every game. reference is the user's own labeler
- * name; includeClaude lets labels saved under a "claude…" name count (they still have to pass the agreement gate).
+ * name; includeAi lets AI models' labels ("ai:…" names) count (they still have to pass the agreement gate).
  */
-export function buildDataset(games: GameRecord[], labels: LabelRecord[], reference: string, includeClaude = true): Dataset {
+export function buildDataset(games: GameRecord[], labels: LabelRecord[], reference: string, includeAi = true): Dataset {
   const excluded: Record<string, number> = {};
   const lib = games.slice(0, TUNE.maxGames);
   if (games.length > lib.length) countUp(excluded, `games past the first ${TUNE.maxGames}`, games.length - lib.length);
@@ -137,11 +137,11 @@ export function buildDataset(games: GameRecord[], labels: LabelRecord[], referen
   const names = [...new Set(inLib.map(l => l.labeler))].sort();
   const info = new Map<string, LabelerInfo>();
   for (const name of names) {
-    const kind = name === reference ? 'reference' : isClaudeLabeler(name) ? 'claude' : 'person';
+    const kind = name === reference ? 'reference' : isAiLabeler(name) ? 'ai' : 'person';
     const rows = inLib.filter(l => l.labeler === name).length;
     const base = { name, kind, rows, shared: 0, kappa: null, weight: 0, share: 0 } as const;
     if (kind === 'reference') { info.set(name, { ...base, shared: rows, weight: 1, status: 'counted' }); continue; }
-    if (kind === 'claude' && !includeClaude) { info.set(name, { ...base, status: 'excluded', reason: "Claude's labels are left out (see the option above)." }); continue; }
+    if (kind === 'ai' && !includeAi) { info.set(name, { ...base, status: 'excluded', reason: "AI models' labels are left out (see the option above)." }); continue; }
     // Shared turns are the ones kappa is measured on: both gave a real label (Unsure on either side doesn't count),
     // so a labeler can't reach the minimum by answering Unsure.
     const { n: shared, kappa: k } = ordinalAgreement(raterPairs(inLib, reference, name));
@@ -155,7 +155,7 @@ export function buildDataset(games: GameRecord[], labels: LabelRecord[], referen
   const rows: TuneRow[] = [];
   for (const l of inLib) {
     const who = info.get(l.labeler)!;
-    if (who.status !== 'counted') { countUp(excluded, who.status === 'excluded' ? "Claude's labels (left out)" : 'labels from quarantined labelers'); continue; }
+    if (who.status !== 'counted') { countUp(excluded, who.status === 'excluded' ? "AI models' labels (left out)" : 'labels from quarantined labelers'); continue; }
     const { g, reviews } = analysed.get(l.gameId)!;
     const r = reviews.get(l.seq);
     if (!r) { countUp(excluded, 'labels for turns the engine no longer finds'); continue; }
@@ -211,8 +211,8 @@ export function buildDataset(games: GameRecord[], labels: LabelRecord[], referen
 }
 
 /**
- * Which alternative a stored better line names. Claude's letter answers are saved as "B: <line>", with " (<note>)"
- * after it when Claude gave one; lines can hold brackets of their own ("(no Retreat Cost)"), so the line is matched
+ * Which alternative a stored better line names. An AI model's letter answers are saved as "B: <line>", with " (<note>)"
+ * after it when the model gave one; lines can hold brackets of their own ("(no Retreat Cost)"), so the line is matched
  * whole, or followed by a note, and the longest match wins. -1 when it names none.
  */
 export function namedLine(betterLine: string | undefined, lines: string[]): number {

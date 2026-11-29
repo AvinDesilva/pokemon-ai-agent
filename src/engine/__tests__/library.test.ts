@@ -149,3 +149,11 @@ it('guards imports: games are filed under their log\'s hash, sizes are capped, a
   expect(newLabelsUnder([g1], newerMine, exportBundle([g1], [label(g1.id, 2, '2026-11-28T00:00:00Z')], 't'), 'me')).toBe(0);
   expect(newLabelsUnder([g1], newerMine, exportBundle([g1], [label(g1.id, 2, '2026-11-29T00:00:00+00:00')], 't'), 'me')).toBe(0);
 });
+
+it('names AI labelers "ai:<model>" for any model, and still knows the older "claude" names', async () => {
+  const { aiLabeler, isAiLabeler } = await import('../../library');
+  expect(aiLabeler(' GPT 5 ')).toBe('ai:gpt-5');
+  expect(aiLabeler('Gemini')).toBe('ai:gemini');
+  for (const n of ['ai:gpt-5', 'AI:llama', 'claude', 'claude-opus']) expect(isAiLabeler(n)).toBe(true);
+  for (const n of ['me', 'Avin', 'maize', 'gptfan']) expect(isAiLabeler(n)).toBe(false);
+});

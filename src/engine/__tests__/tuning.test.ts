@@ -102,24 +102,27 @@ it('counts other labelers only once they agree with you, and never lets them out
   const honest = labelAll('friend', asEngine);
   const troll = labelAll('troll', flip);
   const sybils = Array.from({ length: 10 }, (_, i) => labelAll(`sock${i}`, asEngine)).flat();
-  const claude = labelAll('claude', asEngine);
+  const ai = labelAll('ai:gpt', asEngine);
+  const legacy = labelAll('claude', asEngine);
   const few = labelAll('newbie', asEngine).slice(0, 3);
-  const ds = buildDataset(games, [...labelAll('me', asEngine), ...honest, ...troll, ...sybils, ...claude, ...few], 'me');
+  const ds = buildDataset(games, [...labelAll('me', asEngine), ...honest, ...troll, ...sybils, ...ai, ...legacy, ...few], 'me');
   const by = new Map(ds.labelers.map(l => [l.name, l]));
   expect(by.get('friend')).toMatchObject({ status: 'counted', kind: 'person' });
   expect(by.get('troll')).toMatchObject({ status: 'quarantined' });
   expect(by.get('troll')!.reason).toMatch(/kappa/);
   expect(by.get('newbie')!.reason).toMatch(/needs 8/);
-  expect(by.get('claude')).toMatchObject({ status: 'counted', kind: 'claude' });
-  // Ten agreeing accounts and an agreeing Claude together still weigh no more than you.
+  expect(by.get('ai:gpt')).toMatchObject({ status: 'counted', kind: 'ai' });
+  // Labels saved before "ai:" names, under "claude", are an AI model's too.
+  expect(by.get('claude')).toMatchObject({ kind: 'ai' });
+  // Ten agreeing accounts and two agreeing models together still weigh no more than you.
   const w = (pred: (r: TuneRow) => boolean) => ds.rows.filter(pred).reduce((a, r) => a + r.weight, 0);
   const mine = w(r => r.reference);
   expect(w(r => !r.reference)).toBeLessThanOrEqual(mine * TUNE.othersCap + 1e-9);
   expect(w(r => r.labeler === 'friend')).toBeLessThanOrEqual(mine * TUNE.otherCap + 1e-9);
   expect(ds.rows.some(r => r.labeler === 'troll')).toBe(false);
-  // Claude's labels can be left out altogether.
-  const without = buildDataset(games, [...labelAll('me', asEngine), ...claude], 'me', false);
-  expect(without.labelers.find(l => l.name === 'claude')).toMatchObject({ status: 'excluded' });
+  // AI models' labels can be left out altogether.
+  const without = buildDataset(games, [...labelAll('me', asEngine), ...ai, ...legacy], 'me', false);
+  expect(without.labelers.filter(l => l.kind === 'ai').map(l => l.status)).toEqual(['excluded', 'excluded']);
   expect(without.rows.every(r => r.labeler === 'me')).toBe(true);
 });
 

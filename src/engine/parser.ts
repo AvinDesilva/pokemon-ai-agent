@@ -133,7 +133,7 @@ const RULES: Rule[] = [
 /**
  * Every word the log patterns above are written with (lowercase): "drew", "flipped", "damage", the Special
  * Conditions... A line whose words, once its names are taken out, aren't all among these isn't a TCG Live line as the
- * parser knows it (claudeExport.ts uses this to keep instructions out of what it sends Claude).
+ * parser knows it (aiLabels.ts uses this to keep instructions out of what it sends an AI model).
  */
 export const RULE_WORDS: ReadonlySet<string> = new Set(
   RULES.flatMap(r => r.re.source.replace(/\\[a-z]/gi, ' ').match(/[a-z]{2,}/gi) ?? []).map(w => w.toLowerCase()),

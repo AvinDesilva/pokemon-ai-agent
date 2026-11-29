@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { IMPORT_LIMITS, SOURCE_LABEL, STORAGE_WARN_BYTES, isClaudeLabeler, localDate, type GameRecord, type LabelRecord } from '../library';
+import { IMPORT_LIMITS, SOURCE_LABEL, STORAGE_WARN_BYTES, isAiLabeler, localDate, type GameRecord, type LabelRecord } from '../library';
 import { analyzeSaved, logHealth, type LogHealth } from '../engine/health';
 import { RotomSays } from './Rotom';
 import { SiteBar } from './SiteNav';
@@ -67,7 +67,8 @@ export function Library({ games, labels, labeler: typed, onLabeler, onOpen, onDe
   footer?: React.ReactNode;
 }) {
   const file = useRef<HTMLInputElement>(null);
-  const labeler = typed.trim();
+  // An empty box means the default name, "me".
+  const labeler = typed.trim() || 'me';
   const done = (g: GameRecord) => new Set(labels.filter(l => l.gameId === g.id && l.labeler === labeler).map(l => l.seq)).size;
   const sorted = [...games].sort((a, b) => (b.playedOn ?? '').localeCompare(a.playedOn ?? '') || (b.addedAt ?? '').localeCompare(a.addedAt ?? ''));
   // Log checks need the full review of each game, so they're worked out one game at a time after the list shows,
@@ -93,17 +94,17 @@ export function Library({ games, labels, labeler: typed, onLabeler, onOpen, onDe
         <button className="btn small" onClick={onStats} disabled={!labels.length}>Stats</button>
       </SiteBar>
       <div className="card row gap wrap">
-        <label className="row gap small">Labeler
-          <input className="text-input" value={typed} maxLength={IMPORT_LIMITS.labelerChars} onChange={e => onLabeler(e.target.value)} aria-label="Your labeler name" />
+        <label className="row gap small">Your labeler name
+          <input className="text-input" value={typed} placeholder="me" maxLength={IMPORT_LIMITS.labelerChars} onChange={e => onLabeler(e.target.value)} aria-label="Your labeler name" />
         </label>
         <span style={{ flex: 1 }} />
         <button className="btn small" onClick={onExport} disabled={!games.length}>Export</button>
         <button className="btn small" onClick={() => file.current?.click()}>Import</button>
         <input ref={file} type="file" accept="application/json,.json" hidden onChange={e => { const f = e.target.files?.[0]; if (f) onImport(f); e.target.value = ''; }} />
       </div>
-      {isClaudeLabeler(labeler) && (
+      {isAiLabeler(labeler) && (
         <RotomSays mood="worried">
-          <p>Names starting with “claude” are kept for Claude's labels. Labeling as “{labeler}” would show Claude's labels as yours, and the engine's view of those turns with them. Pick your own name.</p>
+          <p>“{labeler}” is an AI model's labeler name (names starting with “ai:”, or older ones starting with “claude”). Labeling as it would show the model's labels as yours, and the engine's view of those turns with them. Pick your own name: a model's name goes in its card on the game's summary.</p>
         </RotomSays>
       )}
       {message && <RotomSays><p>{message}</p></RotomSays>}

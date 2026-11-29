@@ -1,12 +1,12 @@
 import { useState } from 'react';
 import { ENGINE_VERSION, LABEL_GAPS, TERM_LABEL, W } from '../engine/policy';
 import { buildDataset, propose, TERM_KEYS, TUNE, type Proposal, type TermKey } from '../engine/tuning';
-import { isClaudeLabeler, type GameRecord, type LabelRecord } from '../library';
+import { isAiLabeler, type GameRecord, type LabelRecord } from '../library';
 import { RotomSays } from './Rotom';
 
 const pct = (x: number | null) => (x === null ? '–' : `${Math.round(100 * x)}%`);
 const kap = (x: number | null) => (x === null ? '–' : x.toFixed(2));
-const KIND = { reference: 'You', person: 'Player', claude: 'Claude' } as const;
+const KIND = { reference: 'You', person: 'Player', ai: 'AI model' } as const;
 /** What each W entry weighs. Prizes and Winning also weigh the look-ahead's Prize cards and win chances. */
 const WEIGHT_LABEL: Record<TermKey, string> = {
   prizes: 'Prize cards (this turn and the next two)', win: 'Winning (now or on the next two turns)',
@@ -25,18 +25,18 @@ export function Tuning({ games, labels, labeler, onOpenTurn, onDownload }: {
   onOpenTurn: (gameId: string, seq: number) => void;
   onDownload: (name: string, text: string) => void;
 }) {
-  const [includeClaude, setIncludeClaude] = useState(true);
+  const [includeAi, setIncludeAi] = useState(true);
   const [busy, setBusy] = useState(false);
   const [p, setP] = useState<Proposal>();
   const mine = labels.filter(l => l.labeler === labeler).length;
-  // The trust root must be a person: a "claude…" name can't be the reference.
-  const badRef = isClaudeLabeler(labeler);
+  // The trust root must be a person: an AI model's name can't be the reference.
+  const badRef = isAiLabeler(labeler);
 
   const run = () => {
     setBusy(true);
     // Let "Fitting…" paint before the work starts.
     setTimeout(() => {
-      try { setP(propose(buildDataset(games, labels, labeler, includeClaude), labeler, ENGINE_VERSION)); } finally { setBusy(false); }
+      try { setP(propose(buildDataset(games, labels, labeler, includeAi), labeler, ENGINE_VERSION)); } finally { setBusy(false); }
     }, 0);
   };
 
@@ -46,20 +46,20 @@ export function Tuning({ games, labels, labeler, onOpenTurn, onDownload }: {
       <RotomSays mood="determined">
         <p>
           I can fit the engine's weights to your labels and check the fit on games it didn't see. Your labels are the
-          reference: another player's, or Claude's, only count once they've labeled {TUNE.minShared}+ of the same turns
+          reference: another player's, or an AI model's, only count once they've labeled {TUNE.minShared}+ of the same turns
           as you and agree with you (kappa {TUNE.minKappa}+), and together they never outweigh you.
           Nothing here changes the engine. You get a proposal file to review; adopting it is a code change.
         </p>
       </RotomSays>
       <div className="row gap wrap">
         <label className="row gap small">
-          <input type="checkbox" checked={includeClaude} onChange={e => { setIncludeClaude(e.target.checked); setP(undefined); }} />
-          Include Claude's labels (they pass the same agreement check)
+          <input type="checkbox" checked={includeAi} onChange={e => { setIncludeAi(e.target.checked); setP(undefined); }} />
+          Include AI models' labels (they pass the same agreement check)
         </label>
         <span style={{ flex: 1 }} />
         <button className="btn small primary" onClick={run} disabled={busy || !mine || badRef}>{busy ? 'Fitting…' : 'Fit weights'}</button>
       </div>
-      {badRef && <p className="callout small">Your labeler name starts with “claude”, which is kept for Claude's labels. Pick your own name in Battle logs first.</p>}
+      {badRef && <p className="callout small">Your labeler name looks like an AI model's (“ai:…”, or an older “claude…” name). Pick your own name in Battle logs first.</p>}
       {!mine && !badRef && <p className="muted small">Label some of your turns as “{labeler}” first: the fit is checked against your labels.</p>}
       {p && <ProposalView p={p} onOpenTurn={onOpenTurn} onDownload={onDownload} />}
     </div>
