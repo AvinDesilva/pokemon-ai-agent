@@ -1,5 +1,5 @@
 // The site's menu (a hamburger button in every top bar that opens a side bar of the site's pages) and footer.
-import { createContext, useContext, useEffect, useRef, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { PATHS, linkProps, type Section } from '../router';
 import FONT_LICENSE from '../assets/fonts/pmd/license.txt?raw';
 import FONT_README from '../assets/fonts/pmd/readme.txt?raw';
@@ -7,9 +7,27 @@ import FONT_README from '../assets/fonts/pmd/readme.txt?raw';
 import TCGDEX_LICENSE from '../data/LICENSE-tcgdex.txt?raw';
 import { RotomSays } from './Rotom';
 
-/** Opens the side menu. Provided once by the app, so any top bar can hold the button. */
+/** Opens the side menu. Provided once by SiteMenu, so any top bar can hold the button. */
 const MenuContext = createContext<() => void>(() => {});
-export const MenuProvider = MenuContext.Provider;
+
+/**
+ * Holds whether the side menu is open, around the whole app. The state lives here, not in the app, so opening and
+ * closing the menu re-renders only the menu: the page under it is passed in as children and left as it is.
+ * `page` is the address showing: when it changes (a choice in the menu, or Back while it's open), the menu closes.
+ */
+export function SiteMenu({ current, page, children }: { current?: Section; page: string; children: ReactNode }) {
+  const [open, setOpen] = useState(false);
+  const show = useCallback(() => setOpen(true), []);
+  const hide = useCallback(() => setOpen(false), []);
+  const [shownFor, setShownFor] = useState(page);
+  if (shownFor !== page) { setShownFor(page); setOpen(false); }
+  return (
+    <MenuContext.Provider value={show}>
+      {children}
+      <SideMenu open={open} onClose={hide} current={current} />
+    </MenuContext.Provider>
+  );
+}
 
 /** The hamburger button that opens the side menu. */
 export function MenuButton() {
@@ -48,17 +66,34 @@ const ITEMS: { section: Section; path: string; label: string; hint: string }[] =
  * The side bar: the site's pages as a menu, the current one marked with the cursor, as in the games' menus. A modal
  * <dialog>, so the page behind it can't be reached until it closes (Esc, the close button, a tap outside or a choice).
  */
-export function SideMenu({ open, onClose, current }: { open: boolean; onClose: () => void; current?: Section }) {
+function SideMenu({ open, onClose, current }: { open: boolean; onClose: () => void; current?: Section }) {
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     const d = ref.current;
     if (!d) return;
-    if (open && !d.open) d.showModal();
-    if (!open && d.open) d.close();
+    if (open) {
+      d.classList.remove('closing');
+      if (!d.open) d.showModal(); // slides in by its CSS animation
+      return;
+    }
+    if (!d.open) return;
+    // Closing slides the panel out first (the "closing" animation in index.css), then closes the dialog. With reduced
+    // motion, or no Web Animations, it closes at once.
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches || typeof d.getAnimations !== 'function') { d.close(); return; }
+    let live = true;
+    const finish = () => { if (!live) return; live = false; d.classList.remove('closing'); if (d.open) d.close(); };
+    d.classList.add('closing');
+    // The dialog's own animation only: the panel's blinking cursor and Rotom's arrow run forever.
+    Promise.all(d.getAnimations().map(a => a.finished)).then(finish, finish);
+    const fallback = setTimeout(finish, 400);
+    // Opened again before the slide out ended: keep it open.
+    return () => { live = false; clearTimeout(fallback); };
   }, [open]);
   return (
     <dialog
-      ref={ref} className="side-menu" aria-label="Site menu" onClose={onClose} onCancel={onClose}
+      ref={ref} className="side-menu" aria-label="Site menu" onClose={onClose}
+      // Esc: slide out like the other ways of closing, instead of the browser closing it at once.
+      onCancel={e => { e.preventDefault(); onClose(); }}
       // A tap on the dimmed backdrop lands on the dialog itself, outside its panel.
       onClick={e => { if (e.target === e.currentTarget) onClose(); }}
     >

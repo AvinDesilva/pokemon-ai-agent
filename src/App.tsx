@@ -13,7 +13,7 @@ import { useBarHeight } from './useBarHeight';
 import { Stats } from './components/Stats';
 import { AboutPage } from './components/About';
 import { ReviewerIndex, GameMissing, NotFound } from './components/Pages';
-import { MenuButton, MenuProvider, SideMenu, SiteBar, SiteFooter } from './components/SiteNav';
+import { MenuButton, SiteBar, SiteFooter, SiteMenu } from './components/SiteNav';
 import { PATHS, gamePath, linkProps, navigate, pathOf, scrollForPage, sectionOf, useRoute } from './router';
 import { SummaryPage, KeyTurnsPage, TurnPage, PagerBar, type PageRef } from './components/Summary';
 import { winCurve, luck, halfTurns, keyTurnList } from './engine/summary';
@@ -428,8 +428,6 @@ export default function App() {
   // The page comes from the address bar (see router.ts).
   const route = useRoute();
   const routePath = pathOf(route);
-  const [menuOpen, setMenuOpen] = useState(false);
-  const openMenu = useCallback(() => setMenuOpen(true), [setMenuOpen]);
   const [openDeck, setOpenDeck] = useState(false);
   // This browser's library. Signed in, the account's library (below) is shown instead, and this one is left as it is.
   const [local, setLocal] = useState(() => ({ games: loadGames(store), labels: loadLabels(store) }));
@@ -442,12 +440,11 @@ export default function App() {
   const message = note && (note.path === '*' || note.path === routePath) ? note.text : undefined;
   /** Shows a message on `path` (the current page unless given), or clears it. */
   const setMessage = (text?: string, path = routePath) => setNote(text ? { text, path } : undefined);
-  // On a new page: the menu closes and other pages' messages go (adjusted while rendering, as React suggests for state
-  // that follows a prop), and the page starts at its top.
+  // On a new page: other pages' messages go (adjusted while rendering, as React suggests for state that follows a prop),
+  // and the page starts at its top. The menu closes itself (SiteMenu).
   const [shownPath, setShownPath] = useState(routePath);
   if (shownPath !== routePath) {
     setShownPath(routePath);
-    setMenuOpen(false);
     if (note && note.path !== routePath) setNote(undefined);
   }
   useEffect(() => { if (typeof window !== 'undefined') window.scrollTo(0, scrollForPage()); }, [routePath]);
@@ -708,10 +705,9 @@ export default function App() {
   // One status region for the whole app, mounted before any screen and never replaced, so a message set as the screen
   // changes (such as "Saved: …" on opening the battle logs) is still read out. Paste errors have their own, on that screen.
   return (
-    <MenuProvider value={openMenu}>
+    <SiteMenu current={sectionOf(route)} page={routePath}>
       <Announce text={message} />
       {screen()}
-      <SideMenu open={menuOpen} onClose={() => setMenuOpen(false)} current={sectionOf(route)} />
-    </MenuProvider>
+    </SiteMenu>
   );
 }
