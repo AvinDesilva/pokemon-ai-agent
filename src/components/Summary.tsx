@@ -12,6 +12,43 @@ import { RotomSays, type Mood } from './Rotom';
 
 const pct = (p: number) => `${Math.round(100 * p)}%`;
 
+/** When a turn's page shows the board beside the lines: the same test as the turn page's two-column rules in index.css. */
+const TWO_COLUMNS = '(min-width: 600px) and (min-height: 540px) and (min-aspect-ratio: 1/1), (horizontal-viewport-segments: 2)';
+/** What a turn's page can hold the reader's place by, in reading order. */
+const PLACES = '.turn-head, .label-card, .compare, .section-title, .rotom, .lines tbody tr, .notes, .turn-board';
+
+/**
+ * Keeps the reader's place when the page switches between one and two columns (folding or unfolding a foldable, or
+ * turning a tablet): whatever was at the top of the screen stays there. A resize freezes the place it last noted, so the
+ * scroll the browser makes while resizing doesn't move it.
+ */
+function useKeepPlace(page: React.RefObject<HTMLElement | null>) {
+  useEffect(() => {
+    if (typeof matchMedia !== 'function') return;
+    const mq = matchMedia(TWO_COLUMNS);
+    let place: { el: Element; top: number } | null = null;
+    let frozen: ReturnType<typeof setTimeout> | undefined;
+    const note = () => {
+      if (frozen) return;
+      const el = [...(page.current?.querySelectorAll(PLACES) ?? [])].find(e => e.getBoundingClientRect().bottom > 90);
+      place = el ? { el, top: el.getBoundingClientRect().top } : null;
+    };
+    const freeze = () => { clearTimeout(frozen); frozen = setTimeout(() => { frozen = undefined; note(); }, 400); };
+    const restore = () => {
+      if (place?.el.isConnected) window.scrollBy(0, place.el.getBoundingClientRect().top - place.top);
+      clearTimeout(frozen); frozen = undefined; note();
+    };
+    note();
+    window.addEventListener('scroll', note, { passive: true });
+    window.addEventListener('resize', freeze);
+    mq.addEventListener('change', restore);
+    return () => {
+      window.removeEventListener('scroll', note); window.removeEventListener('resize', freeze);
+      mq.removeEventListener('change', restore); clearTimeout(frozen);
+    };
+  }, [page]);
+}
+
 /** "After your turn 3" / "After their turn 2" / "Start of the game" / "Final". */
 function pointName(p: WinPoint, a: Analysis, last: boolean): string {
   if (last && a.winner) return a.winner === a.user ? 'Final: you won' : 'Final: you lost';
@@ -258,6 +295,8 @@ export function TurnPage({ a, t, review, labelMode, mine, onSaveLabel, onNextUnl
   const [view, setView] = useState<string | null>(null);
   const [editing, setEditing] = useState(false);
   const board = useRef<HTMLDivElement>(null);
+  const pageRef = useRef<HTMLElement>(null);
+  useKeepPlace(pageRef);
   const go = (i: number) => { setIdx(Math.max(t.start, Math.min(t.end, i))); setView(null); };
   useEffect(() => {
     const h = (e: KeyboardEvent) => {
@@ -310,7 +349,7 @@ export function TurnPage({ a, t, review, labelMode, mine, onSaveLabel, onNextUnl
   // Narrow (a phone, or a foldable folded): title, suggested lines, the lines, then the board, in one column.
   // Wide (a foldable opened, a tablet, a desktop): the board on the left, and the same column on the right.
   return (
-    <section className="page turn-page">
+    <section className="page turn-page" ref={pageRef}>
       <div className="turn-main">
         <div className="turn-head">
           <div className="eyebrow">{t.mine ? 'Your turn' : `${they}'s turn`} {t.turn}</div>

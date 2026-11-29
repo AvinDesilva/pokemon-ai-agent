@@ -456,10 +456,14 @@ select, .text-input { font-size: 13.5px; padding: 6px 10px; border-radius: 0; bo
   .mon-name { font-size: 13.5px; }
 }
 
-/* A turn's page. Narrow (a phone, or a foldable folded): one column, the board after the lines. Wide enough for two
-   columns (a foldable opened, in either orientation, a tablet or a desktop): the board on the left, staying in view,
-   and the title, suggested lines and lines on the right. The height check keeps a folded phone turned sideways in one
-   column. On a dual-screen device that reports its hinge, each column fills one screen. */
+/* A turn's page. Narrow (a phone, or a foldable folded): one column, the board after the lines. Opened like a book
+   (wide enough, and wider than tall: an unfolded foldable, a tablet held sideways, a desktop): the board on the left,
+   staying in view, and the title, suggested lines and lines on the right. The height check keeps a folded phone turned
+   sideways in one column.
+   Following Apple's guidance for iPhone Duo: a split goes side by side only when wider than tall (turned upright, the
+   fold runs across the middle, so the page stays one column), the two columns are equal so the gap sits on the fold,
+   and the gap is wide enough to keep content off the crease when the phone is partly open. On a dual-screen device
+   that reports its hinge, each column fills one screen. The same test is TWO_COLUMNS in Summary.tsx: change both. */
 .turn-main, .turn-board { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
 /* In a narrow column the strategy meter gives way, so the lines table fits. */
 .turn-main { container-type: inline-size; }
@@ -469,9 +473,9 @@ select, .text-input { font-size: 13.5px; padding: 6px 10px; border-radius: 0; bo
 }
 .turn-board { scroll-margin-top: 72px; }
 .turn-main > .section-title:first-of-type { margin-top: 4px; }
-@media (min-width: 600px) and (min-height: 540px) {
+@media (min-width: 600px) and (min-height: 540px) and (min-aspect-ratio: 1/1) {
   #root:has(.turn-page) { max-width: 1120px; }
-  .turn-page { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 24px; align-items: start; }
+  .turn-page { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 40px; align-items: start; }
   .turn-board { grid-column: 1; grid-row: 1; position: sticky; top: 72px; }
   .turn-main { grid-column: 2; grid-row: 1; }
 }
@@ -484,4 +488,15 @@ select, .text-input { font-size: 13.5px; padding: 6px 10px; border-radius: 0; bo
   }
   .turn-board { grid-column: 1; grid-row: 1; position: sticky; top: 72px; padding: 0 16px; }
   .turn-main { grid-column: 2; grid-row: 1; padding: 0 16px; }
+}
+
+/* Short screens (a foldable's front screen is wider and shorter than other phones): slimmer fixed bars, so more of the
+   page shows between them. */
+@media (max-height: 740px) {
+  .topbar { padding: 4px 8px; }
+  .pager-bar { padding: 6px 10px calc(8px + env(safe-area-inset-bottom)); }
+  .chip { padding: 3px 10px; }
+  .pager-buttons { margin-top: 6px !important; gap: 10px; }
+  .pager-buttons .btn { padding: 7px; font-size: 13.5px; }
+  .review-screen.guided { padding-bottom: 120px; }
 }
