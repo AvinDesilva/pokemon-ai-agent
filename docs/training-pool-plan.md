@@ -106,6 +106,9 @@ Guards enforced by the database:
   on a gold game (`GameScreen` in `src/components/Game.tsx`), with no Edit and no better line. Saving writes
   `calibration_labels`, not the library. Gold verdicts are never shown, only the number of turns done and the tier.
   The engine's own verdict shows after a turn is answered, as it does on any game.
+- **The admin's AI labels:** when a game added to the gold set has AI labels in the admin's library, the add card
+  offers to save them as each model's calibration answers (never as gold labels: gold is the human answer key). An
+  admin's own answers aren't compared with their own gold labels, but their models' answers are.
 - **AI models:** the AI card works on gold games too. The model's reply goes into `calibration_labels` with its model
   name, so each model earns its own tier. An account can calibrate at most 3 model names: answers are final per name,
   so unlimited names would let a player probe the gold answers and read which tiers turn trusted.

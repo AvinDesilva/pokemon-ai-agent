@@ -49,6 +49,9 @@ describe('tiers', () => {
     // A second admin's answers are compared with the first admin's gold labels.
     const two = computeTiers(answers('admin2', agree(16)), [...gold(16), ...gold(2, 'admin2')], []);
     expect(two.find(x => x.userId === 'admin2')).toMatchObject({ tier: 'trusted', goldN: 2, goldKappa: null });
+    // An admin's AI model is compared with the admin's own gold labels.
+    const ai = computeTiers(answers('admin', agree(16), 'claude'), gold(16), []);
+    expect(ai.find(x => x.model === 'claude')).toMatchObject({ tier: 'trusted', goldN: 16, goldKappa: 1 });
   });
 
   it('writes only the tiers that changed, and finds who lost trust', () => {

@@ -4,13 +4,13 @@
 // else, the database returns nothing and refuses every change.
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { addGoldGame, deleteGoldGame, loadGoldSet, saveGoldLabels, updateGoldGame } from '../cloud';
-import { labelMap, progress, readGold, type AdminGoldGame, type GoldLabel } from '../calibration';
-import { GOLD_TARGET } from '../engine/pool';
+import { addCalibrationAnswers, addGoldGame, deleteGoldGame, loadGoldSet, saveGoldLabels, updateGoldGame } from '../cloud';
+import { labelMap, progress, readGold, type AdminGoldGame, type CalibrationAnswer, type GoldLabel } from '../calibration';
+import { GOLD_TARGET, MAX_CALIBRATION_MODELS, TIERS } from '../engine/pool';
 import { tryAnalyze } from '../engine/analyze';
-import { anonymiseForPool, logKey } from '../share';
+import { anonymiseForPool, logKey, poolModel } from '../share';
 import { isAiLabeler, localDate, type GameRecord, type LabelRecord } from '../library';
-import { PATHS, goldPath, linkProps, navigate } from '../router';
+import { PATHS, calibratePath, goldPath, linkProps, navigate } from '../router';
 import { GameScreen } from './Game';
 import { RotomSays } from './Rotom';
 import { SiteBar } from './SiteNav';
@@ -74,6 +74,8 @@ export function AdminPage({ c, userId, admin, id, games, labels, labeler, librar
       );
     }
     const { a } = g;
+    const labeled = a.reviews.filter(r => goldLabels.some(x => x.goldGameId === id && x.seq === r.seq)).length;
+    const left = a.reviews.length - labeled;
     return (
       <GameScreen
         key={id} a={a} deck={g.game.deck} initial={{ page: 'label' }}
@@ -91,7 +93,15 @@ export function AdminPage({ c, userId, admin, id, games, labels, labeler, librar
         topNote={
           <RotomSays mood="determined">
             <p><b>Gold labels, <GoldTitle g={g} />{g.game.active ? '' : ' (retired)'}.</b> Rate PlayerMe's turns blind. Players never see these labels: their answers are compared with them.</p>
-            <div className="rotom-actions"><a className="btn small ghost" {...linkProps(PATHS.admin)}>The gold set</a></div>
+            <p className="small">
+              {left
+                ? <><b>{labeled} of {a.reviews.length}</b> turns labeled. Label the other {left} below, one turn at a time: each label saves as you go, and you can stop and come back.</>
+                : <><b>All {a.reviews.length} turns labeled.</b> This game is done: it counts toward calibration. Add another from the gold set, until it has about {GOLD_TARGET.games} games and {GOLD_TARGET.turns} labeled turns.</>}
+            </p>
+            <div className="rotom-actions">
+              <a className={`btn small ${left ? 'ghost' : 'primary'}`} {...linkProps(PATHS.admin)}>The gold set</a>
+              <a className="btn small ghost" {...linkProps(calibratePath(id))}>See it as players do</a>
+            </div>
           </RotomSays>
         }
       />
@@ -116,6 +126,7 @@ export function AdminPage({ c, userId, admin, id, games, labels, labeler, librar
           {' '}<b>{done.rated}</b> of your labeled turns count (not Unsure), of {GOLD_TARGET.turns} or more; {done.done} of {done.total} turns labeled.
         </p>
       </div>
+      <GoldSteps games={active.length} rated={done.rated} labeled={done.done} total={done.total} />
       {message && <p className="callout small" role="alert">{message}</p>}
       <h2 className="section-title">Gold games</h2>
       {gold.length ? (
@@ -127,12 +138,17 @@ export function AdminPage({ c, userId, admin, id, games, labels, labeler, librar
         </ul>
       ) : <p className="muted">No gold games yet. Add one from your battle logs below.</p>}
       <AddGold games={games} labels={labels} labeler={labeler} ready={libraryReady} gold={mine.games}
-        onAdd={async (g, l) => {
+        onAdd={async (g, l, ai) => {
           const r = await addGoldGame(c, userId, g, l);
           // A game that went in is listed (and its key known) even if its labels didn't.
           if ('id' in r) await reload();
           if (r.error) return r.error;
-          if ('id' in r) navigate(goldPath(r.id));
+          if (!('id' in r)) return null;
+          if (ai.length) {
+            const err = await addCalibrationAnswers(c, userId, ai.map(x => ({ ...x, goldGameId: r.id })));
+            if (err) return `The game was added, but the AI labels weren't saved as calibration answers: ${err}`;
+          }
+          navigate(goldPath(r.id));
           return null;
         }} />
     </>,
@@ -157,7 +173,10 @@ function GoldRow({ g, title, turns, labeled, readError, onChange, onDelete }: {
     <li className="library-row open">
       <div className="lib-main">
         <div>{title}{!g.active && <span className="muted"> · retired</span>}</div>
-        <div className="muted small">{readError ? `Doesn't read: ${readError}` : `${labeled} of ${turns} turns labeled`} · added {localDate(new Date(g.createdAt))}</div>
+        <div className="muted small">
+          {readError ? `Doesn't read: ${readError}` : labeled < turns ? `${labeled} of ${turns} turns labeled. Next: label the other ${turns - labeled}` : `All ${turns} turns labeled: it counts`}
+          {' '}· added {localDate(new Date(g.createdAt))}
+        </div>
       </div>
       <div className="row gap wrap">
         {!readError && <a className={`btn small ${labeled < turns ? 'primary' : 'ghost'}`} {...linkProps(goldPath(g.id))}>Label</a>}
@@ -181,7 +200,7 @@ function GoldRow({ g, title, turns, labeled, readError, onChange, onDelete }: {
 /** Adds one of the admin's own games to the gold set, anonymised, optionally with their labels on it from the library. */
 function AddGold({ games, labels, labeler, ready, gold, onAdd }: {
   games: GameRecord[]; labels: LabelRecord[]; labeler: string; ready: boolean; gold: AdminGoldGame[];
-  onAdd: (g: { log: string; deck: string; note: string }, labels: Omit<GoldLabel, 'goldGameId'>[]) => Promise<string | null>;
+  onAdd: (g: { log: string; deck: string; note: string }, labels: Omit<GoldLabel, 'goldGameId'>[], ai: Omit<CalibrationAnswer, 'goldGameId'>[]) => Promise<string | null>;
 }) {
   const sorted = useMemo(
     () => [...games].sort((a, b) => (b.playedOn ?? '').localeCompare(a.playedOn ?? '') || (b.addedAt ?? '').localeCompare(a.addedAt ?? '')),
@@ -190,6 +209,8 @@ function AddGold({ games, labels, labeler, ready, gold, onAdd }: {
   const [pick, setPick] = useState('');
   const [note, setNote] = useState('');
   const [copy, setCopy] = useState(false);
+  /** The AI labeler names whose labels on the game go in as that model's calibration answers. */
+  const [aiPick, setAiPick] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
   // The gold games' keys, so a game already in the set isn't added twice (by log, whichever names it has).
@@ -202,6 +223,11 @@ function AddGold({ games, labels, labeler, ready, gold, onAdd }: {
   const game = sorted.find(g => g.id === pick);
   const person = isAiLabeler(labeler) ? undefined : labeler;
   const own = game && person ? labels.filter(l => l.gameId === game.id && l.labeler === person) : [];
+  // The game's AI labels, by labeler name, with the model name calibration files them under.
+  const aiLabelers = game
+    ? [...new Set(labels.filter(l => l.gameId === game.id && isAiLabeler(l.labeler)).map(l => l.labeler))].sort()
+      .map(name => ({ name, model: poolModel(name), n: labels.filter(l => l.gameId === game.id && l.labeler === name).length }))
+    : [];
 
   const add = async () => {
     if (!game) return;
@@ -216,10 +242,17 @@ function AddGold({ games, labels, labeler, ready, gold, onAdd }: {
       if (keys.has(k)) return 'This game is in the gold set already.';
       const seqs = new Set(a.reviews.map(r => r.seq));
       const l = copy ? own.filter(x => seqs.has(x.seq)).map(x => ({ seq: x.seq, turn: x.turn, label: x.label, confidence: x.confidence, at: x.at })) : [];
-      return onAdd({ log: anon.log, deck: anon.deck, note }, l);
+      const ai = aiLabelers.filter(x => x.model && aiPick.includes(x.name)).flatMap(x => {
+        // One answer per turn per model: the latest, if the library has more than one.
+        const byTurn = new Map(labels.filter(y => y.gameId === game.id && y.labeler === x.name && seqs.has(y.seq))
+          .sort((p, q) => p.at.localeCompare(q.at)).map(y => [y.seq, y]));
+        return [...byTurn.values()].map(y => ({ seq: y.seq, turn: y.turn, kind: 'ai' as const, model: x.model!, label: y.label, confidence: y.confidence, at: y.at }));
+      });
+      if (new Set(ai.map(x => x.model)).size > MAX_CALIBRATION_MODELS) return `Tick at most ${MAX_CALIBRATION_MODELS} AI models: that's how many one account can calibrate.`;
+      return onAdd({ log: anon.log, deck: anon.deck, note }, l, ai);
     })().catch((e: unknown) => (e instanceof Error ? e.message : String(e)));
     setBusy(false);
-    if (err) setError(err); else { setPick(''); setNote(''); setCopy(false); }
+    if (err) setError(err); else { setPick(''); setNote(''); setCopy(false); setAiPick([]); }
   };
 
   return (
@@ -230,7 +263,7 @@ function AddGold({ games, labels, labeler, ready, gold, onAdd }: {
       ) : (
         <>
           <p className="small">Pick one of your games. Its log goes in with both names taken out (you become PlayerMe), and you label it blind next.</p>
-          <select value={pick} onChange={e => { setPick(e.target.value); setCopy(false); setError(undefined); }} aria-label="Game to add to the gold set">
+          <select value={pick} onChange={e => { setPick(e.target.value); setCopy(false); setAiPick([]); setError(undefined); }} aria-label="Game to add to the gold set">
             <option value="">Choose a game…</option>
             {sorted.map(g => (
               <option key={g.id} value={g.id}>{g.userDeck || g.user} vs {g.oppDeck || g.opponent} · {g.playedOn ?? (g.addedAt ? localDate(new Date(g.addedAt)) : 'no date')} · {g.turns} turns</option>
@@ -246,12 +279,46 @@ function AddGold({ games, labels, labeler, ready, gold, onAdd }: {
               Copy my {own.length} label{own.length === 1 ? '' : 's'} on this game (“{person}”) as gold labels. Only if you labeled it blind, before seeing the engine's view.
             </label>
           )}
+          {aiLabelers.length > 0 && (
+            <div className="small">
+              <p>This game also has AI labels. They can't be gold labels (gold is your own answer key, which AI models are
+                scored against too), but they can go in as each model's <b>calibration answers</b>, so the model starts
+                earning its own tier from your gold labels. Answers are final, and one account can calibrate at most {MAX_CALIBRATION_MODELS} model names.</p>
+              {aiLabelers.map(x => (
+                <label key={x.name} className="row gap small">
+                  <input type="checkbox" disabled={!x.model} checked={aiPick.includes(x.name)}
+                    onChange={e => setAiPick(p => (e.target.checked ? [...p, x.name] : p.filter(y => y !== x.name)))} />
+                  {x.model
+                    ? <>Save the {x.n} label{x.n === 1 ? '' : 's'} from “{x.name}” as calibration answers for <b>{x.model}</b></>
+                    : <>“{x.name}” ({x.n} labels) can't be used as a model name in calibration</>}
+                </label>
+              ))}
+            </div>
+          )}
           <div className="row gap wrap">
             <button className="btn small primary" disabled={busy || !game} onClick={add}>{busy ? 'Adding…' : 'Add to the gold set'}</button>
           </div>
           {error && <p className="callout small" role="alert">{error}</p>}
         </>
       )}
+    </div>
+  );
+}
+
+/** What happens after a game goes into the gold set, step by step, with where the set is now. */
+export function GoldSteps({ games, rated, labeled, total }: { games: number; rated: number; labeled: number; total: number }) {
+  const step = (done: boolean, body: ReactNode) => <li className={done ? 'muted' : undefined}>{done ? '✓ ' : ''}{body}</li>;
+  const enough = games >= GOLD_TARGET.games && rated >= GOLD_TARGET.turns;
+  return (
+    <div className="card">
+      <div className="card-title">What happens next</div>
+      <ol className="small consent">
+        {step(games > 0, <><b>Add a game</b> from your battle logs (below). It's active at once: players can open it on their Calibrate page straight away.</>)}
+        {step(total > 0 && labeled >= total, <><b>Label every turn of it blind</b> (Label on its row). Each label saves as you go. Players' answers on a turn count once your label on it exists, whenever they gave them.{total > labeled ? ` ${total - labeled} turns left across your games.` : ''}</>)}
+        {step(enough, <><b>Grow the set</b> to about {GOLD_TARGET.games} games and {GOLD_TARGET.turns} labeled turns, so a labeler's tier rests on enough turns. Now: {games} games, {rated} turns.</>)}
+        <li><b>The hourly check compares.</b> Each player's (and AI model's) answers are scored against your labels. After {TIERS.minTurns} comparable turns they're trusted or demoted, and a trusted labeler's shared games can be approved. Your own labels are trusted as soon as you have gold labels, so your shared games can pass then.</li>
+        <li><b>See the results</b> under Shared games: each game's status and the check's reason. Retire a gold game (rather than delete it) once players have answered it.</li>
+      </ol>
     </div>
   );
 }
