@@ -2,6 +2,7 @@ import { it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { answersBy, labelMap, modelsUsed, newAnswers, offerRecheck, progress, readGold, type CalibrationAnswer, type GoldGame } from '../../calibration';
 import { analyzePool } from '../../share';
+import type { HumanLabel, LabelRecord } from '../../library';
 
 // A real game, already anonymised (PlayerMe / PlayerOpp): what a gold game's log looks like.
 const log = readFileSync(new URL('../../sample/realLog1.txt', import.meta.url), 'utf8');
@@ -74,4 +75,31 @@ it('offers a gold game now and then, only to a trusted labeler with gold turns l
 it('names a gold game by a code from its id, the same whatever else is in the list', async () => {
   const { goldCode } = await import('../../calibration');
   expect(goldCode('3f2a9c1e-0000-4000-8000-000000000000')).toBe('3F2A9C');
+});
+
+it('turns the admin\'s AI labels into calibration answers, checking model names and the limit first', async () => {
+  const { aiAnswersFrom } = await import('../../calibration');
+  const [s1, s2] = a.reviews.map(r => r.seq);
+  const lr = (labeler: string, seq: number, at: string, label: HumanLabel = 'Good'): LabelRecord => ({
+    gameId: 'g', seq, turn: 1, labeler, label, confidence: 2, at, engine: { label: 'Best', gap: 0, version: 8 },
+  });
+  const labels = [lr('ai:claude', s1, '1'), lr('ai:claude', s1, '2', 'Mistake'), lr('ai:claude', s2, '1'), lr('ai:gpt-5', s1, '1'), lr('ai:claude', 9999, '1'), lr('me', s1, '1')];
+  const seqs = new Set([s1, s2]);
+  const ok = aiAnswersFrom(labels, 'g', seqs, ['ai:claude'], []);
+  if ('error' in ok) throw new Error(ok.error);
+  // The latest label per turn, turns the game has only, and the model name calibration files it under.
+  expect(ok.rows.map(r => [r.seq, r.model, r.label, r.kind])).toEqual([[s1, 'claude', 'Mistake', 'ai'], [s2, 'claude', 'Good', 'ai']]);
+  expect(aiAnswersFrom(labels, 'g', seqs, ['ai:claude', 'Claude'], [])).toMatchObject({ error: expect.stringContaining('would both be “claude”') });
+  // Counting the models the account calibrated already.
+  expect(aiAnswersFrom(labels, 'g', seqs, ['ai:claude', 'ai:gpt-5'], ['a', 'b'])).toMatchObject({ error: expect.stringContaining('yours has 2 already (a, b)') });
+  expect('rows' in aiAnswersFrom(labels, 'g', seqs, ['ai:claude'], ['a', 'b', 'claude'])).toBe(true);
+});
+
+it('says where a gold game stands, and only says it counts when it does', async () => {
+  const { goldState } = await import('../../calibration');
+  expect(goldState({ turns: 10, labeled: 4, rated: 4, active: true })).toEqual({ done: false, text: '4 of 10 turns labeled. Next: label the other 6' });
+  expect(goldState({ turns: 10, labeled: 10, rated: 9, active: true }).text).toBe('All 10 turns labeled: 9 count toward calibration');
+  expect(goldState({ turns: 10, labeled: 10, rated: 0, active: true }).text).toMatch(/all Unsure, so none count/);
+  expect(goldState({ turns: 10, labeled: 10, rated: 9, active: false }).text).toMatch(/Retired/);
+  expect(goldState({ turns: 0, labeled: 0, rated: 0, active: true }).text).toMatch(/doesn't count/);
 });

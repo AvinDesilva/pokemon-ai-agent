@@ -65,7 +65,8 @@ export function nextTier(prev: Tier | undefined, n: number, kappa: number | null
 
 /**
  * Every labeler's tier, from their answers against the gold labels. An answer is paired with each admin's gold label
- * on that turn, but never with the labeler's own (an admin calibrating against themselves). An admin who labeled gold
+ * on that turn, but an admin's own answers never with their own gold labels (calibrating against themselves). Their AI
+ * models' answers are, so an admin's models earn tiers from the admin's gold set. An admin who labeled gold
  * turns is trusted for their own labels: theirs are the answers (goldKappa null, goldN their rated gold turns). A
  * labeler in `prev` with nothing left to count goes back to calibrating.
  */
@@ -88,7 +89,8 @@ export function computeTiers(answers: TierAnswer[], gold: GoldAnswer[], prev: Ti
     const turns = new Set<string>();
     for (const x of xs) {
       for (const g of goldOn.get(`${x.goldGameId}#${x.seq}`) ?? []) {
-        if (g.labeledBy === userId) continue;
+        // An admin's own answers aren't compared with their own gold labels; their AI models' answers are.
+        if (g.labeledBy === userId && model === '') continue;
         pairs.push({ a: x.label, b: g.label });
         if (x.label !== 'Unsure' && g.label !== 'Unsure') turns.add(`${x.goldGameId}#${x.seq}`);
       }

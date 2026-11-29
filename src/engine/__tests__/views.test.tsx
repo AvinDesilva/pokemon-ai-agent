@@ -244,3 +244,15 @@ it('keeps a gold game whose labels failed: its id comes back with the error', as
   expect('id' in r && r.id).toBeTruthy();
   expect(r.error).toMatch(/added, but its labels weren't: Couldn't save the gold label: network/);
 });
+
+it('tells the admin what happens after a game goes into the gold set', async () => {
+  const { GoldSteps } = await import('../../components/Admin');
+  const start = renderToString(<GoldSteps games={0} rated={0} labeled={0} total={0} />);
+  expect(start).toContain('What happens next');
+  expect(start).toContain('Label every turn of it blind');
+  expect(start).not.toContain('✓');
+  const mid = renderToString(<GoldSteps games={2} rated={12} labeled={12} total={20} />).replace(/<!-- -->/g, '');
+  expect(mid).toContain('8 turns left');
+  expect(mid).toContain('Now: 2 games, 12 turns.');
+  expect(mid.match(/✓/g)).toHaveLength(1);
+});

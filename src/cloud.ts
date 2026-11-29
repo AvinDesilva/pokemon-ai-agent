@@ -147,12 +147,19 @@ export async function loadCalibration(c: SupabaseClient, userId: string): Promis
 }
 
 /** Saves blind answers on gold turns. They're final: the database refuses a second answer for a turn. */
-export async function addCalibrationAnswers(c: SupabaseClient, userId: string, rows: CalibrationAnswer[]): Promise<string | null> {
+export async function addCalibrationAnswers(c: SupabaseClient, userId: string, rows: CalibrationAnswer[], who: 'player' | 'admin' = 'player'): Promise<string | null> {
   if (!rows.length) return null;
   const { error } = await c.from('calibration_labels').insert(rows.map(r => ({
     user_id: userId, gold_game_id: r.goldGameId, seq: r.seq, turn: r.turn, kind: r.kind, model: r.model, label: r.label, confidence: r.confidence, at: r.at,
   })));
   if (!error) return null;
+  if (who === 'admin') {
+    // Saving an AI model's labels from the admin's library, as the gold game goes in.
+    if (error.code === '23505') return 'that model already has answers on some of these turns, and answers are final';
+    if (error.code === 'P0001') return error.message;
+    if (error.code === '42501') return 'the gold game is retired, so it takes no answers';
+    return error.message;
+  }
   if (error.code === '23505') return 'One of these turns already has an answer, and answers are final. Reload the page to see your saved answers.';
   // The database's own refusal (the model limit) is written for players; a retired gold game fails the insert policy.
   if (error.code === 'P0001') return error.message;
