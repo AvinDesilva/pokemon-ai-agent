@@ -303,5 +303,29 @@ Use a private browser window, so you start with no saved sign-in:
 - **Rollback:** Amplify → the branch → pick an earlier deployment → **Redeploy this version**.
 - **Branch previews:** Amplify can give every branch its own URL, but sign-in won't work on those until each URL is
   added to Supabase's redirect list. Leave previews off for now.
-- **Supabase free plan:** free projects have been paused after about a week with no activity. Check the plan rules in
-  the Supabase dashboard, and upgrade before players rely on the site.
+- **Supabase free plan:** Free projects pause after about 7 days of low database activity, and have no automatic
+  backups. [.github/workflows/supabase-keep-alive.yml](../.github/workflows/supabase-keep-alive.yml) calls the
+  database once a day to keep it awake; if a run fails, GitHub emails you, and a paused project comes back with
+  **Resume project** in the dashboard (possible for up to a year). Move to Pro (never paused, daily backups) once
+  players rely on the site.
+
+  To switch the keep-alive on (once):
+  1. Add the function it calls to the live database: `supabase db push`. The list it shows should be only
+     `20261129120000_keep_alive.sql`; if there's anything else, answer no and find out why.
+  2. Add two repository secrets (GitHub → Settings → Secrets and variables → Actions), named `SUPABASE_URL` and
+     `SUPABASE_PUBLISHABLE_KEY`, with the values of `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` from
+     `.env.local`. Never the secret key.
+  3. With the workflow on `main`, run it once: Actions → **Supabase keep-alive** → **Run workflow**. The log should end
+     with `HTTP 200` and a timestamp.
+
+  GitHub switches off scheduled workflows in public repos after 60 days with no commits, and emails you when it does;
+  switch it back on from the Actions tab.
+
+  **Backups:** save the players' data now and then:
+
+  ```sh
+  supabase db dump --data-only -f data.sql
+  ```
+
+  Plain `supabase db dump` saves only the table definitions, which the migrations already hold, not the rows. Keep
+  the file somewhere private: it holds every player's games and labels.
