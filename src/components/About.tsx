@@ -3,7 +3,7 @@
 // stays true when the engine changes.
 import { useMemo, type ReactNode } from 'react';
 import { analyze } from '../engine/analyze';
-import { ENGINE_VERSION, LABEL_GAPS, LOOK, W, type Label } from '../engine/policy';
+import { ACCURACY_SCALE, ENGINE_VERSION, LABEL_GAPS, LOOK, W, accuracyFor, labelFor, type Label } from '../engine/policy';
 import { WIN_WEIGHTS } from '../engine/summary';
 import { DEMO_LOG, DEMO_DECKLIST } from '../sample/demoGame';
 import { linkProps } from '../router';
@@ -82,7 +82,10 @@ function SearchFan() {
       </div>
       <figcaption>
         Turn {r.turn} of the sample game, worked out just now on this page. Each line is a whole turn; the number is the
-        score of the board it leaves. Your line scored {r.gap} below the best, so it's labeled <b>{r.label}</b>.
+        score of the board it leaves.{' '}
+        {r.label === labelFor(r.gap)
+          ? <>Your line scored {r.gap} below the best, so it's labeled <b>{r.label}</b>.</>
+          : <>Your line scored {r.gap} below the best, which alone would make it {labelFor(r.gap)}, but it's labeled <b>{r.label}</b>: {r.notes[0] ?? r.reason}</>}
       </figcaption>
     </figure>
   );
@@ -137,14 +140,13 @@ function LookAhead() {
 
 /** Diagram 5: from a score gap to a label, and to an accuracy. */
 function GapScale() {
-  const end = 250;
+  const end = ACCURACY_SCALE;
   const zones: { label: Label; from: number; to: number }[] = [
     { label: 'Best', from: 0, to: LABEL_GAPS.best },
     { label: 'Good', from: LABEL_GAPS.best, to: LABEL_GAPS.good },
     { label: 'Inaccuracy', from: LABEL_GAPS.good, to: LABEL_GAPS.inaccuracy },
     { label: 'Mistake', from: LABEL_GAPS.inaccuracy, to: end },
   ];
-  const acc = (g: number) => Math.round(100 * Math.exp(-g / 250));
   return (
     <figure className="diagram">
       <div className="scale" role="img" aria-label={`Gap up to ${LABEL_GAPS.best}: Best. Up to ${LABEL_GAPS.good}: Good. Up to ${LABEL_GAPS.inaccuracy}: Inaccuracy. More: Mistake.`}>
@@ -170,9 +172,9 @@ function GapScale() {
       </p>
       <table className="key-table acc-table">
         <thead><tr><th>Gap</th><th>Accuracy</th></tr></thead>
-        <tbody>{[0, 15, 60, 150, 250, 500].map(g => <tr key={g}><td className="num">{g}</td><td>{acc(g)}%</td></tr>)}</tbody>
+        <tbody>{[0, LABEL_GAPS.best, LABEL_GAPS.good, LABEL_GAPS.inaccuracy, ACCURACY_SCALE, 2 * ACCURACY_SCALE].map(g => <tr key={g}><td className="num">{g}</td><td>{accuracyFor(g)}%</td></tr>)}</tbody>
       </table>
-      <figcaption>Accuracy turns the gap into a percentage that falls away smoothly: 100% for no gap, about a third at {end}.</figcaption>
+      <figcaption>Accuracy turns the gap into a percentage that falls away smoothly: 100% for no gap, {accuracyFor(ACCURACY_SCALE)}% at {ACCURACY_SCALE}.</figcaption>
     </figure>
   );
 }

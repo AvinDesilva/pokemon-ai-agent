@@ -1,16 +1,14 @@
 import { it, expect } from 'vitest';
 import { analyze } from '../analyze';
 import { logHealth } from '../health';
-import { winCurve, luck } from '../summary';
+import { winCurve } from '../summary';
 import { DEMO_LOG, DEMO_DECKLIST } from '../../sample/demoGame';
 
 // The home page's sample game: it should read cleanly, and show a full review (a win, swings, and more than one label).
 it('reads the demo game cleanly, and the player wins a game that swings', () => {
   const a = analyze(DEMO_LOG, DEMO_DECKLIST);
   if ('error' in a) throw new Error(a.error);
-  for (const t of a.reviews) console.log(`T${t.turn}`, t.label, t.gap, '|', t.plan.map(x => x.text).join(' > '), '::', t.reason, '|', t.notes.join(' '));
   const curve = winCurve(a);
-  console.log('win curve', curve.map(p => Math.round(100 * p.p)).join(' '), 'luck', luck(a, DEMO_DECKLIST).score);
   expect(a.user).toBe('Kestrel');
   expect(a.confidence).toBeGreaterThanOrEqual(0.5);
   expect(a.winner).toBe('Kestrel');

@@ -14,7 +14,7 @@ import { Stats } from './components/Stats';
 import { AboutPage } from './components/About';
 import { ReviewerIndex, GameMissing, NotFound } from './components/Pages';
 import { MenuButton, MenuProvider, SideMenu, SiteBar, SiteFooter } from './components/SiteNav';
-import { PATHS, gamePath, linkProps, navigate, pathOf, sectionOf, useRoute } from './router';
+import { PATHS, gamePath, linkProps, navigate, pathOf, scrollForPage, sectionOf, useRoute } from './router';
 import { SummaryPage, KeyTurnsPage, TurnPage, PagerBar, type PageRef } from './components/Summary';
 import { winCurve, luck, halfTurns, keyTurnList } from './engine/summary';
 import { logHealth, forgetSaved } from './engine/health';
@@ -31,6 +31,22 @@ interface Start { page: 'summary' | 'turn' | 'label'; seq?: number }
 
 /** The library shown while an account's games load (one object, so screens don't redo work on every render). */
 const NO_GAMES: { games: GameRecord[]; labels: LabelRecord[] } = { games: [], labels: [] };
+
+/**
+ * The engine's review of a log, worked out once for each (log, deck list, swap) and kept for the last few: reviewing a
+ * log checks it, then shows it, then may save it, and each needs the same analysis.
+ */
+const analyses = new Map<string, ReturnType<typeof tryAnalyze>>();
+function analyzeOnce(log: string, deck: string, swap: boolean) {
+  const key = `${swap ? 1 : 0}\u0000${deck}\u0000${log}`;
+  let a = analyses.get(key);
+  if (!a) {
+    a = tryAnalyze(log, deck, swap);
+    analyses.set(key, a);
+    if (analyses.size > 4) analyses.delete(analyses.keys().next().value!);
+  }
+  return a;
+}
 
 /** The sample game's address is /reviewer/<this>, so it opens from a link (the About page has one) in any browser. */
 const DEMO_ID = hashLog(DEMO_LOG);
@@ -434,7 +450,7 @@ export default function App() {
     setMenuOpen(false);
     if (note && note.path !== routePath) setNote(undefined);
   }
-  useEffect(() => { if (typeof window !== 'undefined') window.scrollTo(0, 0); }, [routePath]);
+  useEffect(() => { if (typeof window !== 'undefined') window.scrollTo(0, scrollForPage()); }, [routePath]);
   const [pasteError, setPasteError] = useState<{ text: string; log: string }>();
   /** The date picked on the paste screen for the game being reviewed, used if labeling saves it to the library. */
   const [pendingDate, setPendingDate] = useState<string>();
@@ -454,7 +470,7 @@ export default function App() {
     (uid, ch) => (cloud ? saveChanges(cloud, uid, ch) : Promise.resolve('Accounts are not set up.')),
     { unsaved: setUnsaved, error: text => setNote({ text, path: '*' }) },
   ));
-  const result = useMemo(() => (log ? tryAnalyze(log, deck, swap) : null), [log, deck, swap]);
+  const result = useMemo(() => (log ? analyzeOnce(log, deck, swap) : null), [log, deck, swap]);
   const gameId = useMemo(() => (log ? hashLog(log) : ''), [log]);
 
   // /reviewer/<id> names a game: one in the battle logs, the last log reviewed from the home page, or the sample game.
@@ -558,7 +574,7 @@ export default function App() {
   const resync = (l: string, d: string, sw: boolean, playedOn?: string) => {
     const g = games.find(x => x.id === hashLog(l));
     if (!g) return;
-    const a = tryAnalyze(l, d, sw);
+    const a = analyzeOnce(l, d, sw);
     if (!('error' in a)) commit(upsertGame(games, gameRecord(a, l, d, sw, g.source, chooseDate(playedOn, g.playedOn))), labels);
   };
 
@@ -630,7 +646,12 @@ export default function App() {
       case 'about':
         return <AboutPage sampleHref={gamePath(DEMO_ID)} footer={footer()} />;
       case 'reviewer': {
-        const pasted = result && !('error' in result) && !games.some(g => g.id === gameId) ? { id: gameId, a: result } : undefined;
+        // The last log reviewed from the home page, while it isn't saved (and isn't the sample game). Hidden until the
+        // account's games load, since it may be one of them.
+        const last = store.getItem(LS.log);
+        const lastId = last ? hashLog(last) : '';
+        const lastA = last && lastId !== DEMO_ID && account !== 'loading' && !games.some(g => g.id === lastId) ? analyzeOnce(last, store.getItem(LS.deck) ?? '', false) : undefined;
+        const pasted = lastA && !('error' in lastA) ? { id: lastId, a: lastA } : undefined;
         return <ReviewerIndex games={games} pasted={pasted} sampleId={DEMO_ID} loading={account === 'loading'} footer={footer()} />;
       }
       case 'game':
@@ -658,7 +679,7 @@ export default function App() {
         error={pasteError}
         onAnalyze={(l, d, playedOn) => {
           const sw = games.find(g => g.id === hashLog(l))?.swap ?? false;
-          const a = tryAnalyze(l, d, sw);
+          const a = analyzeOnce(l, d, sw);
           // A log that can't be read stays on the home page, with the reason.
           if ('error' in a) { setPasteError({ text: a.error, log: l }); return; }
           setPendingDate(playedOn);
@@ -672,7 +693,7 @@ export default function App() {
         }}
         onSave={(l, d, source, playedOn) => {
           const existing = games.find(g => g.id === hashLog(l));
-          const a = tryAnalyze(l, d, existing?.swap ?? false);
+          const a = analyzeOnce(l, d, existing?.swap ?? false);
           if ('error' in a) { setPasteError({ text: a.error, log: l }); return; }
           setPasteError(undefined);
           // Re-saving a game keeps its stored date unless the user picked another one.

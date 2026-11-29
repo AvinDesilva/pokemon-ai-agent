@@ -85,7 +85,10 @@ export const W = { prizes: 250, win: 3000, exposure: -120, readyNext: 90, pressu
 
 /** The most a line can trail the engine's best and still get each label (points of score). */
 export const LABEL_GAPS = { best: 15, good: 60, inaccuracy: 150 };
-const labelFor = (gap: number): Label => (gap <= LABEL_GAPS.best ? 'Best' : gap <= LABEL_GAPS.good ? 'Good' : gap <= LABEL_GAPS.inaccuracy ? 'Inaccuracy' : 'Mistake');
+/** Accuracy (0-100) for a line that trails the best by `gap` points: 100 at no gap, falling to 1/e (about 37) at ACCURACY_SCALE. */
+export const ACCURACY_SCALE = 250;
+export const accuracyFor = (gap: number) => Math.round(100 * Math.exp(-gap / ACCURACY_SCALE));
+export const labelFor = (gap: number): Label => (gap <= LABEL_GAPS.best ? 'Best' : gap <= LABEL_GAPS.good ? 'Good' : gap <= LABEL_GAPS.inaccuracy ? 'Inaccuracy' : 'Mistake');
 
 const gustText = (c: string) => trainer(c)?.t ?? '';
 const isGust = (c: string) => /switch in 1 of your opponent's benched/i.test(gustText(c)) || ["Boss's Orders", 'Counter Catcher', 'Prime Catcher'].includes(c);
@@ -1042,12 +1045,12 @@ export function reviewGame(parsed: ParsedLog, snaps: Snapshot[], k: Knowledge, u
       const g = Math.max(0, top - x.total);
       alternatives.push({
         plan: x.c.plan.length ? x.c.plan : [{ text: 'Pass' }], highlight: x.c.hl, score: Math.round(x.total),
-        accuracy: Math.round(100 * Math.exp(-g / 250)), label: labelFor(g),
+        accuracy: accuracyFor(g), label: labelFor(g),
       });
     }
     out.push({
       turn: h.count ?? 0, seq: h.seq, startEvent: h.idx, endEvent, label, gap: Math.round(gap),
-      accuracy: unrated ? null : Math.round(100 * Math.exp(-gap / 250)),
+      accuracy: unrated ? null : accuracyFor(gap),
       engineScore: Math.round(best.e.total), actualScore: Math.round(actual.total),
       engineTerms: best.e.terms, actualTerms: actual.terms,
       plan: best.c ? (best.c.plan.length ? best.c.plan : [{ text: 'Pass' }]) : [{ text: 'Your line' }],

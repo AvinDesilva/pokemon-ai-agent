@@ -64,13 +64,32 @@ const currentPath = () => (HASH ? window.location.hash.replace(/^#/, '') || '/' 
 /** What to put in a link or the address bar for a path. */
 export const hrefOf = (path: string) => (HASH ? `#${path}` : path);
 
+// The app puts the scroll position back itself (scrollForPage), once the page it belongs to has rendered: the browser's
+// own restoring runs before a page drawn by script is there to scroll.
+if (hasWindow && 'scrollRestoration' in window.history) window.history.scrollRestoration = 'manual';
+/** Set when the page changed by Back or Forward, until scrollForPage reads it. */
+let fromHistory = false;
+
 /** Go to a path. `replace` swaps the current history entry instead of adding one. */
 export function navigate(path: string, { replace = false } = {}) {
   if (!hasWindow) return;
   if (path !== currentPath()) {
-    if (replace) window.history.replaceState(null, '', hrefOf(path)); else window.history.pushState(null, '', hrefOf(path));
+    if (replace) window.history.replaceState(null, '', hrefOf(path));
+    else {
+      // Remember where the page being left was scrolled to, for coming Back to it.
+      window.history.replaceState({ ...(window.history.state ?? {}), scrollY: window.scrollY }, '');
+      window.history.pushState(null, '', hrefOf(path));
+    }
   }
+  fromHistory = false;
   window.dispatchEvent(new Event(EVENT));
+}
+
+/** Where a page that just appeared should scroll to: where it was left, after Back or Forward; otherwise its top. */
+export function scrollForPage(): number {
+  const y = fromHistory ? Number(window.history.state?.scrollY) || 0 : 0;
+  fromHistory = false;
+  return y;
 }
 
 /** The current route, kept in step with the address bar (links, Back and Forward). Rendered on a server: the home page. */
@@ -78,8 +97,9 @@ export function useRoute(): Route {
   const [path, setPath] = useState(() => (hasWindow ? currentPath() : PATHS.home));
   useEffect(() => {
     const sync = () => setPath(currentPath());
-    window.addEventListener('popstate', sync);
-    window.addEventListener('hashchange', sync);
+    const back = () => { fromHistory = true; sync(); };
+    window.addEventListener('popstate', back);
+    window.addEventListener('hashchange', back);
     window.addEventListener(EVENT, sync);
     // Show the canonical address: / becomes /home, and a trailing slash is dropped. The search and hash (a sign-in
     // redirect can carry one) are kept.
@@ -88,7 +108,7 @@ export function useRoute(): Route {
       window.history.replaceState(null, '', HASH ? `${window.location.pathname}#${canonical}` : canonical + window.location.search + window.location.hash);
       sync();
     }
-    return () => { window.removeEventListener('popstate', sync); window.removeEventListener('hashchange', sync); window.removeEventListener(EVENT, sync); };
+    return () => { window.removeEventListener('popstate', back); window.removeEventListener('hashchange', back); window.removeEventListener(EVENT, sync); };
   }, []);
   return parseRoute(path);
 }
