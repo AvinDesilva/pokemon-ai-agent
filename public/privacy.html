@@ -20,7 +20,7 @@
 <main>
   <p><a href="./">← Battle Review</a></p>
   <h1>Privacy policy</h1>
-  <p class="muted">Last updated 28 November 2026</p>
+  <p class="muted">Last updated 29 November 2026</p>
 
   <p>Battle Review reads Pokémon TCG Live battle logs and rates the turns in them. It's a personal project, run by one person, and not affiliated with The Pokémon Company.</p>
 
@@ -37,19 +37,28 @@
   <p>We use this only to show you your own games and labels on any device you sign in on.</p>
 
   <h2>Who can see it</h2>
-  <p>Only you. The database only returns your games and labels to your own signed-in account. As the person who runs the site, I can reach the database to maintain it, but I don't look at players' data for any other reason.</p>
-  <p>We might later offer to pool labels across players, to check how well the engine rates turns. If we do, it will be opt-in, and we will ask you first.</p>
+  <p>Only you. The database only returns your games and labels to your own signed-in account. As the person who runs the site, I can reach the database to maintain it, but I don't look at players' data for any other reason. The one exception is a game you choose to share for training (below).</p>
+
+  <h2>If you share a game for training</h2>
+  <p>Signed in, you can share a game into a training pool used to tune the engine that rates everyone's games. Nothing is shared unless you choose <b>Share for training</b> on that game and agree. We then keep a copy of:</p>
+  <ul>
+    <li><b>The battle log, with both players' names taken out.</b> You become PlayerMe and your opponent PlayerOpp, in the log and in any better lines you wrote. The deck list goes too, if you added one.</li>
+    <li><b>Your labels on that game</b>, and the labels of any AI models you tick.</li>
+    <li><b>When you agreed, and to which version of the consent text.</b> It's tied to your account, so that you can see and withdraw your own shares.</li>
+  </ul>
+  <p>An automatic check runs on each shared game. The site's admins (the person who runs it, and anyone they add to help curate the pool) can read shared games and their labels. Other players can't. You can share at most 50 games a day.</p>
+  <p>You can <b>withdraw</b> a shared game at any time, from the game or your battle logs page. That deletes our copy and its labels, and future tuning won't use it. An engine version that was already tuned with your game before you withdrew it stays as it is: what it learned can't be taken back out. Deleting the game from your library doesn't withdraw it, so withdraw it first if you want both gone.</p>
 
   <h2>Services we use</h2>
   <ul>
-    <li><b>Supabase</b> stores accounts, games and labels (in the United States) and handles sign-in.</li>
+    <li><b>Supabase</b> stores accounts, games, labels and shared games (in the United States) and handles sign-in.</li>
     <li><b>Amazon Web Services</b> hosts the site and sends sign-in emails. Like any web host, it logs requests, including IP addresses.</li>
     <li><b>Google</b>, only if you choose to sign in with Google.</li>
   </ul>
   <p>We have no ads and no analytics, and we don't sell or share your data with anyone else. The only browser storage we use is what the site needs to work: your signed-in session, your library when you aren't signed in, and the last battle log and deck list you pasted (signed in or not), so they're still there when you come back.</p>
 
   <h2>Deleting your data</h2>
-  <p>You can delete any saved game from your library at any time, which deletes its labels too. To delete your account and everything in it, email us at the address below, from the address you sign in with. We'll delete it within 30 days.</p>
+  <p>You can delete any saved game from your library at any time, which deletes its labels too, and withdraw any game you shared for training. To delete your account and everything in it, including the games you shared, email us at the address below, from the address you sign in with. We'll delete it within 30 days.</p>
 
   <h2>Children</h2>
   <p>Battle Review isn't meant for children under 13, and we don't knowingly keep their data.</p>

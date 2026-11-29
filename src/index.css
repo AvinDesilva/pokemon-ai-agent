@@ -288,6 +288,20 @@ select, .text-input { font-size: 13.5px; padding: 6px 10px; border-radius: 0; bo
 .result-chip.win { color: var(--best); }
 .result-chip.loss { color: var(--mistake); }
 
+/* The training pool: a shared game's status, and the consent panel (Share.tsx). */
+.library-row.open { flex-wrap: wrap; }
+.share-panel { flex-basis: 100%; }
+.share-status { margin-top: 6px; display: flex; flex-direction: column; gap: 4px; }
+.pool-chip { padding: 2px 8px; box-shadow: inset 0 0 0 2px var(--line); color: var(--muted); }
+.pool-chip.approved { color: var(--best); box-shadow: inset 0 0 0 2px var(--best); }
+.pool-chip.held { color: var(--inacc); box-shadow: inset 0 0 0 2px var(--inacc); }
+.pool-chip.rejected { color: var(--mistake); box-shadow: inset 0 0 0 2px var(--mistake); }
+.share-consent { display: flex; flex-direction: column; gap: 10px; }
+.consent { margin: 6px 0 0; padding-left: 18px; display: flex; flex-direction: column; gap: 6px; }
+.consent b { color: var(--cyan); font-weight: 400; }
+.share-labels { margin: 0; padding: 10px 12px; border: 0; box-shadow: var(--frame-thin); background: var(--well); display: flex; flex-direction: column; gap: 6px; }
+.share-labels legend { color: var(--yellow); padding: 0 4px; }
+
 .stat-tiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; text-align: center; }
 .stat-tiles b { display: block; font-size: 22.5px; font-weight: 400; color: var(--yellow); font-variant-numeric: tabular-nums; }
 .stat-tiles span { font-size: 13.5px; color: var(--muted); }

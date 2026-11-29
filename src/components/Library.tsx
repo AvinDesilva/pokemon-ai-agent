@@ -3,6 +3,18 @@ import { IMPORT_LIMITS, SOURCE_LABEL, STORAGE_WARN_BYTES, isAiLabeler, localDate
 import { analyzeSaved, logHealth, type LogHealth } from '../engine/health';
 import { RotomSays } from './Rotom';
 import { SiteBar } from './SiteNav';
+import { ShareConsent, ShareStatus } from './Share';
+import { shareKey, type PoolShare } from '../share';
+import type { Analysis } from '../engine/analyze';
+
+/** Sharing games into the training pool, signed in only (Share.tsx). */
+export interface PoolProps {
+  /** The player's shared games by their pool key, once loaded. */
+  shares?: Map<string, PoolShare>;
+  /** Shares a game with the AI models' labels ticked; returns why it failed, or null. */
+  onShare: (g: GameRecord, a: Analysis, models: string[]) => Promise<string | null>;
+  onWithdraw: (id: string) => Promise<string | null>;
+}
 
 /** What the engine couldn't read or rate in this game (Phase 3b: check every new log). */
 function LogCheck({ h }: { h: LogHealth }) {
@@ -54,7 +66,7 @@ function LogCheck({ h }: { h: LogHealth }) {
   );
 }
 
-export function Library({ games, labels, labeler: typed, onLabeler, onOpen, onDelete, onPlayedOn, onExport, onImport, onStats, message, bytes, accountBar, signedIn = false, browserOnly = 0, onAddBrowser, footer }: {
+export function Library({ games, labels, labeler: typed, onLabeler, onOpen, onDelete, onPlayedOn, onExport, onImport, onStats, message, bytes, accountBar, signedIn = false, browserOnly = 0, onAddBrowser, pool, footer }: {
   games: GameRecord[]; labels: LabelRecord[]; labeler: string; onLabeler: (n: string) => void;
   onOpen: (id: string, label: boolean) => void; onDelete: (id: string) => void; onPlayedOn: (id: string, date: string) => void;
   onExport: () => void; onImport: (file: File) => void; onStats: () => void;
@@ -63,6 +75,8 @@ export function Library({ games, labels, labeler: typed, onLabeler, onOpen, onDe
   accountBar?: React.ReactNode; signedIn?: boolean;
   /** Games saved in this browser that the account doesn't have, and the action that adds them. */
   browserOnly?: number; onAddBrowser?: () => void;
+  /** Sharing into the training pool: given only when signed in. */
+  pool?: PoolProps;
   /** The site footer, shown at the end of the page. */
   footer?: React.ReactNode;
 }) {
@@ -74,6 +88,9 @@ export function Library({ games, labels, labeler: typed, onLabeler, onOpen, onDe
   // Log checks need the full review of each game, so they're worked out one game at a time after the list shows,
   // instead of freezing the screen while every game is analysed.
   const [health, setHealth] = useState<Map<string, LogHealth | null>>(() => new Map());
+  // Signed in, the same pass works out each game's key in the training pool, to find which games are shared.
+  const [keys, setKeys] = useState<Map<string, string>>(() => new Map());
+  const sharing = !!pool;
   useEffect(() => {
     let cancelled = false;
     const todo = [...games];
@@ -82,11 +99,16 @@ export function Library({ games, labels, labeler: typed, onLabeler, onOpen, onDe
       if (cancelled || !g) return;
       const a = analyzeSaved(g);
       setHealth(h => new Map(h).set(g.id, 'error' in a ? null : logHealth(a)));
+      if (sharing && !('error' in a)) {
+        shareKey(a, g.log).then(k => { if (!cancelled && k) setKeys(m => new Map(m).set(g.id, k)); }, () => {});
+      }
       setTimeout(step, 0);
     };
     const t = setTimeout(step, 0);
     return () => { cancelled = true; clearTimeout(t); };
-  }, [games]);
+  }, [games, sharing]);
+  /** The game whose consent panel is open. */
+  const [sharingId, setSharingId] = useState<string>();
   const mb = (bytes / 1024 / 1024).toFixed(2);
   return (
     <main className="review-screen">
@@ -126,8 +148,12 @@ export function Library({ games, labels, labeler: typed, onLabeler, onOpen, onDe
           const result = g.winner ? (g.winner === g.user ? 'Win' : 'Loss') : '–';
           const n = done(g);
           const h = health.get(g.id);
+          const key = keys.get(g.id);
+          // Shared (its share), not shared (null), or not known yet (undefined).
+          const share = pool?.shares && key ? pool.shares.get(key) ?? null : undefined;
+          const a = sharingId === g.id ? analyzeSaved(g) : undefined;
           return (
-            <li key={g.id} className="library-row">
+            <li key={g.id} className={`library-row${sharingId === g.id ? ' open' : ''}`}>
               <div className="lib-main">
                 <div><b>{g.userDeck || g.user}</b> <span className="muted">vs</span> {g.oppDeck || g.opponent}</div>
                 <div className="muted small">
@@ -139,12 +165,28 @@ export function Library({ games, labels, labeler: typed, onLabeler, onOpen, onDe
                   />
                 </div>
                 {h && <LogCheck h={h} />}
+                {pool && share && <ShareStatus share={share} onWithdraw={pool.onWithdraw} />}
               </div>
               <div className="row gap">
                 <button className="btn small ghost" onClick={() => onOpen(g.id, false)}>Review</button>
                 <button className={`btn small ${n < g.turns ? 'on' : ''}`} onClick={() => onOpen(g.id, true)}>Label</button>
-                <button className="icon-btn" aria-label="Delete game" onClick={() => { if (confirm('Delete this game and its labels?')) onDelete(g.id); }}>✕</button>
+                {pool && share === null && (
+                  <button className={`btn small ${sharingId === g.id ? 'on' : 'ghost'}`} aria-expanded={sharingId === g.id}
+                    onClick={() => setSharingId(sharingId === g.id ? undefined : g.id)}>Share</button>
+                )}
+                <button className="icon-btn" aria-label="Delete game" onClick={() => {
+                  const ask = share ? 'Delete this game and its labels from your battle logs?\n\nIt stays in the training pool: withdraw it there first if you want it gone too.' : 'Delete this game and its labels?';
+                  if (confirm(ask)) onDelete(g.id);
+                }}>✕</button>
               </div>
+              {pool && share === null && sharingId === g.id && (
+                <div className="share-panel">
+                  {a && !('error' in a)
+                    ? <ShareConsent person={labeler} labels={labels.filter(l => l.gameId === g.id)} onCancel={() => setSharingId(undefined)}
+                        onShare={async m => { const e = await pool.onShare(g, a, m); if (!e) setSharingId(undefined); return e; }} />
+                    : <p className="callout small">This game didn't load, so it can't be shared.</p>}
+                </div>
+              )}
             </li>
           );
         })}

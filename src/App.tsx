@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useRef, useState, useCallback } from 'react';
 import type { Session } from '@supabase/supabase-js';
-import { cloud, loadAccount, saveChanges, sendSignInLink, signInWithGoogle, signInMethods } from './cloud';
+import { cloud, loadAccount, loadPoolShares, saveChanges, sendSignInLink, sharePoolGame, signInWithGoogle, signInMethods, withdrawPoolGame } from './cloud';
+import { prepareShare, shareKey, type PoolShare } from './share';
+import { ShareCard } from './components/Share';
 import { fitForAccount, createSaver } from './sync';
 import { AccountBar, SignIn } from './components/Account';
 import { tryAnalyze, type Analysis } from './engine/analyze';
@@ -168,7 +170,7 @@ function PasteScreen({ onAnalyze, onSave, libraryCount, initialLog, initialDeck,
  * The guided review: Summary, Key turns, one page per half-turn, then the full replay. A fixed bar at the bottom moves
  * between them. `initial` picks the first page: the summary, the replay, or a turn (by its half-turn number).
  */
-function GameScreen({ a, deck, initial, onSwap, onEditDeck, labelMode, onToggleLabel, labels, onSaveLabel, message, onDismiss, footer, aiCard }: {
+function GameScreen({ a, deck, initial, onSwap, onEditDeck, labelMode, onToggleLabel, labels, onSaveLabel, message, onDismiss, footer, aiCard, shareCard }: {
   a: Analysis; deck: string; initial: Start; onSwap: () => void; onEditDeck: () => void;
   /** The site footer, given this game's note about the card data: shown at the end of the summary. */
   footer: (note: React.ReactNode) => React.ReactNode;
@@ -178,6 +180,8 @@ function GameScreen({ a, deck, initial, onSwap, onEditDeck, labelMode, onToggleL
   onSaveLabel: (r: TurnReview, l: LabelInput) => void;
   /** The AI labeling card, shown on the summary page. */
   aiCard?: React.ReactNode;
+  /** Sharing the game into the training pool (signed in only), shown on the summary page. */
+  shareCard?: React.ReactNode;
 }) {
   const curve = useMemo(() => winCurve(a), [a]);
   const topbar = useRef<HTMLElement>(null);
@@ -259,6 +263,7 @@ function GameScreen({ a, deck, initial, onSwap, onEditDeck, labelMode, onToggleL
         <>
           <SummaryPage a={a} curve={curve} mine={mineLuck} hidden={hidden} labeled={labels.size} onOpen={p => go(p.seq ? pageOfSeq(p.seq) : 2)} />
           {aiCard && <section className="page">{aiCard}</section>}
+          {shareCard && <section className="page">{shareCard}</section>}
         </>
       )}
       {page.id === 'keys' && <KeyTurnsPage a={a} items={keys} turns={turns} hidden={hidden} labeled={labels.size} onOpen={seq => go(pageOfSeq(seq))} />}
@@ -592,6 +597,49 @@ export default function App() {
     if (!('error' in a)) commit(upsertGame(games, gameRecord(a, l, d, sw, g.source, chooseDate(playedOn, g.playedOn))), labels);
   };
 
+  // The training pool: the player's shared games, and the current game's key there (to find its share).
+  const [pool, setPool] = useState<{ uid: string; shares: Map<string, PoolShare> }>();
+  const shares = pool && pool.uid === userId ? pool.shares : undefined;
+  const byKey = (r: PoolShare[]) => new Map(r.map(x => [x.logKey, x]));
+  /** Reads the shared games again, after a share or a withdrawal. Returns an error message, or null. */
+  const refreshPool = async (): Promise<string | null> => {
+    if (!cloud || !userId) return null;
+    const r = await loadPoolShares(cloud);
+    if ('error' in r) return r.error;
+    setPool({ uid: userId, shares: byKey(r) });
+    return null;
+  };
+  // Signing in loads the shared games (a failure is only a note: the rest of the site works without them).
+  useEffect(() => {
+    if (!cloud || !userId) return;
+    let live = true;
+    loadPoolShares(cloud).then(r => {
+      if (!live) return;
+      if ('error' in r) setNote({ text: r.error, path: '*' }); else setPool({ uid: userId, shares: byKey(r) });
+    });
+    return () => { live = false; };
+  }, [userId]);
+  const [currentKey, setCurrentKey] = useState<{ log: string; key?: string }>();
+  useEffect(() => {
+    if (!userId || !result || 'error' in result) return;
+    let live = true;
+    shareKey(result, log).then(key => { if (live) setCurrentKey({ log, key }); }, () => {});
+    return () => { live = false; };
+  }, [userId, result, log]);
+  /** Shares a game with the ticked AI models' labels; returns why it failed, or null. */
+  const shareGame = async (a: Analysis, g: { id: string; log: string; deck: string }, models: string[]): Promise<string | null> => {
+    if (!cloud || !userId) return 'Sign in to share a game.';
+    const s = prepareShare(a, g, labels.filter(l => l.gameId === g.id), labeler, models);
+    if ('error' in s) return s.error;
+    const r = await sharePoolGame(cloud, s);
+    if ('error' in r) return r.error;
+    return refreshPool();
+  };
+  const withdrawGame = async (id: string): Promise<string | null> => {
+    if (!cloud) return 'Accounts are not set up.';
+    return (await withdrawPoolGame(cloud, id)) ?? refreshPool();
+  };
+
   const labelsBySeq = useMemo(
     () => new Map(labels.filter(l => l.gameId === gameId && l.labeler === labeler).map(l => [l.seq, l])),
     [labels, gameId, labeler],
@@ -648,6 +696,7 @@ export default function App() {
             games={games} labels={labels} labeler={labelerInput} onLabeler={n => setLabeler(n.slice(0, IMPORT_LIMITS.labelerChars))}
             message={message} bytes={storageBytes(games, labels)}
             accountBar={accountBar} signedIn={!!userId} browserOnly={browserOnly.length} onAddBrowser={addBrowserGames}
+            pool={cloud && userId ? { shares, onShare: (g, a, m) => shareGame(a, g, m), onWithdraw: withdrawGame } : undefined}
             onOpen={(id, label) => openGame(id, label)}
             onDelete={id => { const r = removeGame(games, labels, id); commit(r.games, r.labels); }}
             onPlayedOn={(id, date) => commit(setPlayedOn(games, id, date), labels)}
@@ -700,6 +749,11 @@ export default function App() {
                 <AiLabels a={result} gameId={gameId} onImport={importLabels} onDownload={download}
                   existing={name => new Set(labels.filter(x => x.gameId === gameId && x.labeler === name).map(x => x.seq))} />
               }
+              shareCard={cloud && userId && gameId !== DEMO_ID ? (
+                <ShareCard key={gameId} person={labeler} labels={labels.filter(l => l.gameId === gameId)}
+                  share={shares && currentKey?.log === log && currentKey.key ? shares.get(currentKey.key) ?? null : undefined}
+                  onShare={m => shareGame(result, { id: gameId, log, deck }, m)} onWithdraw={withdrawGame} />
+              ) : undefined}
             />
           );
         }
