@@ -72,7 +72,6 @@ function PasteScreen({ onAnalyze, onSave, onLibrary, libraryCount, initialLog, i
       {/* index.html repeats this name, and the tagline in Rotom's first box below (its meta description and static
           placeholder, which Google's verification reads): change them there too. */}
       <header className="hero">
-        <img className="logo" src={`${import.meta.env.BASE_URL}logo.png`} alt="" width={64} height={64} />
         <h1>Battle Review</h1>
       </header>
       {/* A note about the account gets its own box, so an error about the log never hides it. */}

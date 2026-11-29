@@ -97,8 +97,7 @@ a { color: var(--cyan); }
 /* Paste screen */
 .paste { padding: 28px 18px 40px; display: flex; flex-direction: column; gap: 16px; }
 .hero { text-align: center; }
-.hero .logo { display: block; margin: 0 auto; image-rendering: pixelated; box-shadow: 0 0 0 2px var(--b1), 0 0 0 4px var(--b5); }
-.hero h1 { margin: 12px 0 0; font-size: 36px; font-weight: 400; line-height: 1.1; color: var(--yellow); text-shadow: 3px 3px 0 var(--b5); }
+.hero h1 { margin: 0; font-size: 36px; font-weight: 400; line-height: 1.1; color: var(--yellow); text-shadow: 3px 3px 0 var(--b5); }
 .hero p { margin: 0; color: var(--muted); }
 .field { display: flex; flex-direction: column; gap: 6px; color: var(--yellow); }
 .field summary { cursor: pointer; padding: 4px 0; }
@@ -456,6 +455,8 @@ select, .text-input { font-size: 13.5px; padding: 6px 10px; border-radius: 0; bo
 .rotom-text .error-text { color: #ffb49a; }
 .rotom-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 12px; }
 .paste .rotom, .card + .rotom { margin: 0; }
+/* On the main page Rotom's portrait sits centred above its box, under the centred title. */
+.paste .rotom { align-items: center; }
 .review-screen > .rotom { margin: 0 12px; }
 
 /* Board card names grow when the board is wide (sized from the board, not the screen: in two columns it's narrow). */
