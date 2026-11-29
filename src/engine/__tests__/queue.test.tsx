@@ -2,7 +2,7 @@ import { it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { renderToString } from 'react-dom/server';
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { accountCode, filterQueue, labelTable, statusCounts, type QueueGame, type QueueLabel } from '../../queue';
+import { accountCode, filterQueue, labelTable, labelerName, statusCounts, type QueueGame, type QueueLabel } from '../../queue';
 import { Decision, Queue } from '../../components/PoolQueue';
 import { analyzePool } from '../../share';
 
@@ -35,15 +35,19 @@ it('filters the queue by status, who decided and text, newest share first', () =
 
 it('lays out every labeler\'s labels by turn, with the labels on missing turns apart', () => {
   const [s1, s2] = a.reviews.map(r => r.seq);
-  const t = labelTable(a, [label(s1), label(s2, { kind: 'ai', model: 'gpt-5', label: 'Mistake' }), label(s1, { kind: 'ai', model: 'claude' }), label(9999)]);
-  expect(t.labelers).toEqual(['player', 'claude', 'gpt-5']);
+  const t = labelTable(a, [label(s1), label(s2, { kind: 'ai', model: 'gpt-5', label: 'Mistake' }), label(s1, { kind: 'ai', model: 'claude' }), label(9999),
+    // An AI model named "player" stays apart from the player's own labels.
+    label(s1, { kind: 'ai', model: 'player', label: 'Mistake' })]);
+  expect(t.labelers).toEqual(['person', 'ai:claude', 'ai:gpt-5', 'ai:player']);
+  expect(t.labelers.map(labelerName)).toEqual(['player', 'AI: claude', 'AI: gpt-5', 'AI: player']);
   expect(t.rows).toHaveLength(a.reviews.length);
-  expect(t.rows[1].by.get('gpt-5')?.label).toBe('Mistake');
+  expect(t.rows[0].by.get('person')?.label).toBe('Good');
+  expect(t.rows[1].by.get('ai:gpt-5')?.label).toBe('Mistake');
   expect(t.missing.map(l => l.seq)).toEqual([9999]);
 });
 
 it('renders the queue and a game\'s decision card', () => {
-  const noop = async () => {};
+  const noop = async () => null;
   const list = renderToString(<Queue games={[game('a'), game('b', { status: 'approved', decidedBy: 'admin', reason: null })]} onReload={noop} />);
   expect(list).toContain('Shared games');
   expect(list).toContain('Waiting for your labels to finish calibration.');

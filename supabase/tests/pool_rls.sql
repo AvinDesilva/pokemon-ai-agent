@@ -133,6 +133,7 @@ update public.pool_games set status = 'held' where id = :'g1';
 select rls_test.act('00000000-0000-0000-0000-0000000000ad');
 update public.pool_games set status = 'held', reason = 'wait for me' where id = :'g1';
 select rls_test.check((select decided_by = 'admin' from public.pool_games where id = :'g1'), 'an admin keeps a game the job held, and it becomes the admin''s decision');
+select rls_test.check(rls_test.fails(format($q$update public.pool_games set checked_version = null where id = %L$q$, :'g1')), 'only the job writes when a game was checked');
 update public.pool_games set status = 'pending', reason = null where id = :'g1';
 select rls_test.check(rls_test.fails(format($q$update public.pool_games set log = 'changed' where id = %L$q$, :'g1')), 'not even an admin can change a shared log');
 select rls_test.check(rls_test.fails(format($q$update public.pool_games set log_key = 'x' where id = %L$q$, :'g1')), 'nobody can change a game''s key');

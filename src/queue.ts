@@ -25,8 +25,14 @@ export interface QueueDetail { log: string; deck: string; labels: QueueLabel[] }
 
 export const STATUSES: PoolStatus[] = ['pending', 'held', 'approved', 'rejected'];
 
-/** Who labeled: "player" for the sharer's own labels, otherwise the AI model's name. */
-export const labelerOf = (l: Pick<QueueLabel, 'kind' | 'model'>) => (l.kind === 'ai' ? l.model : 'player');
+/**
+ * Who labeled, as a key: "person" for the sharer's own labels, "ai:<model>" for an AI model's. Kind and model
+ * together, so a model can't be named so its labels pass for the player's.
+ */
+export const labelerOf = (l: Pick<QueueLabel, 'kind' | 'model'>) => (l.kind === 'ai' ? `ai:${l.model}` : 'person');
+
+/** A labeler key's name for the page: "player", or "AI: <model>". */
+export const labelerName = (key: string) => (key === 'person' ? 'player' : `AI: ${key.slice(3)}`);
 
 /** A short, stable code for the account that shared a game (admins see accounts, never their emails, here). */
 export const accountCode = (userId: string) => userId.replace(/-/g, '').slice(0, 6).toUpperCase();
@@ -60,7 +66,7 @@ export interface LabelRow { seq: number; turn: number; engine: Label; by: Map<st
  * have (the job's "missing" labels) apart, so the admin sees both.
  */
 export function labelTable(a: Analysis, labels: QueueLabel[]): { rows: LabelRow[]; labelers: string[]; missing: QueueLabel[] } {
-  const labelers = [...new Set(labels.map(labelerOf))].sort((x, y) => (x === 'player' ? -1 : y === 'player' ? 1 : x.localeCompare(y)));
+  const labelers = [...new Set(labels.map(labelerOf))].sort((x, y) => (x === 'person' ? -1 : y === 'person' ? 1 : x.localeCompare(y)));
   const rows = a.reviews.map(r => ({
     seq: r.seq, turn: r.turn, engine: r.label,
     by: new Map(labels.filter(l => l.seq === r.seq).map(l => [labelerOf(l), l])),

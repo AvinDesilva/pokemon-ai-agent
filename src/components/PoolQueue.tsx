@@ -10,7 +10,7 @@ import type { Analysis } from '../engine/analyze';
 import { ENGINE_VERSION } from '../engine/policy';
 import { localDate } from '../library';
 import {
-  accountCode, filterQueue, labelTable, labelerOf, statusCounts, STATUSES,
+  accountCode, filterQueue, labelTable, labelerName, labelerOf, statusCounts, STATUSES,
   type QueueDetail, type QueueFilter, type QueueGame,
 } from '../queue';
 import { PATHS, linkProps, poolPath } from '../router';
@@ -40,10 +40,13 @@ export function PoolQueuePage({ c, userId, admin, id, footer }: {
   footer: (note?: ReactNode) => ReactNode;
 }) {
   const [games, setGames] = useState<{ uid: string; r: QueueGame[] | { error: string } }>();
-  const reload = async () => {
-    if (!c || !userId) return;
+  /** Loads the list again. If that fails, the last list stays (a saved decision isn't hidden) and the error comes back. */
+  const reload = async (): Promise<string | null> => {
+    if (!c || !userId) return null;
     const r = await loadPoolQueue(c);
+    if ('error' in r && games && games.uid === userId && !('error' in games.r)) return r.error;
     setGames({ uid: userId, r });
+    return 'error' in r ? r.error : null;
   };
   useEffect(() => {
     if (!c || !userId || !admin) return;
@@ -84,9 +87,10 @@ export function PoolQueuePage({ c, userId, admin, id, footer }: {
 }
 
 /** The list of shared games, with filters. */
-export function Queue({ games, onReload }: { games: QueueGame[]; onReload: () => Promise<void> }) {
+export function Queue({ games, onReload }: { games: QueueGame[]; onReload: () => Promise<string | null> }) {
   const [f, setF] = useState<QueueFilter>({ status: 'all', by: 'all', text: '' });
   const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const shown = useMemo(() => filterQueue(games, f), [games, f]);
   const counts = statusCounts(games);
   return (
@@ -124,9 +128,10 @@ export function Queue({ games, onReload }: { games: QueueGame[]; onReload: () =>
           </label>
         </div>
         <div className="row gap wrap">
-          <button className="btn small ghost" disabled={busy} onClick={async () => { setBusy(true); await onReload(); setBusy(false); }}>{busy ? 'Reloading…' : 'Reload'}</button>
+          <button className="btn small ghost" disabled={busy} onClick={async () => { setBusy(true); setError(await onReload()); setBusy(false); }}>{busy ? 'Reloading…' : 'Reload'}</button>
           {(f.status !== 'all' || f.by !== 'all' || f.text) && <button className="btn small ghost" onClick={() => setF({ status: 'all', by: 'all', text: '' })}>Clear filters</button>}
         </div>
+        {error && <p className="callout small" role="alert">{error}</p>}
       </div>
       {shown.length ? (
         <ul className="library">
@@ -155,7 +160,7 @@ export function Queue({ games, onReload }: { games: QueueGame[]; onReload: () =>
 
 /** One shared game: its review, read-only, with the decision card on its summary page. */
 function PoolGame({ c, g, onChanged, shell, footer }: {
-  c: SupabaseClient; g: QueueGame; onChanged: () => Promise<void>;
+  c: SupabaseClient; g: QueueGame; onChanged: () => Promise<string | null>;
   shell: (body: ReactNode) => ReactNode; footer: (note?: ReactNode) => ReactNode;
 }) {
   const [detail, setDetail] = useState<QueueDetail | { error: string } | null>();
@@ -177,7 +182,8 @@ function PoolGame({ c, g, onChanged, shell, footer }: {
       </>,
     );
   }
-  const card = <Decision c={c} g={g} detail={detail} a={a && !('error' in a) ? a : undefined} onChanged={onChanged} />;
+  // Keyed on what the game now says, so the reason box starts again from the saved reason after any change.
+  const card = <Decision key={`${g.status}|${g.decidedBy}|${g.reason ?? ''}`} c={c} g={g} detail={detail} a={a && !('error' in a) ? a : undefined} onChanged={onChanged} />;
   // A log the engine can't read has no review to show: the decision card alone, so it can still be rejected.
   if (!a || 'error' in a) {
     return shell(
@@ -191,28 +197,31 @@ function PoolGame({ c, g, onChanged, shell, footer }: {
   return (
     <GameScreen
       a={a} deck={detail.deck} initial={{ page: 'summary' }} labelMode={false} labels={new Map()} onSaveLabel={NOOP}
-      onDismiss={NOOP} footer={footer} topNote={card}
+      onDismiss={NOOP} footer={footer} topNote={<><AdminTabs on="pool" />{card}</>}
     />
   );
 }
 
 /** The game's status, its labels turn by turn, and the admin's decision. */
 export function Decision({ c, g, detail, a, onChanged }: {
-  c: SupabaseClient; g: QueueGame; detail: QueueDetail; a?: Analysis; onChanged: () => Promise<void>;
+  c: SupabaseClient; g: QueueGame; detail: QueueDetail; a?: Analysis; onChanged: () => Promise<string | null>;
 }) {
   const [reason, setReason] = useState(g.reason ?? '');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
   const table = a ? labelTable(a, detail.labels) : undefined;
   // A button for the game's current status still counts: it makes the check's decision the admin's (or saves the reason).
-  const same = (to: PoolStatus) => g.status === to && g.decidedBy === 'admin' && reason === (g.reason ?? '');
+  // The reason as it would be saved (trimmed, empty as none).
+  const same = (to: PoolStatus) => g.status === to && g.decidedBy === 'admin' && (reason.trim() || null) === g.reason;
   const set = async (to: PoolStatus) => {
     if (to === 'rejected' && g.status !== 'rejected' && !confirm('Reject this game? The check never looks at a rejected game again, unless you hand it back.')) return;
     setBusy(true); setError(undefined);
     const err = await setPoolStatus(c, g.id, g.status, to, reason).catch((e: unknown) => (e instanceof Error ? e.message : String(e)));
-    if (!err) await onChanged();
+    if (err) { setBusy(false); setError(err); return; }
+    // On success the card is replaced (it's keyed on the game's status and reason), unless the list didn't reload.
+    const reloadErr = await onChanged();
     setBusy(false);
-    if (err) setError(err);
+    if (reloadErr) setError(`Saved, but the list couldn't be reloaded (${reloadErr}). Reload the page to see the game as it is now.`);
   };
   return (
     <div className="card">
@@ -231,7 +240,7 @@ export function Decision({ c, g, detail, a, onChanged }: {
         <>
           <div className="card-title">Labels</div>
           <table className="confusion">
-            <thead><tr><th>Turn</th><th>Engine</th>{table.labelers.map(l => <th key={l}>{l}</th>)}</tr></thead>
+            <thead><tr><th>Turn</th><th>Engine</th>{table.labelers.map(l => <th key={l}>{labelerName(l)}</th>)}</tr></thead>
             <tbody>
               {table.rows.map(r => (
                 <tr key={r.seq}>
@@ -248,13 +257,13 @@ export function Decision({ c, g, detail, a, onChanged }: {
           <p className="muted small">* has a better line: hover or long-press to read it.</p>
           {table.missing.length > 0 && (
             <p className="small">{table.missing.length} label{table.missing.length === 1 ? '' : 's'} point at turns this game doesn't have
-              ({table.missing.map(l => `${labelerOf(l)} on T${l.turn}`).join(', ')}).</p>
+              ({table.missing.map(l => `${labelerName(labelerOf(l))} on T${l.turn}`).join(', ')}).</p>
           )}
           {detail.labels.some(l => l.betterLine) && (
             <details className="small">
               <summary>Better lines</summary>
               <ul>
-                {detail.labels.filter(l => l.betterLine).map(l => <li key={`${l.seq}-${labelerOf(l)}`}><b>T{l.turn}, {labelerOf(l)}:</b> {l.betterLine}</li>)}
+                {detail.labels.filter(l => l.betterLine).map(l => <li key={`${l.seq}-${labelerOf(l)}`}><b>T{l.turn}, {labelerName(labelerOf(l))}:</b> {l.betterLine}</li>)}
               </ul>
             </details>
           )}

@@ -1,3 +1,7 @@
+-- Admins update a shared game's status and reason only: the check fields (checked_version, checked_at) are the
+-- job's, so an admin's write can't touch them, and every admin update is a decision.
+revoke update (checked_version, checked_at) on public.pool_games from authenticated;
+
 -- Any change an admin makes to a shared game's status or reason makes it the admin's decision (decided_by 'admin'),
 -- not only a change of status: so an admin can keep a game the check held (or approved) as it is, without the check
 -- changing it later. Setting it to pending still hands it back to the job ('job'). As in 20261129120200_pool_check.sql
