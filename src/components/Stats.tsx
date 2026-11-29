@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { analyzeSaved, deckReadiness, logHealth, TRUST_MAX_UNRATED } from '../engine/health';
 import { ENGINE_VERSION, type Label } from '../engine/policy';
-import { agreement, confusion, distance, ENGINE_COLS, HUMAN_ROWS, type Pair } from '../engine/agreement';
+import { agreement, busiestPair, confusion, distance, ENGINE_COLS, HUMAN_ROWS, ORDINAL, raterAgreement, raterConfusion, raterPairs, type Pair } from '../engine/agreement';
 import { SOURCE_LABEL, firstLabel, type GameRecord, type LabelRecord } from '../library';
 import { HumanBadge, LabelBadge } from './Panels';
 import { SiteBar } from './SiteNav';
@@ -19,6 +19,8 @@ export function Stats({ games, labels, onOpenTurn, onBack, footer }: {
 }) {
   const [basis, setBasis] = useState<Basis>('live');
   const [who, setWho] = useState('all');
+  /** The two labelers compared with each other (the pair with the most shared turns until one is picked). */
+  const [pick, setPick] = useState<[string, string]>();
   // The current engine's label for every turn: re-run the review on each stored log (deterministic).
   const live = useMemo(() => {
     const m = new Map<string, Label>();
@@ -56,6 +58,14 @@ export function Stats({ games, labels, onOpenTurn, onBack, footer }: {
     ['Labeler', r => r.l.labeler],
     ['Confidence', r => ['Low', 'Medium', 'High'][r.l.confidence - 1]],
   ];
+  const known = (n?: string) => !!n && labelers.includes(n);
+  const pair = pick && known(pick[0]) && known(pick[1]) ? pick : busiestPair(labels);
+  const shared = pair ? raterPairs(labels, pair[0], pair[1]).filter(p => byId.has(p.gameId)) : [];
+  const ra = raterAgreement(shared);
+  const rm = raterConfusion(shared);
+  const step = (l: string) => ORDINAL.indexOf(l as (typeof ORDINAL)[number]);
+  const apart = shared.map(p => ({ p, d: step(p.a) >= 0 && step(p.b) >= 0 ? Math.abs(step(p.a) - step(p.b)) : 0 }))
+    .filter(x => x.d >= 2).sort((a, b) => b.d - a.d).slice(0, 10);
   const far = rows.map(r => ({ r, d: distance(r) })).filter(x => x.d !== null && x.d >= 2).sort((a, b) => b.d! - a.d!).slice(0, 20);
 
   return (
@@ -98,6 +108,60 @@ export function Stats({ games, labels, onOpenTurn, onBack, footer }: {
           </tbody>
         </table>
       </div>
+
+      {pair && (
+        <div className="card">
+          <div className="card-title">Labeler × labeler</div>
+          <div className="row gap wrap">
+            <select value={pair[0]} onChange={e => setPick([e.target.value, pair[1]])} aria-label="First labeler">
+              {labelers.map(n => <option key={n} value={n}>{n}</option>)}
+            </select>
+            <span className="muted small">vs</span>
+            <select value={pair[1]} onChange={e => setPick([pair[0], e.target.value])} aria-label="Second labeler">
+              {labelers.map(n => <option key={n} value={n}>{n}</option>)}
+            </select>
+          </div>
+          {pair[0] === pair[1] ? <p className="muted small">Pick two different labelers.</p> : (
+            <>
+              <div className="stat-tiles">
+                <div><b>{shared.length}</b><span>turns both labeled</span></div>
+                <div><b>{pct(ra.exact)}</b><span>exact match</span></div>
+                <div><b>{pct(ra.withinOne)}</b><span>within one step</span></div>
+                <div><b>{kap(ra.kappa)}</b><span>weighted kappa</span></div>
+              </div>
+              <p className="muted small">How far labelers agree with each other is the ceiling for the engine: it can't be expected to match a labeler better than another labeler does. Left out: {ra.unsure} turns where either was unsure.</p>
+              {shared.length > 0 && (
+                <table className="confusion">
+                  <thead><tr><th>{pair[0]} \ {pair[1]}</th>{HUMAN_ROWS.map(c => <th key={c}><HumanBadge label={c} small /></th>)}</tr></thead>
+                  <tbody>
+                    {HUMAN_ROWS.map((h, i) => (
+                      <tr key={h}>
+                        <th><HumanBadge label={h} small /> <span className="small">{h}</span></th>
+                        {rm[i].map((v, j) => <td key={j} className={v ? (i === j ? 'diag' : 'off') : ''}>{v || ''}</td>)}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              )}
+              {apart.length > 0 && (
+                <ul className="disagree">
+                  {apart.map(({ p, d }) => {
+                    const g = byId.get(p.gameId)!;
+                    return (
+                      <li key={`${p.gameId}#${p.seq}`}>
+                        <button className="move" onClick={() => onOpenTurn(p.gameId, p.seq)}>
+                          <HumanBadge label={p.a} small /> vs <HumanBadge label={p.b} small /> <b>Turn {p.turn}</b>
+                          <span className="muted"> · {g.userDeck} vs {g.oppDeck} · {d} steps</span>
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+            </>
+          )}
+        </div>
+      )}
 
       <div className="card">
         <div className="card-title">Your decks: can their labels be trusted?</div>

@@ -43,6 +43,27 @@ it('renders stats with the first-player and month breakdowns and deck trust', ()
   expect(months.indexOf('2026-11')).toBeLessThan(months.indexOf('Unknown'));
 });
 
+it('shows labeler x labeler agreement only once there are two labelers', () => {
+  const one = renderToString(<Stats games={[g]} labels={[l]} onOpenTurn={noop} onBack={noop} />);
+  expect(one).not.toContain('Labeler × labeler');
+  const claude = { ...l, labeler: 'claude', label: 'Mistake' as const };
+  const two = renderToString(<Stats games={[g]} labels={[l, claude]} onOpenTurn={noop} onBack={noop} />).replace(/<!-- -->/g, '');
+  expect(two).toContain('Labeler × labeler');
+  expect(two).toContain('turns both labeled');
+  expect(two).toContain('2 steps');
+});
+
+it('renders the Claude labeling card without anything from the engine', async () => {
+  const { ClaudeLabels } = await import('../../components/ClaudeLabels');
+  const { analyze } = await import('../analyze');
+  const a = analyze(SAMPLE_LOG, '');
+  if ('error' in a) throw new Error(a.error);
+  const html = renderToString(<ClaudeLabels a={a} gameId={g.id} labeler="me" existing={() => new Set()} onImport={noop} onDownload={noop} />);
+  expect(html).toContain('Copy for Claude');
+  expect(html).toContain('value="claude"');
+  expect(html).not.toMatch(/Mistake|Inaccuracy/);
+});
+
 it('ships the TCGdex licence notice with the app', async () => {
   const { default: App } = await import('../../App');
   const html = renderToString(<App />);

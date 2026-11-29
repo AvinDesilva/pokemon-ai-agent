@@ -27,6 +27,9 @@ export interface GameRecord {
   wentFirst?: boolean;
 }
 
+/** What a labeler gives for one turn. */
+export interface LabelInput { label: HumanLabel; confidence: 1 | 2 | 3; betterLine?: string }
+
 export interface LabelRecord {
   gameId: string;
   seq: number;           // TurnReview.seq: stable for a given log
