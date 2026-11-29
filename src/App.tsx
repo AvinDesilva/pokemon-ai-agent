@@ -23,7 +23,7 @@ import { logHealth, forgetSaved } from './engine/health';
 import { DEMO_LOG, DEMO_DECKLIST } from './sample/demoGame';
 import {
   KEYS, SOURCE_LABEL, hashLog, archetypeKey, loadGames, loadLabels, saveAll, upsertGame, upsertLabel, removeGame,
-  exportBundle, importBundle, newLabelsUnder, storageBytes, localDate, isDate, chooseDate, setPlayedOn, type GameRecord, type LabelRecord, type Source, type Store,
+  exportBundle, importBundle, newLabelsUnder, IMPORT_LIMITS, storageBytes, localDate, isDate, chooseDate, setPlayedOn, type GameRecord, type LabelRecord, type Source, type Store,
 } from './library';
 
 const LS = { log: 'tcgr.log', deck: 'tcgr.deck' };
@@ -643,7 +643,7 @@ export default function App() {
       case 'battlelogs':
         return (
           <Library
-            games={games} labels={labels} labeler={labelerInput} onLabeler={n => setLabeler(n.trim() ? n : 'me')}
+            games={games} labels={labels} labeler={labelerInput} onLabeler={n => setLabeler(n.trim() ? n.slice(0, IMPORT_LIMITS.labelerChars) : 'me')}
             message={message} bytes={storageBytes(games, labels)}
             accountBar={accountBar} signedIn={!!userId} browserOnly={browserOnly.length} onAddBrowser={addBrowserGames}
             onOpen={(id, label) => openGame(id, label)}
@@ -655,7 +655,7 @@ export default function App() {
                 const data: unknown = JSON.parse(await f.text());
                 // Your labels are the reference the weight fit trusts, so another player's file can't add to them
                 // just because they kept the default labeler name too.
-                const own = newLabelsUnder(labels, data, labeler);
+                const own = newLabelsUnder(games, labels, data, labeler);
                 const theirs = own > 0 && !confirm(`This file has ${own} label${own === 1 ? '' : 's'} under your labeler name “${labeler}”.\n\nOK: they're mine (a backup of my own labels).\nCancel: they're another player's. Keep them under a separate name.`);
                 const r = importBundle(games, labels, data, { mine: labeler, theirs });
                 if ('error' in r) { setMessage(r.error); return; }

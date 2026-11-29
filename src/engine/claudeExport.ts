@@ -5,7 +5,7 @@
 import type { Analysis } from './analyze';
 import type { Mon, Side } from './game';
 import type { Alternative, TurnReview } from './policy';
-import { isUnread, type LogEvent } from './parser';
+import { isUnread, RULE_WORDS, type LogEvent } from './parser';
 import { isMoveName, lookup, withCardIds } from './cards';
 import { HUMAN_LABELS, type HumanLabel, type LabelInput } from '../library';
 
@@ -48,7 +48,7 @@ const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 function gameCardNames(a: Analysis): Set<string> {
   const names = new Set<string>();
   const add = (n?: string) => { if (n) names.add(n); };
-  for (const e of a.parsed.events) { add(e.card); add(e.target); add(e.from); e.cards?.forEach(add); }
+  for (const e of a.parsed.events) eventNames(e).forEach(add);
   for (const snap of a.snaps) {
     for (const sd of Object.values(snap.sides)) {
       for (const m of [sd.active, ...sd.bench]) { if (m) { add(m.name); m.line.forEach(add); m.energy.forEach(add); m.tools.forEach(add); } }
@@ -110,16 +110,20 @@ const counted = (names: string[]) => {
   return [...c].map(([n, k]) => (k > 1 ? `${k}x ${n}` : n));
 };
 
+/** A card name as a LABEL TURN block prints it: only names the card data knows (see safeCardNames). */
+const UNKNOWN = '[unknown card]';
+const named = (n: string) => (lookup(n) ? n : UNKNOWN);
+
 function mon(m: Mon): string {
   const card = lookup(m.name);
   const bits = [
     card && card.s === 'P' ? `${card.hp} HP` : '',
     m.damage ? `${m.damage} damage` : '',
-    m.energy.length ? `Energy: ${counted(m.energy).join(', ')}` : '',
-    m.tools.length ? `Tool: ${m.tools.join(', ')}` : '',
+    m.energy.length ? `Energy: ${counted(m.energy.map(named)).join(', ')}` : '',
+    m.tools.length ? `Tool: ${m.tools.map(named).join(', ')}` : '',
     m.status ?? '',
   ].filter(Boolean);
-  return bits.length ? `${m.name} (${bits.join('; ')})` : m.name;
+  return bits.length ? `${named(m.name)} (${bits.join('; ')})` : named(m.name);
 }
 
 const side = (s: Side | undefined, who: string) => !s ? `${who}: –` :
@@ -132,19 +136,53 @@ const side = (s: Side | undefined, who: string) => !s ? `${who}: –` :
  * smuggle instructions in as a "card". A line is passed on only when the replay read it and every name it carries is
  * in the card data. Runs inside withCardIds.
  */
-export function lineIsSafe(e: LogEvent, players: string[]): boolean {
+export function lineIsSafe(e: LogEvent, players: string[], gameCards: Iterable<string> = []): boolean {
   if (isUnread(e)) return false;
   // Player names are free text in a line too: each must be one of the game's two players (they become Me / Opp).
   if (![e.player, e.owner, e.targetOwner, e.turnPlayer].every(p => !p || players.includes(p))) return false;
-  // The parser's own patterns fix these to a short list: go first/second, a Special Condition, where a card moved to.
-  const fixed = e.kind === 'first' ? ['card', 'target'] : e.kind === 'status' || e.kind === 'moveTo' ? ['target'] : [];
-  const names = [
-    fixed.includes('card') ? undefined : e.card, fixed.includes('target') ? undefined : e.target, e.from, ...(e.cards ?? []),
-  ].filter((x): x is string => !!x);
+  const names = eventNames(e);
   if (!names.every(x => lookup(x))) return false;
   // An attack or Ability name must be one the card data knows (on any printing: the log's set id may not match).
   if ((e.kind === 'attack' || e.kind === 'ability') && e.attack && !isMoveName(e.attack)) return false;
-  return true;
+  // Some patterns let text through that no field captures (a coin flip's or an attack's tail, the line before
+  // "X wins"). With the player names, the line's own names and this game's cards taken out, every word left must be
+  // one the log patterns use: instructions need words a TCG Live line never has.
+  let rest = e.raw;
+  const cut = [...players, ...names, ...(e.attack ? [e.attack] : []), ...gameCards].filter(Boolean).sort((a, b) => b.length - a.length);
+  for (const n of cut) rest = rest.split(n).join(' ');
+  // Card lists ("Cards revealed from Mulligan 2: A, B, C"): an item the card data knows is a card, not words.
+  rest = rest.split(/([:,])/).map(part => (lookup(part.trim()) ? ' ' : part)).join('');
+  return (rest.match(/\p{L}{2,}/gu) ?? []).every(w => RULE_WORDS.has(w.toLowerCase()) || LOG_WORDS.has(w.toLowerCase()));
+}
+
+/**
+ * Words real TCG Live lines use that the patterns don't spell out (tails no field captures: damage breakdowns,
+ * Weakness and Resistance, mulligans, coin results, a concession). Game words only; nothing an instruction needs.
+ */
+const LOG_WORDS = new Set<string>([
+  'took', 'more', 'less', 'because', 'of', 'weakness', 'resistance', 'damage', 'breakdown', 'base', 'attached', 'energy',
+  'total', 'to', 'item', 'supporter', 'stadium', 'tool', 'ability', 'revealed', 'cards', 'card', 'mulligan', 'landed',
+  'heads', 'tails', 'coin', 'coins', 'and', 'at', 'least', 'was', 'were', 'switched', 'with', 'become', 'the', 'active',
+  'pokémon', 'pokemon', 'checkup', 'counter', 'counters', 'placed', 'on', 'for', 'special', 'condition', 'you', 'conceded',
+  'wins', 'moved', 'from', 'drew', 'flipped', 'grass', 'fire', 'water', 'lightning', 'psychic', 'fighting', 'darkness',
+  'metal', 'fairy', 'dragon', 'colorless',
+]);
+
+/** The card names a parsed line carries in its fields (fields the parser's own patterns fix to a short list aside). */
+function eventNames(e: LogEvent): string[] {
+  // Fixed by the pattern: go first/second, a Special Condition, where a card moved to.
+  const fixed = e.kind === 'first' ? ['card', 'target'] : e.kind === 'status' || e.kind === 'moveTo' ? ['target'] : [];
+  return [fixed.includes('card') ? undefined : e.card, fixed.includes('target') ? undefined : e.target, e.from, ...(e.cards ?? [])]
+    .filter((x): x is string => !!x);
+}
+
+/**
+ * The names of cards in this game that the card data knows: on the board, in hands and discard piles at any point,
+ * and in the engine's resources. Anything else in a board or hand (a "card" a crafted line slipped in) is printed as
+ * an unknown card, so it can't reach Claude that way either. Runs inside withCardIds.
+ */
+function safeCardNames(a: Analysis): Set<string> {
+  return new Set([...gameCardNames(a)].filter(n => lookup(n)));
 }
 
 /** A candidate line as the export prints it. The gust odds a hand-disruption step prints are the engine's own evaluation, so they stay out. */
@@ -171,10 +209,16 @@ export function candidateCheck(a: Analysis, gameId: string): string {
 /** The game as a revised battle log for Claude: the prompt, then the log with a LABEL TURN block after each of the user's turns. */
 export function exportForClaude(a: Analysis, gameId: string): string {
   return withCardIds(a.parsed.cardIds, () => {
-    const anon = anonymiser(a.user, a.opponent, gameCardNames(a));
+    const all = gameCardNames(a);
+    const safe = safeCardNames(a);
+    // Text built from card names (candidate lines, deck names) has any name the card data doesn't know taken out.
+    const unsafe = [...all].filter(n => !safe.has(n)).sort((x, y) => y.length - x.length);
+    const scrub = (t: string) => unsafe.reduce((s, n) => s.split(n).join(UNKNOWN), t);
+    const anonymise = anonymiser(a.user, a.opponent, all);
+    const anon = (t: string) => anonymise(scrub(t));
     const after = new Map<number, TurnReview>(a.reviews.map(r => [r.endEvent, r]));
     const prompt = CLAUDE_PROMPT.replace('GAME_ID', gameId).replace('CHECK_CODE', candidateCheck(a, gameId));
-    const out: string[] = [prompt, '', `Game: ${gameId}`, `${ME}: ${a.userDeck || 'deck unknown'}`, `${OPP}: ${a.oppDeck || 'deck unknown'}`, '', '--- BATTLE LOG ---'];
+    const out: string[] = [prompt, '', `Game: ${gameId}`, `${ME}: ${anon(a.userDeck) || 'deck unknown'}`, `${OPP}: ${anon(a.oppDeck) || 'deck unknown'}`, '', '--- BATTLE LOG ---'];
     const block = (r: TurnReview) => {
       // The board after the turn's own draw, where the engine's review starts (reviewGame); startEvent is the header.
       const d = a.parsed.events[r.startEvent + 1];
@@ -184,7 +228,7 @@ export function exportForClaude(a: Analysis, gameId: string): string {
       const mine = snap?.sides[a.user];
       const inferred = (a.hidden[i] ?? []).slice(0, mine?.handUnknown ?? 0);
       const unknown = Math.max(0, (mine?.handUnknown ?? 0) - inferred.length);
-      const hand = mine ? [...counted([...mine.handKnown, ...inferred]), ...(unknown ? [`${unknown} unknown`] : [])] : [];
+      const hand = mine ? [...counted([...mine.handKnown, ...inferred].map(named)), ...(unknown ? [`${unknown} unknown`] : [])] : [];
       const cands = candidates(r, gameId);
       out.push(
         '',
@@ -192,7 +236,7 @@ export function exportForClaude(a: Analysis, gameId: string): string {
         `Board at the start of the turn:`,
         `  ${side(mine, ME)}`,
         `  ${side(snap?.sides[a.opponent], OPP)}`,
-        ...(snap?.stadium ? [`  Stadium: ${snap.stadium.name} (${snap.stadium.owner === a.user ? ME : OPP})`] : []),
+        ...(snap?.stadium ? [`  Stadium: ${named(snap.stadium.name)} (${snap.stadium.owner === a.user ? ME : OPP})`] : []),
         `${ME}'s hand at the start: ${hand.length ? hand.join(', ') : 'empty'}`,
         'Candidate lines (in no particular order):',
         ...(cands.length ? cands.map((c, k) => `  ${LETTERS[k] ?? k + 1}. ${anon(c)}`) : ['  none found']),
@@ -201,7 +245,7 @@ export function exportForClaude(a: Analysis, gameId: string): string {
       );
     };
     for (const e of a.parsed.events) {
-      out.push(lineIsSafe(e, a.parsed.players) ? anon(e.raw) : '[a line the card data could not check, left out]');
+      out.push(lineIsSafe(e, a.parsed.players, safe) ? anonymise(e.raw) : '[a line the card data could not check, left out]');
       const r = after.get(e.idx);
       if (r) block(r);
     }

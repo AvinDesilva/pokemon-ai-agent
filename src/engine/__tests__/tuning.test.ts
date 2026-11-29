@@ -1,7 +1,8 @@
 import { it, expect, afterEach } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { analyze } from '../analyze';
-import { buildDataset, CURRENT, fit, labelAt, predict, propose, TERM_KEYS, TUNE, type Dataset, type TuneRow } from '../tuning';
+import { buildDataset, CURRENT, features, fit, labelAt, namedLine, predict, propose, scoreOf, TERM_KEYS, TUNE, type Dataset, type TuneRow } from '../tuning';
+import { W } from '../policy';
 import { ORDINAL } from '../agreement';
 import { hashLog, normalizeGame, type GameRecord, type HumanLabel, type LabelRecord } from '../../library';
 
@@ -120,4 +121,43 @@ it('counts other labelers only once they agree with you, and never lets them out
   const without = buildDataset(games, [...labelAll('me', asEngine), ...claude], 'me', false);
   expect(without.labelers.find(l => l.name === 'claude')).toMatchObject({ status: 'excluded' });
   expect(without.rows.every(r => r.labeler === 'me')).toBe(true);
+});
+
+it('splits every line\'s score exactly over W\'s weights, look-ahead included', () => {
+  expect([...TERM_KEYS].sort()).toEqual(Object.keys(W).sort());
+  for (const { r } of turns) {
+    const lines = [[r.actualTerms, r.actualLook], [r.engineTerms, r.engineLook], ...r.alternatives.map(x => [x.terms, x.look] as const)] as const;
+    for (const [t, look] of lines) expect(features(t, look).reduce((a, x) => a + x, 0)).toBeCloseTo(scoreOf(t), 6);
+  }
+  // Somewhere in these games the look-ahead counts, so Prizes and Winning carry more than this turn's part.
+  expect(turns.some(({ r }) => r.actualLook.replyPrizes > 0 || r.actualLook.followPrizes > 0)).toBe(true);
+});
+
+it('doesn\'t count turns marked Unsure toward the shared-turn minimum', () => {
+  TUNE.minShared = 8;
+  // A labeler who matches you on two turns and says Unsure on the rest has two comparable turns, not all of them.
+  const padded = labelAll('padder', (e, i) => (i < 2 ? asEngine(e) : 'Unsure'));
+  const ds = buildDataset(games, [...labelAll('me', asEngine), ...padded], 'me');
+  const p = ds.labelers.find(l => l.name === 'padder')!;
+  expect(p).toMatchObject({ status: 'quarantined', shared: 2 });
+  expect(p.reason).toMatch(/Unsure doesn't count/);
+});
+
+it('leaves out a label with a bad confidence instead of breaking the fit', () => {
+  const bad = labelAll('me', asEngine).map((l, i) => (i === 0 ? { ...l, confidence: 0 as unknown as 1 } : l));
+  const ds = buildDataset(games, bad, 'me');
+  expect(ds.excluded["labels with a confidence that isn't 1, 2 or 3"]).toBe(1);
+  expect(ds.rows.every(r => Number.isFinite(r.weight))).toBe(true);
+  const p = propose(ds, 'me', 8, 't');
+  for (const v of Object.values(p.fit.W)) expect(Number.isFinite(v)).toBe(true);
+});
+
+it('matches a stored letter answer to its line, brackets in the line and a note after it', () => {
+  const lines = ['Retreat Yveltal for Mega Absol ex (no Retreat Cost)', 'Retreat Yveltal for Mega Absol ex (no Retreat Cost); Attach Basic Darkness Energy to Mega Absol ex', 'Pass'];
+  expect(namedLine('A: Retreat Yveltal for Mega Absol ex (no Retreat Cost) (keeps Latias safe)', lines)).toBe(0);
+  expect(namedLine('B: Retreat Yveltal for Mega Absol ex (no Retreat Cost); Attach Basic Darkness Energy to Mega Absol ex', lines)).toBe(1);
+  expect(namedLine('C: Pass', lines)).toBe(2);
+  expect(namedLine('my own line', lines)).toBe(-1);
+  expect(namedLine('candidate B of an earlier copy', lines)).toBe(-1);
+  expect(namedLine(undefined, lines)).toBe(-1);
 });

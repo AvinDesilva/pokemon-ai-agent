@@ -105,26 +105,47 @@ it('keeps only well-formed dates and times from imported records', () => {
   expect(bare).toMatchObject({ deck: '', swap: false });
 });
 
-it('guards imports: ids must match their logs, sizes are capped, and another player\'s labels never join yours', async () => {
+it('guards imports: games are filed under their log\'s hash, sizes are capped, and another player\'s labels never join yours', async () => {
   const { newLabelsUnder, IMPORT_LIMITS } = await import('../../library');
   const g1 = game(SAMPLE_LOG);
-  const forged = { ...game(SAMPLE_LOG + '\nX'), id: g1.id === 'aaaaaaaa' ? 'bbbbbbbb' : 'aaaaaaaa' };
+  // An older record whose id isn't its log's hash: it's filed under the hash, and its label moves with it.
+  const odd = { ...game(SAMPLE_LOG + '\nX'), id: 'old-id' };
   const huge = game('x'.repeat(IMPORT_LIMITS.logChars + 1));
-  const theirs = [label(g1.id, 2, '2026-11-28T00:00:00Z', { betterLine: 'y'.repeat(900) }), label(g1.id, 3, '2026-11-28T00:00:00Z', { labeler: 'z'.repeat(41) })];
-  const file = exportBundle([g1, forged, huge], theirs, 't');
+  const theirs = [
+    label(g1.id, 2, '2026-11-28T00:00:00Z', { betterLine: 'y'.repeat(900) }),
+    label(g1.id, 3, '2026-11-28T00:00:00Z', { labeler: 'z'.repeat(41) }),
+    label('old-id', 4, '2026-11-28T00:00:00Z'),
+    label('nowhere', 5, '2026-11-28T00:00:00Z'),
+    { ...label(g1.id, 6, '2026-11-28T00:00:00Z'), confidence: 0 as unknown as 1 },
+  ];
+  const file = exportBundle([g1, odd, huge], theirs, 't');
   const mine = [label(g1.id, 1, '2026-11-27T00:00:00Z')];
-  // One new label under "me" (the other's labeler name is too long): the user is asked whose it is.
-  expect(newLabelsUnder(mine, file, 'me')).toBe(1);
+  // New labels under "me" that importing would add: seq 2 and seq 4 (seq 5 has no game, seq 6 a bad confidence).
+  expect(newLabelsUnder([g1], mine, file, 'me')).toBe(2);
   const r = importBundle([g1], mine, file, { mine: 'me', theirs: true });
   if ('error' in r) throw new Error(r.error);
-  expect(r.skipped).toBe(3); // the forged game, the huge game, the label with a too-long name
+  // Skipped: the huge game, the too-long labeler name, the bad confidence, the label with no game.
+  expect(r.skipped).toBe(4);
+  expect(r.games.map(x => x.id)).toEqual([g1.id, hashLog(SAMPLE_LOG + '\nX')]);
   expect(r.renamedTo).toMatch(/^me \(file [0-9a-f]{8}\)$/);
   const added = r.labels.find(l => l.seq === 2)!;
   expect(added.labeler).toBe(r.renamedTo);
   expect(added.betterLine).toHaveLength(IMPORT_LIMITS.betterLineChars);
+  expect(r.labels.find(l => l.seq === 4)!.gameId).toBe(hashLog(SAMPLE_LOG + '\nX'));
   expect(r.labels.filter(l => l.labeler === 'me').map(l => l.seq)).toEqual([1]);
   // A backup of your own labels keeps your name.
   const backup = importBundle([g1], mine, file, { mine: 'me', theirs: false });
   if ('error' in backup) throw new Error(backup.error);
-  expect(backup.labels.filter(l => l.labeler === 'me').map(l => l.seq).sort()).toEqual([1, 2]);
+  expect(backup.labels.filter(l => l.labeler === 'me').map(l => l.seq).sort()).toEqual([1, 2, 4]);
+  // A 40-character name: the rename keeps its whole file code and never equals the name.
+  const long = 'n'.repeat(IMPORT_LIMITS.labelerChars);
+  const named = importBundle([g1], [], exportBundle([g1], [label(g1.id, 2, 't', { labeler: long, at: '2026-11-28T00:00:00Z' })], 't'), { mine: long, theirs: true });
+  if ('error' in named) throw new Error(named.error);
+  expect(named.renamedTo).not.toBe(long);
+  expect(named.renamedTo!.length).toBeLessThanOrEqual(IMPORT_LIMITS.labelerChars);
+  expect(named.renamedTo).toMatch(/\(file [0-9a-f]{8}\)$/);
+  // An older copy of a label you have isn't counted (importing wouldn't take it), even spelled as another time zone.
+  const newerMine = [label(g1.id, 2, '2026-11-29T00:00:00Z')];
+  expect(newLabelsUnder([g1], newerMine, exportBundle([g1], [label(g1.id, 2, '2026-11-28T00:00:00Z')], 't'), 'me')).toBe(0);
+  expect(newLabelsUnder([g1], newerMine, exportBundle([g1], [label(g1.id, 2, '2026-11-29T00:00:00+00:00')], 't'), 'me')).toBe(0);
 });

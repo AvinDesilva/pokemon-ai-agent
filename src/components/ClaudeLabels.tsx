@@ -2,7 +2,7 @@ import { useState } from 'react';
 import type { Analysis } from '../engine/analyze';
 import { exportForClaude, parseClaudeLabels, type ImportedLabel } from '../engine/claudeExport';
 import { RotomSays } from './Rotom';
-import { CLAUDE_LABELER, isClaudeLabeler } from '../library';
+import { CLAUDE_LABELER, IMPORT_LIMITS, isClaudeLabeler } from '../library';
 
 /**
  * The Claude labeling loop on a game's summary: copy the game as a revised battle log, paste it into Claude, and paste
@@ -68,7 +68,7 @@ export function ClaudeLabels({ a, gameId, existing, onImport, onDownload }: {
       <div className="row gap wrap">
         <button className="btn small" onClick={copy}>Copy for Claude</button>
         <label className="row gap small">Save as
-          <input className="text-input" value={name} onChange={e => setName(e.target.value)} aria-label="Labeler name for Claude's labels" />
+          <input className="text-input" value={name} maxLength={IMPORT_LIMITS.labelerChars} onChange={e => setName(e.target.value)} aria-label="Labeler name for Claude's labels" />
         </label>
       </div>
       {clash && who && <p className="callout small">Claude's labels go under a name starting with “claude” (for example claude-opus), so they stay apart from people's.</p>}

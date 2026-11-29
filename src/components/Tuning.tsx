@@ -1,12 +1,18 @@
 import { useState } from 'react';
 import { ENGINE_VERSION, LABEL_GAPS, TERM_LABEL, W } from '../engine/policy';
-import { buildDataset, propose, TERM_KEYS, TUNE, type Proposal } from '../engine/tuning';
+import { buildDataset, propose, TERM_KEYS, TUNE, type Proposal, type TermKey } from '../engine/tuning';
 import { isClaudeLabeler, type GameRecord, type LabelRecord } from '../library';
 import { RotomSays } from './Rotom';
 
 const pct = (x: number | null) => (x === null ? '–' : `${Math.round(100 * x)}%`);
 const kap = (x: number | null) => (x === null ? '–' : x.toFixed(2));
 const KIND = { reference: 'You', person: 'Player', claude: 'Claude' } as const;
+/** What each W entry weighs. Prizes and Winning also weigh the look-ahead's Prize cards and win chances. */
+const WEIGHT_LABEL: Record<TermKey, string> = {
+  prizes: 'Prize cards (this turn and the next two)', win: 'Winning (now or on the next two turns)',
+  exposure: TERM_LABEL.exposure, readyNext: TERM_LABEL.readyNext, pressure: TERM_LABEL.pressure,
+  evolution: TERM_LABEL.evolution, bench: TERM_LABEL.bench, energy: TERM_LABEL.energy,
+};
 
 /**
  * Phase 5 on the Stats page: fit the engine's weights to the labels, check the fit on games it didn't see, and download
@@ -100,12 +106,11 @@ function ProposalView({ p, onOpenTurn, onDownload }: { p: Proposal; onOpenTurn: 
         <tbody>
           {TERM_KEYS.map(k => {
             const x = p.fit.multipliers[k];
-            const w = k in W ? W[k as keyof typeof W] : undefined;
             return (
               <tr key={k}>
-                <th>{TERM_LABEL[k]}</th>
-                <td>{w ?? <span className="muted small">look-ahead</span>}</td>
-                <td>{w !== undefined ? p.fit.W[k as keyof typeof W] : '–'}</td>
+                <th>{WEIGHT_LABEL[k]}</th>
+                <td>{W[k]}</td>
+                <td>{p.fit.W[k]}</td>
                 <td className={Math.abs(x - 1) >= 0.25 ? 'off' : ''}>{x.toFixed(2)}</td>
               </tr>
             );

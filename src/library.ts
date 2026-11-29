@@ -157,28 +157,35 @@ export const exportBundle = (games: GameRecord[], labels: LabelRecord[], now = n
   ({ schema: 1, exportedAt: now, games, labels });
 
 /**
- * Limits on what one imported file can bring in. Bundles can come from other players, so a file is checked before it
- * joins the library: a game's id must be the hash of its log (so a file can't pass a different log off as a game you
- * have), and sizes are capped so a huge or padded file can't fill the library or slow the fit.
+ * Limits on what one imported file can bring in. Bundles can come from other players, so sizes are capped: a huge or
+ * padded file can't fill the library or slow the fit. labelerChars is also the longest name the labeler box takes.
  */
 export const IMPORT_LIMITS = { games: 5000, labels: 50000, logChars: 256_000, labelerChars: 40, betterLineChars: 500 };
 
 const isGame = (g: unknown): g is GameRecord => !!g && typeof g === 'object' && typeof (g as GameRecord).id === 'string' && typeof (g as GameRecord).log === 'string'
-  && (g as GameRecord).log.length <= IMPORT_LIMITS.logChars && (g as GameRecord).id === hashLog((g as GameRecord).log);
-const isLabel = (l: unknown): l is LabelRecord => !!l && typeof l === 'object' && typeof (l as LabelRecord).gameId === 'string'
-  && typeof (l as LabelRecord).seq === 'number' && HUMAN_LABELS.includes((l as LabelRecord).label)
-  && typeof (l as LabelRecord).labeler === 'string' && !!(l as LabelRecord).labeler.trim() && (l as LabelRecord).labeler.length <= IMPORT_LIMITS.labelerChars;
+  && (g as GameRecord).log.length <= IMPORT_LIMITS.logChars;
+/** A label the library can use: every field the app reads is there and in range (a bad confidence would break the weight fit). */
+const isLabel = (l: unknown): l is LabelRecord => {
+  const x = l as LabelRecord;
+  return !!l && typeof l === 'object' && typeof x.gameId === 'string' && Number.isInteger(x.seq) && Number.isInteger(x.turn)
+    && HUMAN_LABELS.includes(x.label) && [1, 2, 3].includes(x.confidence) && typeof x.at === 'string' && !isNaN(Date.parse(x.at))
+    && typeof x.labeler === 'string' && !!x.labeler.trim() && x.labeler.trim().length <= IMPORT_LIMITS.labelerChars
+    && !!x.engine && typeof x.engine === 'object';
+};
+/** Whether an imported label should replace the library's copy: the newer edit wins, compared as times. */
+const newer = (x: LabelRecord, old?: LabelRecord) => !old || Date.parse(x.at) > Date.parse(old.at);
 
 /**
  * How many of a file's labels are under this labeler name and not in the library yet. When there are some, the user
  * says whether they're their own (a backup) or another player's: another player's labels must not join yours, since
  * yours are the reference the weight fit trusts.
  */
-export function newLabelsUnder(labels: LabelRecord[], data: unknown, name: string): number {
-  const b = data as Partial<Bundle> | null;
-  if (!b || !Array.isArray(b.labels)) return 0;
-  const have = new Map(labels.map(x => [labelKey(x), x.at]));
-  return b.labels.slice(0, IMPORT_LIMITS.labels).filter(isLabel).filter(x => x.labeler.trim() === name && have.get(labelKey(x)) !== x.at).length;
+export function newLabelsUnder(games: GameRecord[], labels: LabelRecord[], data: unknown, name: string): number {
+  // A dry run of the import, so the count follows exactly the labels it would add or replace under that name.
+  const r = importBundle(games, labels, data, { mine: name, theirs: false });
+  if ('error' in r) return 0;
+  const before = new Map(labels.map(x => [labelKey(x), x.at]));
+  return r.labels.filter(x => x.labeler === name && before.get(labelKey(x)) !== x.at).length;
 }
 
 /**
@@ -195,23 +202,33 @@ export function importBundle(games: GameRecord[], labels: LabelRecord[], data: u
   const inLabels = b.labels.slice(0, IMPORT_LIMITS.labels);
   const okGames = inGames.filter(isGame);
   const okLabels = inLabels.filter(isLabel);
-  const skipped = b.games.length - okGames.length + b.labels.length - okLabels.length;
+  let skipped = b.games.length - okGames.length + b.labels.length - okLabels.length;
+  // A game's id is the hash of its log. A record whose id isn't (an older save, or a file passing one log off as
+  // another game) is filed under its log's own hash, and its labels move with it.
+  const rekey = new Map<string, string>();
   const have = new Set(g.map(y => y.id));
-  for (const x of okGames) {
-    if (!have.has(x.id)) { g = [...g, normalizeGame(x)]; have.add(x.id); ng++; }
+  for (const raw of okGames) {
+    const id = hashLog(raw.log);
+    if (raw.id !== id) rekey.set(raw.id, id);
+    if (!have.has(id)) { g = [...g, normalizeGame({ ...raw, id })]; have.add(id); ng++; }
   }
-  const renamedTo = opts.theirs && opts.mine ? `${opts.mine} (file ${hashLog(JSON.stringify(okLabels.map(labelKey)))})`.slice(0, IMPORT_LIMITS.labelerChars) : undefined;
+  const suffix = ` (file ${hashLog(JSON.stringify(okLabels.map(labelKey)))})`;
+  // Another player's labels under the user's name get a name of their own: the name part is shortened, never the
+  // code, so it can't come out equal to the user's name or to another file's.
+  const renamedTo = opts.theirs && opts.mine ? `${opts.mine.slice(0, IMPORT_LIMITS.labelerChars - suffix.length)}${suffix}` : undefined;
   const byKey = new Map(labels.map(x => [labelKey(x), x]));
   for (const raw of okLabels) {
     const name = raw.labeler.trim();
+    const gameId = rekey.get(raw.gameId) ?? raw.gameId;
+    // A label for a game that isn't in the file or the library has nothing to belong to.
+    if (!have.has(gameId)) { skipped++; continue; }
     const x: LabelRecord = {
-      ...raw, labeler: renamedTo && name === opts.mine ? renamedTo : name,
+      ...raw, gameId, labeler: renamedTo && name === opts.mine ? renamedTo : name,
       ...(typeof raw.betterLine === 'string' ? { betterLine: raw.betterLine.slice(0, IMPORT_LIMITS.betterLineChars) } : { betterLine: undefined }),
     };
     if (x.betterLine === undefined) delete x.betterLine;
-    const old = byKey.get(labelKey(x));
     // Compared as times: the same moment can be spelled "...Z" or "...+00:00".
-    if (!old || Date.parse(x.at) > Date.parse(old.at)) { byKey.set(labelKey(x), x); nl++; }
+    if (newer(x, byKey.get(labelKey(x)))) { byKey.set(labelKey(x), x); nl++; }
   }
   return { games: g, labels: [...byKey.values()], added: { games: ng, labels: nl }, skipped, renamedTo };
 }

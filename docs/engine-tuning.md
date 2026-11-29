@@ -12,8 +12,11 @@ Refine the engine**.
 ## How the fit works
 - **Rows.** The engine re-runs on every saved game. Each labeled turn becomes a row with the label, the terms of the
   played line, and the terms of the engine's best line and alternatives (`Alternative.terms`).
-- **Model.** Each term gets a multiplier *m* (1 means today's weight). Under *m*, the gap is the best line's score
-  minus the played line's. An ordinal logistic model links the gap to the label through three thresholds, which are
+- **Model.** Each of `W`'s eight weights gets a multiplier *m* (1 means today's weight), so a multiplier is exactly
+  a change to one `W` entry. The look-ahead terms (Their next attack, Your next attack) are built from `W.prizes` and
+  `W.win`, so each line also records their raw parts (`LookParts`), and those parts move with Prizes and Winning.
+  The look-ahead's own choices (such as which follow-up attack is best) are held as today's weights made them, so
+  after adopting new weights, check Stats again. Under *m*, the gap is the best line's score minus the played line's. An ordinal logistic model links the gap to the label through three thresholds, which are
   fitted too. With *m* = 1 and today's thresholds, the model gives exactly today's labels, and the proposal reports
   this as `reproduces`.
 - **Letter answers.** When Claude names a candidate as the better line ("B"), the fit adds a pairwise term saying
@@ -43,8 +46,7 @@ A proposal is only a file; nothing in the app loads one. To adopt it:
    - no deck more than 0.1 worse when left out.
 2. Read the labeler table. Who counted, and with what weight? Read the turns that would change. Do the new labels
    look right?
-3. Change `W` and `LABEL_GAPS` in `policy.ts` by hand. The `reply` and `followUp` multipliers belong to the
-   look-ahead, which has no `W` entry. Treat them as a hint about `LOOK`, not as a value to copy.
+3. Change `W` and `LABEL_GAPS` in `policy.ts` by hand, to the proposal's values.
 4. Raise `ENGINE_VERSION`, run the tests, and compare Stats under the current engine with the stored labels.
 
 Only adopt a proposal you produced yourself, from a library you trust. Someone else's proposal file is a claim, not
@@ -56,13 +58,13 @@ good as its labels, so the pipeline assumes some of them are wrong, careless, or
 
 | Threat | Guard |
 | --- | --- |
-| A player labels badly on purpose to shift the weights | Your labels are the trust root. Anyone else's count only after labeling 20+ of the same turns as you, with a weighted kappa of 0.4+ against yours. Their weight is that kappa. Everyone else is quarantined, with the reason shown. |
+| A player labels badly on purpose to shift the weights | Your labels are the trust root. Anyone else's count only after rating 20+ of the same turns as you, with a weighted kappa of 0.4+ against yours. Their weight is that kappa. Turns where either of you said Unsure don't count toward the 20. Everyone else is quarantined, with the reason shown. |
 | Many accounts (Sybil), or a flood of labels | One other labeler is capped at half your weight, and all others together at your weight, so you always hold at least half. |
 | Labels that pass the gate but still pull the wrong way | Multipliers are pulled toward today's weights and bounded to ¼–4×, so no term can flip sign. The fit is marked ready only if it beats today's weights on **your** held-out turns, so a pull away from your judgment fails the gate. |
 | Another player's file merging into your labels (both kept the default name "me") | On import, if the file has new labels under your name, the app asks whether they're yours. If not, they're kept under "me (file …)", a separate labeler that has to pass the gate. |
-| A forged game (a log passed off under another game's id) | An imported game's id must be the hash of its log. |
-| Oversized or padded files | Imports are capped (games, labels, log size, labeler name and better-line length). The fit is capped at 3000 rows and 2000 games, with a fixed number of iterations. |
-| Prompt injection through a log sent to Claude | Player names become Me / Opp. A line goes to Claude only if every player name is one of the game's two players, every card is in the card data, and every attack or Ability name is a known one. Other lines are replaced with a placeholder. The prompt says the log is data, not instructions. |
+| A game passed off under another game's id | An imported game is filed under the hash of its own log, and its labels move with it, so a file can't simply claim an id. This is not a forgery guard: the hash is 32-bit FNV-1a, and a log can be padded to hit any id in about 65,000 tries. What protects the fit is the agreement gate and the caps, not the id. A cryptographic id (SHA-256) would need every saved game re-keyed. |
+| Oversized, padded or broken files | Imports are capped (games, labels, log size, labeler names at 40 characters, better-line length). Every label field the app reads is checked, including confidence, which would otherwise make every fitted weight NaN. Labels for games that aren't in the file or the library are dropped. The fit is capped at 3000 rows and 2000 games, with a fixed number of iterations. |
+| Prompt injection through a log sent to Claude | Player names become Me / Opp. A line goes to Claude only if every player name is one of the game's two players, every card is in the card data, every attack or Ability name is a known one, and every word left over (with those names taken out) is one the log patterns or real TCG Live lines use. Other lines are replaced with a placeholder. The board, hand, candidate lines and deck names print only cards the card data knows. The prompt says the log is data, not instructions. |
 | Claude's labels posing as yours | Claude's labels are saved under a name starting with "claude", which a person's labeler name can't use. Claude can't be the reference, and its labels pass the same agreement gate (or can be left out). |
 | A crafted proposal | There is no way to load a proposal into the app, and adopting one is a reviewed code change. |
 

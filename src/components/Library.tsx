@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { SOURCE_LABEL, STORAGE_WARN_BYTES, isClaudeLabeler, localDate, type GameRecord, type LabelRecord } from '../library';
+import { IMPORT_LIMITS, SOURCE_LABEL, STORAGE_WARN_BYTES, isClaudeLabeler, localDate, type GameRecord, type LabelRecord } from '../library';
 import { analyzeSaved, logHealth, type LogHealth } from '../engine/health';
 import { RotomSays } from './Rotom';
 import { SiteBar } from './SiteNav';
@@ -94,7 +94,7 @@ export function Library({ games, labels, labeler: typed, onLabeler, onOpen, onDe
       </SiteBar>
       <div className="card row gap wrap">
         <label className="row gap small">Labeler
-          <input className="text-input" value={typed} onChange={e => onLabeler(e.target.value)} aria-label="Your labeler name" />
+          <input className="text-input" value={typed} maxLength={IMPORT_LIMITS.labelerChars} onChange={e => onLabeler(e.target.value)} aria-label="Your labeler name" />
         </label>
         <span style={{ flex: 1 }} />
         <button className="btn small" onClick={onExport} disabled={!games.length}>Export</button>

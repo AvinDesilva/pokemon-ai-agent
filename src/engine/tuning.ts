@@ -1,9 +1,13 @@
 // Phase 5: refine the engine's weights from labeled turns, as a proposal for review. Nothing here changes the engine.
 //
-// The engine scores a line as the sum of its terms (policy.ts Terms, each already in points under the hand-set W), and
-// labels a turn by the gap between its best line and the played one (LABEL_GAPS). A labeled turn says how big that gap
-// should have been. The fit gives each term a multiplier m (1 = today's weight) and finds the multipliers and label
-// thresholds that best explain the labels, with an ordinal logistic model:
+// The engine scores a line as the sum of its terms (policy.ts Terms, in points under the hand-set W), and labels a turn
+// by the gap between its best line and the played one (LABEL_GAPS). A labeled turn says how big that gap should have
+// been. The fit gives each weight in W a multiplier m (1 = today's weight) and finds the multipliers and label
+// thresholds that best explain the labels. Each line's score is split by the weight it comes from: the look-ahead
+// terms are built from W.prizes and W.win (their reply's Prize cards and win chance, your follow-up's), so those parts
+// go with Prizes and Winning (policy.ts LookParts). Then a multiplier is exactly a change to one W entry. (The
+// look-ahead's own choices, such as which follow-up attack is best, are held as today's weights made them.)
+// The model is ordinal logistic:
 //   z = max(0, max over the engine's lines of m·terms − m·terms of the played line)   (z = the gap; m = 1 gives today's)
 //   P(label is Best or better) = σ((θ_Best − z) / S), P(Good or better) = σ((θ_Good − z) / S), ...
 // A labeler who named one of the candidate lines as better (Claude's letter answers) adds a pairwise term:
@@ -24,12 +28,13 @@
 //   by a person; there is no way to load a proposal into the app, so a crafted proposal file has nowhere to go.
 // - Bounded work: rows, games and iterations are capped, so a huge import can't hang the page.
 import { analyzeSaved, deckReadiness, logHealth } from './health';
-import { LABEL_GAPS, labelFor, W, type TurnReview, type Terms } from './policy';
+import { LABEL_GAPS, labelFor, LOOK, W, type LookParts, type TurnReview, type Terms } from './policy';
 import { ORDINAL, ordinalAgreement, raterPairs } from './agreement';
 import { planText } from './claudeExport';
 import { isClaudeLabeler, type GameRecord, type LabelRecord } from '../library';
 
-export const TERM_KEYS = ['prizes', 'win', 'reply', 'followUp', 'exposure', 'readyNext', 'pressure', 'evolution', 'bench', 'energy'] as const satisfies readonly (keyof Terms)[];
+/** The weights the fit can change: W's entries, one multiplier each. */
+export const TERM_KEYS = ['prizes', 'win', 'exposure', 'readyNext', 'pressure', 'evolution', 'bench', 'energy'] as const satisfies readonly (keyof typeof W)[];
 export type TermKey = (typeof TERM_KEYS)[number];
 
 export const TUNE = {
@@ -83,7 +88,20 @@ export interface Dataset {
   games: number;
 }
 
-const vec = (t: Terms) => TERM_KEYS.map(k => t[k] ?? 0);
+/**
+ * A line's score split by the W entry it comes from, in points (the parts sum to its score). Prizes and Winning take
+ * their look-ahead parts: reply = -(W.prizes·replyPrizes + W.win·replyWin), followUp = LOOK.follow·(W.prizes·
+ * followPrizes + W.win·followWin). Exposure is already all W.exposure.
+ */
+export function features(t: Terms, look: LookParts): number[] {
+  return TERM_KEYS.map(k => {
+    if (k === 'prizes') return t.prizes - W.prizes * look.replyPrizes + LOOK.follow * W.prizes * look.followPrizes;
+    if (k === 'win') return t.win - W.win * look.replyWin + LOOK.follow * W.win * look.followWin;
+    return t[k] ?? 0;
+  });
+}
+/** The sum of a line's terms: its score. */
+export const scoreOf = (t: Terms) => (Object.values(t) as number[]).reduce((a, x) => a + x, 0);
 const dot = (m: number[], t: number[]) => t.reduce((a, x, i) => a + m[i] * x, 0);
 const countUp = (o: Record<string, number>, k: string, n = 1) => { o[k] = (o[k] ?? 0) + n; };
 
@@ -124,10 +142,11 @@ export function buildDataset(games: GameRecord[], labels: LabelRecord[], referen
     const base = { name, kind, rows, shared: 0, kappa: null, weight: 0, share: 0 } as const;
     if (kind === 'reference') { info.set(name, { ...base, shared: rows, weight: 1, status: 'counted' }); continue; }
     if (kind === 'claude' && !includeClaude) { info.set(name, { ...base, status: 'excluded', reason: "Claude's labels are left out (see the option above)." }); continue; }
-    const pairs = raterPairs(inLib, reference, name);
-    const k = ordinalAgreement(pairs).kappa;
-    const i: LabelerInfo = { ...base, shared: pairs.length, kappa: k, status: 'quarantined' };
-    if (pairs.length < TUNE.minShared) i.reason = `Labeled ${pairs.length} of the same turns as ${reference}; needs ${TUNE.minShared} to be checked.`;
+    // Shared turns are the ones kappa is measured on: both gave a real label (Unsure on either side doesn't count),
+    // so a labeler can't reach the minimum by answering Unsure.
+    const { n: shared, kappa: k } = ordinalAgreement(raterPairs(inLib, reference, name));
+    const i: LabelerInfo = { ...base, shared, kappa: k, status: 'quarantined' };
+    if (shared < TUNE.minShared) i.reason = `Rated ${shared} of the same turns as ${reference} (Unsure doesn't count); needs ${TUNE.minShared} to be checked.`;
     else if (k === null || k < TUNE.minKappa) i.reason = `Agrees with ${reference} at kappa ${k === null ? '–' : k.toFixed(2)}; needs ${TUNE.minKappa}.`;
     else { i.status = 'counted'; i.weight = Math.min(1, k); }
     info.set(name, i);
@@ -142,18 +161,17 @@ export function buildDataset(games: GameRecord[], labels: LabelRecord[], referen
     if (!r) { countUp(excluded, 'labels for turns the engine no longer finds'); continue; }
     if (!trusted.has(g.userDeck || '–')) { countUp(excluded, "labels on decks the engine can't rate well yet"); continue; }
     if (l.label === 'Unsure') { countUp(excluded, 'Unsure labels'); continue; }
+    // Imports are checked (library.ts), but a row with a bad confidence would make every weight NaN, so check again.
+    if (![1, 2, 3].includes(l.confidence)) { countUp(excluded, 'labels with a confidence that isn\'t 1, 2 or 3'); continue; }
     if (r.label === 'Unrated') { countUp(excluded, 'turns the engine leaves Unrated'); continue; }
     // A label a rule set (a missed Knock Out's floor, the cap on turns it can't simulate) isn't the weights' doing.
-    const sum = (t: Terms) => TERM_KEYS.reduce((a, k) => a + (t[k] ?? 0), 0);
-    if (labelFor(Math.max(0, sum(r.engineTerms) - sum(r.actualTerms))) !== r.label) { countUp(excluded, 'turns a rule labeled, not the weights'); continue; }
-    const lines = [vec(r.engineTerms), ...r.alternatives.map(x => vec(x.terms))];
-    // "B: <line>" from Claude's letter answers names one of the alternatives.
-    const named = l.betterLine?.match(/^[A-Z]: (.*?)(?: \(.*\))?$/)?.[1];
-    const alt = named ? r.alternatives.findIndex(x => planText(x) === named) : -1;
+    if (labelFor(Math.max(0, scoreOf(r.engineTerms) - scoreOf(r.actualTerms))) !== r.label) { countUp(excluded, 'turns a rule labeled, not the weights'); continue; }
+    const lines = [features(r.engineTerms, r.engineLook), ...r.alternatives.map(x => features(x.terms, x.look))];
+    const alt = namedLine(l.betterLine, r.alternatives.map(planText));
     rows.push({
       gameId: g.id, seq: l.seq, turn: l.turn, deck: g.userDeck || '–', labeler: l.labeler, reference: who.kind === 'reference',
       y: ORDINAL.indexOf(l.label as (typeof ORDINAL)[number]), weight: TUNE.confidence[l.confidence - 1] * who.weight,
-      engine: r.label as (typeof ORDINAL)[number], played: vec(r.actualTerms), lines, prefer: alt >= 0 ? alt + 1 : undefined,
+      engine: r.label as (typeof ORDINAL)[number], played: features(r.actualTerms, r.actualLook), lines, prefer: alt >= 0 ? alt + 1 : undefined,
     });
   }
 
@@ -190,6 +208,21 @@ export function buildDataset(games: GameRecord[], labels: LabelRecord[], referen
     i.share = kept.filter(r => r.labeler === i.name).reduce((a, r) => a + r.weight, 0) / all;
   }
   return { rows: kept, labelers: [...info.values()], excluded, games: analysed.size };
+}
+
+/**
+ * Which alternative a stored better line names. Claude's letter answers are saved as "B: <line>", with " (<note>)"
+ * after it when Claude gave one; lines can hold brackets of their own ("(no Retreat Cost)"), so the line is matched
+ * whole, or followed by a note, and the longest match wins. -1 when it names none.
+ */
+export function namedLine(betterLine: string | undefined, lines: string[]): number {
+  const rest = betterLine?.match(/^[A-Z]: ([\s\S]*)$/)?.[1];
+  if (!rest) return -1;
+  let best = -1;
+  lines.forEach((t, i) => {
+    if (t && (rest === t || rest.startsWith(`${t} (`)) && (best < 0 || t.length > lines[best].length)) best = i;
+  });
+  return best;
 }
 
 /** Fitted parameters: a multiplier per term, and the three label thresholds (points of gap). */
@@ -271,7 +304,7 @@ export interface Proposal {
   labelers: LabelerInfo[];
   fit: {
     multipliers: Record<TermKey, number>;
-    /** Proposed W (the terms W has a weight for; reply and followUp are look-ahead terms with no W entry). */
+    /** Proposed W: today's W times the multipliers (the look-ahead's Prize and win parts follow W.prizes and W.win). */
     W: Record<keyof typeof W, number>;
     labelGaps: { best: number; good: number; inaccuracy: number };
   };
@@ -326,7 +359,7 @@ export function propose(ds: Dataset, reference: string, engineVersion: number, n
   if (reproduces < 0.99) reasons.push(`Today's weights reproduce today's labels on only ${Math.round(100 * reproduces)}% of turns, so the data doesn't match the engine.`);
 
   const mult = Object.fromEntries(TERM_KEYS.map((k, i) => [k, round(full.m[i], 3)])) as Record<TermKey, number>;
-  const newW = Object.fromEntries((Object.keys(W) as (keyof typeof W)[]).map(k => [k, round(W[k] * (mult[k as TermKey] ?? 1), 1)])) as Record<keyof typeof W, number>;
+  const newW = Object.fromEntries(TERM_KEYS.map(k => [k, round(W[k] * mult[k], 1)])) as Record<keyof typeof W, number>;
   const changes = rows.map(r => ({ r, to: predict(r, full) })).filter(x => ORDINAL[x.to] !== x.r.engine)
     .sort((a, b) => +b.r.reference - +a.r.reference)
     .filter((x, i, xs) => xs.findIndex(y => y.r.gameId === x.r.gameId && y.r.seq === x.r.seq) === i)
