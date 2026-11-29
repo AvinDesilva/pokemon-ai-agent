@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { SOURCE_LABEL, STORAGE_WARN_BYTES, localDate, type GameRecord, type LabelRecord } from '../library';
 import { analyzeSaved, logHealth, type LogHealth } from '../engine/health';
 import { RotomSays } from './Rotom';
+import { SiteBar } from './SiteNav';
 
 /** What the engine couldn't read or rate in this game (Phase 3b: check every new log). */
 function LogCheck({ h }: { h: LogHealth }) {
@@ -53,15 +54,17 @@ function LogCheck({ h }: { h: LogHealth }) {
   );
 }
 
-export function Library({ games, labels, labeler, onLabeler, onOpen, onDelete, onPlayedOn, onExport, onImport, onStats, onBack, message, bytes, accountBar, signedIn = false, browserOnly = 0, onAddBrowser }: {
+export function Library({ games, labels, labeler, onLabeler, onOpen, onDelete, onPlayedOn, onExport, onImport, onStats, message, bytes, accountBar, signedIn = false, browserOnly = 0, onAddBrowser, footer }: {
   games: GameRecord[]; labels: LabelRecord[]; labeler: string; onLabeler: (n: string) => void;
   onOpen: (id: string, label: boolean) => void; onDelete: (id: string) => void; onPlayedOn: (id: string, date: string) => void;
-  onExport: () => void; onImport: (file: File) => void; onStats: () => void; onBack: () => void;
+  onExport: () => void; onImport: (file: File) => void; onStats: () => void;
   message?: string; bytes: number;
   /** Who is signed in (when the app is set up for accounts). Signed in, the list is the account's games. */
   accountBar?: React.ReactNode; signedIn?: boolean;
   /** Games saved in this browser that the account doesn't have, and the action that adds them. */
   browserOnly?: number; onAddBrowser?: () => void;
+  /** The site footer, shown at the end of the page. */
+  footer?: React.ReactNode;
 }) {
   const file = useRef<HTMLInputElement>(null);
   const done = (g: GameRecord) => new Set(labels.filter(l => l.gameId === g.id && l.labeler === labeler).map(l => l.seq)).size;
@@ -85,11 +88,9 @@ export function Library({ games, labels, labeler, onLabeler, onOpen, onDelete, o
   const mb = (bytes / 1024 / 1024).toFixed(2);
   return (
     <main className="review-screen">
-      <header className="topbar">
-        <button className="icon-btn" onClick={onBack} aria-label="Back to paste screen">←</button>
-        <div className="matchup"><b>Game library</b> <span className="muted">{games.length} games · {labels.length} labels</span></div>
+      <SiteBar title={<b>Battle logs</b>} sub={<span className="muted"> {games.length} games · {labels.length} labels</span>}>
         <button className="btn small" onClick={onStats} disabled={!labels.length}>Stats</button>
-      </header>
+      </SiteBar>
       <div className="card row gap wrap">
         <label className="row gap small">Labeler
           <input className="text-input" value={labeler} onChange={e => onLabeler(e.target.value)} aria-label="Your labeler name" />
@@ -108,10 +109,10 @@ export function Library({ games, labels, labeler, onLabeler, onOpen, onDelete, o
         </RotomSays>
       )}
       {!signedIn && bytes > STORAGE_WARN_BYTES && (
-        <RotomSays mood="worried"><p>The library uses {mb} MB of the browser's ~5 MB. Export it to a file soon.</p></RotomSays>
+        <RotomSays mood="worried"><p>Your battle logs use {mb} MB of the browser's ~5 MB. Export it to a file soon.</p></RotomSays>
       )}
       {!games.length && (
-        <RotomSays mood="sad"><p>No games yet. Paste a log and choose “Save to library”, and I'll keep it here for you.</p></RotomSays>
+        <RotomSays mood="sad"><p>No games yet. Paste a log on the home page and choose “Save to battle logs”, and I'll keep it here for you.</p></RotomSays>
       )}
       <ul className="library">
         {sorted.map(g => {
@@ -141,9 +142,7 @@ export function Library({ games, labels, labeler, onLabeler, onOpen, onDelete, o
           );
         })}
       </ul>
-      <p className="muted small center foot">
-        {signedIn ? 'Saved to your account. Only you can see these games and labels.' : `Stored in this browser only (${mb} MB). Export to move labels between browsers or share them.`}
-      </p>
+      {footer}
     </main>
   );
 }

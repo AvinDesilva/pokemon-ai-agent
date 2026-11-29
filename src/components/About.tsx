@@ -1,0 +1,333 @@
+// The About page: how the reviewer makes its decisions, for readers new to AI terms. The numbers on it come from the
+// engine itself (its weights, label thresholds and look-ahead factors, and its review of the sample game), so the page
+// stays true when the engine changes.
+import { useMemo, type ReactNode } from 'react';
+import { analyze } from '../engine/analyze';
+import { ENGINE_VERSION, LABEL_GAPS, LOOK, W, type Label } from '../engine/policy';
+import { WIN_WEIGHTS } from '../engine/summary';
+import { DEMO_LOG, DEMO_DECKLIST } from '../sample/demoGame';
+import { linkProps } from '../router';
+import { RotomSays } from './Rotom';
+import { SiteBar } from './SiteNav';
+
+const LABEL_CLASS: Record<Label, string> = { Best: 'best', Good: 'good', Inaccuracy: 'inaccuracy', Mistake: 'mistake', Unrated: 'unrated' };
+
+/** One step of a diagram: a framed box with a title and a line of explanation. */
+function Box({ title, children, tone }: { title: string; children: ReactNode; tone?: string }) {
+  return <div className={`d-box ${tone ?? ''}`}><b>{title}</b><span>{children}</span></div>;
+}
+
+/** Diagram 1: from the pasted log to the review. */
+function Pipeline() {
+  return (
+    <figure className="diagram">
+      <ol className="flow" aria-label="How a log becomes a review, in five steps">
+        <li><Box title="1 · Your battle log">The text TCG Live exports after a match: every card played, attack and Knock Out, line by line.</Box></li>
+        <li><Box title="2 · Read">Rules match each line (“Kestrel attached Basic Fighting Energy to Riolu”) and turn it into an event.</Box></li>
+        <li><Box title="3 · Replay">The events are played out on a virtual mat, so the board is known after every move: HP, Energy, Prize cards, cards in hand.</Box></li>
+        <li><Box title="4 · Think" tone="hot">For each of your turns, the engine imagines the other ways you could have played it, scores the board each one leaves, and compares them with yours.</Box></li>
+        <li><Box title="5 · Review">Labels for your turns, the key turns, the chart of who was in control, and your luck.</Box></li>
+      </ol>
+      <figcaption>Steps 2 and 3 are bookkeeping. Step 4 is where the decisions happen.</figcaption>
+    </figure>
+  );
+}
+
+/** Diagram 2: the engine's search on one real turn (turn 2 of the sample game, reviewed live). */
+function SearchFan() {
+  const turn = useMemo(() => {
+    const a = analyze(DEMO_LOG, DEMO_DECKLIST);
+    if ('error' in a) return null;
+    // The sample game's first turn with a better line, or its first rated turn.
+    const r = a.reviews.find(x => x.engineBetter && x.alternatives.length) ?? a.reviews.find(x => x.alternatives.length);
+    return r ? { r, user: a.user } : null;
+  }, []);
+  if (!turn) return null;
+  const { r } = turn;
+  const rows = [
+    ...r.alternatives.map((x, i) => ({ key: `a${i}`, name: `Engine line ${String.fromCharCode(65 + i)}`, steps: x.plan.map(p => p.text), score: x.score, label: x.label, yours: false })),
+    { key: 'you', name: 'Your line', steps: ['What you actually did'], score: r.actualScore, label: r.label, yours: true },
+  ].sort((p, q) => q.score - p.score);
+  // Steps every engine line shares are shown once, at the start, so what tells the lines apart is what each row shows.
+  const plans = rows.filter(x => !x.yours).map(x => x.steps);
+  let shared = 0;
+  while (plans.length > 1 && plans.every(p => p.length > shared + 1 && p[shared] === plans[0][shared])) shared++;
+  const top = Math.max(...rows.map(x => x.score));
+  const low = Math.min(...rows.map(x => x.score));
+  // Bars run from half full (the lowest score) to full (the highest), so close scores still look close.
+  const bar = (score: number) => 50 + (50 * (score - low)) / Math.max(1, top - low);
+  return (
+    <figure className="diagram">
+      <div className="fan">
+        <div className="d-box root">
+          <b>Start of turn {r.turn}</b>
+          <span>The board, plus the cards you're known to have held.</span>
+          {shared > 0 && <span className="muted">Every engine line begins: {plans[0].slice(0, shared).join(' → ')}.</span>}
+        </div>
+        <ul className="fan-rows">
+          {rows.map(x => (
+            <li key={x.key} className={x.yours ? 'yours' : ''}>
+              <div className="fan-head">
+                <b>{x.name}</b>
+                <span className={`badge small ${LABEL_CLASS[x.label]}`}>{x.label}</span>
+              </div>
+              <div className="fan-steps">{(x.yours ? x.steps : x.steps.slice(shared)).join(' → ')}</div>
+              <div className="fan-score">
+                <span className="meter wide"><span className={LABEL_CLASS[x.label]} style={{ width: `${bar(x.score)}%` }} /></span>
+                <b>{x.score}</b>
+              </div>
+            </li>
+          ))}
+        </ul>
+      </div>
+      <figcaption>
+        Turn {r.turn} of the sample game, worked out just now on this page. Each line is a whole turn; the number is the
+        score of the board it leaves. Your line scored {r.gap} below the best, so it's labeled <b>{r.label}</b>.
+      </figcaption>
+    </figure>
+  );
+}
+
+/** Diagram 3: what a board's score is made of. */
+function Weights() {
+  const rows: { name: string; pts: number; per: string }[] = [
+    { name: 'Prize cards taken this turn', pts: W.prizes, per: 'each' },
+    { name: 'Attackers ready for next turn', pts: W.readyNext, per: 'each, up to 2' },
+    { name: 'Damage on their Pokémon', pts: W.pressure, per: 'per Prize card it is worth, by how close to a Knock Out' },
+    { name: 'Evolutions in play', pts: W.evolution, per: 'each stage' },
+    { name: 'Energy in play', pts: W.energy, per: 'each' },
+    { name: 'Benched Pokémon', pts: W.bench, per: 'each, up to 4' },
+    { name: 'Prize cards they could take back', pts: W.exposure, per: 'each, by the odds they can' },
+  ];
+  const max = Math.max(...rows.map(r => Math.abs(r.pts)));
+  return (
+    <figure className="diagram">
+      <table className="weights">
+        <caption className="sr-only">Points the engine gives each thing on the board</caption>
+        <tbody>
+          {rows.map(r => (
+            <tr key={r.name}>
+              <th scope="row">{r.name}<small>{r.per}</small></th>
+              <td>
+                <span className={`wbar ${r.pts < 0 ? 'neg' : ''}`} style={{ width: `${(100 * Math.abs(r.pts)) / max}%` }} />
+              </td>
+              <td className="num">{r.pts > 0 ? '+' : '−'}{Math.abs(r.pts)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <figcaption>Taking your last Prize card adds <b>+{W.win}</b>, so a winning line always comes first.</figcaption>
+    </figure>
+  );
+}
+
+/** Diagram 4: the look-ahead, three turns deep. */
+function LookAhead() {
+  return (
+    <figure className="diagram">
+      <ol className="ahead" aria-label="The look-ahead, in three steps">
+        <li><Box title="Their reply">Their best attack against the board you left, weighted by the odds they can pull it off. Counts against you.</Box></li>
+        <li><Box title="Your follow-up">Your best attack the turn after, with one more Energy. Counts for you, at ×{LOOK.follow} (it's further away, so less certain).</Box></li>
+        <li><Box title="Risk after that">How open your attacker is to their next reply. Counts against you, at ×{LOOK.later}.</Box></li>
+      </ol>
+      <figcaption>The best {LOOK.top} lines from the first scoring get this closer look, and so does yours.</figcaption>
+    </figure>
+  );
+}
+
+/** Diagram 5: from a score gap to a label, and to an accuracy. */
+function GapScale() {
+  const end = 250;
+  const zones: { label: Label; from: number; to: number }[] = [
+    { label: 'Best', from: 0, to: LABEL_GAPS.best },
+    { label: 'Good', from: LABEL_GAPS.best, to: LABEL_GAPS.good },
+    { label: 'Inaccuracy', from: LABEL_GAPS.good, to: LABEL_GAPS.inaccuracy },
+    { label: 'Mistake', from: LABEL_GAPS.inaccuracy, to: end },
+  ];
+  const acc = (g: number) => Math.round(100 * Math.exp(-g / 250));
+  return (
+    <figure className="diagram">
+      <div className="scale" role="img" aria-label={`Gap up to ${LABEL_GAPS.best}: Best. Up to ${LABEL_GAPS.good}: Good. Up to ${LABEL_GAPS.inaccuracy}: Inaccuracy. More: Mistake.`}>
+        {zones.map(z => (
+          <div key={z.label} className={`zone ${LABEL_CLASS[z.label]}`} style={{ flexGrow: z.to - z.from }}>
+            <span>{z.label}</span>
+          </div>
+        ))}
+      </div>
+      <div className="scale-ticks" aria-hidden>
+        {/* Best's threshold is too close to 0 to label here: the legend below gives it. */}
+        {[0, LABEL_GAPS.good, LABEL_GAPS.inaccuracy].map(t => <span key={t} style={{ left: `${(100 * t) / end}%` }}>{t}</span>)}
+        <span style={{ left: '100%' }}>{end}+</span>
+      </div>
+      <p className="axis-caption">Points your line scored below the engine's best</p>
+      <p className="scale-legend">
+        {zones.map(z => (
+          <span key={z.label}>
+            <span className={`badge small ${LABEL_CLASS[z.label]}`}>{z.label}</span>
+            {z.label === 'Mistake' ? `over ${LABEL_GAPS.inaccuracy}` : `up to ${z.to}`}
+          </span>
+        ))}
+      </p>
+      <table className="key-table acc-table">
+        <thead><tr><th>Gap</th><th>Accuracy</th></tr></thead>
+        <tbody>{[0, 15, 60, 150, 250, 500].map(g => <tr key={g}><td className="num">{g}</td><td>{acc(g)}%</td></tr>)}</tbody>
+      </table>
+      <figcaption>Accuracy turns the gap into a percentage that falls away smoothly: 100% for no gap, about a third at {end}.</figcaption>
+    </figure>
+  );
+}
+
+/** Diagram 6: the S-shaped curve that turns a lead into a chance of winning. */
+function WinCurveDiagram() {
+  const w = 320; const h = 150; const pad = 26;
+  const xs = Array.from({ length: 61 }, (_, i) => -6 + i / 5); // Prize lead, -6..6
+  const p = (lead: number) => 1 / (1 + Math.exp(-WIN_WEIGHTS.prizeLead * lead));
+  const X = (lead: number) => pad + ((lead + 6) / 12) * (w - 2 * pad);
+  const Y = (q: number) => h - pad - q * (h - 2 * pad);
+  const d = xs.map((x, i) => `${i ? 'L' : 'M'}${X(x).toFixed(1)},${Y(p(x)).toFixed(1)}`).join(' ');
+  return (
+    <figure className="diagram">
+      <div className="chart-wrap">
+        <svg viewBox={`0 0 ${w} ${h}`} role="img" aria-label={`Chance of winning against Prize lead: 50% when level, ${Math.round(100 * p(2))}% two Prize cards ahead, ${Math.round(100 * p(-2))}% two behind.`}>
+          <line className="grid" x1={pad} x2={w - pad} y1={Y(0.5)} y2={Y(0.5)} />
+          <line className="grid" x1={X(0)} x2={X(0)} y1={pad / 2} y2={h - pad} />
+          <path className="win-line" d={d} />
+          <circle className="win-dot" cx={X(2)} cy={Y(p(2))} r={5} />
+          <text className="axis" x={pad} y={h - 6}>−6</text>
+          <text className="axis" x={X(0) - 4} y={h - 6}>0</text>
+          <text className="axis" x={w - pad - 12} y={h - 6}>+6</text>
+          <text className="axis" x={4} y={Y(1) + 5}>100%</text>
+          <text className="axis" x={4} y={Y(0) + 5}>0%</text>
+        </svg>
+      </div>
+      <p className="axis-caption">Your Prize lead (Prize cards they have left minus yours)</p>
+      <figcaption>
+        Two Prize cards ahead (the dot) reads as {Math.round(100 * p(2))}%. Whose Active Pokémon can attack, the Energy in play
+        and who moves next nudge the curve left or right.
+      </figcaption>
+    </figure>
+  );
+}
+
+const GLOSSARY: [string, string][] = [
+  ['Engine', 'The part of a program that does the thinking. Chess has engines; this is one for Pokémon TCG turns.'],
+  ['Search', 'Trying many possible moves and keeping the good ones, instead of knowing the answer in advance.'],
+  ['Heuristic', 'A rule of thumb a person wrote down, like “a Prize card is worth more than a Benched Pokémon”. Quick, but not perfect.'],
+  ['Evaluation (scoring)', 'Turning a whole board into one number, so two boards can be compared.'],
+  ['Look-ahead', 'Thinking a few turns further than the current one before deciding.'],
+  ['Probability', 'How likely something is, from 0% (never) to 100% (certain).'],
+  ['Expected value', 'The average result over everything that could happen, each weighted by how likely it is.'],
+  ['Machine learning', 'A program finding its own rules from lots of examples. The reviewer doesn\'t use it yet.'],
+  ['Calibration', 'Checking that “70%” really comes true about 70% of the time, and adjusting when it doesn\'t.'],
+  ['Validation', 'Testing a program\'s answers against trusted answers (here, experienced players\' labels) to see how often it agrees.'],
+];
+
+export function AboutPage({ footer, sampleHref }: { footer: ReactNode; sampleHref: string }) {
+  return (
+    <main className="review-screen about">
+      <SiteBar title={<b>About</b>} sub={<span className="muted"> · how the reviewer decides</span>} />
+      <section className="page">
+        <RotomSays mood="inspired" title={<h1 className="page-title">How I review your games</h1>}>
+          <p>Zzt! I'm Rotom. I don't guess, and I'm not a chatbot. I replay your game move by move, then for each of your turns I imagine the other ways you could have played it, score the board each one leaves, and tell you how yours compares.</p>
+          <p>Here's each step, with no jargon needed. Words in <b>blue</b> are in the glossary at the bottom.</p>
+        </RotomSays>
+
+        <h2 className="section-title">Not a chatbot</h2>
+        <p>
+          Many “AI” tools today are large language models: programs trained on huge amounts of text to predict the next word.
+          The reviewer works differently. It's an <b className="term">engine</b>, like the ones that play chess: a set of
+          game rules and scoring rules, written by hand, plus a <b className="term">search</b> through possible moves. It
+          hasn't learned anything from other players' games, and it runs entirely on your device, in a moment.
+        </p>
+        <p>That makes its reasons easy to show: every label comes with the line it preferred and the score of each part of the board.</p>
+
+        <h2 className="section-title">From log to review</h2>
+        <Pipeline />
+
+        <h2 className="section-title">Imagining other turns</h2>
+        <p>
+          At the start of each of your turns, the engine lists what you could do with the cards it knows you had: which
+          Pokémon to play and evolve, where to attach Energy, whether to switch or drag up one of their Pokémon, and which
+          attack to use. Put together, each choice makes a whole turn, called a <em>line</em>.
+        </p>
+        <SearchFan />
+        <p className="muted small">
+          “Known to have held” matters: your hand isn't in the log, so the engine uses the cards the log names, plus cards
+          that only show up later (if you played it on turn 5 and never drew it, you had it on turn 4).
+        </p>
+
+        <h2 className="section-title">Scoring a board</h2>
+        <p>
+          To compare lines, the engine gives each board a score, an <b className="term">evaluation</b>. It adds up points
+          for the things that win games. The points are a <b className="term">heuristic</b>: a person chose them, and they
+          can be tuned.
+        </p>
+        <Weights />
+
+        <h2 className="section-title">Looking ahead</h2>
+        <p>
+          A board can look great and still lose next turn. So the best lines get a <b className="term">look-ahead</b>: the
+          engine plays out the next two turns in its head.
+        </p>
+        <LookAhead />
+        <p>
+          Their hand is hidden, so the engine reasons with <b className="term">probability</b>. Take Boss's Orders and other
+          cards that drag a Benched Pokémon into the Active Spot. A deck usually runs about 3. From the cards they haven't
+          shown yet, the engine works out the chance they hold one, like drawing from a bag of cards. A Pokémon on your Bench
+          then counts as at risk by that chance, not as safe and not as certainly lost. Adding up results weighted by their
+          chances like this gives an <b className="term">expected value</b>.
+        </p>
+
+        <h2 className="section-title">From scores to labels</h2>
+        <p>Your turn's label comes from the gap between the best line's score and your line's score.</p>
+        <GapScale />
+        <ul className="plain-list">
+          <li><span className="badge small mistake">!</span> <span><b>Missed Knock Outs</b> are never Best: you had a Knock Out and didn't take it means at least Inaccuracy, and a missed winning Knock Out is a Mistake.</span></li>
+          <li><span className="badge small unrated">?</span> <span><b>Unrated</b> means you used a card effect the engine can't simulate yet, and it found nothing better. Rather than claim your turn was Best, it says it can't tell.</span></li>
+        </ul>
+
+        <h2 className="section-title">Who was in control</h2>
+        <p>
+          The summary's chart shows your chance of winning after every turn. It comes from a short formula, not from
+          machine learning: it adds up your Prize lead (×{WIN_WEIGHTS.prizeLead}), whether your Active Pokémon can attack
+          (×{WIN_WEIGHTS.activeReady}), the Energy lead (×{WIN_WEIGHTS.energyLead}) and who moves next
+          (×{WIN_WEIGHTS.nextToAct}), then bends that total into a percentage with an S-shaped curve (a “logistic” curve).
+        </p>
+        <WinCurveDiagram />
+        <p>
+          Those weights are a first guess, so the chart says it isn't <b className="term">calibrated</b> yet. Once enough
+          saved games show who actually won from each position, the weights can be fitted to them. That fitting is the
+          simplest kind of <b className="term">machine learning</b>, and it's planned, not done.
+        </p>
+
+        <h2 className="section-title">Luck</h2>
+        <p>
+          Luck compares what happened with the odds: your coin flips against half heads, your mulligans against your deck
+          list's chance of a hand with no Basic Pokémon, and how many of your draws and Prize cards were Supporters against
+          your deck's share of them. Each becomes a measure of how surprising it was, and they're combined into one score
+          where 50 means “as expected”, higher is luckier and lower is unluckier. Your opponent's draws are hidden, so their
+          luck with cards can't be counted.
+        </p>
+
+        <h2 className="section-title">What it can't do yet</h2>
+        <ul className="plain-list">
+          <li><span className="dot learn" /> <span>Some card effects aren't simulated yet (those turns are Unrated), and some rules aren't either, such as an attack that can't be used two turns running.</span></li>
+          <li><span className="dot learn" /> <span>Your opponent's turns aren't rated: the log shows too little of their hand to judge them.</span></li>
+          <li><span className="dot learn" /> <span>It hasn't been <b className="term">validated</b> yet. The next step is comparing its labels with experienced players' labels, turn by turn, to measure how often they agree. Until then, read its labels as a second opinion.</span></li>
+        </ul>
+        <p className="muted small">Engine version {ENGINE_VERSION}. Labels you save record the version they were made with, so they can be compared when it changes.</p>
+
+        <h2 className="section-title">Glossary</h2>
+        <dl className="glossary">
+          {GLOSSARY.map(([t, d]) => <div key={t}><dt>{t}</dt><dd>{d}</dd></div>)}
+        </dl>
+
+        <RotomSays mood="joyous">
+          <p>Want to see it on a real review? The sample game is a comeback win, with every turn rated.</p>
+          <div className="rotom-actions"><a className="btn primary" {...linkProps(sampleHref)}>Open the sample game</a></div>
+        </RotomSays>
+      </section>
+      {footer}
+    </main>
+  );
+}

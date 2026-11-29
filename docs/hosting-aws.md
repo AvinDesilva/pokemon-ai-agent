@@ -329,3 +329,18 @@ Use a private browser window, so you start with no saved sign-in:
 
   Plain `supabase db dump` saves only the table definitions, which the migrations already hold, not the rows. Keep
   the file somewhere private: it holds every player's games and labels.
+
+## Page addresses
+
+The site is one page that shows a different screen for each address: `/home`, `/battlelogs`, `/battlelogs/stats`,
+`/reviewer`, `/reviewer/<game id>`, `/about` and `/signin` (see `src/router.ts`). Amplify has to answer every one of them
+with `index.html`. The app's rewrite rule already does that, but with status **404**, so browsers show the page while
+link previews and search engines treat it as missing. In the Amplify console, under **Hosting > Rewrites and redirects**,
+change the rule to a 200 rewrite that leaves real files alone:
+
+| Source | Target | Type |
+| --- | --- | --- |
+| `</^[^.]+$\|\.(?!(css\|gif\|ico\|jpg\|js\|png\|txt\|svg\|woff\|woff2\|ttf\|map\|json\|webp\|html)$)([^.]+$)/>` | `/index.html` | 200 (Rewrite) |
+
+Keep the `www` redirect above it. Amplify also adds a trailing slash to some paths (`/home` → `/home/`); the app accepts
+both and shows the address without it.

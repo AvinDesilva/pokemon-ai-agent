@@ -25,7 +25,7 @@ setting it up, along with the domain, Supabase, Google and email.
 - `docs/rules-checklist.md`: the rulebook rules the engine relies on, with page numbers and test status.
 - `src/library.ts`, `src/components/Library.tsx`, `src/components/Stats.tsx`: game library, blind turn labeling and human-vs-engine agreement stats (stored in the browser; JSON export/import).
 
-The sample game in `src/sample/sampleLog.ts` is synthetic; `src/sample/realLog1.txt` is a real export (player names anonymised) used in tests.
+The sample game on the home page (`src/sample/demoGame.ts`) and the test game in `src/sample/sampleLog.ts` are synthetic; `src/sample/realLog1.txt` is a real export (player names anonymised) used in tests.
 
 ## Card data
 `src/data/cards.json` holds every English Scarlet & Violet and Mega Evolution set (HP, attacks, abilities, weakness,

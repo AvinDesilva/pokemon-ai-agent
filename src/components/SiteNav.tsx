@@ -1,0 +1,109 @@
+// The site's menu (a hamburger button in every top bar that opens a side bar of the site's pages) and footer.
+import { createContext, useContext, useEffect, useRef, type ReactNode } from 'react';
+import { PATHS, linkProps, type Section } from '../router';
+import FONT_LICENSE from '../assets/fonts/pmd/license.txt?raw';
+import FONT_README from '../assets/fonts/pmd/readme.txt?raw';
+// The MIT notice has to ship with the card data, so every page's footer carries it.
+import TCGDEX_LICENSE from '../data/LICENSE-tcgdex.txt?raw';
+import { RotomSays } from './Rotom';
+
+/** Opens the side menu. Provided once by the app, so any top bar can hold the button. */
+const MenuContext = createContext<() => void>(() => {});
+export const MenuProvider = MenuContext.Provider;
+
+/** The hamburger button that opens the side menu. */
+export function MenuButton() {
+  const open = useContext(MenuContext);
+  return (
+    <button className="icon-btn menu-btn" onClick={open} aria-label="Open the menu" aria-haspopup="dialog">
+      <span className="burger" aria-hidden />
+    </button>
+  );
+}
+
+/** A top bar with the menu button: a page's name, an optional line under it, and buttons on the right. */
+export function SiteBar({ title, sub, children, barRef, back }: {
+  title: ReactNode; sub?: ReactNode; children?: ReactNode; barRef?: React.Ref<HTMLElement>;
+  /** A sub-page's way back to its parent page (Stats goes back to Battle logs). */
+  back?: { label: string; onClick: () => void };
+}) {
+  return (
+    <header className="topbar" ref={barRef}>
+      <MenuButton />
+      {back && <button className="icon-btn" onClick={back.onClick} aria-label={back.label}>←</button>}
+      <div className="matchup">{title}{sub}</div>
+      {children}
+    </header>
+  );
+}
+
+const ITEMS: { section: Section; path: string; label: string; hint: string }[] = [
+  { section: 'home', path: PATHS.home, label: 'Home', hint: 'Paste a battle log' },
+  { section: 'battlelogs', path: PATHS.battlelogs, label: 'Battle logs', hint: 'Your saved games' },
+  { section: 'reviewer', path: PATHS.reviewer, label: 'Reviewer', hint: 'Go through a game' },
+  { section: 'about', path: PATHS.about, label: 'About', hint: 'How the reviewer decides' },
+];
+
+/**
+ * The side bar: the site's pages as a menu, the current one marked with the cursor, as in the games' menus. A modal
+ * <dialog>, so the page behind it can't be reached until it closes (Esc, the close button, a tap outside or a choice).
+ */
+export function SideMenu({ open, onClose, current }: { open: boolean; onClose: () => void; current?: Section }) {
+  const ref = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const d = ref.current;
+    if (!d) return;
+    if (open && !d.open) d.showModal();
+    if (!open && d.open) d.close();
+  }, [open]);
+  return (
+    <dialog
+      ref={ref} className="side-menu" aria-label="Site menu" onClose={onClose} onCancel={onClose}
+      // A tap on the dimmed backdrop lands on the dialog itself, outside its panel.
+      onClick={e => { if (e.target === e.currentTarget) onClose(); }}
+    >
+      <nav className="side-panel" aria-label="Pages">
+        <div className="side-head">
+          <RotomSays mood="grin"><p>Where to?</p></RotomSays>
+          <button className="icon-btn" onClick={onClose} aria-label="Close the menu">✕</button>
+        </div>
+        <ul className="side-list">
+          {ITEMS.map(i => (
+            <li key={i.section}>
+              <a className={`side-item ${current === i.section ? 'on' : ''}`} aria-current={current === i.section ? 'page' : undefined} {...linkProps(i.path, onClose)}>
+                <span className="cursor" aria-hidden>▶</span>
+                <span><b>{i.label}</b><small>{i.hint}</small></span>
+              </a>
+            </li>
+          ))}
+        </ul>
+      </nav>
+    </dialog>
+  );
+}
+
+/**
+ * Every page's footer: a note about the page (optional), where games are kept, the privacy policy, and the licences the
+ * card data and the font ship with.
+ */
+export function SiteFooter({ note, signedIn }: { note?: ReactNode; signedIn: boolean }) {
+  return (
+    <footer className="site-footer muted small center">
+      {note && <p>{note}</p>}
+      <p>
+        {signedIn ? 'Games you review are saved to your account, where only you can see them.' : 'Everything runs in your browser. Nothing is uploaded.'}
+        {' '}<a href={`${import.meta.env.BASE_URL}privacy.html`}>Privacy policy</a>
+      </p>
+      <details className="licence">
+        <summary>Card data: TCGdex, MIT License</summary>
+        <pre>{TCGDEX_LICENSE}</pre>
+      </details>
+      <details className="licence">
+        <summary>Font: PKMN Mystery Dungeon by N0tHumqn, SIL Open Font License</summary>
+        {/* The font's terms: it travels with every file from its archive, so the readme ships beside the licence. */}
+        <pre>{FONT_README}</pre>
+        <pre>{FONT_LICENSE}</pre>
+      </details>
+    </footer>
+  );
+}

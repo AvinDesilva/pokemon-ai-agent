@@ -1,8 +1,9 @@
 // Signing in (with Google, or by an emailed link), and the bar that shows who is signed in.
 import { useEffect, useState } from 'react';
 import { RotomSays, Announce } from './Rotom';
+import { SiteBar } from './SiteNav';
 
-/** Who is signed in, or an offer to sign in. Shown on the paste screen and the library. */
+/** Who is signed in, or an offer to sign in. Shown on the home page and the battle logs. */
 export function AccountBar({ email, loading, unsaved, onRetry, onSignIn, onSignOut }: {
   email?: string; loading?: boolean;
   /** Changes on the page that didn't reach the account, and the action that sends them again. */
@@ -46,10 +47,12 @@ function GoogleG() {
  * Sign in with Google (when the project has it switched on), or by an emailed link. Opening the link in this browser
  * signs you in; there's no password.
  */
-export function SignIn({ onSend, onGoogle, methods, onBack }: {
+export function SignIn({ onSend, onGoogle, methods, onBack, footer }: {
   onSend: (email: string) => Promise<string | null>; onGoogle: () => Promise<string | null>;
   /** Which sign-in methods the project offers; loaded once, so the page shows only those. */
   methods: () => Promise<{ google: boolean; email: boolean }>; onBack: () => void;
+  /** The site footer, shown at the end of the page. */
+  footer?: React.ReactNode;
 }) {
   const [email, setEmail] = useState('');
   const [state, setState] = useState<{ step: 'form' | 'sending' | 'sent'; error?: string }>({ step: 'form' });
@@ -69,10 +72,7 @@ export function SignIn({ onSend, onGoogle, methods, onBack }: {
   };
   return (
     <main className="review-screen">
-      <header className="topbar">
-        <button className="icon-btn" onClick={onBack} aria-label="Back">←</button>
-        <div className="matchup"><b>Sign in</b></div>
-      </header>
+      <SiteBar title={<b>Sign in</b>} back={{ label: 'Back', onClick: onBack }} />
       <section className="page">
         <Announce text={state.step === 'sent' ? `Sign-in link sent to ${email.trim()}. Check your email.` : undefined} />
         {state.step === 'sent' ? (
@@ -112,6 +112,7 @@ export function SignIn({ onSend, onGoogle, methods, onBack }: {
           </>
         )}
       </section>
+      {footer}
     </main>
   );
 }
