@@ -68,6 +68,16 @@ it('starts You vs the engine on your own labels, and warns off labeling under Cl
   expect(lib('me')).not.toContain(warning);
 });
 
+it('offers the weight fit on Stats, and not to a "claude" reference', async () => {
+  const { Tuning } = await import('../../components/Tuning');
+  const html = renderToString(<Stats games={[g]} labels={[l]} labeler="me" onDownload={noop} onOpenTurn={noop} onBack={noop} />);
+  expect(html).toContain('Refine the engine');
+  expect(html).toContain('Fit weights');
+  expect(renderToString(<Stats games={[g]} labels={[l]} labeler="me" onOpenTurn={noop} onBack={noop} />)).not.toContain('Refine the engine');
+  const claudeRef = renderToString(<Tuning games={[g]} labels={[{ ...l, labeler: 'claude' }]} labeler="claude" onOpenTurn={noop} onDownload={noop} />);
+  expect(claudeRef).toContain('kept for Claude');
+});
+
 it('renders the Claude labeling card without anything from the engine', async () => {
   const { ClaudeLabels } = await import('../../components/ClaudeLabels');
   const { analyze } = await import('../analyze');

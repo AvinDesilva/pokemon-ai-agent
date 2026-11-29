@@ -1,0 +1,123 @@
+import { it, expect, afterEach } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { analyze } from '../analyze';
+import { buildDataset, CURRENT, fit, labelAt, predict, propose, TERM_KEYS, TUNE, type Dataset, type TuneRow } from '../tuning';
+import { ORDINAL } from '../agreement';
+import { hashLog, normalizeGame, type GameRecord, type HumanLabel, type LabelRecord } from '../../library';
+
+const K = TERM_KEYS.length;
+const BENCH = TERM_KEYS.indexOf('bench');
+const saved = { ...TUNE };
+afterEach(() => { Object.assign(TUNE, saved); });
+
+/** Deterministic pseudo-random numbers for synthetic turns. */
+function rand(seed: number) {
+  let h = seed >>> 0;
+  return () => { h = (Math.imul(h ^ (h >>> 15), 0x2c1b3c6d) + 0x6d2b79f5) >>> 0; return h / 4294967296; };
+}
+
+/** A synthetic turn: random terms for the played line and two engine lines, labeled by the weights m. */
+function synth(n: number, m: number[], seed: number, extra: Partial<TuneRow> = {}): TuneRow[] {
+  const r = rand(seed);
+  const terms = () => TERM_KEYS.map((_, k) => (k === BENCH ? 60 * r() : 40 * r()));
+  return Array.from({ length: n }, (_, i) => {
+    const played = terms(); const lines = [terms(), terms()];
+    const row: TuneRow = { gameId: `g${i % 40}`, seq: i, turn: i, deck: `d${i % 3}`, labeler: 'me', reference: true, y: 0, weight: 1, engine: 'Best', played, lines, ...extra };
+    row.engine = ORDINAL[predict(row, CURRENT)];
+    row.y = predict(row, { m, theta: CURRENT.theta });
+    return row;
+  });
+}
+
+it('recovers a weight the labels were drawn with, and leaves the rest near today\'s', () => {
+  const m = TERM_KEYS.map((_, k) => (k === BENCH ? 3 : 1));
+  const p = fit(synth(600, m, 7));
+  expect(p.m[BENCH]).toBeGreaterThan(2);
+  for (let k = 0; k < K; k++) {
+    if (k === BENCH) continue;
+    expect(p.m[k]).toBeGreaterThan(0.6);
+    expect(p.m[k]).toBeLessThan(1.6);
+  }
+});
+
+it('keeps every multiplier within bounds and the thresholds ordered, whatever the labels say', () => {
+  // Labels that contradict any weighting: every turn the engine calls Best is a Mistake and the reverse.
+  const rows = synth(300, CURRENT.m, 3).map(r => ({ ...r, y: 3 - predict(r, CURRENT) }));
+  const p = fit(rows);
+  for (const x of p.m) { expect(x).toBeGreaterThanOrEqual(1 / TUNE.maxFactor - 1e-9); expect(x).toBeLessThanOrEqual(TUNE.maxFactor + 1e-9); }
+  expect(p.theta[0]).toBeGreaterThanOrEqual(0);
+  expect(p.theta[1]).toBeGreaterThan(p.theta[0]);
+  expect(p.theta[2]).toBeGreaterThan(p.theta[1]);
+  expect(labelAt(0, p.theta)).toBe(0);
+});
+
+it('marks a fit ready only when it beats today\'s weights on your unseen games', () => {
+  const ds = (rows: TuneRow[]): Dataset => ({ rows, labelers: [], excluded: {}, games: 40 });
+  // Your labels follow a heavier Bench weight: the fit finds it and beats today's weights on held-out games.
+  const good = propose(ds(synth(450, TERM_KEYS.map((_, k) => (k === BENCH ? 3 : 1)), 11)), 'me', 8, 't');
+  expect(good.validation.fitted.kappa! - good.validation.current.kappa!).toBeGreaterThan(TUNE.gate.minGain);
+  expect(good.gate).toEqual({ ready: true, reasons: [] });
+  expect(good.fit.W.bench).toBeGreaterThan(30);
+  // Your labels agree with today's engine; another labeler (as heavy as the caps allow) pushes the Bench weight up.
+  // The fit drifts, but it can't beat today's weights on your turns, so it isn't ready.
+  const mine = synth(450, CURRENT.m, 12);
+  const attack = synth(450, TERM_KEYS.map((_, k) => (k === BENCH ? 4 : 1)), 13, { labeler: 'mallory', reference: false });
+  const poisoned = propose(ds([...mine, ...attack]), 'me', 8, 't');
+  expect(poisoned.gate.ready).toBe(false);
+  expect(poisoned.gate.reasons.join(' ')).toMatch(/needs to gain/);
+  // Too little data: not ready, and it says why.
+  const small = propose(ds(synth(40, CURRENT.m, 5)), 'me', 8, 't');
+  expect(small.gate.ready).toBe(false);
+  expect(small.gate.reasons[0]).toMatch(/needs 150/);
+  expect(propose(ds(synth(40, CURRENT.m, 5)), 'me', 8, 't').dataset.fingerprint).toBe(small.dataset.fingerprint);
+});
+
+// Real games for the dataset builder: today's engine on the three anonymised real logs.
+const games: GameRecord[] = [1, 2, 3].map(n => {
+  const log = readFileSync(new URL(`../../sample/realLog${n}.txt`, import.meta.url), 'utf8');
+  const a = analyze(log, '');
+  if ('error' in a) throw new Error(a.error);
+  return normalizeGame({ id: hashLog(log), log, deck: '', swap: false, source: 'manual', addedAt: '2026-11-28T00:00:00Z', user: a.user, opponent: a.opponent, userDeck: a.userDeck, oppDeck: a.oppDeck, turns: a.reviews.length });
+});
+const turns = games.flatMap(g => {
+  const a = analyze(g.log, '');
+  return 'error' in a ? [] : a.reviews.map(r => ({ g, r }));
+});
+const labelAll = (labeler: string, pick: (engine: string, i: number) => HumanLabel): LabelRecord[] =>
+  turns.map(({ g, r }, i) => ({ gameId: g.id, seq: r.seq, turn: r.turn, labeler, label: pick(r.label, i), confidence: 3, at: '2026-11-28T00:00:00Z', engine: { label: r.label, gap: r.gap, version: 8 } }));
+const asEngine = (e: string): HumanLabel => (e === 'Unrated' ? 'Unsure' : (e as HumanLabel));
+const flip = (e: string): HumanLabel => ({ Best: 'Mistake', Good: 'Inaccuracy', Inaccuracy: 'Good', Mistake: 'Best' } as Record<string, HumanLabel>)[e] ?? 'Unsure';
+
+it('builds rows that reproduce today\'s engine exactly, leaving out what the weights don\'t decide', () => {
+  const ds = buildDataset(games, labelAll('me', asEngine), 'me');
+  expect(ds.rows.length).toBeGreaterThan(10);
+  for (const r of ds.rows) expect(ORDINAL[predict(r, CURRENT)]).toBe(r.engine);
+  expect(ds.excluded['Unsure labels']).toBeGreaterThan(0);
+  expect(ds.labelers).toEqual([expect.objectContaining({ name: 'me', kind: 'reference', status: 'counted' })]);
+});
+
+it('counts other labelers only once they agree with you, and never lets them outweigh you', () => {
+  TUNE.minShared = 8;
+  const honest = labelAll('friend', asEngine);
+  const troll = labelAll('troll', flip);
+  const sybils = Array.from({ length: 10 }, (_, i) => labelAll(`sock${i}`, asEngine)).flat();
+  const claude = labelAll('claude', asEngine);
+  const few = labelAll('newbie', asEngine).slice(0, 3);
+  const ds = buildDataset(games, [...labelAll('me', asEngine), ...honest, ...troll, ...sybils, ...claude, ...few], 'me');
+  const by = new Map(ds.labelers.map(l => [l.name, l]));
+  expect(by.get('friend')).toMatchObject({ status: 'counted', kind: 'person' });
+  expect(by.get('troll')).toMatchObject({ status: 'quarantined' });
+  expect(by.get('troll')!.reason).toMatch(/kappa/);
+  expect(by.get('newbie')!.reason).toMatch(/needs 8/);
+  expect(by.get('claude')).toMatchObject({ status: 'counted', kind: 'claude' });
+  // Ten agreeing accounts and an agreeing Claude together still weigh no more than you.
+  const w = (pred: (r: TuneRow) => boolean) => ds.rows.filter(pred).reduce((a, r) => a + r.weight, 0);
+  const mine = w(r => r.reference);
+  expect(w(r => !r.reference)).toBeLessThanOrEqual(mine * TUNE.othersCap + 1e-9);
+  expect(w(r => r.labeler === 'friend')).toBeLessThanOrEqual(mine * TUNE.otherCap + 1e-9);
+  expect(ds.rows.some(r => r.labeler === 'troll')).toBe(false);
+  // Claude's labels can be left out altogether.
+  const without = buildDataset(games, [...labelAll('me', asEngine), ...claude], 'me', false);
+  expect(without.labelers.find(l => l.name === 'claude')).toMatchObject({ status: 'excluded' });
+  expect(without.rows.every(r => r.labeler === 'me')).toBe(true);
+});

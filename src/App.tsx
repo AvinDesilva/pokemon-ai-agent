@@ -23,7 +23,7 @@ import { logHealth, forgetSaved } from './engine/health';
 import { DEMO_LOG, DEMO_DECKLIST } from './sample/demoGame';
 import {
   KEYS, SOURCE_LABEL, hashLog, archetypeKey, loadGames, loadLabels, saveAll, upsertGame, upsertLabel, removeGame,
-  exportBundle, importBundle, storageBytes, localDate, isDate, chooseDate, setPlayedOn, type GameRecord, type LabelRecord, type Source, type Store,
+  exportBundle, importBundle, newLabelsUnder, storageBytes, localDate, isDate, chooseDate, setPlayedOn, type GameRecord, type LabelRecord, type Source, type Store,
 } from './library';
 
 const LS = { log: 'tcgr.log', deck: 'tcgr.deck' };
@@ -639,7 +639,7 @@ export default function App() {
           return <SignIn onSend={email => sendSignInLink(c, email)} onGoogle={() => signInWithGoogle(c)} methods={signInMethods} onBack={() => navigate(PATHS.home)} footer={footer()} />;
         }
       case 'stats':
-        return <Stats games={games} labels={labels} labeler={labeler} onBack={() => navigate(PATHS.battlelogs)} onOpenTurn={(id, seq) => openGame(id, true, seq)} footer={footer()} />;
+        return <Stats games={games} labels={labels} labeler={labeler} onDownload={download} onBack={() => navigate(PATHS.battlelogs)} onOpenTurn={(id, seq) => openGame(id, true, seq)} footer={footer()} />;
       case 'battlelogs':
         return (
           <Library
@@ -652,13 +652,19 @@ export default function App() {
             onExport={() => download(`battle-review-${new Date().toISOString().slice(0, 10)}.json`, JSON.stringify(exportBundle(games, labels), null, 1))}
             onImport={async f => {
               try {
-                const r = importBundle(games, labels, JSON.parse(await f.text()));
+                const data: unknown = JSON.parse(await f.text());
+                // Your labels are the reference the weight fit trusts, so another player's file can't add to them
+                // just because they kept the default labeler name too.
+                const own = newLabelsUnder(labels, data, labeler);
+                const theirs = own > 0 && !confirm(`This file has ${own} label${own === 1 ? '' : 's'} under your labeler name “${labeler}”.\n\nOK: they're mine (a backup of my own labels).\nCancel: they're another player's. Keep them under a separate name.`);
+                const r = importBundle(games, labels, data, { mine: labeler, theirs });
                 if ('error' in r) { setMessage(r.error); return; }
                 // Into an account, records the database can't take are filled in or left out.
                 const fit = userId ? fitForAccount(r.games, r.labels) : { games: r.games, labels: r.labels, dropped: { games: 0, labels: 0 } };
                 commit(fit.games, fit.labels);
                 const left = fit.dropped.games + fit.dropped.labels;
-                setMessage(`Imported ${r.added.games} games and ${r.added.labels} labels.${left ? ` ${left} incomplete record${left === 1 ? ' was' : 's were'} left out.` : ''}`);
+                const bad = left + r.skipped;
+                setMessage(`Imported ${r.added.games} games and ${r.added.labels} labels.${r.renamedTo ? ` Their labels are under “${r.renamedTo}”.` : ''}${bad ? ` ${bad} record${bad === 1 ? ' was' : 's were'} left out (incomplete, too big, or a game whose log doesn't match its id).` : ''}`);
               } catch {
                 setMessage("Couldn't read that file.");
               }

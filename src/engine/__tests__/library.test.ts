@@ -104,3 +104,27 @@ it('keeps only well-formed dates and times from imported records', () => {
   const bare = normalizeGame({ id: 'x', log: SAMPLE_LOG, user: 'AshK' } as unknown as GameRecord);
   expect(bare).toMatchObject({ deck: '', swap: false });
 });
+
+it('guards imports: ids must match their logs, sizes are capped, and another player\'s labels never join yours', async () => {
+  const { newLabelsUnder, IMPORT_LIMITS } = await import('../../library');
+  const g1 = game(SAMPLE_LOG);
+  const forged = { ...game(SAMPLE_LOG + '\nX'), id: g1.id === 'aaaaaaaa' ? 'bbbbbbbb' : 'aaaaaaaa' };
+  const huge = game('x'.repeat(IMPORT_LIMITS.logChars + 1));
+  const theirs = [label(g1.id, 2, '2026-11-28T00:00:00Z', { betterLine: 'y'.repeat(900) }), label(g1.id, 3, '2026-11-28T00:00:00Z', { labeler: 'z'.repeat(41) })];
+  const file = exportBundle([g1, forged, huge], theirs, 't');
+  const mine = [label(g1.id, 1, '2026-11-27T00:00:00Z')];
+  // One new label under "me" (the other's labeler name is too long): the user is asked whose it is.
+  expect(newLabelsUnder(mine, file, 'me')).toBe(1);
+  const r = importBundle([g1], mine, file, { mine: 'me', theirs: true });
+  if ('error' in r) throw new Error(r.error);
+  expect(r.skipped).toBe(3); // the forged game, the huge game, the label with a too-long name
+  expect(r.renamedTo).toMatch(/^me \(file [0-9a-f]{8}\)$/);
+  const added = r.labels.find(l => l.seq === 2)!;
+  expect(added.labeler).toBe(r.renamedTo);
+  expect(added.betterLine).toHaveLength(IMPORT_LIMITS.betterLineChars);
+  expect(r.labels.filter(l => l.labeler === 'me').map(l => l.seq)).toEqual([1]);
+  // A backup of your own labels keeps your name.
+  const backup = importBundle([g1], mine, file, { mine: 'me', theirs: false });
+  if ('error' in backup) throw new Error(backup.error);
+  expect(backup.labels.filter(l => l.labeler === 'me').map(l => l.seq).sort()).toEqual([1, 2]);
+});

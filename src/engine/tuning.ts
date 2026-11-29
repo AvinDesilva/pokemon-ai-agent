@@ -1,0 +1,353 @@
+// Phase 5: refine the engine's weights from labeled turns, as a proposal for review. Nothing here changes the engine.
+//
+// The engine scores a line as the sum of its terms (policy.ts Terms, each already in points under the hand-set W), and
+// labels a turn by the gap between its best line and the played one (LABEL_GAPS). A labeled turn says how big that gap
+// should have been. The fit gives each term a multiplier m (1 = today's weight) and finds the multipliers and label
+// thresholds that best explain the labels, with an ordinal logistic model:
+//   z = max(0, max over the engine's lines of m·terms − m·terms of the played line)   (z = the gap; m = 1 gives today's)
+//   P(label is Best or better) = σ((θ_Best − z) / S), P(Good or better) = σ((θ_Good − z) / S), ...
+// A labeler who named one of the candidate lines as better (Claude's letter answers) adds a pairwise term:
+//   P(that line beats the played one) = σ((m·terms_line − m·terms_played) / S).
+//
+// Guarding the fit (labels can come from other players and from Claude, and a fit is only as good as its labels):
+// - Trust root: the user's own labels (the reference labeler). Anyone else's labels count only once they have labeled
+//   enough of the same turns as the reference and agree with them (weighted kappa); their weight is that agreement.
+//   Labelers who don't qualify are quarantined and listed with the reason.
+// - Caps: no other labeler outweighs half the reference's weight, and all others together never outweigh the
+//   reference, so a crowd of accounts or a flood of labels can't out-vote the user.
+// - Prior and bounds: multipliers are pulled toward 1 (today's weights) and kept within [1/4, 4] (so no term can flip
+//   sign), and thresholds stay ordered, so a small or odd dataset can only nudge the weights.
+// - Validation: the fit is judged on games it didn't see (by game folds, and leaving each deck out), on the reference
+//   labeler's turns only, against today's engine. A proposal is marked ready for review only when it beats today's
+//   weights there by a margin on enough turns and decks, and makes no deck clearly worse.
+// - Output only: a proposal is a file. Adopting it is a code change to W / LABEL_GAPS with a new ENGINE_VERSION, made
+//   by a person; there is no way to load a proposal into the app, so a crafted proposal file has nowhere to go.
+// - Bounded work: rows, games and iterations are capped, so a huge import can't hang the page.
+import { analyzeSaved, deckReadiness, logHealth } from './health';
+import { LABEL_GAPS, labelFor, W, type TurnReview, type Terms } from './policy';
+import { ORDINAL, ordinalAgreement, raterPairs } from './agreement';
+import { planText } from './claudeExport';
+import { isClaudeLabeler, type GameRecord, type LabelRecord } from '../library';
+
+export const TERM_KEYS = ['prizes', 'win', 'reply', 'followUp', 'exposure', 'readyNext', 'pressure', 'evolution', 'bench', 'energy'] as const satisfies readonly (keyof Terms)[];
+export type TermKey = (typeof TERM_KEYS)[number];
+
+export const TUNE = {
+  /** Logistic scale, in points of score: how sharply a label's odds change around a threshold. */
+  scale: 25,
+  /** Pull toward today's weights, in rows' worth of evidence per term (on log m). */
+  prior: 20,
+  /** Each multiplier stays within [1/maxFactor, maxFactor]. */
+  maxFactor: 4,
+  /** Labels with confidence 1, 2, 3 count this much. */
+  confidence: [0.5, 0.75, 1] as const,
+  /** Another labeler needs this many turns in common with the reference... */
+  minShared: 20,
+  /** ...and at least this weighted kappa with them, to count. */
+  minKappa: 0.4,
+  /** One other labeler's weight is capped at this share of the reference's, and all others together at this. */
+  otherCap: 0.5, othersCap: 1,
+  /** Proposal gate: reference turns, decks with enough of them, held-out kappa gain, and the most any deck may drop. */
+  gate: { minRefRows: 150, minDecks: 3, minDeckRows: 30, minGain: 0.05, maxDeckDrop: 0.1 },
+  folds: 5, iterations: 250, maxRows: 3000, maxGames: 2000, maxLodoDecks: 6,
+};
+
+/** One labeled turn, ready to fit. */
+export interface TuneRow {
+  gameId: string; seq: number; turn: number; deck: string; labeler: string; reference: boolean;
+  /** 0 Best .. 3 Mistake. */
+  y: number;
+  weight: number;
+  /** The engine's label for the turn today. */
+  engine: (typeof ORDINAL)[number];
+  played: number[];
+  /** The engine's lines: its best, then its alternatives. */
+  lines: number[][];
+  /** Index into lines of the line the labeler named as better, if they named one of them. */
+  prefer?: number;
+}
+
+export interface LabelerInfo {
+  name: string; kind: 'reference' | 'person' | 'claude';
+  rows: number; shared: number; kappa: number | null;
+  /** Weight per row after the agreement gate and the caps (0 when quarantined). */
+  weight: number; share: number;
+  status: 'counted' | 'quarantined' | 'excluded';
+  reason?: string;
+}
+
+export interface Dataset {
+  rows: TuneRow[];
+  labelers: LabelerInfo[];
+  excluded: Record<string, number>;
+  games: number;
+}
+
+const vec = (t: Terms) => TERM_KEYS.map(k => t[k] ?? 0);
+const dot = (m: number[], t: number[]) => t.reduce((a, x, i) => a + m[i] * x, 0);
+const countUp = (o: Record<string, number>, k: string, n = 1) => { o[k] = (o[k] ?? 0) + n; };
+
+/** FNV-1a of a string, for deterministic folds and the dataset fingerprint. */
+function hash(s: string): number {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; }
+  return h;
+}
+
+/**
+ * Turns the library into rows to fit, re-running today's engine on every game. reference is the user's own labeler
+ * name; includeClaude lets labels saved under a "claude…" name count (they still have to pass the agreement gate).
+ */
+export function buildDataset(games: GameRecord[], labels: LabelRecord[], reference: string, includeClaude = true): Dataset {
+  const excluded: Record<string, number> = {};
+  const lib = games.slice(0, TUNE.maxGames);
+  if (games.length > lib.length) countUp(excluded, `games past the first ${TUNE.maxGames}`, games.length - lib.length);
+  const analysed = new Map<string, { g: GameRecord; reviews: Map<number, TurnReview> }>();
+  const health: { deck: string; health: ReturnType<typeof logHealth> }[] = [];
+  for (const g of lib) {
+    const a = analyzeSaved(g);
+    if ('error' in a) { countUp(excluded, "games the engine couldn't read"); continue; }
+    analysed.set(g.id, { g, reviews: new Map(a.reviews.map(r => [r.seq, r])) });
+    health.push({ deck: g.userDeck || '–', health: logHealth(a) });
+  }
+  // Labels from decks the engine can't rate well yet would fit the engine's blind spots, not its weights.
+  const trusted = new Set(deckReadiness(health).filter(d => d.trusted).map(d => d.deck));
+  const inLib = labels.filter(l => analysed.has(l.gameId));
+  countUp(excluded, 'labels for games not in the library', labels.length - inLib.length);
+
+  // Who counts, and how much: the reference fully; others by their agreement with the reference on shared turns.
+  const names = [...new Set(inLib.map(l => l.labeler))].sort();
+  const info = new Map<string, LabelerInfo>();
+  for (const name of names) {
+    const kind = name === reference ? 'reference' : isClaudeLabeler(name) ? 'claude' : 'person';
+    const rows = inLib.filter(l => l.labeler === name).length;
+    const base = { name, kind, rows, shared: 0, kappa: null, weight: 0, share: 0 } as const;
+    if (kind === 'reference') { info.set(name, { ...base, shared: rows, weight: 1, status: 'counted' }); continue; }
+    if (kind === 'claude' && !includeClaude) { info.set(name, { ...base, status: 'excluded', reason: "Claude's labels are left out (see the option above)." }); continue; }
+    const pairs = raterPairs(inLib, reference, name);
+    const k = ordinalAgreement(pairs).kappa;
+    const i: LabelerInfo = { ...base, shared: pairs.length, kappa: k, status: 'quarantined' };
+    if (pairs.length < TUNE.minShared) i.reason = `Labeled ${pairs.length} of the same turns as ${reference}; needs ${TUNE.minShared} to be checked.`;
+    else if (k === null || k < TUNE.minKappa) i.reason = `Agrees with ${reference} at kappa ${k === null ? '–' : k.toFixed(2)}; needs ${TUNE.minKappa}.`;
+    else { i.status = 'counted'; i.weight = Math.min(1, k); }
+    info.set(name, i);
+  }
+
+  const rows: TuneRow[] = [];
+  for (const l of inLib) {
+    const who = info.get(l.labeler)!;
+    if (who.status !== 'counted') { countUp(excluded, who.status === 'excluded' ? "Claude's labels (left out)" : 'labels from quarantined labelers'); continue; }
+    const { g, reviews } = analysed.get(l.gameId)!;
+    const r = reviews.get(l.seq);
+    if (!r) { countUp(excluded, 'labels for turns the engine no longer finds'); continue; }
+    if (!trusted.has(g.userDeck || '–')) { countUp(excluded, "labels on decks the engine can't rate well yet"); continue; }
+    if (l.label === 'Unsure') { countUp(excluded, 'Unsure labels'); continue; }
+    if (r.label === 'Unrated') { countUp(excluded, 'turns the engine leaves Unrated'); continue; }
+    // A label a rule set (a missed Knock Out's floor, the cap on turns it can't simulate) isn't the weights' doing.
+    const sum = (t: Terms) => TERM_KEYS.reduce((a, k) => a + (t[k] ?? 0), 0);
+    if (labelFor(Math.max(0, sum(r.engineTerms) - sum(r.actualTerms))) !== r.label) { countUp(excluded, 'turns a rule labeled, not the weights'); continue; }
+    const lines = [vec(r.engineTerms), ...r.alternatives.map(x => vec(x.terms))];
+    // "B: <line>" from Claude's letter answers names one of the alternatives.
+    const named = l.betterLine?.match(/^[A-Z]: (.*?)(?: \(.*\))?$/)?.[1];
+    const alt = named ? r.alternatives.findIndex(x => planText(x) === named) : -1;
+    rows.push({
+      gameId: g.id, seq: l.seq, turn: l.turn, deck: g.userDeck || '–', labeler: l.labeler, reference: who.kind === 'reference',
+      y: ORDINAL.indexOf(l.label as (typeof ORDINAL)[number]), weight: TUNE.confidence[l.confidence - 1] * who.weight,
+      engine: r.label as (typeof ORDINAL)[number], played: vec(r.actualTerms), lines, prefer: alt >= 0 ? alt + 1 : undefined,
+    });
+  }
+
+  // Caps: one other labeler at most otherCap of the reference's total weight, all others at most othersCap of it.
+  const total = (pred: (r: TuneRow) => boolean) => rows.filter(pred).reduce((a, r) => a + r.weight, 0);
+  const ref = total(r => r.reference);
+  for (const i of info.values()) {
+    if (i.kind === 'reference' || i.status !== 'counted') continue;
+    const mine = total(r => r.labeler === i.name);
+    if (mine > TUNE.otherCap * ref) {
+      const f = mine ? (TUNE.otherCap * ref) / mine : 0;
+      for (const r of rows) if (r.labeler === i.name) r.weight *= f;
+      i.weight *= f;
+    }
+  }
+  const others = total(r => !r.reference);
+  if (others > TUNE.othersCap * ref) {
+    const f = others ? (TUNE.othersCap * ref) / others : 0;
+    for (const r of rows) if (!r.reference) r.weight *= f;
+    for (const i of info.values()) if (i.kind !== 'reference') i.weight *= f;
+  }
+
+  // Bounded work: past maxRows, the reference's rows first, then a fixed (hash-ordered) sample of the rest.
+  let kept = rows;
+  if (rows.length > TUNE.maxRows) {
+    const refRows = rows.filter(r => r.reference);
+    const rest = rows.filter(r => !r.reference).sort((a, b) => hash(`${a.gameId}#${a.seq}#${a.labeler}`) - hash(`${b.gameId}#${b.seq}#${b.labeler}`));
+    kept = [...refRows, ...rest].slice(0, TUNE.maxRows);
+    countUp(excluded, `rows past the first ${TUNE.maxRows}`, rows.length - kept.length);
+  }
+  const all = kept.reduce((a, r) => a + r.weight, 0) || 1;
+  for (const i of info.values()) {
+    i.rows = kept.filter(r => r.labeler === i.name).length || (i.status === 'counted' ? 0 : i.rows);
+    i.share = kept.filter(r => r.labeler === i.name).reduce((a, r) => a + r.weight, 0) / all;
+  }
+  return { rows: kept, labelers: [...info.values()], excluded, games: analysed.size };
+}
+
+/** Fitted parameters: a multiplier per term, and the three label thresholds (points of gap). */
+export interface Params { m: number[]; theta: [number, number, number] }
+export const CURRENT: Params = { m: TERM_KEYS.map(() => 1), theta: [LABEL_GAPS.best, LABEL_GAPS.good, LABEL_GAPS.inaccuracy] };
+
+const sig = (x: number) => 1 / (1 + Math.exp(-x));
+
+/** The gap under these multipliers, and the line it comes from (-1: the played line is best). */
+function gapOf(row: TuneRow, m: number[]): { z: number; best: number } {
+  const a = dot(m, row.played);
+  let best = -1; let top = a;
+  row.lines.forEach((t, i) => { const v = dot(m, t); if (v > top) { top = v; best = i; } });
+  return { z: top - a, best };
+}
+
+/** The label (0 Best .. 3 Mistake) a gap gets: the same rule as policy.ts labelFor, with these thresholds. */
+export const labelAt = (z: number, theta: readonly number[]) => (z <= theta[0] ? 0 : z <= theta[1] ? 1 : z <= theta[2] ? 2 : 3);
+
+/** Fits multipliers and thresholds to the rows: deterministic gradient ascent (Adam) on the penalised likelihood. */
+export function fit(rows: TuneRow[], iterations = TUNE.iterations): Params {
+  const K = TERM_KEYS.length; const S = TUNE.scale;
+  const u = new Array(K).fill(0); // log multipliers
+  const th = [...CURRENT.theta];
+  const P = K + 3;
+  const mom = new Array(P).fill(0); const vel = new Array(P).fill(0);
+  const lr = 0.03; const b1 = 0.9; const b2 = 0.999; const lim = Math.log(TUNE.maxFactor);
+  const wsum = rows.reduce((a, r) => a + r.weight, 0) || 1;
+  for (let it = 1; it <= iterations; it++) {
+    const m = u.map(Math.exp);
+    const g = new Array(P).fill(0);
+    for (const r of rows) {
+      if (!r.weight) continue;
+      const { z, best } = gapOf(r, m);
+      // Ordinal term.
+      const F = (k: number) => (k < 0 ? 0 : k > 2 ? 1 : sig((th[k] - z) / S));
+      const f = (k: number) => { const x = F(k); return k < 0 || k > 2 ? 0 : x * (1 - x); };
+      const p = Math.max(1e-9, F(r.y) - F(r.y - 1));
+      const dz = (-f(r.y) + f(r.y - 1)) / (S * p);
+      if (r.y <= 2) g[K + r.y] += r.weight * f(r.y) / (S * p);
+      if (r.y >= 1) g[K + r.y - 1] -= r.weight * f(r.y - 1) / (S * p);
+      if (best >= 0 && z > 0) for (let k = 0; k < K; k++) g[k] += r.weight * dz * m[k] * (r.lines[best][k] - r.played[k]);
+      // Pairwise term: the named line beats the played one.
+      if (r.prefer !== undefined) {
+        const t = r.lines[r.prefer];
+        const d = dot(m, t) - dot(m, r.played);
+        const s = (1 - sig(d / S)) / S;
+        for (let k = 0; k < K; k++) g[k] += r.weight * s * m[k] * (t[k] - r.played[k]);
+      }
+    }
+    // Scale the data term to a mean, then the prior toward today's weights (in rows' worth of evidence).
+    for (let k = 0; k < P; k++) g[k] /= wsum;
+    for (let k = 0; k < K; k++) g[k] -= (TUNE.prior / wsum) * u[k];
+    for (let k = 0; k < 3; k++) g[K + k] -= (TUNE.prior / wsum) * ((th[k] - CURRENT.theta[k]) / 50) / 50;
+    // Adam step; thresholds move in points, so they get a larger step.
+    for (let k = 0; k < P; k++) {
+      mom[k] = b1 * mom[k] + (1 - b1) * g[k];
+      vel[k] = b2 * vel[k] + (1 - b2) * g[k] * g[k];
+      const step = (lr * (mom[k] / (1 - b1 ** it))) / (Math.sqrt(vel[k] / (1 - b2 ** it)) + 1e-8);
+      if (k < K) u[k] = Math.max(-lim, Math.min(lim, u[k] + step));
+      else th[k - K] += step * 10;
+    }
+    // Thresholds stay ordered and non-negative.
+    th[0] = Math.max(0, th[0]); th[1] = Math.max(th[0] + 5, th[1]); th[2] = Math.max(th[1] + 5, th[2]);
+  }
+  return { m: u.map(Math.exp), theta: [th[0], th[1], th[2]] };
+}
+
+export const predict = (row: TuneRow, p: Params) => labelAt(gapOf(row, p.m).z, p.theta);
+
+export interface Score { n: number; exact: number | null; withinOne: number | null; kappa: number | null }
+const score = (rows: TuneRow[], pred: (r: TuneRow) => number): Score =>
+  ordinalAgreement(rows.map(r => ({ a: ORDINAL[r.y], b: ORDINAL[pred(r)] })));
+
+export interface DeckCheck { deck: string; n: number; current: number | null; fitted: number | null }
+export interface Proposal {
+  schema: 'battle-review-tuning'; version: 1; createdAt: string; engineVersion: number; reference: string;
+  dataset: { fingerprint: string; rows: number; referenceRows: number; games: number; decks: number; excluded: Record<string, number> };
+  labelers: LabelerInfo[];
+  fit: {
+    multipliers: Record<TermKey, number>;
+    /** Proposed W (the terms W has a weight for; reply and followUp are look-ahead terms with no W entry). */
+    W: Record<keyof typeof W, number>;
+    labelGaps: { best: number; good: number; inaccuracy: number };
+  };
+  validation: {
+    /** Held out by game: today's engine and the fit, on the reference labeler's turns. */
+    current: Score; fitted: Score;
+    /** Each of the biggest decks left out of the fit in turn. */
+    decks: DeckCheck[];
+    /** Share of rows where today's weights reproduce today's engine label (should be 1). */
+    reproduces: number;
+  };
+  gate: { ready: boolean; reasons: string[] };
+  /** Turns whose label would change under the proposal (the user's own first). */
+  changes: { gameId: string; seq: number; turn: number; labeler: string; label: string; from: string; to: string }[];
+}
+
+/** The whole pipeline: fit on every row, check it on held-out games and decks, and say whether it's ready for review. */
+export function propose(ds: Dataset, reference: string, engineVersion: number, now = new Date().toISOString()): Proposal {
+  const rows = ds.rows;
+  const refRows = rows.filter(r => r.reference);
+  const full = fit(rows);
+  // Held out by game: each fold's games are fitted without, then predicted.
+  const fold = (r: TuneRow) => hash(r.gameId) % TUNE.folds;
+  const held = new Map<TuneRow, number>();
+  for (let f = 0; f < TUNE.folds; f++) {
+    const test = rows.filter(r => fold(r) === f);
+    if (!test.length) continue;
+    const p = fit(rows.filter(r => fold(r) !== f));
+    for (const r of test) held.set(r, predict(r, p));
+  }
+  const current = score(refRows, r => predict(r, CURRENT));
+  const fitted = score(refRows, r => held.get(r) ?? predict(r, full));
+  // Leave each of the biggest decks out.
+  const byDeck = new Map<string, TuneRow[]>();
+  for (const r of refRows) byDeck.set(r.deck, [...(byDeck.get(r.deck) ?? []), r]);
+  const big = [...byDeck].filter(([, rs]) => rs.length >= TUNE.gate.minDeckRows).sort((a, b) => b[1].length - a[1].length);
+  const decks: DeckCheck[] = big.slice(0, TUNE.maxLodoDecks).map(([deck, rs]) => {
+    const p = fit(rows.filter(r => r.deck !== deck));
+    return { deck, n: rs.length, current: score(rs, r => predict(r, CURRENT)).kappa, fitted: score(rs, r => predict(r, p)).kappa };
+  });
+  const reproduces = rows.length ? rows.filter(r => ORDINAL[predict(r, CURRENT)] === r.engine).length / rows.length : 1;
+
+  const g = TUNE.gate; const reasons: string[] = [];
+  if (refRows.length < g.minRefRows) reasons.push(`${refRows.length} of your labeled turns count; needs ${g.minRefRows}.`);
+  if (big.length < g.minDecks) reasons.push(`${big.length} of your decks have ${g.minDeckRows}+ labeled turns; needs ${g.minDecks}.`);
+  const gain = fitted.kappa !== null && current.kappa !== null ? fitted.kappa - current.kappa : null;
+  if (gain === null) reasons.push('Agreement on held-out games could not be measured yet.');
+  else if (gain < g.minGain) reasons.push(`On games it didn't see, the fit agrees with you at kappa ${fitted.kappa!.toFixed(2)} against today's ${current.kappa!.toFixed(2)}; it needs to gain ${g.minGain}.`);
+  for (const d of decks) {
+    if (d.current !== null && d.fitted !== null && d.current - d.fitted > g.maxDeckDrop) reasons.push(`Left out of the fit, ${d.deck} does worse (kappa ${d.fitted.toFixed(2)} against ${d.current.toFixed(2)}).`);
+  }
+  if (reproduces < 0.99) reasons.push(`Today's weights reproduce today's labels on only ${Math.round(100 * reproduces)}% of turns, so the data doesn't match the engine.`);
+
+  const mult = Object.fromEntries(TERM_KEYS.map((k, i) => [k, round(full.m[i], 3)])) as Record<TermKey, number>;
+  const newW = Object.fromEntries((Object.keys(W) as (keyof typeof W)[]).map(k => [k, round(W[k] * (mult[k as TermKey] ?? 1), 1)])) as Record<keyof typeof W, number>;
+  const changes = rows.map(r => ({ r, to: predict(r, full) })).filter(x => ORDINAL[x.to] !== x.r.engine)
+    .sort((a, b) => +b.r.reference - +a.r.reference)
+    .filter((x, i, xs) => xs.findIndex(y => y.r.gameId === x.r.gameId && y.r.seq === x.r.seq) === i)
+    .slice(0, 50)
+    .map(({ r, to }) => ({ gameId: r.gameId, seq: r.seq, turn: r.turn, labeler: r.labeler, label: ORDINAL[r.y], from: r.engine, to: ORDINAL[to] }));
+
+  return {
+    schema: 'battle-review-tuning', version: 1, createdAt: now, engineVersion, reference,
+    dataset: {
+      fingerprint: hash(rows.map(r => `${r.gameId}#${r.seq}#${r.labeler}#${r.y}#${r.weight.toFixed(3)}`).sort().join('|')).toString(36),
+      rows: rows.length, referenceRows: refRows.length, games: ds.games, decks: new Set(rows.map(r => r.deck)).size, excluded: ds.excluded,
+    },
+    labelers: ds.labelers,
+    fit: {
+      multipliers: mult, W: newW,
+      labelGaps: { best: round(full.theta[0], 1), good: round(full.theta[1], 1), inaccuracy: round(full.theta[2], 1) },
+    },
+    validation: { current, fitted, decks, reproduces },
+    gate: { ready: !reasons.length, reasons },
+    changes,
+  };
+}
+
+const round = (x: number, d: number) => Math.round(x * 10 ** d) / 10 ** d;

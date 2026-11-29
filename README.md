@@ -24,6 +24,7 @@ setting it up, along with the domain, Supabase, Google and email.
 - `docs/`: brief and round-1 notes from the agent debate on the policy.
 - `docs/rules-checklist.md`: the rulebook rules the engine relies on, with page numbers and test status.
 - `src/library.ts`, `src/components/Library.tsx`, `src/components/Stats.tsx`: game library, blind turn labeling and human-vs-engine agreement stats (stored in the browser; JSON export/import).
+- `src/engine/tuning.ts`, `src/components/Tuning.tsx`: the weight fit (Phase 5), its validation and review gate.
 - `src/engine/claudeExport.ts`, `src/components/ClaudeLabels.tsx`: the Claude labeling loop (a game exported as a revised battle log for Claude to label, and its reply read back as labels).
 
 The sample game on the home page (`src/sample/demoGame.ts`) and the test game in `src/sample/sampleLog.ts` are synthetic; `src/sample/realLog1.txt` is a real export (player names anonymised) used in tests.
@@ -73,6 +74,13 @@ A second labeler before the app is hosted. On a game's summary, open **Label wit
 Stats' **Labeler × labeler** card compares any two labelers on the turns both labeled (exact, within one step, weighted
 kappa, confusion table, biggest disagreements). Agreement between labelers is the ceiling for the engine's agreement
 with any one of them. Other players' labels arrive the same way once they export their library and you import it.
+
+## Refining the engine (Phase 5)
+Stats → **Refine the engine** fits the engine's weights to the labeled turns. It checks the fit on games and decks it
+didn't see, and downloads a proposal for review. Nothing changes the engine until a person edits `W` / `LABEL_GAPS` and
+raises `ENGINE_VERSION`. Your own labels are the trust root: other players' and Claude's count only once they agree
+with yours, and together they never outweigh you. The model, the review gate and the abuse guards are in
+`docs/engine-tuning.md`.
 
 ## Move policy
 Three agents debated the engine design (rule-based priority scorer, whole-turn evaluator, determinized

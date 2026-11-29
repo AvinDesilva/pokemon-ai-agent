@@ -62,7 +62,8 @@ export const TERM_LABEL: Record<keyof Terms, string> = {
 export interface PlanStep { text: string }
 export interface Highlight { attacker?: string; target?: string; attachTo?: string; gust?: string; benched?: string[]; evolved?: string[] }
 /** Another line the engine scored for the turn: its steps, its score and how it compares with the engine's best. */
-export interface Alternative { plan: PlanStep[]; highlight: Highlight; score: number; accuracy: number; label: Label }
+/** terms: the line's score by term (they sum to its score), so a weight fit can re-score it (tuning.ts). */
+export interface Alternative { plan: PlanStep[]; highlight: Highlight; score: number; accuracy: number; label: Label; terms: Terms }
 
 export interface TurnReview {
   turn: number;            // the user's own turn number
@@ -1091,7 +1092,7 @@ export function reviewGame(parsed: ParsedLog, snaps: Snapshot[], k: Knowledge, u
       .filter(d => (d.maxOppPrizes === undefined || oppStart.prizesLeft <= d.maxOppPrizes) && (!d.needKoLastTurn || koLastTurn));
     const shortlist = cands.map(c => ({ c, one: evalBoard(c.board, ctx0).total })).sort((x, y) => y.one - x.one).slice(0, LOOK.top);
     let best: { c?: Candidate; e: ReturnType<typeof evalDeep> } = { e: actual };
-    const scored: { c: Candidate; total: number }[] = [];
+    const scored: { c: Candidate; total: number; terms: Terms }[] = [];
     for (const { c } of shortlist) {
       const left = without(res, c.uses);
       const canPlay = (d: Disruption) => left.includes(d.card) && (!isSupporter(d.card)
@@ -1100,7 +1101,7 @@ export function reviewGame(parsed: ParsedLog, snaps: Snapshot[], k: Knowledge, u
         const cx = ctxFor(d ? [d] : [], !!c.claw);
         const e = evalDeep(c.board, cx, d?.selfShuffle ? false : holdsGust(d ? without(left, [d.card]) : left));
         const line = d ? withDisruption(c, d, oppStart, ctx0.pGust, cx.pGust) : c;
-        scored.push({ c: line, total: e.total });
+        scored.push({ c: line, total: e.total, terms: e.terms });
         if (e.total > best.e.total) best = { c: line, e };
       }
     }
@@ -1142,7 +1143,7 @@ export function reviewGame(parsed: ParsedLog, snaps: Snapshot[], k: Knowledge, u
       const g = Math.max(0, top - x.total);
       alternatives.push({
         plan: x.c.plan.length ? x.c.plan : [{ text: 'Pass' }], highlight: x.c.hl, score: Math.round(x.total),
-        accuracy: accuracyFor(g), label: labelFor(g),
+        accuracy: accuracyFor(g), label: labelFor(g), terms: x.terms,
       });
     }
     out.push({

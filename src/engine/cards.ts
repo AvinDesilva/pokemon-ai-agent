@@ -110,6 +110,16 @@ export function idMatch(logId: string, name: string): { how: 'id' } | { how: 'nu
 export const hasId = (logId: string, name: string) => !!byId(logId, name);
 
 /** The card a name refers to: the printing the log's set id names when there is one, else the first printing in the data. */
+let moves: Set<string> | undefined;
+/** Whether any card in the data has an attack or Ability by this name (case ignored). */
+export function isMoveName(name: string): boolean {
+  if (!moves) {
+    moves = new Set();
+    for (const c of DB.cards) if (c.s === 'P') { for (const x of c.at) moves.add(x.n.toLowerCase()); for (const x of c.ab ?? []) moves.add(x.n.toLowerCase()); }
+  }
+  return moves.has(name.toLowerCase());
+}
+
 export function lookup(name: string, ids: CardIds = scope): Card | undefined {
   const key = nameKey(name);
   const id = ids[key];
