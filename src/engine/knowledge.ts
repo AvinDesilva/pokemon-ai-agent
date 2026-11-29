@@ -2,8 +2,8 @@
 // (observed damage, KO thresholds) as a fallback for cards outside the database.
 import type { ParsedLog } from './parser';
 import type { Snapshot, Mon } from './game';
-import { pokemon, canPay, type CardIds, type PokemonCard, type Attack, type TypeLetter } from './cards';
-import { energyUnits, exactCounterKO, hpBonus, retreatTools, attachedBoosts, boostDamage, type DamageBoost } from './effects';
+import { pokemon, canPay, energyType, type CardIds, type PokemonCard, type Attack, type TypeLetter } from './cards';
+import { energyUnits, exactCounterKO, hpBonus, retreatTools, attachedBoosts, boostDamage, snipeAttack, type DamageBoost, type Snipe } from './effects';
 
 export interface AttackInfo { name: string; damages: number[]; energyAtUse: number[] }
 
@@ -100,9 +100,39 @@ export function koChance(k: Knowledge, mon: Mon, dmg: number): number {
 /** attackerTaken / defenderTaken: Prize cards each side has taken so far ("for each Prize card your opponent has taken"). */
 /** turn: this turn's damage boosts from Supporters and Items (Black Belt's Training). twice: the attacker may attack twice
  *  (Festival Lead); the damage is then doubled on the same target, an approximation used for look-ahead replies. */
+/** benched: the defender is on the Bench (a snipe hits it there, without Weakness; any other attack needs it gusted up).
+ *  snipeOnly: only attacks that can hit it where it is (for a Benched defender nobody brings up).
+ *  when: the attacker's turn this is about. 'now' (its owner's current turn) or 'next' (its owner's next one): an attack
+ *  lock (Mega Brave) applies on the turn after the attack, so which turn matters. */
 export interface AttackCtx {
   defender?: Mon; myBench?: number; oppBench?: number; myBoost?: TypeLetter[]; oppBoost?: TypeLetter[]; attackerTaken?: number; defenderTaken?: number;
-  turn?: DamageBoost[]; twice?: boolean;
+  turn?: DamageBoost[]; twice?: boolean; benched?: boolean; snipeOnly?: boolean; when?: 'now' | 'next';
+}
+
+/** Is this attack locked for the turn in question ("During your next turn, this Pokémon can't use Mega Brave")? */
+export function locked(mon: Mon, attack: string, when: 'now' | 'next' = 'now'): boolean {
+  const l = mon.lock;
+  if (!l || l.pending !== (when === 'next')) return false;
+  return !l.attack || l.attack === attack;
+}
+
+/** Damage of a snipe (any one of the opponent's Pokemon) on the defender, or null when it can't hit it. */
+function snipeDamage(card: PokemonCard, s: Snipe, me: Mon, ctx: AttackCtx): number | null {
+  if (s.benchOnly && !ctx.benched) return null;
+  let count = 1;
+  if (s.per === 'own counters') count = me.damage / 10;
+  else if (s.per === 'target counters') count = (ctx.defender?.damage ?? 0) / 10;
+  else if (s.per === 'prizes taken') count = ctx.defenderTaken ?? 0;
+  else if (s.per === 'own energy') count = s.energyType ? me.energy.filter(e => energyType(e) === s.energyType).length : energyUnits(me.energy, ctx.myBoost);
+  let dmg = s.n * count;
+  if (dmg <= 0) return 0;
+  if (ctx.benched) return dmg; // no Weakness or Resistance on the Bench, and boosts count only against the Active
+  const behind = (ctx.attackerTaken ?? 0) < (ctx.defenderTaken ?? 0);
+  dmg += boostDamage([...attachedBoosts(me), ...(ctx.turn ?? [])], me, ctx.defender, behind);
+  const def = ctx.defender ? pokemon(ctx.defender.name) : undefined;
+  if (def?.w && card.ty.includes(def.w)) dmg *= 2;
+  if (def?.r && card.ty.includes(def.r[0])) dmg = Math.max(0, dmg - Math.abs(def.r[1]));
+  return dmg;
 }
 
 /** Damage used for an attack whose effect is a Knock Out (Terminal Period): large enough that koChance is 1. */
@@ -148,7 +178,7 @@ function dbDamage(card: PokemonCard, a: Attack, me: Mon, ctx: AttackCtx): number
 }
 
 /** ko: 'exact' when the attack Knocks Out by its effect (exactly N damage counters) rather than by damage. */
-export interface PlannedAttack { name: string; damage: number; cost: number; fromDb: boolean; ko?: 'exact'; text?: string }
+export interface PlannedAttack { name: string; damage: number; cost: number; fromDb: boolean; ko?: 'exact'; text?: string; snipe?: boolean }
 
 /** Best attack this Pokemon can pay for right now (database first, then attacks seen in the log). */
 export function bestAttack(k: Knowledge, mon: Mon, ctx: AttackCtx = {}): PlannedAttack | null {
@@ -156,7 +186,16 @@ export function bestAttack(k: Knowledge, mon: Mon, ctx: AttackCtx = {}): Planned
   let best: PlannedAttack | null = null;
   if (c) {
     for (const a of c.at) {
-      if (!canPay(a.c, mon.energy, ctx.myBoost)) continue;
+      if (!canPay(a.c, mon.energy, ctx.myBoost) || locked(mon, a.n, ctx.when)) continue;
+      const sn = !a.d ? snipeAttack(a.t) : null;
+      if (sn) {
+        const d = snipeDamage(c, sn, mon, ctx);
+        if (d === null || d <= 0) continue;
+        const dd = ctx.twice ? d * 2 : d;
+        if (!best || dd > best.damage) best = { name: a.n, damage: dd, cost: a.c.length, fromDb: true, text: a.t, snipe: true };
+        continue;
+      }
+      if (ctx.snipeOnly) continue;
       const exact = exactCounterKO(a.t);
       if (exact && ctx.defender && ctx.defender.damage === exact.n * 10) {
         if (!best || KO_DAMAGE > best.damage) best = { name: a.n, damage: KO_DAMAGE, cost: a.c.length, fromDb: true, ko: 'exact', text: a.t };

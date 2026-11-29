@@ -24,12 +24,80 @@ export function abilitiesOn(name: string, stadium: Stadium): boolean {
 
 export const abilities = (m: Mon, stadium: Stadium) => (abilitiesOn(m.name, stadium) ? pokemon(m.name)?.ab ?? [] : []);
 
-/** "Attach a Basic X Energy card from your hand/discard pile to this Pokemon / 1 of your Pokemon" (Teal Dance, Ripening Charge). */
-export function accelAbility(name: string): { type: TypeLetter; from: 'hand' | 'discard'; self: boolean; times: number; ability: string } | null {
+export interface AccelAbility {
+  type: TypeLetter; from: 'hand' | 'discard'; self: boolean; times: number; ability: string;
+  /** "1 of your Psychic Pokémon": only Pokemon of this type can take the Energy. */
+  targetType?: TypeLetter;
+  /** "1 of your Benched Pokémon": only a Benched Pokemon can take it. */
+  benchOnly?: boolean;
+  /** Damage counters put on the Pokemon that took the Energy, each time (Psychic Embrace: 2). */
+  counters: number;
+}
+
+/**
+ * "Attach a Basic X Energy card from your hand/discard pile to this Pokemon / 1 of your [Psychic | Benched] Pokemon"
+ * (Teal Dance, Ripening Charge, Psychic Embrace).
+ */
+export function accelAbility(name: string): AccelAbility | null {
   for (const a of pokemon(name)?.ab ?? []) {
-    const m = a.t.match(/attach (?:a|up to \d+) Basic (\w+) Energy cards? from your (hand|discard pile) to (this Pok[eé]mon|1 of your Pok[eé]mon)/i);
-    if (m) return { type: energyType(`Basic ${m[1]} Energy`), from: m[2].startsWith('hand') ? 'hand' : 'discard', self: m[3].startsWith('this'), times: /as often as you like/i.test(a.t) ? 3 : 1, ability: a.n };
+    const m = a.t.match(/attach (?:a|up to \d+) Basic (\w+) Energy cards? from your (hand|discard pile) to (this Pok[eé]mon|1 of your (?:(\w+) )?Pok[eé]mon)/i);
+    if (!m) continue;
+    const word = m[4]?.toLowerCase();
+    if (word && word !== 'benched' && !TYPE_LETTER[word]) continue; // a condition this doesn't model
+    const counters = a.t.match(/put (\d+) damage counters? on that Pok[eé]mon/i);
+    return {
+      type: energyType(`Basic ${m[1]} Energy`), from: m[2].startsWith('hand') ? 'hand' : 'discard', self: m[3].startsWith('this'),
+      times: /as often as you like/i.test(a.t) ? 3 : 1, ability: a.n,
+      targetType: word && word !== 'benched' ? TYPE_LETTER[word] : undefined, benchOnly: word === 'benched',
+      counters: counters ? +counters[1] : 0,
+    };
   }
+  return null;
+}
+
+/** Can `target` take Energy from this Ability (its type, and the Bench if the Ability says so)? */
+export function accelFits(ab: AccelAbility, target: Mon, onBench: boolean): boolean {
+  if (ab.benchOnly && !onBench) return false;
+  return !ab.targetType || !!pokemon(target.name)?.ty.includes(ab.targetType);
+}
+
+/**
+ * "When you play this Pokémon from your hand to evolve 1 of your Pokémon during your turn, you may search your deck for
+ * up to 3 Basic Fire Energy cards and attach them to your Pokémon in any way you like" (Infernal Reign).
+ */
+export function onEvolveAttach(name: string): DeckAttach | null {
+  const a = pokemon(name)?.ab?.find(x => /^When you play this Pok[eé]mon from your hand to evolve/i.test(x.t));
+  return a ? deckAttach(name, a.n) : null;
+}
+
+/**
+ * "During your next turn, this Pokémon can't use <attack> / can't use attacks / can't attack" (Mega Brave, Eon Blade).
+ * `attack` names the one attack it locks; without it, every attack is locked.
+ */
+export function attackLock(text: string | undefined): { attack?: string } | null {
+  const m = text?.match(/During your next turn, this Pok[eé]mon can.t (?:use (.+?)|attack)\./i);
+  if (!m) return null;
+  return m[1] && !/^attacks$/i.test(m[1]) ? { attack: m[1] } : {};
+}
+
+/**
+ * Attacks that hit any one of the opponent's Pokemon, the Bench included, with no damage printed in the corner (Roaring
+ * Scream, Cruel Arrow): "This attack does 20 damage to 1 of your opponent's Pokémon for each damage counter on this
+ * Pokémon." No Weakness or Resistance on the Bench. Null for wordings this doesn't model (conditions, coin flips).
+ */
+export interface Snipe { n: number; benchOnly: boolean; per?: 'own counters' | 'target counters' | 'own energy' | 'prizes taken'; energyType?: TypeLetter }
+export function snipeAttack(text: string | undefined): Snipe | null {
+  if (!text || /^flip/i.test(text)) return null;
+  const m = text.match(/this attack does (\d+) damage to 1 of your opponent's (Benched )?Pok[eé]mon(?: for each ([^.(]+?))?\s*(?:\.|\()/i);
+  if (!m) return null;
+  const base = { n: +m[1], benchOnly: !!m[2] };
+  const each = m[3]?.toLowerCase();
+  if (!each) return base;
+  if (/^damage counter on this pok/.test(each)) return { ...base, per: 'own counters' };
+  if (/^damage counter on that pok/.test(each)) return { ...base, per: 'target counters' };
+  if (/^prize cards? your opponent has taken/.test(each)) return { ...base, per: 'prizes taken' };
+  const e = each.match(/^(?:(\w+) )?energy attached to this pok/);
+  if (e && (!e[1] || TYPE_LETTER[e[1]])) return { ...base, per: 'own energy', energyType: e[1] ? TYPE_LETTER[e[1]] : undefined };
   return null;
 }
 

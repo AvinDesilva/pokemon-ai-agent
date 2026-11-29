@@ -68,5 +68,7 @@ are then re-ranked by a short look-ahead: the opponent's best reply, the user's 
 exposed that attacker is afterwards. Turns where the user did something the engine can't simulate, and it found
 nothing better, are marked Unrated instead of Best. Card effects the engine simulates from card text live in
 `src/engine/effects.ts`: Tools and Special Energy that change HP, damage or Retreat Cost (for both players), damage-boost
-Supporters and Items, Crispin, return-to-hand attacks and Festival Lead among them. The header of `src/engine/policy.ts`
+Supporters and Items, Crispin, return-to-hand attacks and Festival Lead among them, along with attacks that can't be used two
+turns running (Mega Brave), snipe attacks that reach the Bench (Roaring Scream), Psychic Embrace and Infernal Reign. A
+Prize card taken during a turn isn't counted as playable earlier in it. The header of `src/engine/policy.ts`
 lists what isn't simulated yet. See `docs/`.

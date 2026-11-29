@@ -65,5 +65,7 @@ it('critiques the Kaleidowaltz game (realLog1)', () => {
   // The hand kept after two mulligans is never listed, but Judge later reveals Boss's Orders was in it.
   expect(t4.inferred).toContain("Boss's Orders");
   expect(t4.resources).toContain("Boss's Orders");
-  expect(t4.notes.join(' ')).toMatch(/Special Red Card/);
+  // Special Red Card came from a Prize card this turn's attack took, after the attack: it couldn't have been played.
+  expect(t4.resources).not.toContain('Special Red Card');
+  expect(t4.notes.join(' ')).not.toMatch(/Special Red Card/);
 });
