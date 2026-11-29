@@ -21,9 +21,11 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
+      # Pinned to the CLI version supabase/config.toml is written for: v3 refuses its [inbucket] section. Raise it
+      # together with a config.toml update.
       - uses: supabase/setup-cli@v1
         with:
-          version: latest
+          version: 2.84.2
       - name: Start the local database with every migration
         run: supabase db start
       - name: Check the access rules
