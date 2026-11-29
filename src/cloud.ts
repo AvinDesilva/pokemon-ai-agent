@@ -7,6 +7,7 @@ import { fromGameRow, fromLabelRow, toGameRow, toLabelRow, type Changes, type Ga
 import { CONSENT_VERSION, type PoolShare, type PoolStatus, type Shareable } from './share';
 import type { AdminGoldGame, CalibrationAnswer, GoldGame, GoldLabel, TierRow } from './calibration';
 import type { Tier } from './engine/pool';
+import type { QueueDetail, QueueGame, QueueLabel } from './queue';
 
 export { changes, isEmpty } from './sync';
 
@@ -216,6 +217,57 @@ export async function deleteGoldGame(c: SupabaseClient, id: string): Promise<str
   if (!error) return null;
   if (error.code === '23503') return 'Players have answered this gold game, so it can\'t be deleted (their answers would go with it). Retire it instead.';
   return `Couldn't delete the gold game: ${error.message}`;
+}
+
+// ---------- The admins' queue (docs/training-pool-plan.md, part 5) ----------
+
+type QueueRow = {
+  id: string; user_id: string; status: PoolStatus; reason: string | null; decided_by: 'job' | 'admin'; checked_version: number | null;
+  checked_at: string | null; created_at: string; check_deck: string | null; check_turns: number | null; check_unrated: number | null;
+};
+
+/** Every shared game, without its log or labels. Row-level security returns them all to an admin only. */
+export async function loadPoolQueue(c: SupabaseClient): Promise<QueueGame[] | { error: string }> {
+  try {
+    const rows = await all<QueueRow>(c, 'pool_games', ['created_at', 'id'],
+      'id,user_id,status,reason,decided_by,checked_version,checked_at,created_at,check_deck,check_turns,check_unrated');
+    return rows.map(r => ({
+      id: r.id, userId: r.user_id, status: r.status, reason: r.reason, decidedBy: r.decided_by, checkedVersion: r.checked_version,
+      checkedAt: r.checked_at, createdAt: r.created_at, deck: r.check_deck, turns: r.check_turns, unrated: r.check_unrated,
+    }));
+  } catch (e) {
+    return { error: `Couldn't load the shared games: ${errText(e)}` };
+  }
+}
+
+/** One shared game's anonymised log, deck list and labels. */
+export async function loadPoolGame(c: SupabaseClient, id: string): Promise<QueueDetail | { error: string } | null> {
+  try {
+    const { data, error } = await c.from('pool_games').select('log,deck').eq('id', id).maybeSingle();
+    if (error) throw new Error(error.message);
+    if (!data) return null;
+    const rows = await all<{ seq: number; turn: number; kind: 'person' | 'ai'; model: string; label: QueueLabel['label']; confidence: 1 | 2 | 3; better_line: string | null; at: string }>(
+      c, 'pool_labels', ['seq', 'kind', 'model'], 'seq,turn,kind,model,label,confidence,better_line,at', ['pool_game_id', id]);
+    return {
+      log: data.log as string, deck: (data.deck as string) ?? '',
+      labels: rows.map(r => ({ seq: r.seq, turn: r.turn, kind: r.kind, model: r.model, label: r.label, confidence: r.confidence, betterLine: r.better_line, at: r.at })),
+    };
+  } catch (e) {
+    return { error: `Couldn't load this shared game: ${errText(e)}` };
+  }
+}
+
+/**
+ * Sets a shared game's status and the reason its sharer sees. The database then marks it as the admin's decision, which
+ * the checker job leaves alone; 'pending' (reason cleared) hands it back to the job. Only if the game still has the
+ * status the admin was looking at, so a decision the job made meanwhile isn't overwritten unseen.
+ */
+export async function setPoolStatus(c: SupabaseClient, id: string, from: PoolStatus, to: PoolStatus, reason: string | null): Promise<string | null> {
+  const { data, error } = await c.from('pool_games').update({ status: to, reason: to === 'pending' ? null : reason?.trim() || null })
+    .eq('id', id).eq('status', from).select('id');
+  if (error) return `Couldn't change the game: ${error.message}`;
+  if (!data?.length) return 'This game changed (or was withdrawn) since the page loaded. Reload to see it as it is now.';
+  return null;
 }
 
 /** Emails a sign-in link that opens this page signed in. Returns an error message, or null. */

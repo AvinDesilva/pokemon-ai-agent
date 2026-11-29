@@ -7,6 +7,7 @@
 //   /signin               sign in
 //   /calibrate            label gold games blind (signed in)   /calibrate/<id>     one gold game
 //   /admin                the gold set (admins)                /admin/gold/<id>    label one gold game
+//   /admin/pool           the shared games queue (admins)      /admin/pool/<id>    one shared game, to decide
 // Opened from disk (the single-file build, `npm run build:single`), there's no server to answer these paths, so the
 // page keeps them after a # instead: index.html#/about (and index.html#/about#legal for a section).
 import { useEffect, useState } from 'react';
@@ -14,19 +15,21 @@ import { useEffect, useState } from 'react';
 export type Route =
   | { name: 'home' } | { name: 'battlelogs' } | { name: 'stats' } | { name: 'reviewer' }
   | { name: 'game'; id: string } | { name: 'about' } | { name: 'signin' }
-  | { name: 'calibrate'; id?: string } | { name: 'admin'; id?: string } | { name: 'notfound'; path: string };
+  | { name: 'calibrate'; id?: string } | { name: 'admin'; id?: string } | { name: 'pool'; id?: string } | { name: 'notfound'; path: string };
 
 /** The section of the site a route belongs to, for the menu. */
 export type Section = 'home' | 'battlelogs' | 'reviewer' | 'calibrate' | 'admin' | 'about';
 
 export const PATHS = {
   home: '/home', battlelogs: '/battlelogs', stats: '/battlelogs/stats', reviewer: '/reviewer', about: '/about', signin: '/signin',
-  calibrate: '/calibrate', admin: '/admin',
+  calibrate: '/calibrate', admin: '/admin', pool: '/admin/pool',
 } as const;
 export const gamePath = (id: string) => `${PATHS.reviewer}/${encodeURIComponent(id)}`;
 /** A gold game on the calibration page, and on the admin page (where the admin labels it). */
 export const calibratePath = (id: string) => `${PATHS.calibrate}/${encodeURIComponent(id)}`;
 export const goldPath = (id: string) => `${PATHS.admin}/gold/${encodeURIComponent(id)}`;
+/** A shared game in the admins' queue. */
+export const poolPath = (id: string) => `${PATHS.pool}/${encodeURIComponent(id)}`;
 /** The About page's section on privacy and the licences the card data and the font ship with. */
 export const LEGAL_PATH = `${PATHS.about}#legal`;
 
@@ -41,9 +44,10 @@ export function parseRoute(pathname: string): Route {
   if (p === PATHS.signin) return { name: 'signin' };
   if (p === PATHS.calibrate) return { name: 'calibrate' };
   if (p === PATHS.admin) return { name: 'admin' };
+  if (p === PATHS.pool) return { name: 'pool' };
   // A hand-edited or cut-off link can hold a broken % escape, which decoding would throw on.
   const id = (re: RegExp) => { const m = p.match(re); if (!m) return undefined; try { return decodeURIComponent(m[1]); } catch { return null; } };
-  for (const [re, name] of [[/^\/reviewer\/([^/]+)$/, 'game'], [/^\/calibrate\/([^/]+)$/, 'calibrate'], [/^\/admin\/gold\/([^/]+)$/, 'admin']] as const) {
+  for (const [re, name] of [[/^\/reviewer\/([^/]+)$/, 'game'], [/^\/calibrate\/([^/]+)$/, 'calibrate'], [/^\/admin\/gold\/([^/]+)$/, 'admin'], [/^\/admin\/pool\/([^/]+)$/, 'pool']] as const) {
     const x = id(re);
     if (x === null) return { name: 'notfound', path: p };
     if (x !== undefined) return { name, id: x };
@@ -57,7 +61,7 @@ export function sectionOf(r: Route): Section | undefined {
   if (r.name === 'reviewer' || r.name === 'game') return 'reviewer';
   if (r.name === 'about') return 'about';
   if (r.name === 'calibrate') return 'calibrate';
-  if (r.name === 'admin') return 'admin';
+  if (r.name === 'admin' || r.name === 'pool') return 'admin';
   return undefined;
 }
 
@@ -69,6 +73,7 @@ export function pathOf(r: Route): string {
     case 'stats': return PATHS.stats;
     case 'calibrate': return r.id ? calibratePath(r.id) : PATHS.calibrate;
     case 'admin': return r.id ? goldPath(r.id) : PATHS.admin;
+    case 'pool': return r.id ? poolPath(r.id) : PATHS.pool;
     default: return PATHS[r.name];
   }
 }

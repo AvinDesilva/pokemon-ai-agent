@@ -1,5 +1,5 @@
 import { it, expect } from 'vitest';
-import { parseRoute, pathOf, sectionOf, gamePath } from '../../router';
+import { parseRoute, pathOf, sectionOf, gamePath, poolPath } from '../../router';
 
 it('reads each page from its address, ignoring trailing slashes', () => {
   expect(parseRoute('/')).toEqual({ name: 'home' });
@@ -33,6 +33,10 @@ it('reads the calibration and admin pages, and their gold games', async () => {
   expect(parseRoute('/admin')).toEqual({ name: 'admin' });
   expect(parseRoute('/admin/gold/abc/')).toEqual({ name: 'admin', id: 'abc' });
   expect(parseRoute('/admin/abc')).toEqual({ name: 'notfound', path: '/admin/abc' });
+  expect(parseRoute('/admin/pool')).toEqual({ name: 'pool' });
+  expect(parseRoute('/admin/pool/abc/')).toEqual({ name: 'pool', id: 'abc' });
+  expect(pathOf(parseRoute(poolPath('x')))).toBe('/admin/pool/x');
+  expect(sectionOf(parseRoute('/admin/pool'))).toBe('admin');
   expect(parseRoute('/calibrate/%E0%A4')).toEqual({ name: 'notfound', path: '/calibrate/%E0%A4' });
   expect(pathOf(parseRoute(calibratePath('a b')))).toBe('/calibrate/a%20b');
   expect(pathOf(parseRoute(goldPath('x')))).toBe('/admin/gold/x');

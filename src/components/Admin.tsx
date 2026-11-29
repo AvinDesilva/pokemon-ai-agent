@@ -1,6 +1,6 @@
 // /admin (docs/training-pool-plan.md, parts 3 and 5): for the site's admins. Part 3 is the gold set: the admin adds
 // games from their own battle logs (anonymised), labels each one blind at /admin/gold/<id>, writes a note, and retires
-// games. The review queue and the pool fit (part 5) come later. Row-level security is the real gate: for anyone
+// games. The queue of shared games is /admin/pool (PoolQueue.tsx); the pool fit (part 5) comes later. Row-level security is the real gate: for anyone
 // else, the database returns nothing and refuses every change.
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import type { SupabaseClient } from '@supabase/supabase-js';
@@ -15,6 +15,7 @@ import { GameScreen } from './Game';
 import { RotomSays } from './Rotom';
 import { SiteBar } from './SiteNav';
 import { GoldTitle } from './Calibrate';
+import { AdminTabs } from './PoolQueue';
 
 type Data = { uid: string; games: AdminGoldGame[]; labels: GoldLabel[] } | { uid: string; error: string };
 
@@ -101,6 +102,7 @@ export function AdminPage({ c, userId, admin, id, games, labels, labeler, librar
   const done = progress(active, goldLabels.map(l => ({ ...l, kind: 'person' as const, model: '' })));
   return shell(
     <>
+      <AdminTabs on="gold" />
       <RotomSays mood="inspired" title={<h1 className="page-title">The gold set</h1>}>
         <p>Players calibrate by labeling these games blind, and their labels are compared with yours to set their tier.
           Aim for about {GOLD_TARGET.games} games and {GOLD_TARGET.turns} or more of your labeled turns.</p>

@@ -65,7 +65,7 @@ const ITEMS: { section: Section; path: string; label: string; hint: string; who?
   { section: 'battlelogs', path: PATHS.battlelogs, label: 'Battle logs', hint: 'Your saved games' },
   { section: 'reviewer', path: PATHS.reviewer, label: 'Reviewer', hint: 'Go through a game' },
   { section: 'calibrate', path: PATHS.calibrate, label: 'Calibrate', hint: 'Rate gold games blind', who: 'signedIn' },
-  { section: 'admin', path: PATHS.admin, label: 'Admin', hint: 'The gold set', who: 'admin' },
+  { section: 'admin', path: PATHS.admin, label: 'Admin', hint: 'The gold set and shared games', who: 'admin' },
   { section: 'about', path: PATHS.about, label: 'About', hint: 'How the reviewer decides' },
 ];
 
