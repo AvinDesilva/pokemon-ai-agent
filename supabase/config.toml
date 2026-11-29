@@ -219,7 +219,8 @@ otp_expiry = 3600
 
 # Sign-in emails go out through Amazon SES (us-east-1), set up in the dashboard on 2026-11-28. The SMTP username and
 # password are never committed: `supabase config push` reads them from SUPABASE_AUTH_EMAIL_SMTP_USER and
-# SUPABASE_AUTH_EMAIL_SMTP_PASS, so set both first (with the Google secret), or the push would overwrite the live ones.
+# SUPABASE_AUTH_EMAIL_SMTP_PASS. Push with scripts/supabase-config-push.sh, which refuses to run unless both (and the
+# Google secret) are set; without them the push would overwrite the live values.
 [auth.email.smtp]
 enabled = true
 host = "email-smtp.us-east-1.amazonaws.com"
@@ -306,8 +307,8 @@ max_frequency = "5s"
 # `discord`, `facebook`, `github`, `gitlab`, `google`, `keycloak`, `linkedin_oidc`, `notion`, `twitch`,
 # `twitter`, `x`, `slack`, `spotify`, `workos`, `zoom`.
 # Google sign-in, switched on in the dashboard on 2026-11-28. The client ID is public (it's in every Google sign-in
-# address); the secret is never committed: `supabase config push` reads it from SUPABASE_AUTH_EXTERNAL_GOOGLE_SECRET,
-# so set that first, or the push would overwrite the live secret.
+# address); the secret is never committed: `supabase config push` reads it from SUPABASE_AUTH_EXTERNAL_GOOGLE_SECRET.
+# Push with scripts/supabase-config-push.sh, which checks it's set; otherwise the push would overwrite the live secret.
 [auth.external.google]
 enabled = true
 client_id = "496676419024-a4ous1c1no29jnfvc3igjdde9788thav.apps.googleusercontent.com"

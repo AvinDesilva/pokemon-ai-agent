@@ -143,15 +143,20 @@ Sign-in sends people back to `site_url` or to an address in `additional_redirect
    ```
 
    The localhost entries keep `npm run dev` able to sign in. `www` isn't listed because it redirects to the root.
-2. Push it to the Supabase project. The push also sends the Google provider settings, and
-   `secret = "env(SUPABASE_AUTH_EXTERNAL_GOOGLE_SECRET)"` reads the secret from your shell. Set it first, or the push
-   could blank the live secret. The secret is on the OAuth client's page in Google Cloud.
+2. Push it to the Supabase project. The push sends the whole auth config, including two secrets it reads from your
+   shell: the Google client secret, and the SES SMTP username and password from step 7 (the repo already has the SES
+   settings). Push with [scripts/supabase-config-push.sh](../scripts/supabase-config-push.sh), which refuses to run
+   unless all three are set. A plain `supabase config push` without them would overwrite the live values and break
+   Google sign-in or the sign-in emails.
 
    ```sh
-   export SUPABASE_AUTH_EXTERNAL_GOOGLE_SECRET='GOCSPX-...'
-   supabase config push
+   export SUPABASE_AUTH_EXTERNAL_GOOGLE_SECRET='GOCSPX-...'   # the OAuth client's page in Google Cloud
+   export SUPABASE_AUTH_EMAIL_SMTP_USER='AKIA...'            # SES SMTP credentials .csv (step 7c)
+   export SUPABASE_AUTH_EMAIL_SMTP_PASS='...'
+   scripts/supabase-config-push.sh
    ```
 
+   Setting up from scratch, with no SES yet? Do step 7 first, so you have the SMTP credentials before this push.
 3. **Read the diff before you confirm.** It should change only `site_url` and `additional_redirect_urls`. If it shows
    anything else (the Google secret, MFA, email settings), answer no and find out why first.
 
@@ -194,7 +199,8 @@ pick one before you share the site.
 
 ### 7a. Verify your domain in SES
 
-1. Open **Amazon SES**. Pick a region (for example `us-east-1`). The SMTP address below depends on it.
+1. Open **Amazon SES** in **US East (N. Virginia) `us-east-1`**, the region `supabase/config.toml` sends through.
+   Identities and SMTP credentials only work in the region they were made in.
 2. **Configuration → Identities → Create identity → Domain** → `rotomreview.app`.
 3. Leave **Easy DKIM** on, with RSA 2048. Create it. SES lists **three CNAME records**.
 4. Add all three to the Route 53 hosted zone. If SES offers **Publish DNS records to Route 53**, use it; otherwise
@@ -258,13 +264,14 @@ address, but not for other players.
    sender_name = "Battle Review"
    ```
 
-   Then set the two variables in your shell before any future `supabase config push`, along with the Google secret:
+   From now on, push config only with the script, with the two SMTP variables and the Google secret exported (as in
+   step 4). It refuses to push if any of them is missing:
 
    ```sh
    export SUPABASE_AUTH_EXTERNAL_GOOGLE_SECRET='GOCSPX-...'
    export SUPABASE_AUTH_EMAIL_SMTP_USER='AKIA...'
    export SUPABASE_AUTH_EMAIL_SMTP_PASS='...'
-   supabase config push
+   scripts/supabase-config-push.sh
    ```
 
    Check the diff each time.
