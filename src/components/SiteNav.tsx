@@ -1,9 +1,10 @@
-// The site's menu (a hamburger button in every top bar that opens a side bar of the site's pages) and footer.
+// The site's menu (a hamburger button in every top bar that opens a side bar of the site's pages), footer, and the
+// privacy and licences section the footer and the menu link to (at the end of the About page).
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
-import { PATHS, linkProps, type Section } from '../router';
+import { LEGAL_PATH, PATHS, linkProps, type Section } from '../router';
 import FONT_LICENSE from '../assets/fonts/pmd/license.txt?raw';
 import FONT_README from '../assets/fonts/pmd/readme.txt?raw';
-// The MIT notice has to ship with the card data, so every page's footer carries it.
+// The MIT notice has to ship with the card data, so the About page's legal section carries it.
 import TCGDEX_LICENSE from '../data/LICENSE-tcgdex.txt?raw';
 import { RotomSays } from './Rotom';
 
@@ -112,14 +113,15 @@ function SideMenu({ open, onClose, current }: { open: boolean; onClose: () => vo
             </li>
           ))}
         </ul>
+        <a className="side-legal small" {...linkProps(LEGAL_PATH, onClose)}>Privacy and licences</a>
       </nav>
     </dialog>
   );
 }
 
 /**
- * Every page's footer: a note about the page (optional), where games are kept, the privacy policy, and the licences the
- * card data and the font ship with.
+ * A page's footer: a note about the page (optional), where games are kept, and links to the privacy policy and to the
+ * licences (the About page's legal section). One short line, so it doesn't crowd the end of a page.
  */
 export function SiteFooter({ note, signedIn }: { note?: ReactNode; signedIn: boolean }) {
   return (
@@ -128,6 +130,20 @@ export function SiteFooter({ note, signedIn }: { note?: ReactNode; signedIn: boo
       <p>
         {signedIn ? 'Games you review are saved to your account, where only you can see them.' : 'Everything runs in your browser. Nothing is uploaded.'}
         {' '}<a href={`${import.meta.env.BASE_URL}privacy.html`}>Privacy policy</a>
+        {' · '}<a {...linkProps(LEGAL_PATH)}>Licences</a>
+      </p>
+    </footer>
+  );
+}
+
+/** The About page's last section: the privacy policy, and the licences the card data and the font ship with. */
+export function LegalSection() {
+  return (
+    <section id="legal" className="legal">
+      <h2 className="section-title">Privacy and licences</h2>
+      <p>
+        Signed out, everything runs in your browser and nothing is uploaded. Signed in, the games you review are saved to
+        your account, where only you can see them. The <a href={`${import.meta.env.BASE_URL}privacy.html`}>privacy policy</a> has the details.
       </p>
       <details className="licence">
         <summary>Card data: TCGdex, MIT License</summary>
@@ -139,6 +155,6 @@ export function SiteFooter({ note, signedIn }: { note?: ReactNode; signedIn: boo
         <pre>{FONT_README}</pre>
         <pre>{FONT_LICENSE}</pre>
       </details>
-    </footer>
+    </section>
   );
 }

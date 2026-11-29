@@ -1,7 +1,7 @@
 // The guided review of a game: Summary, Key turns, one page per half-turn, then the full replay (in App.tsx).
 // Layout: one centred column, big headings, a short lede, tables with hairline rows, and a fixed bar at the bottom
 // to move between pages.
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { Analysis } from '../engine/analyze';
 import { ENGINE_VERSION, type Label, type TurnReview, type Highlight } from '../engine/policy';
 import type { Luck, WinPoint, HalfTurn, KeyTurnItem } from '../engine/summary';
@@ -14,7 +14,7 @@ import { RotomSays, type Mood } from './Rotom';
 const pct = (p: number) => `${Math.round(100 * p)}%`;
 
 /** When a turn's page shows the board beside the lines: the same test as the turn page's two-column rules in index.css. */
-const TWO_COLUMNS = '(min-width: 600px) and (min-height: 540px) and (min-aspect-ratio: 1/1), (horizontal-viewport-segments: 2)';
+const TWO_COLUMNS = '(min-width: 800px) and (min-height: 460px) and (min-aspect-ratio: 1/1), (horizontal-viewport-segments: 2)';
 /** What a turn's page can hold the reader's place by, in reading order. */
 const PLACES = '.turn-head, .label-card, .compare, .section-title, .rotom, .lines tbody tr, .notes, .turn-board';
 
@@ -53,6 +53,46 @@ function useKeepPlace(page: React.RefObject<HTMLElement | null>) {
       watch(false); clearTimeout(frozen);
     };
   }, [page]);
+}
+
+/**
+ * Fits the pinned board between the bars (the .fitted rules in index.css). In two columns it measures what the mat and its
+ * step controls need besides the cards, and gives the cards the rest as --card-room: the height for one player's bench
+ * row and Active row together. CSS keeps each card between a readable floor and its natural height. It measures again
+ * after every render (a step can change what's on the board) and whenever the board or the window resizes: folding,
+ * unfolding, or Safari's toolbar showing and hiding. In one column the board isn't pinned, so its cards keep their natural shape.
+ */
+function useFitBoard(board: React.RefObject<HTMLElement | null>) {
+  const fit = useCallback(() => {
+    const el = board.current;
+    if (!el) return;
+    const on = typeof matchMedia === 'function' && matchMedia(TWO_COLUMNS).matches;
+    el.classList.toggle('fitted', on);
+    const mat = el.querySelector<HTMLElement>(':scope > .mat');
+    const style = getComputedStyle(el);
+    const max = parseFloat(style.maxHeight);
+    if (!on || !mat || !Number.isFinite(max)) { el.style.removeProperty('--card-room'); return; }
+    const h = (e: Element | null) => (e ? e.getBoundingClientRect().height : 0);
+    const cards = [...mat.querySelectorAll('.bench, .active-row')].reduce((sum, r) => sum + h(r), 0);
+    const controls = el.querySelector(':scope > .controls');
+    const rest = h(mat) - cards + (controls ? h(controls) + (parseFloat(style.rowGap) || 0) : 0);
+    const room = `${Math.floor((max - rest) / 2)}px`;
+    // Setting the same value again would only start another round of resizing.
+    if (el.style.getPropertyValue('--card-room') !== room) el.style.setProperty('--card-room', room);
+  }, [board]);
+  useLayoutEffect(fit);
+  useEffect(() => {
+    const el = board.current;
+    const watch = el && typeof ResizeObserver === 'function' ? new ResizeObserver(fit) : undefined;
+    if (el) watch?.observe(el);
+    window.addEventListener('resize', fit);
+    window.visualViewport?.addEventListener('resize', fit);
+    return () => {
+      watch?.disconnect();
+      window.removeEventListener('resize', fit);
+      window.visualViewport?.removeEventListener('resize', fit);
+    };
+  }, [board, fit]);
 }
 
 /** "After your turn 3" / "After their turn 2" / "Start of the game" / "Final". */
@@ -302,6 +342,7 @@ export function TurnPage({ a, t, review, labelMode, mine, onSaveLabel, onNextUnl
   const board = useRef<HTMLDivElement>(null);
   const pageRef = useRef<HTMLElement>(null);
   useKeepPlace(pageRef);
+  useFitBoard(board);
   const go = (i: number) => { setIdx(Math.max(t.start, Math.min(t.end, i))); setView(null); };
   useEffect(() => {
     const h = (e: KeyboardEvent) => {

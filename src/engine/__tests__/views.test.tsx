@@ -94,9 +94,12 @@ it('renders the AI labeling card, for any model, without anything from the engin
   expect(html).not.toMatch(/Mistake|Inaccuracy/);
 });
 
-it('ships the TCGdex licence notice with the app', async () => {
+it('ships the TCGdex licence notice with the app, on the About page the footer links to', async () => {
   const { default: App } = await import('../../App');
-  const html = renderToString(<App />);
+  const { AboutPage } = await import('../../components/About');
+  expect(renderToString(<App />)).toContain('href="/about#legal"');
+  const html = renderToString(<AboutPage footer={null} sampleHref="/reviewer/sample" />);
+  expect(html).toContain('id="legal"');
   expect(html).toContain('Card data: TCGdex, MIT License');
   expect(html).toContain('Copyright (c) 2021 TCGdex');
 });

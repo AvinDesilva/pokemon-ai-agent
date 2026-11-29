@@ -169,7 +169,7 @@ function PasteScreen({ onAnalyze, onSave, libraryCount, initialLog, initialDeck,
  */
 function GameScreen({ a, deck, initial, onSwap, onEditDeck, labelMode, onToggleLabel, labels, onSaveLabel, message, onDismiss, footer, aiCard }: {
   a: Analysis; deck: string; initial: Start; onSwap: () => void; onEditDeck: () => void;
-  /** The site footer, given this game's note about the card data. */
+  /** The site footer, given this game's note about the card data: shown at the end of the summary. */
   footer: (note: React.ReactNode) => React.ReactNode;
   /** A note about saving (for example a label that couldn't be saved), shown under the top bar. */
   message?: string; onDismiss: () => void;
@@ -271,7 +271,8 @@ function GameScreen({ a, deck, initial, onSwap, onEditDeck, labelMode, onToggleL
           <ReviewScreen key={replayIdx.n} a={a} onEditDeck={onEditDeck} labelMode={labelMode} labels={labels} onSaveLabel={onSaveLabel} initialIdx={replayIdx.idx} />
         </section>
       )}
-      {footer(<>
+      {/* The footer ends the summary only: scrolling to the end of a turn shouldn't turn up the same notes every time. */}
+      {page.id === 'summary' && footer(<>
         Card facts come from the card database; for cards outside it, HP and attack costs are learned from this game.
         {a.parsed.unknownCount > 0 && ` ${a.parsed.unknownCount} log lines weren't understood and are shown in grey in the replay.`}
         {unknownCards.length > 0 && ` Not in the card data: ${unknownCards.map(c => c.name).join(', ')}.`}

@@ -3,10 +3,10 @@
 //   /home                 paste a log (the landing page; / goes here)
 //   /battlelogs           saved games          /battlelogs/stats   label agreement stats
 //   /reviewer             pick a game          /reviewer/<id>      one game's review (id = hashLog of its log)
-//   /about                how the reviewer decides
+//   /about                how the reviewer decides       /about#legal  its privacy and licences section
 //   /signin               sign in
 // Opened from disk (the single-file build, `npm run build:single`), there's no server to answer these paths, so the
-// page keeps them after a # instead: index.html#/about.
+// page keeps them after a # instead: index.html#/about (and index.html#/about#legal for a section).
 import { useEffect, useState } from 'react';
 
 export type Route =
@@ -18,6 +18,8 @@ export type Section = 'home' | 'battlelogs' | 'reviewer' | 'about';
 
 export const PATHS = { home: '/home', battlelogs: '/battlelogs', stats: '/battlelogs/stats', reviewer: '/reviewer', about: '/about', signin: '/signin' } as const;
 export const gamePath = (id: string) => `${PATHS.reviewer}/${encodeURIComponent(id)}`;
+/** The About page's section on privacy and the licences the card data and the font ship with. */
+export const LEGAL_PATH = `${PATHS.about}#legal`;
 
 /** The route for a path. Trailing slashes are ignored (the host adds one to some paths). */
 export function parseRoute(pathname: string): Route {
@@ -59,8 +61,10 @@ const EVENT = 'tcgr:navigate';
 /** Addresses go after a # (opened from disk, where only the file itself exists). */
 const HASH = hasWindow && window.location.protocol === 'file:';
 
-/** The path of the page showing now. */
-const currentPath = () => (HASH ? window.location.hash.replace(/^#/, '') || '/' : window.location.pathname);
+/** The path of the page showing now, without a section's #id. */
+const currentPath = () => (HASH ? window.location.hash.replace(/^#/, '').split('#')[0] || '/' : window.location.pathname);
+/** The id of the section the address points to (/about#legal), if any. */
+const sectionId = () => (HASH ? window.location.hash.replace(/^#/, '').split('#')[1] : window.location.hash.replace(/^#/, '')) ?? '';
 /** What to put in a link or the address bar for a path. */
 export const hrefOf = (path: string) => (HASH ? `#${path}` : path);
 
@@ -70,10 +74,12 @@ if (hasWindow && 'scrollRestoration' in window.history) window.history.scrollRes
 /** Set when the page changed by Back or Forward, until scrollForPage reads it. */
 let fromHistory = false;
 
-/** Go to a path. `replace` swaps the current history entry instead of adding one. */
+/** Go to a path, which can end in a section's #id. `replace` swaps the current history entry instead of adding one. */
 export function navigate(path: string, { replace = false } = {}) {
   if (!hasWindow) return;
-  if (path !== currentPath()) {
+  const [page, id] = path.split('#');
+  const samePage = page === currentPath();
+  if (!samePage || (id ?? '') !== sectionId()) {
     if (replace) window.history.replaceState(null, '', hrefOf(path));
     else {
       // Remember where the page being left was scrolled to, for coming Back to it.
@@ -82,14 +88,22 @@ export function navigate(path: string, { replace = false } = {}) {
     }
   }
   fromHistory = false;
+  // Already on the page: the page doesn't change, so go to the section here.
+  if (samePage && id) document.getElementById(id)?.scrollIntoView();
   window.dispatchEvent(new Event(EVENT));
 }
 
-/** Where a page that just appeared should scroll to: where it was left, after Back or Forward; otherwise its top. */
+/**
+ * Where a page that just appeared should scroll to: where it was left, after Back or Forward; otherwise the section the
+ * address names (less its scroll-margin-top, which clears the top bar), or the page's top.
+ */
 export function scrollForPage(): number {
-  const y = fromHistory ? Number(window.history.state?.scrollY) || 0 : 0;
+  const back = fromHistory;
   fromHistory = false;
-  return y;
+  if (back) return Number(window.history.state?.scrollY) || 0;
+  const el = sectionId() ? document.getElementById(sectionId()) : null;
+  if (!el) return 0;
+  return el.getBoundingClientRect().top + window.scrollY - (parseFloat(getComputedStyle(el).scrollMarginTop) || 0);
 }
 
 /** The current route, kept in step with the address bar (links, Back and Forward). Rendered on a server: the home page. */
