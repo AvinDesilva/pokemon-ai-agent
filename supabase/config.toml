@@ -179,7 +179,8 @@ password_requirements = ""
 
 [auth.rate_limit]
 # Number of emails that can be sent per hour. Requires auth.email.smtp to be enabled.
-email_sent = 2
+# 30 since sign-in emails moved to Amazon SES (docs/hosting-aws.md, step 7); 2 is Supabase's own sender's cap.
+email_sent = 30
 # Number of SMS messages that can be sent per hour. Requires auth.sms to be enabled.
 sms_sent = 30
 # Number of anonymous sign-ins that can be made per hour per IP address. Requires enable_anonymous_sign_ins = true.
@@ -216,15 +217,18 @@ otp_length = 8
 # Number of seconds before the email OTP expires (defaults to 1 hour).
 otp_expiry = 3600
 
-# Use a production-ready SMTP server
-# [auth.email.smtp]
-# enabled = true
-# host = "smtp.sendgrid.net"
-# port = 587
-# user = "apikey"
-# pass = "env(SENDGRID_API_KEY)"
-# admin_email = "admin@email.com"
-# sender_name = "Admin"
+# Sign-in emails go out through Amazon SES (us-east-1), set up in the dashboard on 2026-11-28. The SMTP username and
+# password are never committed: `supabase config push` reads them from SUPABASE_AUTH_EMAIL_SMTP_USER and
+# SUPABASE_AUTH_EMAIL_SMTP_PASS. Push with scripts/supabase-config-push.sh, which refuses to run unless both (and the
+# Google secret) are set; without them the push would overwrite the live values.
+[auth.email.smtp]
+enabled = true
+host = "email-smtp.us-east-1.amazonaws.com"
+port = 587
+user = "env(SUPABASE_AUTH_EMAIL_SMTP_USER)"
+pass = "env(SUPABASE_AUTH_EMAIL_SMTP_PASS)"
+admin_email = "noreply@rotomreview.app"
+sender_name = "Battle Review"
 
 # Uncomment to customize email template
 # [auth.email.template.invite]
@@ -303,8 +307,8 @@ max_frequency = "5s"
 # `discord`, `facebook`, `github`, `gitlab`, `google`, `keycloak`, `linkedin_oidc`, `notion`, `twitch`,
 # `twitter`, `x`, `slack`, `spotify`, `workos`, `zoom`.
 # Google sign-in, switched on in the dashboard on 2026-11-28. The client ID is public (it's in every Google sign-in
-# address); the secret is never committed: `supabase config push` reads it from SUPABASE_AUTH_EXTERNAL_GOOGLE_SECRET,
-# so set that first, or the push would overwrite the live secret.
+# address); the secret is never committed: `supabase config push` reads it from SUPABASE_AUTH_EXTERNAL_GOOGLE_SECRET.
+# Push with scripts/supabase-config-push.sh, which checks it's set; otherwise the push would overwrite the live secret.
 [auth.external.google]
 enabled = true
 client_id = "496676419024-a4ous1c1no29jnfvc3igjdde9788thav.apps.googleusercontent.com"

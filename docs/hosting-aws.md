@@ -143,15 +143,20 @@ Sign-in sends people back to `site_url` or to an address in `additional_redirect
    ```
 
    The localhost entries keep `npm run dev` able to sign in. `www` isn't listed because it redirects to the root.
-2. Push it to the Supabase project. The push also sends the Google provider settings, and
-   `secret = "env(SUPABASE_AUTH_EXTERNAL_GOOGLE_SECRET)"` reads the secret from your shell. Set it first, or the push
-   could blank the live secret. The secret is on the OAuth client's page in Google Cloud.
+2. Push it to the Supabase project. The push sends the whole auth config, including two secrets it reads from your
+   shell: the Google client secret, and the SES SMTP username and password from step 7 (the repo already has the SES
+   settings). Push with [scripts/supabase-config-push.sh](../scripts/supabase-config-push.sh), which refuses to run
+   unless all three are set. A plain `supabase config push` without them would overwrite the live values and break
+   Google sign-in or the sign-in emails.
 
    ```sh
-   export SUPABASE_AUTH_EXTERNAL_GOOGLE_SECRET='GOCSPX-...'
-   supabase config push
+   export SUPABASE_AUTH_EXTERNAL_GOOGLE_SECRET='GOCSPX-...'   # the OAuth client's page in Google Cloud
+   export SUPABASE_AUTH_EMAIL_SMTP_USER='AKIA...'            # SES SMTP credentials .csv (step 7c)
+   export SUPABASE_AUTH_EMAIL_SMTP_PASS='...'
+   scripts/supabase-config-push.sh
    ```
 
+   Setting up from scratch, with no SES yet? Do step 7 first, so you have the SMTP credentials before this push.
 3. **Read the diff before you confirm.** It should change only `site_url` and `additional_redirect_urls`. If it shows
    anything else (the Google secret, MFA, email settings), answer no and find out why first.
 
@@ -194,7 +199,8 @@ pick one before you share the site.
 
 ### 7a. Verify your domain in SES
 
-1. Open **Amazon SES**. Pick a region (for example `us-east-1`). The SMTP address below depends on it.
+1. Open **Amazon SES** in **US East (N. Virginia) `us-east-1`**, the region `supabase/config.toml` sends through.
+   Identities and SMTP credentials only work in the region they were made in.
 2. **Configuration → Identities → Create identity → Domain** → `rotomreview.app`.
 3. Leave **Easy DKIM** on, with RSA 2048. Create it. SES lists **three CNAME records**.
 4. Add all three to the Route 53 hosted zone. If SES offers **Publish DNS records to Route 53**, use it; otherwise
@@ -217,9 +223,14 @@ address, but not for other players.
 
 ### 7c. Create SMTP credentials
 
-1. In SES, open **SMTP settings → Create SMTP credentials**. This creates an IAM user that can only send email.
-2. Download the username and password; the password is shown only once. These are not your normal AWS access keys.
-3. Note the **SMTP endpoint**: `email-smtp.<region>.amazonaws.com`.
+1. In SES, in the same region as the domain identity (`us-east-1`), open **SMTP settings** in the left menu. It's its
+   own item. Don't use **Mail Manager**: that's a separate product for receiving mail, its endpoints
+   (`….mail-manager-smtp.amazonaws.com`) can't send these emails, and they're billed for as long as they exist.
+2. Choose **Create SMTP credentials** → **Create user**. This creates an IAM user that can only send email.
+3. Download the .csv; the password is shown only once. Use its **SMTP user name** (`AKIA…`, 20 characters) and
+   **SMTP password** (about 44 characters). A normal IAM secret access key won't work, and neither will credentials
+   made in another region: SES answers both with `535 Authentication Credentials Invalid`.
+4. The **SMTP endpoint** is `email-smtp.us-east-1.amazonaws.com`.
 
 ### 7d. Point Supabase at SES
 
@@ -229,13 +240,18 @@ address, but not for other players.
    | --- | --- |
    | Sender email | `noreply@rotomreview.app` (any address at the verified domain) |
    | Sender name | `Battle Review` |
-   | Host | `email-smtp.<region>.amazonaws.com` |
+   | Host | `email-smtp.us-east-1.amazonaws.com` |
    | Port | `587` |
    | Username / Password | the SES SMTP credentials |
 
 2. Save. Then open **Authentication → Rate Limits** and set the email limit. Custom SMTP lifts the cap of 2 per hour;
    about 30 per hour is plenty to start.
-3. Mirror it in `supabase/config.toml`, or a later `supabase config push` may turn SMTP off again:
+3. Test it: sign out on the site and request an email link once. If it fails, **Logs → Auth** in the Supabase
+   dashboard has the SMTP error (`535` means the username or password; `554 … not verified` means the SES identity
+   isn't **Verified** yet).
+4. Mirror it in `supabase/config.toml`, or a later `supabase config push` may turn SMTP off again. Both are already
+   in the repo: the `[auth.email.smtp]` block below, and `email_sent = 30` under `[auth.rate_limit]` (left at 2, a push
+   would put the cap back):
 
    ```toml
    [auth.email.smtp]
@@ -248,11 +264,19 @@ address, but not for other players.
    sender_name = "Battle Review"
    ```
 
-   Then set the two variables in your shell before any future `supabase config push`, along with the Google secret.
+   From now on, push config only with the script, with the two SMTP variables and the Google secret exported (as in
+   step 4). It refuses to push if any of them is missing:
+
+   ```sh
+   export SUPABASE_AUTH_EXTERNAL_GOOGLE_SECRET='GOCSPX-...'
+   export SUPABASE_AUTH_EMAIL_SMTP_USER='AKIA...'
+   export SUPABASE_AUTH_EMAIL_SMTP_PASS='...'
+   scripts/supabase-config-push.sh
+   ```
+
    Check the diff each time.
-4. Update [public/privacy.html](../public/privacy.html): under **Services we use**, say that sign-in emails go out
-   through Amazon SES. Until this step, the page says Supabase sends them, which is true while Supabase's own sender
-   is in use.
+5. [public/privacy.html](../public/privacy.html) says sign-in emails go out through Amazon Web Services. If you turn
+   SES off again, change that line back to Supabase.
 
 ### Or: no email sign-in
 
