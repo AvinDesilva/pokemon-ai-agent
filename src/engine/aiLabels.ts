@@ -3,7 +3,7 @@
 // hand and the engine's candidate lines, shuffled and lettered, but nothing the engine thinks of them (no labels, scores,
 // gaps, reasons or which line it picked), so the model's labels stay a fair test of the engine's.
 import type { Analysis } from './analyze';
-import type { Mon, Side } from './game';
+import { counterMoveTargetOwner, damageCountersOwner, type Mon, type Side, type Snapshot } from './game';
 import type { Alternative, TurnReview } from './policy';
 import { isUnread, RULE_WORDS, type LogEvent } from './parser';
 import { isMoveName, lookup, withCardIds } from './cards';
@@ -172,8 +172,8 @@ const LOG_WORDS = new Set<string>([
 
 /** The card names a parsed line carries in its fields (fields the parser's own patterns fix to a short list aside). */
 function eventNames(e: LogEvent): string[] {
-  // Fixed by the pattern: go first/second, a Special Condition, where a card moved to.
-  const fixed = e.kind === 'first' ? ['card', 'target'] : e.kind === 'status' || e.kind === 'moveTo' ? ['target'] : [];
+  // Fixed by the pattern: go first/second, a Special Condition, where a card moved to (or the bottom of the deck).
+  const fixed = e.kind === 'first' ? ['card', 'target'] : e.kind === 'status' || e.kind === 'moveTo' || e.kind === 'shuffleN' ? ['target'] : [];
   return [fixed.includes('card') ? undefined : e.card, fixed.includes('target') ? undefined : e.target, e.from, ...(e.cards ?? [])]
     .filter((x): x is string => !!x);
 }
@@ -206,6 +206,23 @@ export function candidateCheck(a: Analysis, gameId: string): string {
   let h = 0x811c9dc5;
   for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; }
   return h.toString(36);
+}
+
+/**
+ * A log line as the export prints it. TCG Live names the mover as both owners in a damage-counter move ("Me moved 3
+ * damage counters from Me's Munkidori to Me's Froakie", when Froakie is the opponent's), and under Risky Ruins it names
+ * the Stadium's owner as the owner of the Pokemon it damages; those lines are printed with the owner the replay used.
+ */
+export function lineText(e: LogEvent, lastTop: LogEvent | undefined, players: string[], before?: Snapshot, prev?: LogEvent): string {
+  if (e.kind === 'damageCounters' && before && e.player && e.target) {
+    const owner = damageCountersOwner(e, before, prev);
+    const n = e.count ?? 0;
+    return owner === e.targetOwner ? e.raw : `${e.player} put ${n} damage counter${n === 1 ? '' : 's'} on ${owner}'s ${e.target}.`;
+  }
+  if (e.kind !== 'moveCounters' || !e.player || !e.owner || !e.card || !e.target) return e.raw;
+  const to = counterMoveTargetOwner(e, lastTop, players) ?? e.targetOwner;
+  const n = e.count ?? 1;
+  return `${e.player} moved ${n === 1 ? 'a damage counter' : `${n} damage counters`} from ${e.owner}'s ${e.card} to ${to}'s ${e.target}.`;
 }
 
 /** The game as a revised battle log for an AI model: the prompt, then the log with a LABEL TURN block after each of the user's turns. */
@@ -246,8 +263,10 @@ export function exportForAi(a: Analysis, gameId: string): string {
         '',
       );
     };
+    let lastTop: LogEvent | undefined;
     for (const e of a.parsed.events) {
-      out.push(lineIsSafe(e, a.parsed.players, safe) ? anonymise(e.raw) : '[a line the card data could not check, left out]');
+      out.push(lineIsSafe(e, a.parsed.players, safe) ? anonymise(lineText(e, lastTop, a.parsed.players, a.snaps[e.idx], a.parsed.events[e.idx - 1])) : '[a line the card data could not check, left out]');
+      if (!e.sub && e.kind !== 'info') lastTop = e;
       const r = after.get(e.idx);
       if (r) block(r);
     }

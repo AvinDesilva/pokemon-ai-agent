@@ -82,6 +82,11 @@ const RULES: Rule[] = [
   { re: /^\d+ drawn cards?\.?$/i, make: () => ({ kind: 'info' }) },
   { re: /^(.+?) drew (\d+) cards? and played them to the Bench\.?$/i, make: m => ({ kind: 'drawManyToBench', player: m[1], count: +m[2] }) },
   { re: /^(.+?) shuffled (a|\d+) cards? into their deck\.?$/i, make: m => ({ kind: 'shuffleN', player: m[1], count: m[2] === 'a' ? 1 : +m[2] }) },
+  // Seen (2026-11-28) under Special Red Card: "- Opp shuffled their hand." then "- Opp put 13 cards on the bottom of their
+  // deck." (for the user's own hand, a bullet list of the cards follows). The second line carries the count, so it does the work.
+  { re: /^(.+?) shuffled their hand\.?$/i, make: m => ({ kind: 'info', player: m[1] }) },
+  // target 'bottom': the replay takes these from the hand only under a card that moves the hand (Special Red Card).
+  { re: /^(.+?) put (a|\d+) cards? on the bottom of their deck\.?$/i, make: m => ({ kind: 'shuffleN', player: m[1], count: m[2] === 'a' ? 1 : +m[2], target: 'bottom' }) },
   { re: /^(\d+) cards? (?:was|were) discarded from (.+?)'s (.+?)\.?$/i, make: m => ({ kind: 'discardedFromMon', count: +m[1], targetOwner: m[2], target: m[3] }) },
 
   { re: /^(.+?) drew (.+?) and played it to the (Bench|Active Spot)\.?$/i, make: m => ({ kind: 'drawToBench', player: m[1], card: m[2], spot: spotOf(m[3]) }) },

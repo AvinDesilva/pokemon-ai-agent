@@ -71,6 +71,18 @@ export function onEvolveAttach(name: string): DeckAttach | null {
 }
 
 /**
+ * "During your opponent's next turn, prevent all damage from attacks done to this Pokémon" (Chaos Crawler). Not when a
+ * coin flip decides it (Deep Submergence): the log doesn't say how the flip went in a way the replay reads.
+ * effects: it also stops the attacks' effects ("prevent all damage from and effects of attacks"), so a Knock Out by effect
+ * (Terminal Period) is stopped too.
+ */
+export function attackShield(text: string | undefined): { effects: boolean } | null {
+  if (!text || /flip a coin/i.test(text)) return null;
+  const m = text.match(/During your opponent['’]s next turn, prevent all damage (from and effects of|from) attacks done to this Pok[eé]mon/i);
+  return m ? { effects: /effects/i.test(m[1]) } : null;
+}
+
+/**
  * "During your next turn, this Pokémon can't use <attack> / can't use attacks / can't attack" (Mega Brave, Eon Blade).
  * `attack` names the one attack it locks; without it, every attack is locked. Only as a sentence of its own: a lock that
  * hangs on a condition ("Flip a coin. If tails, during your next turn ...") isn't treated as certain.
@@ -166,6 +178,13 @@ export function counterMove(name: string): { count: number; needType?: TypeLette
     return { count: +m[1], needType: need ? TYPE_LETTER[need[1].toLowerCase()] : undefined, ability: a.n };
   }
   return null;
+}
+
+/** The Energy type an Ability needs on its own Pokemon ("if this Pokémon has any Darkness Energy attached"), if any. */
+export function abilityNeedsEnergy(name: string, ability: string | undefined): TypeLetter | null {
+  const a = pokemon(name)?.ab?.find(x => x.n === ability);
+  const m = a?.t.match(/if this Pok[eé]mon has any (\w+) Energy attached/i);
+  return m ? TYPE_LETTER[m[1].toLowerCase()] ?? null : null;
 }
 
 /** "If your opponent's Active Pokemon has exactly N damage counters on it, that Pokemon is Knocked Out" (Terminal Period),
