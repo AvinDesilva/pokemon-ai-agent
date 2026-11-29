@@ -59,8 +59,8 @@ function useKeepPlace(page: React.RefObject<HTMLElement | null>) {
  * Fits the pinned board between the bars (the .fitted rules in index.css). In two columns it measures what the mat and its
  * step controls need besides the cards, and gives the cards the rest as --card-room: the height for one player's bench
  * row and Active row together. CSS keeps each card between a readable floor and its natural height. It measures again
- * after every render (a step can change what's on the board) and whenever the board or the window resizes: folding,
- * unfolding, or Safari's toolbar showing and hiding. In one column the board isn't pinned, so its cards keep their natural shape.
+ * after every render (a step can change what's on the board), whenever the board or the window resizes (folding,
+ * unfolding, or Safari's toolbar showing and hiding), and when the top bar or the page bar changes height. In one column the board isn't pinned, so its cards keep their natural shape.
  */
 function useFitBoard(board: React.RefObject<HTMLElement | null>) {
   const fit = useCallback(() => {
@@ -87,7 +87,11 @@ function useFitBoard(board: React.RefObject<HTMLElement | null>) {
     if (el) watch?.observe(el);
     window.addEventListener('resize', fit);
     window.visualViewport?.addEventListener('resize', fit);
+    // The bars publish their heights on the root's style (useBarHeight); a bar changing height changes the room.
+    const bars = typeof MutationObserver === 'function' ? new MutationObserver(fit) : undefined;
+    bars?.observe(document.documentElement, { attributes: true, attributeFilter: ['style'] });
     return () => {
+      bars?.disconnect();
       watch?.disconnect();
       window.removeEventListener('resize', fit);
       window.visualViewport?.removeEventListener('resize', fit);

@@ -506,12 +506,13 @@ select, .text-input { font-size: 13.5px; padding: 6px 10px; border-radius: 0; bo
    the board's width) and never goes below the height its stage, a two-line name and its energy need. The rest of the
    mat tightens too: the players' names move beside their counters, and the step controls come straight after the mat,
    ahead of the hand, which is the one part left to scroll to when room runs out. */
+.turn-board.fitted { gap: 6px; }
 .turn-board.fitted .mat { padding: 6px; gap: 4px; }
 .turn-board.fitted .half { padding: 3px; gap: 4px; }
 .turn-board.fitted .half-label { display: none; }
 .turn-board.fitted .counters { gap: 0; line-height: 1.15; }
 .turn-board.fitted .counters .who { display: block; max-width: 100%; color: var(--yellow); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.turn-board.fitted .midline { padding: 2px 8px; }
+.turn-board.fitted .midline { padding: 0 8px; }
 .turn-board.fitted .bench > * {
   aspect-ratio: auto;
   height: clamp(56px, calc(var(--card-room) * .44), calc((100cqw - 26px) * .28));
@@ -550,6 +551,22 @@ select, .text-input { font-size: 13.5px; padding: 6px 10px; border-radius: 0; bo
   .chip { padding: 3px 10px; }
   .pager-buttons { margin-top: 6px !important; gap: 10px; }
   .pager-buttons .btn { padding: 7px; font-size: 13.5px; }
+}
+
+/* Wide screens (a laptop, a tablet, an opened foldable): one row, Back on the left, the page strip in the middle and
+   Next on the right, instead of the strip above the two buttons. The bar is about half as tall, which leaves more
+   height for a pinned board, and the buttons sit at the edges, where thumbs hold a wide device. It comes after the
+   pager's base rules and the short-screen rules, so it wins over both. */
+@media (min-width: 800px) {
+  .pager-bar {
+    display: grid; grid-template-columns: minmax(120px, auto) minmax(0, 1fr) minmax(120px, auto); align-items: center; column-gap: 12px;
+    padding: 6px max(12px, calc(50% - 520px)) calc(6px + env(safe-area-inset-bottom));
+  }
+  .pager-bar > * { max-width: none; margin: 0; }
+  .pager-buttons { display: contents; }
+  .pager-buttons .btn { grid-row: 1; grid-column: 1; }
+  .pager-buttons .btn.primary { grid-column: 3; }
+  .pager { grid-row: 1; grid-column: 2; }
 }
 
 /* Touch targets: every control is at least 44×44 points (Apple's minimum; one CSS pixel is one point on iPhone).
