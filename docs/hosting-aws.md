@@ -217,9 +217,14 @@ address, but not for other players.
 
 ### 7c. Create SMTP credentials
 
-1. In SES, open **SMTP settings → Create SMTP credentials**. This creates an IAM user that can only send email.
-2. Download the username and password; the password is shown only once. These are not your normal AWS access keys.
-3. Note the **SMTP endpoint**: `email-smtp.<region>.amazonaws.com`.
+1. In SES, in the same region as the domain identity (`us-east-1`), open **SMTP settings** in the left menu. It's its
+   own item. Don't use **Mail Manager**: that's a separate product for receiving mail, its endpoints
+   (`….mail-manager-smtp.amazonaws.com`) can't send these emails, and they're billed for as long as they exist.
+2. Choose **Create SMTP credentials** → **Create user**. This creates an IAM user that can only send email.
+3. Download the .csv; the password is shown only once. Use its **SMTP user name** (`AKIA…`, 20 characters) and
+   **SMTP password** (about 44 characters). A normal IAM secret access key won't work, and neither will credentials
+   made in another region: SES answers both with `535 Authentication Credentials Invalid`.
+4. The **SMTP endpoint** is `email-smtp.us-east-1.amazonaws.com`.
 
 ### 7d. Point Supabase at SES
 
@@ -229,13 +234,18 @@ address, but not for other players.
    | --- | --- |
    | Sender email | `noreply@rotomreview.app` (any address at the verified domain) |
    | Sender name | `Battle Review` |
-   | Host | `email-smtp.<region>.amazonaws.com` |
+   | Host | `email-smtp.us-east-1.amazonaws.com` |
    | Port | `587` |
    | Username / Password | the SES SMTP credentials |
 
 2. Save. Then open **Authentication → Rate Limits** and set the email limit. Custom SMTP lifts the cap of 2 per hour;
    about 30 per hour is plenty to start.
-3. Mirror it in `supabase/config.toml`, or a later `supabase config push` may turn SMTP off again:
+3. Test it: sign out on the site and request an email link once. If it fails, **Logs → Auth** in the Supabase
+   dashboard has the SMTP error (`535` means the username or password; `554 … not verified` means the SES identity
+   isn't **Verified** yet).
+4. Mirror it in `supabase/config.toml`, or a later `supabase config push` may turn SMTP off again. Both are already
+   in the repo: the `[auth.email.smtp]` block below, and `email_sent = 30` under `[auth.rate_limit]` (left at 2, a push
+   would put the cap back):
 
    ```toml
    [auth.email.smtp]
@@ -248,11 +258,18 @@ address, but not for other players.
    sender_name = "Battle Review"
    ```
 
-   Then set the two variables in your shell before any future `supabase config push`, along with the Google secret.
+   Then set the two variables in your shell before any future `supabase config push`, along with the Google secret:
+
+   ```sh
+   export SUPABASE_AUTH_EXTERNAL_GOOGLE_SECRET='GOCSPX-...'
+   export SUPABASE_AUTH_EMAIL_SMTP_USER='AKIA...'
+   export SUPABASE_AUTH_EMAIL_SMTP_PASS='...'
+   supabase config push
+   ```
+
    Check the diff each time.
-4. Update [public/privacy.html](../public/privacy.html): under **Services we use**, say that sign-in emails go out
-   through Amazon SES. Until this step, the page says Supabase sends them, which is true while Supabase's own sender
-   is in use.
+5. [public/privacy.html](../public/privacy.html) says sign-in emails go out through Amazon Web Services. If you turn
+   SES off again, change that line back to Supabase.
 
 ### Or: no email sign-in
 
