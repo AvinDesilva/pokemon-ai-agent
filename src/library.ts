@@ -44,7 +44,7 @@ export interface LabelRecord {
 }
 
 export interface Store { getItem(key: string): string | null; setItem(key: string, value: string): void }
-export const KEYS = { games: 'tcgr.games', labels: 'tcgr.labels', labeler: 'tcgr.labeler', imported: 'tcgr.imported' };
+export const KEYS = { games: 'tcgr.games', labels: 'tcgr.labels', labeler: 'tcgr.labeler' };
 
 /** FNV-1a (32-bit) of the log with line endings and outer whitespace normalised. */
 export function hashLog(log: string): string {
@@ -113,14 +113,11 @@ export const loadLabels = (store: Store) => read<LabelRecord>(store, KEYS.labels
 /** The default labeler name for labels pasted back from Claude. */
 export const CLAUDE_LABELER = 'claude';
 /**
- * Labeler names that hold labels pasted in from Claude (always including the default). Picking one as your own name
- * would show those labels as yours, and the engine's view of those turns with them.
+ * Labels pasted back from Claude are saved under a name starting with "claude" (claude, claude-opus, ...), and a
+ * person's own labeler name can't start with it. So Claude's labels are told apart from people's on every device,
+ * from the labels alone: labeling as one would show Claude's labels as yours, and the engine's view with them.
  */
-export function loadImported(store: Store): string[] {
-  let names: unknown = [];
-  try { names = JSON.parse(store.getItem(KEYS.imported) ?? '[]'); } catch { /* unreadable: start again */ }
-  return [...new Set([CLAUDE_LABELER, ...(Array.isArray(names) ? names.filter((n): n is string => typeof n === 'string') : [])])];
-}
+export const isClaudeLabeler = (name: string) => /^claude/i.test(name.trim());
 
 /** Saves both lists; returns an error message if the browser refused (storage full or blocked). */
 export function saveAll(store: Store, games: GameRecord[], labels: LabelRecord[]): string | null {

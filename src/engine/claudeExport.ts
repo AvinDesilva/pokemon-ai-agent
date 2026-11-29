@@ -15,8 +15,9 @@ const LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
 export const CLAUDE_PROMPT = `You are labeling a Pokémon TCG game for Battle Review, a tool that checks a move engine against human judgment.
 Below is the battle log from Pokémon TCG Live. "${ME}" is the player whose turns you label; "${OPP}" is the opponent.
 After each of ${ME}'s turns there is a block marked ">>> LABEL TURN n" with the board and ${ME}'s hand at the start of
-that turn and some candidate lines from a search. The candidates are in no particular order and one may be what ${ME}
-actually played. Read the log lines of the turn to see what was played.
+that turn (after its draw) and some candidate lines from a search. The candidates are in no particular order, and they
+are other lines the search found: the line ${ME} actually played is never among them, so read it from the log lines of
+the turn above the block. Compare ${ME}'s line with the candidates and with any better line you can see.
 
 Rate each of ${ME}'s turns:
 - Best: no better line existed.
@@ -148,7 +149,10 @@ export function exportForClaude(a: Analysis, gameId: string): string {
     const prompt = CLAUDE_PROMPT.replace('GAME_ID', gameId).replace('CHECK_CODE', candidateCheck(a, gameId));
     const out: string[] = [prompt, '', `Game: ${gameId}`, `${ME}: ${a.userDeck || 'deck unknown'}`, `${OPP}: ${a.oppDeck || 'deck unknown'}`, '', '--- BATTLE LOG ---'];
     const block = (r: TurnReview) => {
-      const i = r.startEvent + 1;
+      // The board after the turn's own draw, where the engine's review starts (reviewGame); startEvent is the header.
+      const d = a.parsed.events[r.startEvent + 1];
+      const drew = !!d && !d.sub && d.player === a.user && (d.kind === 'draw' || d.kind === 'drawHidden');
+      const i = r.startEvent + (drew ? 2 : 1);
       const snap = a.snaps[i];
       const mine = snap?.sides[a.user];
       const inferred = (a.hidden[i] ?? []).slice(0, mine?.handUnknown ?? 0);
@@ -183,33 +187,35 @@ const isObj = (x: unknown): x is Record<string, unknown> => !!x && typeof x === 
 export interface ImportedLabel { review: TurnReview; input: LabelInput }
 export type ClaudeImport = { labels: ImportedLabel[]; skipped: string[] } | { error: string };
 
-/** The first JSON object in the text with a labels list (Claude may wrap it in a ```json fence, or show an example first). */
-function findLabels(text: string): Record<string, unknown> | undefined {
-  const fenced = [...text.matchAll(/```(?:json)?\s*([\s\S]*?)```/g)].map(m => m[1]);
-  for (const t of [...fenced, text]) {
-    for (let s = t.indexOf('{'); s >= 0; s = t.indexOf('{', s + 1)) {
-      let depth = 0; let str = false; let esc = false;
-      for (let i = s; i < t.length; i++) {
-        const c = t[i];
-        if (str) { if (esc) esc = false; else if (c === '\\') esc = true; else if (c === '"') str = false; continue; }
-        if (c === '"') str = true;
-        else if (c === '{') depth++;
-        else if (c === '}' && --depth === 0) {
-          try {
-            const v: unknown = JSON.parse(t.slice(s, i + 1));
-            if (isObj(v) && Array.isArray(v.labels)) return v;
-          } catch { /* not JSON: try the next brace */ }
-          break;
-        }
+/**
+ * The JSON object in the text holding the labels (Claude may wrap it in a ```json fence, or show an example or repeat
+ * the template first): the last one with a labels list for this game, else the last one with a labels list.
+ */
+function findLabels(text: string, gameId: string): Record<string, unknown> | undefined {
+  const found: Record<string, unknown>[] = [];
+  for (let s = text.indexOf('{'); s >= 0; s = text.indexOf('{', s + 1)) {
+    let depth = 0; let str = false; let esc = false;
+    for (let i = s; i < text.length; i++) {
+      const c = text[i];
+      if (str) { if (esc) esc = false; else if (c === '\\') esc = true; else if (c === '"') str = false; continue; }
+      if (c === '"') str = true;
+      else if (c === '{') depth++;
+      else if (c === '}' && --depth === 0) {
+        try {
+          const v: unknown = JSON.parse(text.slice(s, i + 1));
+          // Found: carry on after it, so its inner objects aren't read again.
+          if (isObj(v) && Array.isArray(v.labels)) { found.push(v); s = i; }
+        } catch { /* not JSON: try the next brace */ }
+        break;
       }
     }
   }
-  return undefined;
+  return found.filter(v => String(v.game) === gameId).pop() ?? found.pop();
 }
 
 /** Reads Claude's reply into labels for this game's turns, skipping (with a reason) entries it can't use. */
 export function parseClaudeLabels(text: string, a: Analysis, gameId: string): ClaudeImport {
-  const data = findLabels(text);
+  const data = findLabels(text, gameId);
   if (!data || !Array.isArray(data.labels)) return { error: "I couldn't find the labels in that reply. Paste Claude's whole answer, including the JSON." };
   if (data.game !== undefined && String(data.game) !== gameId) return { error: `Those labels are for another game (${String(data.game)}). Open that game, or export this one again.` };
   const byTurn = new Map(a.reviews.map(r => [r.turn, r]));

@@ -59,11 +59,13 @@ it('starts You vs the engine on your own labels, and warns off labeling under Cl
   expect(html).toContain(' 1 labeled turns');
   expect(html).toMatch(/<option value="me" selected="">/);
   const lib = (labeler: string) => renderToString(
-    <Library games={[g]} labels={[l, claude]} labeler={labeler} onLabeler={noop} importedNames={['claude']} onOpen={noop} onDelete={noop} onPlayedOn={noop}
+    <Library games={[g]} labels={[l, claude]} labeler={labeler} onLabeler={noop} onOpen={noop} onDelete={noop} onPlayedOn={noop}
       onExport={noop} onImport={noop} onStats={noop} bytes={0} />,
   );
-  expect(lib('claude')).toContain('the name Claude&#x27;s labels are saved under');
-  expect(lib('me')).not.toContain('the name Claude&#x27;s labels are saved under');
+  const warning = 'are kept for Claude&#x27;s labels';
+  expect(lib('claude')).toContain(warning);
+  expect(lib(' Claude-opus ')).toContain(warning);
+  expect(lib('me')).not.toContain(warning);
 });
 
 it('renders the Claude labeling card without anything from the engine', async () => {
@@ -71,7 +73,7 @@ it('renders the Claude labeling card without anything from the engine', async ()
   const { analyze } = await import('../analyze');
   const a = analyze(SAMPLE_LOG, '');
   if ('error' in a) throw new Error(a.error);
-  const html = renderToString(<ClaudeLabels a={a} gameId={g.id} labeler="me" existing={() => new Set()} onImport={() => undefined} onDownload={noop} />);
+  const html = renderToString(<ClaudeLabels a={a} gameId={g.id} existing={() => new Set()} onImport={() => undefined} onDownload={noop} />);
   expect(html).toContain('Copy for Claude');
   expect(html).toContain('value="claude"');
   expect(html).not.toMatch(/Mistake|Inaccuracy/);

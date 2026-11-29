@@ -63,8 +63,9 @@ export function Stats({ games, labels, labeler, onOpenTurn, onBack, footer }: {
     ['Confidence', r => ['Low', 'Medium', 'High'][r.l.confidence - 1]],
   ];
   const known = (n?: string) => !!n && labelers.includes(n);
-  const pair = pick && known(pick[0]) && known(pick[1]) ? pick : busiestPair(labels);
-  const shared = pair ? raterPairs(labels, pair[0], pair[1]).filter(p => byId.has(p.gameId)) : [];
+  const inLibrary = labels.filter(l => byId.has(l.gameId));
+  const pair = pick && known(pick[0]) && known(pick[1]) ? pick : busiestPair(inLibrary);
+  const shared = pair ? raterPairs(inLibrary, pair[0], pair[1]) : [];
   const ra = raterAgreement(shared);
   const rm = raterConfusion(shared);
   const step = (l: string) => ORDINAL.indexOf(l as (typeof ORDINAL)[number]);

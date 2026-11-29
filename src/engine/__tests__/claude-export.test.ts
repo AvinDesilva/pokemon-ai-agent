@@ -114,3 +114,25 @@ it('replaces player names only as whole words, never inside a card name', () => 
   // The longer name wins where one name holds the other.
   expect(anonymiser('Ash', 'Ash K')('Ash K drew a card. Ash drew a card.')).toBe('Opp drew a card. Me drew a card.');
 });
+
+it('shows the hand after the turn\'s draw, and says the played line is never a candidate', () => {
+  // realLog3, turn 1: the turn's draw is Xerosic's Machinations, so it's in the hand the block shows.
+  const turn1 = blocks.find(b => b.turn === a.reviews[0].turn)!;
+  const hand = turn1.body.split('\n').find(x => x.startsWith("Me's hand at the start"))!;
+  expect(a.parsed.events[a.reviews[0].startEvent + 1].raw).toBe('PlayerMe drew Xerosic\'s Machinations.');
+  expect(hand).toContain("Xerosic's Machinations");
+  expect(text).toContain('the line Me actually played is never among them');
+  expect(text).not.toContain('one may be what');
+});
+
+it('takes the labels for this game when the reply repeats the template or another game first', () => {
+  const t = a.reviews[0].turn;
+  const template = JSON.stringify({ battleReview: 1, game: 'GAME_ID', labels: [{ turn: 1, label: 'Good' }] });
+  const other = JSON.stringify({ game: 'ffffffff', labels: [{ turn: t, label: 'Best' }] });
+  const real = JSON.stringify({ game: id, check: candidateCheck(a, id), labels: [{ turn: t, label: 'Mistake' }] });
+  for (const reply of [`Format: ${template}. Mine: ${real}`, `${real}\n${other}`, `${template} ${other} ${real}`]) {
+    const out = parseClaudeLabels(reply, a, id);
+    if ('error' in out) throw new Error(out.error);
+    expect(out.labels.map(l => l.input.label)).toEqual(['Mistake']);
+  }
+});

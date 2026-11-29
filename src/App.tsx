@@ -23,7 +23,7 @@ import { logHealth, forgetSaved } from './engine/health';
 import { DEMO_LOG, DEMO_DECKLIST } from './sample/demoGame';
 import {
   KEYS, SOURCE_LABEL, hashLog, archetypeKey, loadGames, loadLabels, saveAll, upsertGame, upsertLabel, removeGame,
-  exportBundle, importBundle, loadImported, storageBytes, localDate, isDate, chooseDate, setPlayedOn, type GameRecord, type LabelRecord, type Source, type Store,
+  exportBundle, importBundle, storageBytes, localDate, isDate, chooseDate, setPlayedOn, type GameRecord, type LabelRecord, type Source, type Store,
 } from './library';
 
 const LS = { log: 'tcgr.log', deck: 'tcgr.deck' };
@@ -438,15 +438,9 @@ export default function App() {
   const [openDeck, setOpenDeck] = useState(false);
   // This browser's library. Signed in, the account's library (below) is shown instead, and this one is left as it is.
   const [local, setLocal] = useState(() => ({ games: loadGames(store), labels: loadLabels(store) }));
-  const [labeler, setLabeler] = useState(() => store.getItem(KEYS.labeler) || 'me');
-  /** Labeler names that hold labels pasted in from Claude. */
-  const [imported, setImported] = useState(() => loadImported(store));
-  const rememberImported = (name: string) => {
-    if (imported.includes(name)) return;
-    const next = [...imported, name];
-    setImported(next);
-    try { store.setItem(KEYS.imported, JSON.stringify(next)); } catch { /* storage blocked */ }
-  };
+  // The box keeps what was typed; everything else uses the trimmed name.
+  const [labelerInput, setLabeler] = useState(() => store.getItem(KEYS.labeler) || 'me');
+  const labeler = labelerInput.trim() || 'me';
   const [labelMode, setLabelMode] = useState(false);
   const [startPage, setStartPage] = useState<Start>({ page: 'summary' });
   // A message belongs to the page it was left on ('*': whichever page is showing, for news from the account): moving to
@@ -629,9 +623,7 @@ export default function App() {
     for (const { review: r, input } of items) {
       l = upsertLabel(l, { gameId, seq: r.seq, turn: r.turn, labeler: name, ...input, at, engine: { label: r.label, gap: r.gap, version: ENGINE_VERSION } });
     }
-    const err = commit(g, l);
-    if (!err) rememberImported(name);
-    return err;
+    return commit(g, l);
   };
 
   const footer = (text?: React.ReactNode) => <SiteFooter note={text} signedIn={!!userId} />;
@@ -651,7 +643,7 @@ export default function App() {
       case 'battlelogs':
         return (
           <Library
-            games={games} labels={labels} labeler={labeler} onLabeler={n => setLabeler(n.trim() ? n : 'me')} importedNames={imported}
+            games={games} labels={labels} labeler={labelerInput} onLabeler={n => setLabeler(n.trim() ? n : 'me')}
             message={message} bytes={storageBytes(games, labels)}
             accountBar={accountBar} signedIn={!!userId} browserOnly={browserOnly.length} onAddBrowser={addBrowserGames}
             onOpen={(id, label) => openGame(id, label)}
@@ -697,7 +689,7 @@ export default function App() {
               labelMode={labelMode} onToggleLabel={() => setLabelMode(m => !m)} labels={labelsBySeq} onSaveLabel={saveLabel}
               message={message} onDismiss={() => setMessage(undefined)} footer={footer}
               claude={
-                <ClaudeLabels a={result} gameId={gameId} labeler={labeler} onImport={importLabels} onDownload={download}
+                <ClaudeLabels a={result} gameId={gameId} onImport={importLabels} onDownload={download}
                   existing={name => new Set(labels.filter(x => x.gameId === gameId && x.labeler === name).map(x => x.seq))} />
               }
             />
