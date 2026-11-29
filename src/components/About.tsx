@@ -313,7 +313,7 @@ export function AboutPage({ footer, sampleHref }: { footer: ReactNode; sampleHre
 
         <h2 className="section-title">What it can't do yet</h2>
         <ul className="plain-list">
-          <li><span className="dot learn" /> <span>Some card effects aren't simulated yet (those turns are Unrated), and some rules aren't either, such as an attack that can't be used two turns running.</span></li>
+          <li><span className="dot learn" /> <span>Some card effects aren't simulated yet, and those turns are Unrated. Each engine version adds more.</span></li>
           <li><span className="dot learn" /> <span>Your opponent's turns aren't rated: the log shows too little of their hand to judge them.</span></li>
           <li><span className="dot learn" /> <span>It hasn't been <b className="term">validated</b> yet. The next step is comparing its labels with experienced players' labels, turn by turn, to measure how often they agree. Until then, read its labels as a second opinion.</span></li>
         </ul>

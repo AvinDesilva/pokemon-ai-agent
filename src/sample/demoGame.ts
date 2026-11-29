@@ -5,6 +5,7 @@
 // The story, so the demo shows a full review: Kestrel (Mega Lucario ex, weak to Psychic) plays into a Gardevoir ex deck,
 // takes the first Prize card, falls behind 1-3 when Gardevoir ex Knocks Out Mega Lucario ex, ties 3-3 with the second
 // Mega Lucario ex, stops a second Gardevoir ex by sending Kirlia up with Boss's Orders, and wins 6-3 through Confusion.
+// On turn 5 the Energy just drawn stays in hand, so the engine has a slightly better line there (Good, not Best).
 // The player's turns use only effects the engine simulates, so each one gets a rating.
 export const DEMO_LOG = `Setup
 Kestrel chose heads for the opening coin flip.
@@ -131,7 +132,7 @@ Kestrel's Mega Lucario ex is now Confused.
 Morrow ended their turn.
 
 Turn # 5 - Kestrel's Turn
-Kestrel drew Nest Ball.
+Kestrel drew Basic Fighting Energy.
 Kestrel flipped 1 coin, and 1 landed on heads.
 Kestrel's Mega Lucario ex used Aura Jab on Morrow's Munkidori for 130 damage.
 Morrow's Munkidori was Knocked Out!

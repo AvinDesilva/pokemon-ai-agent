@@ -1,7 +1,7 @@
 // Replays parsed log events into a sequence of board snapshots.
 import type { LogEvent, ParsedLog, Spot } from './parser';
-import { effectText, lookup, trainer } from './cards';
-import { returnsToHand } from './effects';
+import { effectText, lookup, pokemon, trainer } from './cards';
+import { attackLock, returnsToHand } from './effects';
 
 export interface Mon {
   uid: number;
@@ -12,6 +12,12 @@ export interface Mon {
   damage: number;
   enteredTurn: number;   // global half-turn (seq) it entered play or last evolved
   status?: string;       // Special Condition on the Active (e.g. Confused); cleared when it leaves the Active Spot or evolves
+  /**
+   * An attack it can't use on its owner's next turn ("During your next turn, this Pokémon can't use Mega Brave"; no
+   * `attack`: every attack). `pending` while that turn hasn't started; then it holds for that turn and is dropped at the
+   * start of the next. Cleared, like a Special Condition, when it leaves the Active Spot or evolves.
+   */
+  lock?: { attack?: string; pending: boolean };
 }
 
 export interface Side {
@@ -87,7 +93,7 @@ function promote(side: Side, name?: string) {
   const i = side.bench.findIndex(b => b.name === name);
   if (i < 0) return;
   const [m] = side.bench.splice(i, 1);
-  if (side.active) { side.active.status = undefined; side.bench.push(side.active); }
+  if (side.active) { side.active.status = undefined; side.active.lock = undefined; side.bench.push(side.active); }
   side.active = m;
 }
 
@@ -138,6 +144,10 @@ export function replay(parsed: ParsedLog): Snapshot[] {
         s.seq = e.seq;
         s.turnPlayer = e.player;
         for (const sd of Object.values(s.sides)) { sd.supporterPlayed = false; sd.energyAttached = false; }
+        // The player starting their turn: a lock set on their last turn holds now; one that held then is over.
+        for (const m of me ? allMons(me) : []) {
+          if (m.lock?.pending) m.lock.pending = false; else m.lock = undefined;
+        }
         break;
       case 'openingHand':
         if (me) {
@@ -220,11 +230,11 @@ export function replay(parsed: ParsedLog): Snapshot[] {
         if (me && e.card && e.from) {
           removeFromHand(me, e.card);
           const mon = findMon(me, e.from, e.spot);
-          if (mon) { mon.name = e.card; mon.line.push(e.card); mon.enteredTurn = s.seq; mon.status = undefined; }
+          if (mon) { mon.name = e.card; mon.line.push(e.card); mon.enteredTurn = s.seq; mon.status = undefined; mon.lock = undefined; }
         }
         break;
       case 'retreat':
-        if (me?.active && me.active.name === e.card) { me.active.status = undefined; me.bench.push(me.active); me.active = null; }
+        if (me?.active && me.active.name === e.card) { me.active.status = undefined; me.active.lock = undefined; me.bench.push(me.active); me.active = null; }
         break;
       case 'status':
         if (me?.active && e.card && e.target && me.active.name === e.card) me.active.status = e.target;
@@ -245,6 +255,10 @@ export function replay(parsed: ParsedLog): Snapshot[] {
         break;
       }
       case 'attack': {
+        // "During your next turn, this Pokémon can't use ...": remember it on the attacker.
+        const attacker = me?.active && me.active.name === e.card ? me.active : undefined;
+        const lock = attacker && e.attack ? attackLock(pokemon(attacker.name)?.at.find(a => a.n === e.attack)?.t) : null;
+        if (attacker && lock) attacker.lock = { ...lock, pending: true };
         const tgtSide = side(e.targetOwner);
         if (tgtSide && e.target) {
           const mon = findMon(tgtSide, e.target, 'active') ?? findMon(tgtSide, e.target);
