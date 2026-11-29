@@ -100,7 +100,8 @@ export function navigate(path: string, { replace = false } = {}) {
 export function scrollForPage(): number {
   const back = fromHistory;
   fromHistory = false;
-  if (back) return Number(window.history.state?.scrollY) || 0;
+  const saved = window.history.state?.scrollY;
+  if (back && typeof saved === 'number') return saved;
   const el = sectionId() ? document.getElementById(sectionId()) : null;
   if (!el) return 0;
   return el.getBoundingClientRect().top + window.scrollY - (parseFloat(getComputedStyle(el).scrollMarginTop) || 0);
@@ -110,8 +111,18 @@ export function scrollForPage(): number {
 export function useRoute(): Route {
   const [path, setPath] = useState(() => (hasWindow ? currentPath() : PATHS.home));
   useEffect(() => {
-    const sync = () => setPath(currentPath());
-    const back = () => { fromHistory = true; sync(); };
+    /** The page showing, and the full address last handled (opened from disk, Back fires both popstate and hashchange). */
+    let shown = currentPath();
+    let seen = window.location.href;
+    const sync = () => { shown = currentPath(); seen = window.location.href; setPath(shown); };
+    const back = () => {
+      if (window.location.href === seen) return;
+      fromHistory = true;
+      // Back or Forward between a page and one of its sections (/about and /about#legal): the page doesn't change, so
+      // the app's scrolling for a new page doesn't run. Scroll here: to where it was left, or to the section.
+      if (currentPath() === shown) window.scrollTo(0, scrollForPage());
+      sync();
+    };
     window.addEventListener('popstate', back);
     window.addEventListener('hashchange', back);
     window.addEventListener(EVENT, sync);

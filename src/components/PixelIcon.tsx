@@ -12,12 +12,19 @@ const ART = {
 
 export type PixelIconName = keyof typeof ART;
 
-/** A step icon (start, previous, next, end). Decorative: the button around it carries the label. */
-export function PixelIcon({ name }: { name: PixelIconName }) {
+/** What a screen reader says for an icon set in running text. */
+const SPOKEN: Record<PixelIconName, string> = { first: 'start', prev: 'previous', next: 'next', last: 'end' };
+
+/**
+ * A step icon (start, previous, next, end). In a button it's decorative: the button carries the label. `inline` sets it
+ * in running text (a help line naming the buttons), with the icon's name for screen readers.
+ */
+export function PixelIcon({ name, inline }: { name: PixelIconName; inline?: boolean }) {
   const { w, rects } = ART[name];
   const d = rects.map(([x, y, rw, rh]) => `M${x} ${y}h${rw}v${rh}h${-rw}z`).join('');
+  const a11y = inline ? { role: 'img', 'aria-label': SPOKEN[name] } : { 'aria-hidden': true };
   return (
-    <svg className="pixel-icon" viewBox={`0 0 ${w} 7`} width={w * 2} height={14} aria-hidden focusable="false" shapeRendering="crispEdges">
+    <svg className={`pixel-icon ${inline ? 'inline' : ''}`} {...a11y} viewBox={`0 0 ${w} 7`} width={w * 2} height={14} focusable="false" shapeRendering="crispEdges">
       <path d={d} fill="currentColor" />
     </svg>
   );

@@ -35,8 +35,12 @@ function MonCard({ mon, k, big, marks, mine }: { mon: Mon; k: Knowledge; big?: b
   const cls = ['mon', big ? 'big' : '', marks.active.has(mon.name) ? 'pulse' : '', tags.length ? 'engine' : ''].join(' ');
   return (
     <div className={cls} title={mon.line.join(' → ')}>
+      {/* The engine's marks (attack, target, gust...) take the stage's place, so the Prize value beside it stays in view:
+          it's what a target or gust is judged by. */}
       <div className="mon-top">
-        <span className="stage">{st === 0 ? 'Basic' : `Stage ${st}`}</span>
+        {tags.length > 0
+          ? <span className="tags">{tags.map(t => <span key={t}>{t}</span>)}</span>
+          : <span className="stage">{st === 0 ? 'Basic' : `Stage ${st}`}</span>}
         {pv > 1 && <span className="pv" title={`${pv} Prize cards if Knocked Out`}>{pv}P</span>}
       </div>
       <div className="mon-name">{mon.name}</div>
@@ -53,7 +57,6 @@ function MonCard({ mon, k, big, marks, mine }: { mon: Mon; k: Knowledge; big?: b
           </div>
         )}
       </div>
-      {tags.length > 0 && <div className="tags">{tags.map(t => <span key={t}>{t}</span>)}</div>}
     </div>
   );
 }

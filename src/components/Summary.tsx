@@ -1,7 +1,7 @@
 // The guided review of a game: Summary, Key turns, one page per half-turn, then the full replay (in App.tsx).
 // Layout: one centred column, big headings, a short lede, tables with hairline rows, and a fixed bar at the bottom
 // to move between pages.
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import type { Analysis } from '../engine/analyze';
 import { ENGINE_VERSION, type Label, type TurnReview, type Highlight } from '../engine/policy';
 import type { Luck, WinPoint, HalfTurn, KeyTurnItem } from '../engine/summary';
@@ -420,7 +420,7 @@ export function TurnPage({ a, t, review, labelMode, mine, onSaveLabel, onNextUnl
             {rows.length > 1 && <p className="muted">Tap <b>View</b> on a line to see it on the board.</p>}
           </RotomSays>
         ) : !t.mine ? (
-          <RotomSays title={head}><p>Your opponent's hand is hidden, so the engine doesn't rate their turns. Step through it with ◀ ▶ on the board to see what they did.</p></RotomSays>
+          <RotomSays title={head}><p>Your opponent's hand is hidden, so the engine doesn't rate their turns. Step through it with <PixelIcon name="prev" inline /> <PixelIcon name="next" inline /> under the board to see what they did.</p></RotomSays>
         ) : head}
 
         {blind && review && (
@@ -502,6 +502,22 @@ function LineRow({ r, open, onView }: { r: Row; open: boolean; onView: () => voi
 
 export interface PageRef { id: string; title: string; sub?: string; key?: boolean; mine?: boolean }
 
+/** When the page bar is one row (Back, the page strip, Next) instead of the strip above the two buttons. */
+const ONE_ROW = '(min-width: 800px)';
+
+/** Whether a media query matches, kept up to date. Rendered on a server (no matchMedia): false. */
+function useMedia(query: string): boolean {
+  const subscribe = useCallback((change: () => void) => {
+    if (typeof matchMedia !== 'function') return () => {};
+    const mq = matchMedia(query);
+    // Safari before 14 has only the older addListener on a media query.
+    if (typeof mq.addEventListener === 'function') { mq.addEventListener('change', change); return () => mq.removeEventListener('change', change); }
+    mq.addListener(change);
+    return () => mq.removeListener(change);
+  }, [query]);
+  return useSyncExternalStore(subscribe, () => typeof matchMedia === 'function' && matchMedia(query).matches, () => false);
+}
+
 export function PagerBar({ pages, at, onGo, backLabel, nextLabel, onBack, onNext }: {
   pages: PageRef[]; at: number; onGo: (i: number) => void;
   backLabel: string; nextLabel: string; onBack?: () => void; onNext?: () => void;
@@ -510,28 +526,31 @@ export function PagerBar({ pages, at, onGo, backLabel, nextLabel, onBack, onNext
   const bar = useRef<HTMLElement>(null);
   // The page makes room at its end for this bar, and a pinned board fits above it (--pager-h in index.css).
   useBarHeight(bar, '--pager-h');
+  const oneRow = useMedia(ONE_ROW);
   useEffect(() => {
     const el = strip.current?.querySelector<HTMLElement>('.chip.on');
     const box = strip.current;
     if (el && box) box.scrollTo({ left: el.offsetLeft - box.clientWidth / 2 + el.clientWidth / 2, behavior: 'smooth' });
-  }, [at]);
+  }, [at, oneRow]);
+  const back = <button className="btn" onClick={onBack} disabled={!onBack}>{backLabel}</button>;
+  const next = <button className="btn primary" onClick={onNext} disabled={!onNext}>{nextLabel}</button>;
+  // The order on screen is the order in the page, so Tab moves through the bar the way it reads.
+  const pager = (
+    <div className="pager">
+      <button className="icon-btn" onClick={() => onGo(at - 1)} disabled={at <= 0} aria-label="Previous page">‹</button>
+      <div className="chips" ref={strip}>
+        {pages.map((p, i) => (
+          <button key={p.id} className={`chip ${i === at ? 'on' : ''} ${p.mine === false ? 'theirs' : ''}`} onClick={() => onGo(i)} aria-current={i === at ? 'page' : undefined}>
+            {p.sub ? <><small>{p.title}{p.key && <span className="key-dot" aria-label="key turn" />}</small><span>{p.sub}</span></> : p.title}
+          </button>
+        ))}
+      </div>
+      <button className="icon-btn" onClick={() => onGo(at + 1)} disabled={at >= pages.length - 1} aria-label="Next page">›</button>
+    </div>
+  );
   return (
-    <nav className="pager-bar" aria-label="Review pages" ref={bar}>
-      <div className="pager">
-        <button className="icon-btn" onClick={() => onGo(at - 1)} disabled={at <= 0} aria-label="Previous page">‹</button>
-        <div className="chips" ref={strip}>
-          {pages.map((p, i) => (
-            <button key={p.id} className={`chip ${i === at ? 'on' : ''} ${p.mine === false ? 'theirs' : ''}`} onClick={() => onGo(i)} aria-current={i === at ? 'page' : undefined}>
-              {p.sub ? <><small>{p.title}{p.key && <span className="key-dot" aria-label="key turn" />}</small><span>{p.sub}</span></> : p.title}
-            </button>
-          ))}
-        </div>
-        <button className="icon-btn" onClick={() => onGo(at + 1)} disabled={at >= pages.length - 1} aria-label="Next page">›</button>
-      </div>
-      <div className="pager-buttons">
-        <button className="btn" onClick={onBack} disabled={!onBack}>{backLabel}</button>
-        <button className="btn primary" onClick={onNext} disabled={!onNext}>{nextLabel}</button>
-      </div>
+    <nav className={`pager-bar ${oneRow ? 'one-row' : ''}`} aria-label="Review pages" ref={bar}>
+      {oneRow ? <>{back}{pager}{next}</> : <>{pager}<div className="pager-buttons">{back}{next}</div></>}
     </nav>
   );
 }
