@@ -8,7 +8,7 @@ import { WIN_WEIGHTS } from '../engine/summary';
 import { DEMO_LOG, DEMO_DECKLIST } from '../sample/demoGame';
 import { linkProps } from '../router';
 import { RotomSays } from './Rotom';
-import { SiteBar } from './SiteNav';
+import { LegalSection, SiteBar } from './SiteNav';
 
 const LABEL_CLASS: Record<Label, string> = { Best: 'best', Good: 'good', Inaccuracy: 'inaccuracy', Mistake: 'mistake', Unrated: 'unrated' };
 
@@ -328,6 +328,8 @@ export function AboutPage({ footer, sampleHref }: { footer: ReactNode; sampleHre
           <p>Want to see it on a real review? The sample game is a comeback win, with every turn rated.</p>
           <div className="rotom-actions"><a className="btn primary" {...linkProps(sampleHref)}>Open the sample game</a></div>
         </RotomSays>
+
+        <LegalSection />
       </section>
       {footer}
     </main>

@@ -16,6 +16,7 @@ import { Stats } from './components/Stats';
 import { AboutPage } from './components/About';
 import { ReviewerIndex, GameMissing, NotFound } from './components/Pages';
 import { MenuButton, SiteBar, SiteFooter, SiteMenu } from './components/SiteNav';
+import { PixelIcon } from './components/PixelIcon';
 import { PATHS, gamePath, linkProps, navigate, pathOf, scrollForPage, sectionOf, useRoute } from './router';
 import { SummaryPage, KeyTurnsPage, TurnPage, PagerBar, type PageRef } from './components/Summary';
 import { winCurve, luck, halfTurns, keyTurnList } from './engine/summary';
@@ -169,7 +170,7 @@ function PasteScreen({ onAnalyze, onSave, libraryCount, initialLog, initialDeck,
  */
 function GameScreen({ a, deck, initial, onSwap, onEditDeck, labelMode, onToggleLabel, labels, onSaveLabel, message, onDismiss, footer, aiCard }: {
   a: Analysis; deck: string; initial: Start; onSwap: () => void; onEditDeck: () => void;
-  /** The site footer, given this game's note about the card data. */
+  /** The site footer, given this game's note about the card data: shown at the end of the summary. */
   footer: (note: React.ReactNode) => React.ReactNode;
   /** A note about saving (for example a label that couldn't be saved), shown under the top bar. */
   message?: string; onDismiss: () => void;
@@ -267,11 +268,12 @@ function GameScreen({ a, deck, initial, onSwap, onEditDeck, labelMode, onToggleL
       )}
       {page.id === 'replay' && (
         <section className="page">
-          <RotomSays title={<h1 className="page-title">Replay</h1>}><p>Step through the whole game, move by move, with ◀ ▶ or your arrow keys. Tap a red or green marker to jump to a Knock Out.</p></RotomSays>
+          <RotomSays title={<h1 className="page-title">Replay</h1>}><p>Step through the whole game, move by move, with <PixelIcon name="prev" inline /> <PixelIcon name="next" inline /> or your arrow keys. Tap a red or green marker to jump to a Knock Out.</p></RotomSays>
           <ReviewScreen key={replayIdx.n} a={a} onEditDeck={onEditDeck} labelMode={labelMode} labels={labels} onSaveLabel={onSaveLabel} initialIdx={replayIdx.idx} />
         </section>
       )}
-      {footer(<>
+      {/* The footer ends the summary only: scrolling to the end of a turn shouldn't turn up the same notes every time. */}
+      {page.id === 'summary' && footer(<>
         Card facts come from the card database; for cards outside it, HP and attack costs are learned from this game.
         {a.parsed.unknownCount > 0 && ` ${a.parsed.unknownCount} log lines weren't understood and are shown in grey in the replay.`}
         {unknownCards.length > 0 && ` Not in the card data: ${unknownCards.map(c => c.name).join(', ')}.`}
@@ -357,13 +359,13 @@ function ReviewScreen({ a, onEditDeck, labelMode, labels, onSaveLabel, initialId
       {engineSnap.sides[a.user] && <HandView side={engineSnap.sides[a.user]} inferred={a.hidden[engineAt] ?? []} a={a} />}
 
       <div className="controls">
-        <button className="icon-btn" onClick={() => go(-1)} aria-label="Start">⏮</button>
-        <button className="icon-btn" onClick={() => go(idx - 1)} aria-label="Previous">◀</button>
+        <button className="icon-btn" onClick={() => go(-1)} aria-label="Start"><PixelIcon name="first" /></button>
+        <button className="icon-btn" onClick={() => go(idx - 1)} aria-label="Previous"><PixelIcon name="prev" /></button>
         <div className="event-text" aria-live="polite">
           {engineOn ? <span className="engine-note">Engine's line from the start of turn {review?.turn}</span> : ev ? ev.raw : 'Start of game'}
         </div>
-        <button className="icon-btn" onClick={() => go(idx + 1)} aria-label="Next">▶</button>
-        <button className="icon-btn" onClick={() => go(N - 1)} aria-label="End">⏭</button>
+        <button className="icon-btn" onClick={() => go(idx + 1)} aria-label="Next"><PixelIcon name="next" /></button>
+        <button className="icon-btn" onClick={() => go(N - 1)} aria-label="End"><PixelIcon name="last" /></button>
       </div>
       <div className="scrub-wrap">
         <div className="ko-marks" aria-label="Knock Outs">

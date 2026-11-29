@@ -35,21 +35,28 @@ function MonCard({ mon, k, big, marks, mine }: { mon: Mon; k: Knowledge; big?: b
   const cls = ['mon', big ? 'big' : '', marks.active.has(mon.name) ? 'pulse' : '', tags.length ? 'engine' : ''].join(' ');
   return (
     <div className={cls} title={mon.line.join(' → ')}>
+      {/* The engine's marks (attack, target, gust...) take the stage's place, so the Prize value beside it stays in view:
+          it's what a target or gust is judged by. */}
       <div className="mon-top">
-        <span className="stage">{st === 0 ? 'Basic' : `Stage ${st}`}</span>
+        {tags.length > 0
+          ? <span className="tags">{tags.map(t => <span key={t}>{t}</span>)}</span>
+          : <span className="stage">{st === 0 ? 'Basic' : `Stage ${st}`}</span>}
         {pv > 1 && <span className="pv" title={`${pv} Prize cards if Knocked Out`}>{pv}P</span>}
       </div>
       <div className="mon-name">{mon.name}</div>
-      {mon.damage > 0 && (
-        <div className="dmg" title={`HP ${hp.known === 'guess' ? 'guess' : 'estimate'}: ~${hp.hp}`}>
-          {mon.damage}
+      {/* Energy and tools on the left, damage on the right, along the bottom: the card's height can shrink without
+          the damage covering the name. */}
+      <div className="mon-foot">
+        <div className="pips">
+          {mon.energy.map((e, i) => <span key={i} className="pip" style={{ background: energyColor(e) }} title={e} />)}
+          {mon.tools.map((t, i) => <span key={'t' + i} className="tool" title={t}>T</span>)}
         </div>
-      )}
-      <div className="pips">
-        {mon.energy.map((e, i) => <span key={i} className="pip" style={{ background: energyColor(e) }} title={e} />)}
-        {mon.tools.map((t, i) => <span key={'t' + i} className="tool" title={t}>T</span>)}
+        {mon.damage > 0 && (
+          <div className="dmg" title={`HP ${hp.known === 'guess' ? 'guess' : 'estimate'}: ~${hp.hp}`}>
+            {mon.damage}
+          </div>
+        )}
       </div>
-      {tags.length > 0 && <div className="tags">{tags.map(t => <span key={t}>{t}</span>)}</div>}
     </div>
   );
 }
@@ -66,6 +73,8 @@ function Counters({ side }: { side: Side }) {
   const hand = side.handKnown.length + side.handUnknown;
   return (
     <div className="counters">
+      {/* The player's name, shown here in place of the half's label when the board is fitted to a pinned column. */}
+      <span className="who">{side.name}</span>
       <span title="Cards in deck (approximate)"><b>{Math.max(0, side.deck)}</b>deck</span>
       <span title="Cards in hand"><b>{hand}</b>hand</span>
       <span title="Cards in discard pile"><b>{side.discard.length}</b>discard</span>

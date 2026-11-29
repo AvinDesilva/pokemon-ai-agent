@@ -1,7 +1,7 @@
 // The guided review of a game: Summary, Key turns, one page per half-turn, then the full replay (in App.tsx).
 // Layout: one centred column, big headings, a short lede, tables with hairline rows, and a fixed bar at the bottom
 // to move between pages.
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import type { Analysis } from '../engine/analyze';
 import { ENGINE_VERSION, type Label, type TurnReview, type Highlight } from '../engine/policy';
 import type { Luck, WinPoint, HalfTurn, KeyTurnItem } from '../engine/summary';
@@ -10,11 +10,12 @@ import { HandView, LabelCard, CompareCard, type LabelInput } from './Panels';
 import { Mat } from './Mat';
 import { useBarHeight } from '../useBarHeight';
 import { RotomSays, type Mood } from './Rotom';
+import { PixelIcon } from './PixelIcon';
 
 const pct = (p: number) => `${Math.round(100 * p)}%`;
 
 /** When a turn's page shows the board beside the lines: the same test as the turn page's two-column rules in index.css. */
-const TWO_COLUMNS = '(min-width: 600px) and (min-height: 540px) and (min-aspect-ratio: 1/1), (horizontal-viewport-segments: 2)';
+const TWO_COLUMNS = '(min-width: 800px) and (min-height: 460px) and (min-aspect-ratio: 1/1), (horizontal-viewport-segments: 2)';
 /** What a turn's page can hold the reader's place by, in reading order. */
 const PLACES = '.turn-head, .label-card, .compare, .section-title, .rotom, .lines tbody tr, .notes, .turn-board';
 
@@ -53,6 +54,50 @@ function useKeepPlace(page: React.RefObject<HTMLElement | null>) {
       watch(false); clearTimeout(frozen);
     };
   }, [page]);
+}
+
+/**
+ * Fits the pinned board between the bars (the .fitted rules in index.css). In two columns it measures what the mat and its
+ * step controls need besides the cards, and gives the cards the rest as --card-room: the height for one player's bench
+ * row and Active row together. CSS keeps each card between a readable floor and its natural height. It measures again
+ * after every render (a step can change what's on the board), whenever the board or the window resizes (folding,
+ * unfolding, or Safari's toolbar showing and hiding), and when the top bar or the page bar changes height. In one column the board isn't pinned, so its cards keep their natural shape.
+ */
+function useFitBoard(board: React.RefObject<HTMLElement | null>) {
+  const fit = useCallback(() => {
+    const el = board.current;
+    if (!el) return;
+    const on = typeof matchMedia === 'function' && matchMedia(TWO_COLUMNS).matches;
+    el.classList.toggle('fitted', on);
+    const mat = el.querySelector<HTMLElement>(':scope > .mat');
+    const style = getComputedStyle(el);
+    const max = parseFloat(style.maxHeight);
+    if (!on || !mat || !Number.isFinite(max)) { el.style.removeProperty('--card-room'); return; }
+    const h = (e: Element | null) => (e ? e.getBoundingClientRect().height : 0);
+    const cards = [...mat.querySelectorAll('.bench, .active-row')].reduce((sum, r) => sum + h(r), 0);
+    const controls = el.querySelector(':scope > .controls');
+    const rest = h(mat) - cards + (controls ? h(controls) + (parseFloat(style.rowGap) || 0) : 0);
+    const room = `${Math.floor((max - rest) / 2)}px`;
+    // Setting the same value again would only start another round of resizing.
+    if (el.style.getPropertyValue('--card-room') !== room) el.style.setProperty('--card-room', room);
+  }, [board]);
+  useLayoutEffect(fit);
+  useEffect(() => {
+    const el = board.current;
+    const watch = el && typeof ResizeObserver === 'function' ? new ResizeObserver(fit) : undefined;
+    if (el) watch?.observe(el);
+    window.addEventListener('resize', fit);
+    window.visualViewport?.addEventListener('resize', fit);
+    // The bars publish their heights on the root's style (useBarHeight); a bar changing height changes the room.
+    const bars = typeof MutationObserver === 'function' ? new MutationObserver(fit) : undefined;
+    bars?.observe(document.documentElement, { attributes: true, attributeFilter: ['style'] });
+    return () => {
+      bars?.disconnect();
+      watch?.disconnect();
+      window.removeEventListener('resize', fit);
+      window.visualViewport?.removeEventListener('resize', fit);
+    };
+  }, [board, fit]);
 }
 
 /** "After your turn 3" / "After their turn 2" / "Start of the game" / "Final". */
@@ -302,6 +347,7 @@ export function TurnPage({ a, t, review, labelMode, mine, onSaveLabel, onNextUnl
   const board = useRef<HTMLDivElement>(null);
   const pageRef = useRef<HTMLElement>(null);
   useKeepPlace(pageRef);
+  useFitBoard(board);
   const go = (i: number) => { setIdx(Math.max(t.start, Math.min(t.end, i))); setView(null); };
   useEffect(() => {
     const h = (e: KeyboardEvent) => {
@@ -374,7 +420,7 @@ export function TurnPage({ a, t, review, labelMode, mine, onSaveLabel, onNextUnl
             {rows.length > 1 && <p className="muted">Tap <b>View</b> on a line to see it on the board.</p>}
           </RotomSays>
         ) : !t.mine ? (
-          <RotomSays title={head}><p>Your opponent's hand is hidden, so the engine doesn't rate their turns. Step through it with ◀ ▶ on the board to see what they did.</p></RotomSays>
+          <RotomSays title={head}><p>Your opponent's hand is hidden, so the engine doesn't rate their turns. Step through it with <PixelIcon name="prev" inline /> <PixelIcon name="next" inline /> under the board to see what they did.</p></RotomSays>
         ) : head}
 
         {blind && review && (
@@ -415,11 +461,11 @@ export function TurnPage({ a, t, review, labelMode, mine, onSaveLabel, onNextUnl
           ? snap.sides[a.user] && <HandView side={snap.sides[a.user]} inferred={a.hidden[snapIdx] ?? []} a={a} />
           : <p className="tray muted small">{they}'s hand: {(snap.sides[they]?.handKnown.length ?? 0) + (snap.sides[they]?.handUnknown ?? 0)} cards, hidden</p>}
         <div className="controls">
-          <button className="icon-btn" onClick={() => go(t.start)} aria-label="Start of turn">⏮</button>
-          <button className="icon-btn" onClick={() => go(idx - 1)} aria-label="Previous">◀</button>
+          <button className="icon-btn" onClick={() => go(t.start)} aria-label="Start of turn"><PixelIcon name="first" /></button>
+          <button className="icon-btn" onClick={() => go(idx - 1)} aria-label="Previous"><PixelIcon name="prev" /></button>
           <div className="event-text" aria-live="polite">{viewing?.hl ? <span className="engine-note">The engine's line from the start of the turn</span> : ev?.raw}</div>
-          <button className="icon-btn" onClick={() => go(idx + 1)} aria-label="Next">▶</button>
-          <button className="icon-btn" onClick={() => go(t.end)} aria-label="End of turn">⏭</button>
+          <button className="icon-btn" onClick={() => go(idx + 1)} aria-label="Next"><PixelIcon name="next" /></button>
+          <button className="icon-btn" onClick={() => go(t.end)} aria-label="End of turn"><PixelIcon name="last" /></button>
         </div>
       </div>
     </section>
@@ -456,6 +502,22 @@ function LineRow({ r, open, onView }: { r: Row; open: boolean; onView: () => voi
 
 export interface PageRef { id: string; title: string; sub?: string; key?: boolean; mine?: boolean }
 
+/** When the page bar is one row (Back, the page strip, Next) instead of the strip above the two buttons. */
+const ONE_ROW = '(min-width: 800px)';
+
+/** Whether a media query matches, kept up to date. Rendered on a server (no matchMedia): false. */
+function useMedia(query: string): boolean {
+  const subscribe = useCallback((change: () => void) => {
+    if (typeof matchMedia !== 'function') return () => {};
+    const mq = matchMedia(query);
+    // Safari before 14 has only the older addListener on a media query.
+    if (typeof mq.addEventListener === 'function') { mq.addEventListener('change', change); return () => mq.removeEventListener('change', change); }
+    mq.addListener(change);
+    return () => mq.removeListener(change);
+  }, [query]);
+  return useSyncExternalStore(subscribe, () => typeof matchMedia === 'function' && matchMedia(query).matches, () => false);
+}
+
 export function PagerBar({ pages, at, onGo, backLabel, nextLabel, onBack, onNext }: {
   pages: PageRef[]; at: number; onGo: (i: number) => void;
   backLabel: string; nextLabel: string; onBack?: () => void; onNext?: () => void;
@@ -464,28 +526,31 @@ export function PagerBar({ pages, at, onGo, backLabel, nextLabel, onBack, onNext
   const bar = useRef<HTMLElement>(null);
   // The page makes room at its end for this bar, and a pinned board fits above it (--pager-h in index.css).
   useBarHeight(bar, '--pager-h');
+  const oneRow = useMedia(ONE_ROW);
   useEffect(() => {
     const el = strip.current?.querySelector<HTMLElement>('.chip.on');
     const box = strip.current;
     if (el && box) box.scrollTo({ left: el.offsetLeft - box.clientWidth / 2 + el.clientWidth / 2, behavior: 'smooth' });
-  }, [at]);
+  }, [at, oneRow]);
+  const back = <button className="btn" onClick={onBack} disabled={!onBack}>{backLabel}</button>;
+  const next = <button className="btn primary" onClick={onNext} disabled={!onNext}>{nextLabel}</button>;
+  // The order on screen is the order in the page, so Tab moves through the bar the way it reads.
+  const pager = (
+    <div className="pager">
+      <button className="icon-btn" onClick={() => onGo(at - 1)} disabled={at <= 0} aria-label="Previous page">‹</button>
+      <div className="chips" ref={strip}>
+        {pages.map((p, i) => (
+          <button key={p.id} className={`chip ${i === at ? 'on' : ''} ${p.mine === false ? 'theirs' : ''}`} onClick={() => onGo(i)} aria-current={i === at ? 'page' : undefined}>
+            {p.sub ? <><small>{p.title}{p.key && <span className="key-dot" aria-label="key turn" />}</small><span>{p.sub}</span></> : p.title}
+          </button>
+        ))}
+      </div>
+      <button className="icon-btn" onClick={() => onGo(at + 1)} disabled={at >= pages.length - 1} aria-label="Next page">›</button>
+    </div>
+  );
   return (
-    <nav className="pager-bar" aria-label="Review pages" ref={bar}>
-      <div className="pager">
-        <button className="icon-btn" onClick={() => onGo(at - 1)} disabled={at <= 0} aria-label="Previous page">‹</button>
-        <div className="chips" ref={strip}>
-          {pages.map((p, i) => (
-            <button key={p.id} className={`chip ${i === at ? 'on' : ''} ${p.mine === false ? 'theirs' : ''}`} onClick={() => onGo(i)} aria-current={i === at ? 'page' : undefined}>
-              {p.sub ? <><small>{p.title}{p.key && <span className="key-dot" aria-label="key turn" />}</small><span>{p.sub}</span></> : p.title}
-            </button>
-          ))}
-        </div>
-        <button className="icon-btn" onClick={() => onGo(at + 1)} disabled={at >= pages.length - 1} aria-label="Next page">›</button>
-      </div>
-      <div className="pager-buttons">
-        <button className="btn" onClick={onBack} disabled={!onBack}>{backLabel}</button>
-        <button className="btn primary" onClick={onNext} disabled={!onNext}>{nextLabel}</button>
-      </div>
+    <nav className={`pager-bar ${oneRow ? 'one-row' : ''}`} aria-label="Review pages" ref={bar}>
+      {oneRow ? <>{back}{pager}{next}</> : <>{pager}<div className="pager-buttons">{back}{next}</div></>}
     </nav>
   );
 }
