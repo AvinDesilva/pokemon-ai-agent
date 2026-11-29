@@ -25,6 +25,8 @@ export interface Mon {
    * half-turn it was used on. It holds during the next half-turn (seq + 1); leaving the Active Spot or evolving ends it.
    */
   shield?: { seq: number; effects: boolean };
+  /** The half-turn it last moved up to the Active Spot by a switch or promotion. */
+  upSeq?: number;
 }
 
 /**
@@ -162,17 +164,26 @@ export function attackText(sd: Side, name: string, attack: string): string | und
 }
 
 /**
+ * Is this damage-counter line the Stadium's own trigger ("Risky Ruins was activated." just above it): a Stadium that
+ * damages Pokemon put onto the Bench? Only then is the target the Pokemon just benched. Poison at Checkup, attacks and
+ * Abilities place counters through other lines.
+ */
+function stadiumBenchTrigger(e: LogEvent, before: Snapshot, prev: LogEvent | undefined): boolean {
+  if (e.attack || !before.stadium || prev?.kind !== 'activated' || prev.card !== before.stadium.name) return false;
+  return /onto their Bench.*place \d+ damage counters on that Pok[eé]mon/i.test(trainer(before.stadium.name)?.t ?? '');
+}
+
+/**
  * Whose Pokemon a "X put 2 damage counters on Y's P" line means. Under Risky Ruins TCG Live names the Stadium's owner as
  * Y, even when P is the Pokemon the other player just put on their Bench ("Me put 2 damage counters on Opp's Munkidori"
- * for Me's Munkidori). So: the placer's own Pokemon of that name that came into play this turn, when a Stadium in play
- * damages Pokemon put onto the Bench; else Y's, if Y has one; else the other player's. `before` is the board before the line.
+ * for Me's Munkidori). So: for the Stadium's trigger line, the placer's own Pokemon of that name that came into play this
+ * turn; else Y's, if Y has one; else the other player's. `before` is the board before the line; `prev` the line above it.
  */
-export function damageCountersOwner(e: LogEvent, before: Snapshot): string | undefined {
+export function damageCountersOwner(e: LogEvent, before: Snapshot, prev: LogEvent | undefined): string | undefined {
   const named = e.targetOwner && before.sides[e.targetOwner];
   const placer = e.player && before.sides[e.player];
   const has = (sd: Side | undefined | '') => !!sd && !!e.target && allMons(sd).some(m => m.name === e.target);
-  const benchStadium = /onto their Bench.*place \d+ damage counters on that Pok[eé]mon/i.test(before.stadium ? trainer(before.stadium.name)?.t ?? '' : '');
-  if (benchStadium && placer && placer !== named && placer.bench.some(m => m.name === e.target && m.enteredTurn === before.seq)) return e.player;
+  if (stadiumBenchTrigger(e, before, prev) && placer && placer !== named && placer.bench.some(m => m.name === e.target && m.enteredTurn === before.seq)) return e.player;
   if (has(named)) return e.targetOwner;
   const other = Object.keys(before.sides).find(n => n !== e.targetOwner);
   return other && has(before.sides[other]) ? other : e.targetOwner;
@@ -223,7 +234,8 @@ function replayOnce(parsed: ParsedLog, hints: AttachHints): { snaps: Snapshot[];
   const rightAttacker = (sd: Side, name: string, attack: string, snap: Snapshot) => {
     const a = sd.active;
     const cost = pokemon(name)?.at.find(x => x.n === attack)?.c;
-    if (!a || a.name !== name || cost === undefined) return;
+    // Only a copy that came up since its owner's last turn: the line that brought it up named it ambiguously.
+    if (!a || a.name !== name || cost === undefined || (a.upSeq ?? -9) < snap.seq - 1) return;
     const boost = boostedTypes(allMons(sd), snap.stadium);
     if (canPay(cost, a.energy, boost)) return;
     const i = sd.bench.findIndex(b => b.name === name && canPay(cost, b.energy, boost));
@@ -357,7 +369,7 @@ function replayOnce(parsed: ParsedLog, hints: AttachHints): { snaps: Snapshot[];
           let mon = findMon(owner, e.target, e.spot);
           const twins = mon ? (e.spot === 'active' ? [] : owner.bench).filter(m => m.name === e.target && m.uid !== mon!.uid) : [];
           const hinted = hints.has(e.idx) ? allMons(owner).find(m => m.uid === hints.get(e.idx)) : undefined;
-          if (mon && hinted) {
+          if (mon && hinted && hinted.uid !== mon.uid) {
             fix(owner.name, 'copy', `${e.card} went to the other ${e.target}: the cards discarded when one was Knocked Out show which had it.`);
             mon = hinted;
           } else if (mon && twins.length) ambiguous.push({ idx: e.idx, card: e.card, chosen: mon.uid, others: twins.map(m => m.uid) });
@@ -381,7 +393,7 @@ function replayOnce(parsed: ParsedLog, hints: AttachHints): { snaps: Snapshot[];
       }
       case 'evolve':
         if (me && e.card && e.from) {
-          fromHand(me, e.card);
+          if (e.sub) removeFromHand(me, e.card); else fromHand(me, e.card);
           const mon = findMon(me, e.from, e.spot);
           if (mon) { mon.name = e.card; mon.line.push(e.card); mon.enteredTurn = s.seq; mon.status = undefined; mon.lock = undefined; mon.shield = undefined; }
         }
@@ -393,7 +405,7 @@ function replayOnce(parsed: ParsedLog, hints: AttachHints): { snaps: Snapshot[];
         if (me?.active && e.card && e.target && me.active.name === e.card) me.active.status = e.target;
         break;
       case 'nowActive':
-        if (me && e.card && me.active?.name !== e.card) promote(me, e.card);
+        if (me && e.card && me.active?.name !== e.card) { promote(me, e.card); if (me.active) me.active.upSeq = s.seq; }
         break;
       case 'switch': {
         // "A was switched with B to become the Active Pokémon." Real logs name the new Active first (Pecharunt ex's
@@ -402,9 +414,11 @@ function replayOnce(parsed: ParsedLog, hints: AttachHints): { snaps: Snapshot[];
         const owner = side(e.owner) ?? side(e.targetOwner);
         if (!owner) break;
         const benched = (n?: string) => !!n && owner.bench.some(b => b.name === n);
+        const wasUp = owner.active?.uid;
         if (benched(e.card) && owner.active?.name === e.target) promote(owner, e.card);
         else if (benched(e.target) && owner.active?.name === e.card) promote(owner, e.target);
         else if (benched(e.target)) promote(owner, e.target);
+        if (owner.active && owner.active.uid !== wasUp) owner.active.upSeq = s.seq;
         break;
       }
       case 'ability': {
@@ -424,11 +438,12 @@ function replayOnce(parsed: ParsedLog, hints: AttachHints): { snaps: Snapshot[];
         break;
       }
       case 'damageCounters': {
-        const owner = damageCountersOwner(e, cur);
+        const prevEv = parsed.events[e.idx - 1];
+        const owner = damageCountersOwner(e, cur, prevEv);
         const tgtSide = side(owner);
         // A Stadium that damages Pokemon put on the Bench (Risky Ruins) hits the copy that just came into play.
         const fresh = tgtSide?.bench.filter(m => m.name === e.target && m.enteredTurn === s.seq).pop();
-        const mon = fresh && /onto their Bench/i.test(s.stadium ? trainer(s.stadium.name)?.t ?? '' : '') ? fresh : tgtSide && e.target ? findMon(tgtSide, e.target) : undefined;
+        const mon = fresh && stadiumBenchTrigger(e, cur, prevEv) ? fresh : tgtSide && e.target ? findMon(tgtSide, e.target) : undefined;
         if (mon && owner !== e.targetOwner) fix(owner!, 'owner', `The log puts ${e.target}'s damage counters on ${e.targetOwner}'s side, but the ${e.target} is ${owner}'s.`);
         if (mon) mon.damage += 10 * (e.count ?? 0);
         break;
@@ -468,7 +483,12 @@ function replayOnce(parsed: ParsedLog, hints: AttachHints): { snaps: Snapshot[];
               if (a) found.set(a.idx, to(a)!);
             };
             for (const c of extra) take(c, a => a.chosen === mon.uid, a => a.others.find(u => alive.includes(u)));
-            for (const c of missing) take(c, a => alive.includes(a.chosen) && a.others.includes(mon.uid), () => mon.uid);
+            // Listed Energy the replay doesn't have on it: only when every such card has an ambiguous attachment to the
+            // surviving copy to take back (otherwise the replay may just have missed an attachment).
+            const back = (c: string) => ambiguous.filter(a => a.card === c && alive.includes(a.chosen) && a.others.includes(mon.uid)).length;
+            if (missing.every(c => back(c) >= missing.filter(x => x === c).length)) {
+              for (const c of missing) take(c, a => alive.includes(a.chosen) && a.others.includes(mon.uid), () => mon.uid);
+            }
           }
           knockOut(sd, mon);
         }
@@ -519,7 +539,9 @@ function replayOnce(parsed: ParsedLog, hints: AttachHints): { snaps: Snapshot[];
           const list = e.cards ?? [];
           // Replacing a Stadium logs a discard of the old one; playStadium already moved it.
           if (lastTop?.kind === 'playStadium' && list.length === 1 && me.discard[me.discard.length - 1] === list[0]) break;
-          const fromMon = lastTop?.kind === 'attack' && lastTop.player === me.name || lastTop?.kind === 'ability';
+          // After an attack (either player's: Claw of Darkness discards from the opponent's hand, others strip Energy) or an
+          // Ability, an Energy or Tool still on a Pokemon came off it.
+          const fromMon = lastTop?.kind === 'attack' || lastTop?.kind === 'ability';
           for (const c of list) {
             const src = fromMon ? allMons(me).find(m => m.energy.includes(c) || m.tools.includes(c)) : undefined;
             if (src) { const arr = src.energy.includes(c) ? src.energy : src.tools; arr.splice(arr.indexOf(c), 1); }
@@ -555,13 +577,16 @@ function replayOnce(parsed: ParsedLog, hints: AttachHints): { snaps: Snapshot[];
           if (/from your discard pile into your deck/i.test(parent)) {
             for (const c of named) { const i = me.discard.lastIndexOf(c); if (i >= 0) me.discard.splice(i, 1); }
             for (let i = named.length; i < n; i++) { const j = me.discard.length - 1; if (j >= 0) me.discard.splice(j, 1); }
+          } else if (e.target === 'bottom' && !/their hand and puts it on the bottom of their deck/i.test(parent)) {
+            // Cards put on the bottom of the deck from elsewhere (Drakloak's Recon Directive: the top cards of the deck).
+            break;
           } else if (/shuffle your hand into your deck|shuffles their hand and puts it on the bottom of their deck/i.test(parent)) {
             if (n !== handSize) {
               me.deck -= n - handSize;
               fix(me.name, 'hand', `${me.name} shuffled their hand of ${n} cards into the deck, but the replay counted ${handSize}.`);
             }
             me.handKnown = []; me.handUnknown = 0;
-          } else if (named.length) named.forEach(c => fromHand(me, c));
+          } else if (named.length) named.forEach(c => removeFromHand(me, c));
           else if (n >= handSize) {
             if (n > handSize) {
               me.deck -= n - handSize;
@@ -670,7 +695,8 @@ export function inferHiddenHand(parsed: ParsedLog, snaps: Snapshot[], player: st
     if (before && after && e.player === player) {
       const handBefore = before.handKnown.length + before.handUnknown;
       // A whole hand going back to the deck: what's in hand afterwards wasn't in hand before.
-      if (e.kind === 'shuffleHand' || e.kind === 'mulligan' || (e.kind === 'shuffleN' && !e.cards?.length && (e.count ?? 0) >= handBefore)) pending = [];
+      if (e.kind === 'shuffleHand' || e.kind === 'mulligan' || (e.kind === 'shuffleN' && !e.cards?.length && (e.count ?? 0) >= handBefore
+        && after.handKnown.length + after.handUnknown < handBefore)) pending = [];
       const exits: string[] = [];
       if (e.kind === 'shuffleN' && e.cards?.length) exits.push(...e.cards);
       else if (['playTrainer', 'playToSpot', 'playStadium', 'evolve'].includes(e.kind) && e.card) exits.push(e.card);

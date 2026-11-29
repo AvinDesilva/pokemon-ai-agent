@@ -186,3 +186,89 @@ PlayerOpp ended their turn.
   expect(at(/PlayerMe's Turn/, 1).sides.PlayerOpp.active?.shield?.seq).toBe(used.seq);
   expect(at(/PlayerOpp's Turn/, 2).sides.PlayerOpp.active?.shield).toBeUndefined();
 });
+
+it("keeps Risky Ruins' fix to its own trigger line, bottom-of-deck lines to the hand, and copy swaps to a copy that just came up", () => {
+  const log = `PlayerOpp decided to go first.
+PlayerOpp drew 7 cards for the opening hand.
+- 7 drawn cards.
+PlayerMe drew 7 cards for the opening hand.
+- 7 drawn cards.
+   • Munkidori, Munkidori, Mega Absol ex, Mega Absol ex, Basic Darkness Energy, Basic Darkness Energy, Boss's Orders
+PlayerOpp played Mega Kangaskhan ex to the Active Spot.
+PlayerMe played Mega Absol ex to the Active Spot.
+PlayerMe played Munkidori to the Bench.
+PlayerMe played Mega Absol ex to the Bench.
+
+PlayerOpp's Turn
+PlayerOpp drew a card.
+PlayerOpp played Risky Ruins to the Stadium spot.
+PlayerOpp ended their turn.
+
+PlayerMe's Turn
+PlayerMe drew a card.
+PlayerMe attached Basic Darkness Energy to Mega Absol ex on the Bench.
+PlayerMe played Munkidori to the Bench.
+Risky Ruins was activated.
+PlayerMe put 2 damage counters on PlayerOpp's Munkidori.
+PlayerMe's Drakloak used Recon Directive.
+- PlayerMe put a card on the bottom of their deck.
+PlayerMe's Mega Absol ex used Terminal Period.
+PlayerMe ended their turn.
+
+PlayerOpp's Turn
+PlayerOpp drew a card.
+PlayerOpp's Mega Kangaskhan ex used Rapid-Fire Combo on PlayerMe's Mega Absol ex for 20 damage.
+- PlayerMe's Mega Absol ex is now Poisoned.
+Pokémon Checkup
+1 damage counter was placed on PlayerMe's Mega Absol ex for the Special Condition Poisoned.
+`;
+  const q = parseLog(log);
+  const ss = replay(q);
+  const at = (re: RegExp) => ss[q.events.filter(e => re.test(e.raw))[0].idx + 1];
+  const hand = (s: Snapshot) => s.sides.PlayerMe.handKnown.length + s.sides.PlayerMe.handUnknown;
+  // Drakloak's card goes from the top of the deck to the bottom: the hand doesn't change.
+  expect(hand(at(/put a card on the bottom/))).toBe(hand(at(/used Recon Directive/)));
+  // The Active Mega Absol ex didn't just come up, so attacking without Energy doesn't swap it for the Benched copy.
+  const tp = at(/used Terminal Period/);
+  expect(tp.sides.PlayerMe.active?.energy).toEqual([]);
+  expect(tp.sides.PlayerMe.bench.find(m => m.name === 'Mega Absol ex')?.energy).toEqual(['Basic Darkness Energy']);
+  // Poison at Checkup lands on the poisoned Active, not on a Pokemon benched under Risky Ruins.
+  const end = ss[ss.length - 1];
+  expect(end.sides.PlayerMe.active).toMatchObject({ name: 'Mega Absol ex', damage: 30 });
+  expect(copies(end, 'PlayerMe', 'Munkidori').map(m => m.damage)).toEqual([0, 20]);
+  expect(ss.flatMap(s => s.fixes ?? []).filter(f => f.kind !== 'owner')).toEqual([]);
+});
+
+it('puts Poison on the poisoned Munkidori, not on a Munkidori benched under Risky Ruins that turn', () => {
+  const log = `PlayerOpp decided to go first.
+PlayerOpp drew 7 cards for the opening hand.
+- 7 drawn cards.
+PlayerMe drew 7 cards for the opening hand.
+- 7 drawn cards.
+   • Munkidori, Munkidori, Basic Darkness Energy, Basic Darkness Energy, Boss's Orders, Mega Absol ex, Mega Absol ex
+PlayerOpp played Mega Kangaskhan ex to the Active Spot.
+PlayerMe played Munkidori to the Active Spot.
+
+PlayerOpp's Turn
+PlayerOpp drew a card.
+PlayerOpp played Risky Ruins to the Stadium spot.
+PlayerOpp's Mega Kangaskhan ex used Rapid-Fire Combo on PlayerMe's Munkidori for 20 damage.
+- PlayerMe's Munkidori is now Poisoned.
+Pokémon Checkup
+1 damage counter was placed on PlayerMe's Munkidori for the Special Condition Poisoned.
+
+PlayerMe's Turn
+PlayerMe drew a card.
+PlayerMe played Munkidori to the Bench.
+Risky Ruins was activated.
+PlayerMe put 2 damage counters on PlayerOpp's Munkidori.
+PlayerMe ended their turn.
+Pokémon Checkup
+1 damage counter was placed on PlayerMe's Munkidori for the Special Condition Poisoned.
+`;
+  const q = parseLog(log);
+  const ss = replay(q);
+  const end = ss[ss.length - 1];
+  expect(end.sides.PlayerMe.active).toMatchObject({ name: 'Munkidori', damage: 40 });
+  expect(end.sides.PlayerMe.bench[0]).toMatchObject({ name: 'Munkidori', damage: 20 });
+});
