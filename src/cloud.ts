@@ -20,12 +20,16 @@ export const cloud: SupabaseClient | null = url && key ? createClient(url, key) 
 
 const PAGE = 500;
 
-/** Every row of a table the player can see, a page at a time (the API returns at most 1000 rows per request). */
-async function all<T>(c: SupabaseClient, table: string, order: string[], columns = '*'): Promise<T[]> {
+/**
+ * Every row of a table the player can see, a page at a time (the API returns at most 1000 rows per request), or only
+ * the rows whose `eq[0]` column is `eq[1]`.
+ */
+async function all<T>(c: SupabaseClient, table: string, order: string[], columns = '*', eq?: [string, string]): Promise<T[]> {
   const out: T[] = [];
   for (let from = 0; ; from += PAGE) {
     // Ordered down to the row's key, so pages never overlap or skip rows that share a timestamp.
     let q = c.from(table).select(columns);
+    if (eq) q = q.eq(eq[0], eq[1]);
     for (const col of order) q = q.order(col);
     const { data, error } = await q.range(from, from + PAGE - 1);
     if (error) throw new Error(error.message);
@@ -119,15 +123,16 @@ const fromGoldRow = (r: GoldRow): GoldGame => ({ id: r.id, log: r.log, deck: r.d
 
 /**
  * What the calibration page needs: the active gold games (the columns players may read), the player's answers, and
- * their tiers (without agreement numbers). Row-level security returns only the player's own answers and tiers.
+ * their tiers (without agreement numbers). Both are asked for by user id: row-level security lets an admin read
+ * everyone's, and an admin calibrates too.
  */
-export async function loadCalibration(c: SupabaseClient): Promise<{ games: GoldGame[]; answers: CalibrationAnswer[]; tiers: TierRow[] } | { error: string }> {
+export async function loadCalibration(c: SupabaseClient, userId: string): Promise<{ games: GoldGame[]; answers: CalibrationAnswer[]; tiers: TierRow[] } | { error: string }> {
   try {
     const [g, l, t] = await Promise.all([
       all<GoldRow>(c, 'gold_games', ['created_at', 'id'], 'id,log,deck,active,created_at'),
       all<{ gold_game_id: string; seq: number; turn: number; kind: 'person' | 'ai'; model: string; label: HumanLabel; confidence: 1 | 2 | 3; at: string }>(
-        c, 'calibration_labels', ['at', 'gold_game_id', 'seq', 'kind', 'model'], 'gold_game_id,seq,turn,kind,model,label,confidence,at'),
-      all<{ model: string; tier: Tier; updated_at: string }>(c, 'labeler_tiers', ['model'], 'model,tier,updated_at'),
+        c, 'calibration_labels', ['at', 'gold_game_id', 'seq', 'kind', 'model'], 'gold_game_id,seq,turn,kind,model,label,confidence,at', ['user_id', userId]),
+      all<{ model: string; tier: Tier; updated_at: string }>(c, 'labeler_tiers', ['model'], 'model,tier,updated_at', ['user_id', userId]),
     ]);
     return {
       // An admin also reads retired games; calibration uses active ones only.
@@ -178,14 +183,15 @@ export async function loadGoldSet(c: SupabaseClient, userId: string): Promise<{ 
 /**
  * Adds a gold game (already anonymised), with any gold labels copied from the admin's library. The id is made here,
  * so nothing has to be read back: players' column grants leave out the note, and a returned row would ask for it.
+ * Once the game is in, its id comes back even if its labels then fail (with that error), so the page lists it.
  */
-export async function addGoldGame(c: SupabaseClient, userId: string, g: { log: string; deck: string; note: string }, labels: Omit<GoldLabel, 'goldGameId'>[]): Promise<{ id: string } | { error: string }> {
+export async function addGoldGame(c: SupabaseClient, userId: string, g: { log: string; deck: string; note: string }, labels: Omit<GoldLabel, 'goldGameId'>[]): Promise<{ id: string; error?: string } | { error: string }> {
   const id = crypto.randomUUID();
   const { error } = await c.from('gold_games').insert({ id, log: g.log, deck: g.deck, note: g.note.trim() || null });
   if (error) return { error: `Couldn't add the gold game: ${error.message}` };
   if (labels.length) {
     const err = await saveGoldLabels(c, userId, labels.map(l => ({ ...l, goldGameId: id })));
-    if (err) return { error: `The game was added, but its labels weren't: ${err}` };
+    if (err) return { id, error: `The game was added, but its labels weren't: ${err}. Label it from the list, or delete it and add it again.` };
   }
   return { id };
 }

@@ -216,3 +216,31 @@ it('renders the calibration and admin pages signed out, and the menu for each ki
   expect(menu(true, false)).not.toContain('>Admin<');
   expect(menu(true, true)).toContain('>Admin<');
 });
+
+it('asks for only the player\'s own calibration answers and tiers (an admin can read everyone\'s)', async () => {
+  const { loadCalibration } = await import('../../cloud');
+  const filters: Record<string, string[]> = {};
+  const query = (table: string) => {
+    const q = {
+      select: () => q, order: () => q,
+      eq: (col: string, v: string) => { (filters[table] ??= []).push(`${col}=${v}`); return q; },
+      range: async () => ({ data: [], error: null }),
+    };
+    return q;
+  };
+  const r = await loadCalibration({ from: query } as never, 'me-id');
+  expect(r).toEqual({ games: [], answers: [], tiers: [] });
+  expect(filters.calibration_labels).toEqual(['user_id=me-id']);
+  expect(filters.labeler_tiers).toEqual(['user_id=me-id']);
+  expect(filters.gold_games).toBeUndefined();
+});
+
+it('keeps a gold game whose labels failed: its id comes back with the error', async () => {
+  const { addGoldGame } = await import('../../cloud');
+  const c = { from: (t: string) => (t === 'gold_games'
+    ? { insert: async () => ({ error: null }) }
+    : { upsert: async () => ({ error: { message: 'network' } }) }) };
+  const r = await addGoldGame(c as never, 'me-id', { log: 'x', deck: '', note: '' }, [{ seq: 1, turn: 1, label: 'Good', confidence: 2, at: '' }]);
+  expect('id' in r && r.id).toBeTruthy();
+  expect(r.error).toMatch(/added, but its labels weren't: Couldn't save the gold label: network/);
+});

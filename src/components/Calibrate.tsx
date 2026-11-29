@@ -6,7 +6,7 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { addCalibrationAnswers, loadCalibration } from '../cloud';
 import {
-  TIER_TEXT, answersBy, labelMap, modelsUsed, newAnswers, progress, readGold,
+  TIER_TEXT, answersBy, goldCode, labelMap, modelsUsed, newAnswers, progress, readGold,
   type CalibrationAnswer, type GoldGame, type ReadGold, type TierRow,
 } from '../calibration';
 import { MAX_CALIBRATION_MODELS, TIERS } from '../engine/pool';
@@ -20,9 +20,9 @@ import { SiteBar } from './SiteNav';
 
 type Data = { uid: string; games: GoldGame[]; answers: CalibrationAnswer[]; tiers: TierRow[] } | { uid: string; error: string };
 
-/** A gold game's name on the page: its number in the set and its decks. */
-export function GoldTitle({ g, i }: { g: ReadGold; i: number }) {
-  return <><b>Gold game {i + 1}</b>{'a' in g && <span className="muted"> · {g.a.userDeck || 'PlayerMe'} vs {g.a.oppDeck || 'PlayerOpp'}</span>}</>;
+/** A gold game's name on the page: its short code and its decks. */
+export function GoldTitle({ g }: { g: ReadGold }) {
+  return <><b>Gold game {goldCode(g.game.id)}</b>{'a' in g && <span className="muted"> · {g.a.userDeck || 'PlayerMe'} vs {g.a.oppDeck || 'PlayerOpp'}</span>}</>;
 }
 
 export function CalibratePage({ c, userId, id, onDownload, footer }: {
@@ -38,7 +38,7 @@ export function CalibratePage({ c, userId, id, onDownload, footer }: {
   useEffect(() => {
     if (!c || !userId) return;
     let live = true;
-    loadCalibration(c).then(r => { if (live) setData({ uid: userId, ...r }); });
+    loadCalibration(c, userId).then(r => { if (live) setData({ uid: userId, ...r }); });
     return () => { live = false; };
   }, [c, userId]);
   const ok = mine && !('error' in mine) ? mine : undefined;
@@ -82,8 +82,7 @@ export function CalibratePage({ c, userId, id, onDownload, footer }: {
   if ('error' in mine) return shell(<RotomSays mood="dizzy" title={<h1 className="page-title">Calibrate</h1>}><p className="error-text">{mine.error}</p></RotomSays>);
 
   if (id) {
-    const i = gold.findIndex(g => g.game.id === id);
-    const g = gold[i];
+    const g = gold.find(x => x.game.id === id);
     if (!g || 'error' in g) {
       return shell(
         <>
@@ -122,7 +121,7 @@ export function CalibratePage({ c, userId, id, onDownload, footer }: {
         message={message} onDismiss={() => setMessage(undefined)} footer={footer}
         topNote={
           <RotomSays mood="determined">
-            <p><b>Calibration, <GoldTitle g={g} i={i} />.</b> Rate PlayerMe's turns as if you were playing them. Each answer is final once saved.</p>
+            <p><b>Calibration, <GoldTitle g={g} />.</b> Rate PlayerMe's turns as if you were playing them. Each answer is final once saved.</p>
             <div className="rotom-actions"><a className="btn small ghost" {...linkProps(PATHS.calibrate)}>All gold games</a></div>
           </RotomSays>
         }
@@ -163,13 +162,13 @@ export function CalibratePage({ c, userId, id, onDownload, footer }: {
           </div>
           <h2 className="section-title">Gold games</h2>
           <ul className="library">
-            {gold.map((g, i) => {
+            {gold.map(g => {
               const n = 'a' in g ? g.a.reviews.length : 0;
               const done = you.byGame.get(g.game.id) ?? 0;
               return (
                 <li key={g.game.id} className="library-row">
                   <div className="lib-main">
-                    <div><GoldTitle g={g} i={i} /></div>
+                    <div><GoldTitle g={g} /></div>
                     <div className="muted small">{'error' in g ? "This game doesn't read." : `${done} of ${n} turns answered`}</div>
                   </div>
                   {'a' in g && <a className={`btn small ${done < n ? 'primary' : 'ghost'}`} {...linkProps(calibratePath(g.game.id))}>{done < n ? (done ? 'Continue' : 'Label') : 'Look again'}</a>}

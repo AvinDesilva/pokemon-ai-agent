@@ -400,12 +400,13 @@ export default function App() {
   const maybeOfferRecheck = (path: string) => {
     const roll = Math.random();
     if (!cloud || !userId || roll >= RECHECK_ODDS) return;
-    loadCalibration(cloud).then(r => {
+    loadCalibration(cloud, userId).then(r => {
       if ('error' in r) return;
       const p = progress(readGold(r.games), answersBy(r.answers));
-      if (offerRecheck(r.tiers, p.total - p.done, roll)) {
-        setNote({ text: `Time for a calibration check: there are ${p.total - p.done} gold turns you haven't labeled. Open Calibrate from the menu when you have a moment.`, path });
-      }
+      if (!offerRecheck(r.tiers, p.total - p.done, roll)) return;
+      // Only into an empty slot: a note already showing there (a label that didn't save) matters more than this one.
+      const text = `Time for a calibration check: there are ${p.total - p.done} gold turns you haven't labeled. Open Calibrate from the menu when you have a moment.`;
+      setNote(n => (n && (n.path === '*' || n.path === path) ? n : { text, path }));
     }, () => {});
   };
 

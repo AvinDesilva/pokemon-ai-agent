@@ -70,3 +70,8 @@ it('offers a gold game now and then, only to a trusted labeler with gold turns l
   expect(offerRecheck([{ model: 'claude', tier: 'trusted', updatedAt: '' }], 3, 0.05)).toBe(false);
   expect(offerRecheck([{ model: '', tier: 'calibrating', updatedAt: '' }], 3, 0.05)).toBe(false);
 });
+
+it('names a gold game by a code from its id, the same whatever else is in the list', async () => {
+  const { goldCode } = await import('../../calibration');
+  expect(goldCode('3f2a9c1e-0000-4000-8000-000000000000')).toBe('3F2A9C');
+});

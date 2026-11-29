@@ -61,8 +61,7 @@ export function AdminPage({ c, userId, admin, id, games, labels, labeler, librar
   const goldLabels = mine.labels;
 
   if (id) {
-    const i = gold.findIndex(g => g.game.id === id);
-    const g = gold[i];
+    const g = gold.find(x => x.game.id === id);
     if (!g || 'error' in g) {
       return shell(
         <>
@@ -90,7 +89,7 @@ export function AdminPage({ c, userId, admin, id, games, labels, labeler, librar
         message={message} onDismiss={() => setMessage(undefined)} footer={footer}
         topNote={
           <RotomSays mood="determined">
-            <p><b>Gold labels, <GoldTitle g={g} i={i} />{g.game.active ? '' : ' (retired)'}.</b> Rate PlayerMe's turns blind. Players never see these labels: their answers are compared with them.</p>
+            <p><b>Gold labels, <GoldTitle g={g} />{g.game.active ? '' : ' (retired)'}.</b> Rate PlayerMe's turns blind. Players never see these labels: their answers are compared with them.</p>
             <div className="rotom-actions"><a className="btn small ghost" {...linkProps(PATHS.admin)}>The gold set</a></div>
           </RotomSays>
         }
@@ -119,7 +118,7 @@ export function AdminPage({ c, userId, admin, id, games, labels, labeler, librar
       <h2 className="section-title">Gold games</h2>
       {gold.length ? (
         <ul className="library">
-          {gold.map((g, i) => <GoldRow key={g.game.id} g={g.game} title={<GoldTitle g={g} i={i} />} turns={'a' in g ? g.a.reviews.length : 0}
+          {gold.map(g => <GoldRow key={g.game.id} g={g.game} title={<GoldTitle g={g} />} turns={'a' in g ? g.a.reviews.length : 0}
             labeled={goldLabels.filter(l => l.goldGameId === g.game.id).length} readError={'error' in g ? g.error : undefined}
             onChange={async ch => { const err = await updateGoldGame(c, g.game.id, ch); if (!err) await reload(); return err; }}
             onDelete={async () => { const err = await deleteGoldGame(c, g.game.id); if (!err) await reload(); return err; }} />)}
@@ -128,9 +127,10 @@ export function AdminPage({ c, userId, admin, id, games, labels, labeler, librar
       <AddGold games={games} labels={labels} labeler={labeler} ready={libraryReady} gold={mine.games}
         onAdd={async (g, l) => {
           const r = await addGoldGame(c, userId, g, l);
-          if ('error' in r) return r.error;
-          await reload();
-          navigate(goldPath(r.id));
+          // A game that went in is listed (and its key known) even if its labels didn't.
+          if ('id' in r) await reload();
+          if (r.error) return r.error;
+          if ('id' in r) navigate(goldPath(r.id));
           return null;
         }} />
     </>,

@@ -110,7 +110,13 @@ export const TIER_TEXT: Record<Tier | 'none', string> = {
   demoted: 'Not trusted for now: your shared games wait for an admin',
 };
 
-/** Reads each gold game from PlayerMe's side, oldest first, so "gold game 1" stays the same game for everyone. */
+/**
+ * A gold game's short name, from its id: the same for admins and players, and unchanged when other games are retired
+ * (players see active games only, so a number in the list would shift).
+ */
+export const goldCode = (id: string) => id.replace(/-/g, '').slice(0, 6).toUpperCase();
+
+/** Reads each gold game from PlayerMe's side, oldest first. */
 export function readGold<G extends GoldGame>(games: G[]): ReadGold<G>[] {
   return [...games].sort((p, q) => p.createdAt.localeCompare(q.createdAt) || p.id.localeCompare(q.id)).map(game => {
     const a = analyzePool(game.log, game.deck);
