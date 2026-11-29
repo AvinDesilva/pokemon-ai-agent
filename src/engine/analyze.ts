@@ -51,6 +51,9 @@ export function analyze(log: string, decklist: string, swap = false): Analysis |
   });
 }
 
+/** How tryAnalyze's error starts when the engine threw (a fault in the engine, not in the log). */
+export const REVIEW_FAILED = 'The review failed on this game';
+
 /**
  * analyze, but a log that makes the engine throw comes back as an error for that log instead of crashing the screen
  * showing it.
@@ -59,6 +62,6 @@ export function tryAnalyze(log: string, decklist: string, swap = false): Analysi
   try {
     return analyze(log, decklist, swap);
   } catch (e) {
-    return { error: `The review failed on this game: ${e instanceof Error ? e.message : String(e)}` };
+    return { error: `${REVIEW_FAILED}: ${e instanceof Error ? e.message : String(e)}` };
   }
 }
