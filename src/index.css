@@ -156,7 +156,8 @@ textarea:focus, select:focus, .text-input:focus { outline: 2px solid var(--yello
 
 .mon { position: relative; aspect-ratio: 5 / 7; background: var(--tile); color: #1d2329; padding: 4px 4px 3px; display: flex; flex-direction: column; box-shadow: inset 0 0 0 2px #c8c8b8, 0 2px 0 rgba(0,0,0,.4); overflow: hidden; min-width: 0; transition: transform .15s, box-shadow .2s; }
 .mon.big { width: 100%; max-width: 104px; padding: 6px; }
-.mon-top { display: flex; justify-content: space-between; font-size: 9px; text-transform: uppercase; color: #6b7280; }
+.mon-top { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 4px; font-size: 9px; text-transform: uppercase; color: #6b7280; }
+.mon-top span { white-space: nowrap; }
 .mon.big .mon-top { font-size: 9px; }
 .pv { color: #a3361a; }
 .mon-name { font-size: 9px; line-height: 1.2; margin-top: 2px; overflow-wrap: anywhere; hyphens: auto; }
@@ -449,6 +450,38 @@ select, .text-input { font-size: 13.5px; padding: 6px 10px; border-radius: 0; bo
 .paste .rotom, .card + .rotom { margin: 0; }
 .review-screen > .rotom { margin: 0 12px; }
 
-@media (min-width: 600px) {
+/* Board card names grow when the board is wide (sized from the board, not the screen: in two columns it's narrow). */
+.mat { container-type: inline-size; }
+@container (min-width: 500px) {
   .mon-name { font-size: 13.5px; }
+}
+
+/* A turn's page. Narrow (a phone, or a foldable folded): one column, the board after the lines. Wide enough for two
+   columns (a foldable opened, in either orientation, a tablet or a desktop): the board on the left, staying in view,
+   and the title, suggested lines and lines on the right. The height check keeps a folded phone turned sideways in one
+   column. On a dual-screen device that reports its hinge, each column fills one screen. */
+.turn-main, .turn-board { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+/* In a narrow column the strategy meter gives way, so the lines table fits. */
+.turn-main { container-type: inline-size; }
+@container (max-width: 400px) {
+  .lines .meter { display: none; }
+  .lines .view-cell { width: auto; }
+}
+.turn-board { scroll-margin-top: 72px; }
+.turn-main > .section-title:first-of-type { margin-top: 4px; }
+@media (min-width: 600px) and (min-height: 540px) {
+  #root:has(.turn-page) { max-width: 1120px; }
+  .turn-page { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 24px; align-items: start; }
+  .turn-board { grid-column: 1; grid-row: 1; position: sticky; top: 72px; }
+  .turn-main { grid-column: 2; grid-row: 1; }
+}
+@media (horizontal-viewport-segments: 2) {
+  #root:has(.turn-page) { max-width: none; }
+  .turn-page {
+    display: grid; align-items: start; padding-left: 0; padding-right: 0;
+    grid-template-columns: env(viewport-segment-width 0 0, 1fr) env(viewport-segment-width 1 0, 1fr);
+    column-gap: calc(env(viewport-segment-left 1 0, 0px) - env(viewport-segment-right 0 0, 0px));
+  }
+  .turn-board { grid-column: 1; grid-row: 1; position: sticky; top: 72px; padding: 0 16px; }
+  .turn-main { grid-column: 2; grid-row: 1; padding: 0 16px; }
 }

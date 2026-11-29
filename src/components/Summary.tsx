@@ -257,6 +257,7 @@ export function TurnPage({ a, t, review, labelMode, mine, onSaveLabel, onNextUnl
   const [idx, setIdx] = useState(t.end);
   const [view, setView] = useState<string | null>(null);
   const [editing, setEditing] = useState(false);
+  const board = useRef<HTMLDivElement>(null);
   const go = (i: number) => { setIdx(Math.max(t.start, Math.min(t.end, i))); setView(null); };
   useEffect(() => {
     const h = (e: KeyboardEvent) => {
@@ -298,59 +299,75 @@ export function TurnPage({ a, t, review, labelMode, mine, onSaveLabel, onNextUnl
     else { say = 'The engine found a better line.'; mood = review.label === 'Mistake' ? 'pained' : 'worried'; }
   }
 
+  /** Showing a line on the board: bring the board into view when it's off-screen (below the lines on a narrow screen). */
+  const showOnBoard = () => {
+    const el = board.current;
+    if (!el) return;
+    const r = el.getBoundingClientRect();
+    if (r.top > window.innerHeight * 0.5 || r.bottom < 80) el.scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+  };
+
+  // Narrow (a phone, or a foldable folded): title, suggested lines, the lines, then the board, in one column.
+  // Wide (a foldable opened, a tablet, a desktop): the board on the left, and the same column on the right.
   return (
-    <section className="page">
-      <div className="turn-head">
-        <div className="eyebrow">{t.mine ? 'Your turn' : `${they}'s turn`} {t.turn}</div>
-        <h1 className="page-title">{t.title}</h1>
-      </div>
-      <Mat snap={snap} user={a.user} opponent={a.opponent} k={a.k} activeNames={viewing?.hl || !ev ? [] : [ev.card, ev.target].filter(Boolean) as string[]} engine={viewing?.hl ?? null} />
-      {t.mine
-        ? snap.sides[a.user] && <HandView side={snap.sides[a.user]} inferred={a.hidden[snapIdx] ?? []} a={a} />
-        : <p className="tray muted small">{they}'s hand: {(snap.sides[they]?.handKnown.length ?? 0) + (snap.sides[they]?.handUnknown ?? 0)} cards, hidden</p>}
-      <div className="controls">
-        <button className="icon-btn" onClick={() => go(t.start)} aria-label="Start of turn">⏮</button>
-        <button className="icon-btn" onClick={() => go(idx - 1)} aria-label="Previous">◀</button>
-        <div className="event-text" aria-live="polite">{viewing?.hl ? <span className="engine-note">The engine's line from the start of the turn</span> : ev?.raw}</div>
-        <button className="icon-btn" onClick={() => go(idx + 1)} aria-label="Next">▶</button>
-        <button className="icon-btn" onClick={() => go(t.end)} aria-label="End of turn">⏭</button>
+    <section className="page turn-page">
+      <div className="turn-main">
+        <div className="turn-head">
+          <div className="eyebrow">{t.mine ? 'Your turn' : `${they}'s turn`} {t.turn}</div>
+          <h1 className="page-title">{t.title}</h1>
+        </div>
+
+        {blind && review && (
+          <LabelCard
+            key={`${review.seq}-${editing}`} turn={review.turn}
+            initial={editing && mine ? { label: mine.label, confidence: mine.confidence, betterLine: mine.betterLine } : undefined}
+            onSave={l => { onSaveLabel(review, l); setEditing(false); }}
+            onCancel={editing ? () => setEditing(false) : undefined}
+            onJumpEnd={() => go(t.end)} atTurnEnd={idx >= t.end} onNextUnlabeled={onNextUnlabeled}
+          />
+        )}
+        {!blind && labelMode && t.mine && mine && review && <CompareCard mine={mine} r={review} onEdit={() => setEditing(true)} onNextUnlabeled={onNextUnlabeled} />}
+
+        {!blind && review && (
+          <>
+            <h2 className="section-title">Suggested lines</h2>
+            <RotomSays mood={mood}>
+              <p>{say}</p>
+              {review.engineBetter && <p>{review.reason}</p>}
+              {rows.length > 1 && <p className="muted">Tap <b>View</b> on a line to see it on the board.</p>}
+            </RotomSays>
+            <table className="lines">
+              <thead><tr><th scope="col">Line</th><th scope="col">Strategy</th><th scope="col"><span className="sr-only">View</span></th></tr></thead>
+              <tbody>
+                {rows.map(r => (
+                  <LineRow key={r.key} r={r} open={view === r.key} onView={() => {
+                    if (r.yours) go(t.end); else setView(view === r.key ? null : r.key);
+                    showOnBoard();
+                  }} />
+                ))}
+              </tbody>
+            </table>
+            {review.notes.length > 0 && <ul className="notes">{review.notes.map((n, i) => <li key={i}>{n}</li>)}</ul>}
+          </>
+        )}
+        {!t.mine && (
+          <RotomSays><p>Your opponent's hand is hidden, so the engine doesn't rate their turns. Step through it with ◀ ▶ on the board to see what they did.</p></RotomSays>
+        )}
       </div>
 
-      {blind && review && (
-        <LabelCard
-          key={`${review.seq}-${editing}`} turn={review.turn}
-          initial={editing && mine ? { label: mine.label, confidence: mine.confidence, betterLine: mine.betterLine } : undefined}
-          onSave={l => { onSaveLabel(review, l); setEditing(false); }}
-          onCancel={editing ? () => setEditing(false) : undefined}
-          onJumpEnd={() => go(t.end)} atTurnEnd={idx >= t.end} onNextUnlabeled={onNextUnlabeled}
-        />
-      )}
-      {!blind && labelMode && t.mine && mine && review && <CompareCard mine={mine} r={review} onEdit={() => setEditing(true)} onNextUnlabeled={onNextUnlabeled} />}
-
-      {!blind && review && (
-        <>
-          <h2 className="section-title">Suggested lines</h2>
-          <RotomSays mood={mood}>
-            <p>{say}</p>
-            {review.engineBetter && <p>{review.reason}</p>}
-            {rows.length > 1 && <p className="muted">Tap <b>View</b> on a line to see it on the board.</p>}
-          </RotomSays>
-          <table className="lines">
-            <thead><tr><th scope="col">Line</th><th scope="col">Strategy</th><th scope="col"><span className="sr-only">View</span></th></tr></thead>
-            <tbody>
-              {rows.map(r => (
-                <LineRow key={r.key} r={r} open={view === r.key} onView={() => {
-                  if (r.yours) go(t.end); else setView(view === r.key ? null : r.key);
-                }} />
-              ))}
-            </tbody>
-          </table>
-          {review.notes.length > 0 && <ul className="notes">{review.notes.map((n, i) => <li key={i}>{n}</li>)}</ul>}
-        </>
-      )}
-      {!t.mine && (
-        <RotomSays><p>Your opponent's hand is hidden, so the engine doesn't rate their turns. Step through it with ◀ ▶ to see what they did.</p></RotomSays>
-      )}
+      <div className="turn-board" ref={board} role="region" aria-label="Board">
+        <Mat snap={snap} user={a.user} opponent={a.opponent} k={a.k} activeNames={viewing?.hl || !ev ? [] : [ev.card, ev.target].filter(Boolean) as string[]} engine={viewing?.hl ?? null} />
+        {t.mine
+          ? snap.sides[a.user] && <HandView side={snap.sides[a.user]} inferred={a.hidden[snapIdx] ?? []} a={a} />
+          : <p className="tray muted small">{they}'s hand: {(snap.sides[they]?.handKnown.length ?? 0) + (snap.sides[they]?.handUnknown ?? 0)} cards, hidden</p>}
+        <div className="controls">
+          <button className="icon-btn" onClick={() => go(t.start)} aria-label="Start of turn">⏮</button>
+          <button className="icon-btn" onClick={() => go(idx - 1)} aria-label="Previous">◀</button>
+          <div className="event-text" aria-live="polite">{viewing?.hl ? <span className="engine-note">The engine's line from the start of the turn</span> : ev?.raw}</div>
+          <button className="icon-btn" onClick={() => go(idx + 1)} aria-label="Next">▶</button>
+          <button className="icon-btn" onClick={() => go(t.end)} aria-label="End of turn">⏭</button>
+        </div>
+      </div>
     </section>
   );
 }
