@@ -89,6 +89,9 @@ a.btn { text-decoration: none; }
 .icon-btn { border: none; background: transparent; width: 40px; height: 40px; border-radius: 0; font-size: 16px; flex: none; color: var(--b3); }
 .icon-btn:hover:not(:disabled) { color: var(--yellow); }
 .icon-btn:active { background: var(--accent-soft); }
+/* The pixel-art step icons (PixelIcon.tsx): centred in their button, on whole pixels. */
+.icon-btn { display: inline-flex; align-items: center; justify-content: center; }
+.pixel-icon { display: block; flex: none; }
 
 /* A framed panel, in the dialogue box's border. */
 .card, .account-bar, .library-row {

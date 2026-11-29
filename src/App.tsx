@@ -16,6 +16,7 @@ import { Stats } from './components/Stats';
 import { AboutPage } from './components/About';
 import { ReviewerIndex, GameMissing, NotFound } from './components/Pages';
 import { MenuButton, SiteBar, SiteFooter, SiteMenu } from './components/SiteNav';
+import { PixelIcon } from './components/PixelIcon';
 import { PATHS, gamePath, linkProps, navigate, pathOf, scrollForPage, sectionOf, useRoute } from './router';
 import { SummaryPage, KeyTurnsPage, TurnPage, PagerBar, type PageRef } from './components/Summary';
 import { winCurve, luck, halfTurns, keyTurnList } from './engine/summary';
@@ -358,13 +359,13 @@ function ReviewScreen({ a, onEditDeck, labelMode, labels, onSaveLabel, initialId
       {engineSnap.sides[a.user] && <HandView side={engineSnap.sides[a.user]} inferred={a.hidden[engineAt] ?? []} a={a} />}
 
       <div className="controls">
-        <button className="icon-btn" onClick={() => go(-1)} aria-label="Start">⏮</button>
-        <button className="icon-btn" onClick={() => go(idx - 1)} aria-label="Previous">◀</button>
+        <button className="icon-btn" onClick={() => go(-1)} aria-label="Start"><PixelIcon name="first" /></button>
+        <button className="icon-btn" onClick={() => go(idx - 1)} aria-label="Previous"><PixelIcon name="prev" /></button>
         <div className="event-text" aria-live="polite">
           {engineOn ? <span className="engine-note">Engine's line from the start of turn {review?.turn}</span> : ev ? ev.raw : 'Start of game'}
         </div>
-        <button className="icon-btn" onClick={() => go(idx + 1)} aria-label="Next">▶</button>
-        <button className="icon-btn" onClick={() => go(N - 1)} aria-label="End">⏭</button>
+        <button className="icon-btn" onClick={() => go(idx + 1)} aria-label="Next"><PixelIcon name="next" /></button>
+        <button className="icon-btn" onClick={() => go(N - 1)} aria-label="End"><PixelIcon name="last" /></button>
       </div>
       <div className="scrub-wrap">
         <div className="ko-marks" aria-label="Knock Outs">

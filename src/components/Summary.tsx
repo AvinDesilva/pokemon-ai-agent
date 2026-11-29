@@ -10,6 +10,7 @@ import { HandView, LabelCard, CompareCard, type LabelInput } from './Panels';
 import { Mat } from './Mat';
 import { useBarHeight } from '../useBarHeight';
 import { RotomSays, type Mood } from './Rotom';
+import { PixelIcon } from './PixelIcon';
 
 const pct = (p: number) => `${Math.round(100 * p)}%`;
 
@@ -460,11 +461,11 @@ export function TurnPage({ a, t, review, labelMode, mine, onSaveLabel, onNextUnl
           ? snap.sides[a.user] && <HandView side={snap.sides[a.user]} inferred={a.hidden[snapIdx] ?? []} a={a} />
           : <p className="tray muted small">{they}'s hand: {(snap.sides[they]?.handKnown.length ?? 0) + (snap.sides[they]?.handUnknown ?? 0)} cards, hidden</p>}
         <div className="controls">
-          <button className="icon-btn" onClick={() => go(t.start)} aria-label="Start of turn">⏮</button>
-          <button className="icon-btn" onClick={() => go(idx - 1)} aria-label="Previous">◀</button>
+          <button className="icon-btn" onClick={() => go(t.start)} aria-label="Start of turn"><PixelIcon name="first" /></button>
+          <button className="icon-btn" onClick={() => go(idx - 1)} aria-label="Previous"><PixelIcon name="prev" /></button>
           <div className="event-text" aria-live="polite">{viewing?.hl ? <span className="engine-note">The engine's line from the start of the turn</span> : ev?.raw}</div>
-          <button className="icon-btn" onClick={() => go(idx + 1)} aria-label="Next">▶</button>
-          <button className="icon-btn" onClick={() => go(t.end)} aria-label="End of turn">⏭</button>
+          <button className="icon-btn" onClick={() => go(idx + 1)} aria-label="Next"><PixelIcon name="next" /></button>
+          <button className="icon-btn" onClick={() => go(t.end)} aria-label="End of turn"><PixelIcon name="last" /></button>
         </div>
       </div>
     </section>
