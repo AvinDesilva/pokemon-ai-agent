@@ -75,6 +75,11 @@ it('renders the summary, key turns and a turn page, hiding the engine while labe
   expect(page).toContain('You used Miracle Force on Charmander');
   expect(page).toContain('Suggested lines');
   expect(page).toContain('your line');
+  // Title, then suggested lines, then the lines, then the board.
+  const at = (x: string) => page.indexOf(x);
+  expect(at('page-title')).toBeLessThan(at('Suggested lines'));
+  expect(at('Suggested lines')).toBeLessThan(at('class="lines"'));
+  expect(at('class="lines"')).toBeLessThan(at('class="turn-board"'));
   // Labeling a turn not labeled yet: the engine's lines stay hidden.
   const blind = clean(renderToString(<TurnPage a={a} t={t} review={r} labelMode onSaveLabel={noop} />));
   expect(blind).not.toContain('Suggested lines');

@@ -7,17 +7,23 @@
     <link rel="icon" type="image/png" sizes="32x32" href="favicon.png" />
     <link rel="apple-touch-icon" href="logo.png" />
     <meta name="description" content="Battle Review: paste a battle log from Pokémon TCG Live to replay the game, see what your opponent showed, and find the turns where a better line existed." />
-    <meta name="theme-color" content="#1f3b3a" />
+    <meta name="theme-color" content="#0c1d35" />
   </head>
   <body>
     <div id="root">
       <!-- Shown until the app loads, and to anything that reads the page without running it. -->
       <main class="paste">
         <header class="hero">
-          <img class="logo" src="logo.png" alt="" width="48" height="48" />
           <h1>Battle Review</h1>
-          <p>Paste a battle log from Pokémon TCG Live to replay the game, see what your opponent showed, and find the turns where a better line existed.</p>
         </header>
+        <!-- The same layout as Rotom's first box in the app (src/App.tsx), so nothing jumps when it loads. -->
+        <div class="rotom">
+          <div class="rotom-frame"><span class="rotom-blank"></span></div>
+          <div class="rotom-box">
+            <span class="rotom-name">Rotom</span>
+            <div class="rotom-text"><p>Paste a battle log from Pokémon TCG Live to replay the game, see what your opponent showed, and find the turns where a better line existed.</p></div>
+          </div>
+        </div>
         <noscript><p class="center">Battle Review needs JavaScript turned on.</p></noscript>
         <p class="muted small center"><a href="privacy.html">Privacy policy</a></p>
       </main>

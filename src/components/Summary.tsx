@@ -8,8 +8,52 @@ import type { Luck, WinPoint, HalfTurn, KeyTurnItem } from '../engine/summary';
 import type { LabelRecord } from '../library';
 import { HandView, LabelCard, CompareCard, type LabelInput } from './Panels';
 import { Mat } from './Mat';
+import { useBarHeight } from '../useBarHeight';
+import { RotomSays, type Mood } from './Rotom';
 
 const pct = (p: number) => `${Math.round(100 * p)}%`;
+
+/** When a turn's page shows the board beside the lines: the same test as the turn page's two-column rules in index.css. */
+const TWO_COLUMNS = '(min-width: 600px) and (min-height: 540px) and (min-aspect-ratio: 1/1), (horizontal-viewport-segments: 2)';
+/** What a turn's page can hold the reader's place by, in reading order. */
+const PLACES = '.turn-head, .label-card, .compare, .section-title, .rotom, .lines tbody tr, .notes, .turn-board';
+
+/**
+ * Keeps the reader's place when the page switches between one and two columns (folding or unfolding a foldable, or
+ * turning a tablet): whatever was at the top of the screen stays there. A resize freezes the place it last noted, so the
+ * scroll the browser makes while resizing doesn't move it.
+ */
+function useKeepPlace(page: React.RefObject<HTMLElement | null>) {
+  useEffect(() => {
+    if (typeof matchMedia !== 'function') return;
+    const mq = matchMedia(TWO_COLUMNS);
+    let place: { el: Element; top: number } | null = null;
+    let frozen: ReturnType<typeof setTimeout> | undefined;
+    const note = () => {
+      if (frozen) return;
+      const el = [...(page.current?.querySelectorAll(PLACES) ?? [])].find(e => e.getBoundingClientRect().bottom > 90);
+      place = el ? { el, top: el.getBoundingClientRect().top } : null;
+    };
+    const freeze = () => { clearTimeout(frozen); frozen = setTimeout(() => { frozen = undefined; note(); }, 400); };
+    const restore = () => {
+      if (place?.el.isConnected) window.scrollBy(0, place.el.getBoundingClientRect().top - place.top);
+      clearTimeout(frozen); frozen = undefined; note();
+    };
+    note();
+    window.addEventListener('scroll', note, { passive: true });
+    window.addEventListener('resize', freeze);
+    // Safari before 14 has only the older addListener on a media query.
+    const watch = (on: boolean) => {
+      if (typeof mq.addEventListener === 'function') { if (on) mq.addEventListener('change', restore); else mq.removeEventListener('change', restore); }
+      else if (on) mq.addListener(restore); else mq.removeListener(restore);
+    };
+    watch(true);
+    return () => {
+      window.removeEventListener('scroll', note); window.removeEventListener('resize', freeze);
+      watch(false); clearTimeout(frozen);
+    };
+  }, [page]);
+}
 
 /** "After your turn 3" / "After their turn 2" / "Start of the game" / "Final". */
 function pointName(p: WinPoint, a: Analysis, last: boolean): string {
@@ -107,18 +151,22 @@ export function WinChart({ a, curve, onOpen }: { a: Analysis; curve: WinPoint[];
 
 // ---------- Summary ----------
 
-function verdict(a: Analysis, curve: WinPoint[]): string {
+/** How the game went, in Rotom's words, and the face Rotom makes saying it. */
+function verdict(a: Analysis, curve: WinPoint[]): { text: string; mood: Mood } {
   const beforeEnd = curve[curve.length - (a.winner ? 2 : 1)]?.p ?? 0.5;
   const standing = beforeEnd > 0.55 ? 'ahead' : beforeEnd < 0.45 ? 'behind' : 'level';
   const conceded = a.parsed.events.find(e => e.kind === 'concede');
   if (a.winner === a.user) {
-    return conceded ? `Your opponent conceded while you were ${standing}. Let's review your game.` : "You won this game. Let's review it.";
+    return conceded
+      ? { text: `Your opponent conceded while you were ${standing}. Let's review your game.`, mood: 'joyous' }
+      : { text: "You won this game! Let's review it.", mood: 'joyous' };
   }
   if (a.winner) {
     const how = conceded?.player === a.user ? 'You conceded' : 'You lost';
-    return `${how} when you were ${standing}. Let's review your game.`;
+    const mood: Mood = standing === 'ahead' ? 'teary-eyed' : standing === 'level' ? 'sad' : 'sigh';
+    return { text: `${how} when you were ${standing}. Let's review your game.`, mood };
   }
-  return `The log ends with you ${standing}. Let's review your game.`;
+  return { text: `The log ends with you ${standing}. Let's review your game.`, mood: 'standard' };
 }
 
 export function SummaryPage({ a, curve, mine, hidden, labeled, onOpen }: {
@@ -129,10 +177,15 @@ export function SummaryPage({ a, curve, mine, hidden, labeled, onOpen }: {
   const last = a.snaps[a.snaps.length - 1];
   const taken = 6 - (last.sides[a.user]?.prizesLeft ?? 6);
   const num = (v: number | null) => (v === null ? '–' : v);
+  const said = verdict(a, curve);
   return (
     <section className="page">
-      <h1 className="page-title">Summary</h1>
-      <p className="lede">{verdict(a, curve)}</p>
+      <RotomSays mood={said.mood} title={<h1 className="page-title">Summary</h1>}>
+        <p>{said.text}</p>
+        <p>{hidden
+          ? `Finish labeling your turns (${labeled} of ${a.reviews.length} done) and I'll show you your Strategy score.`
+          : <>Tap <b>Start review</b> below and I'll take you through the turns that mattered.</>}</p>
+      </RotomSays>
       <table className="versus">
         <tbody>
           <tr>
@@ -186,16 +239,19 @@ export function KeyTurnsPage({ a, items, turns, hidden, labeled, onOpen }: {
   a: Analysis; items: KeyTurnItem[]; turns: HalfTurn[]; hidden: boolean; labeled: number; onOpen: (seq: number) => void;
 }) {
   const words = ['no', 'one', 'two', 'three', 'four', 'five', 'six'];
+  const title = <h1 className="page-title">The key turns we'll review</h1>;
   return (
     <section className="page">
-      <h1 className="page-title">The key turns we'll review</h1>
       {hidden ? (
-        <p className="lede">Key turns come from the engine's ratings, so they stay hidden until you finish labeling this game ({labeled} of {a.reviews.length} turns labeled).</p>
+        <RotomSays mood="determined" title={title}>
+          <p>Key turns come from the engine's ratings, so they stay hidden until you finish labeling this game ({labeled} of {a.reviews.length} turns labeled).</p>
+        </RotomSays>
       ) : (
         <>
-          <p className="lede">
-            {items.length ? `We'll review ${words[items.length] ?? items.length} key turn${items.length === 1 ? '' : 's'}.` : 'No turn stood out.'} You can open any other turn from the bar at the bottom.
-          </p>
+          <RotomSays mood={items.length ? 'inspired' : 'grin'} title={title}>
+            <p>{items.length ? `We'll review ${words[items.length] ?? items.length} key turn${items.length === 1 ? '' : 's'}. Tap one to jump straight to it.` : 'No turn stood out. Nice and steady!'}</p>
+            <p>You can open any other turn from the bar at the bottom.</p>
+          </RotomSays>
           {items.length > 0 && (
             <table className="key-table">
               <thead><tr><th scope="col">Turn</th><th scope="col">Move</th><th scope="col">Strategy</th></tr></thead>
@@ -243,6 +299,9 @@ export function TurnPage({ a, t, review, labelMode, mine, onSaveLabel, onNextUnl
   const [idx, setIdx] = useState(t.end);
   const [view, setView] = useState<string | null>(null);
   const [editing, setEditing] = useState(false);
+  const board = useRef<HTMLDivElement>(null);
+  const pageRef = useRef<HTMLElement>(null);
+  useKeepPlace(pageRef);
   const go = (i: number) => { setIdx(Math.max(t.start, Math.min(t.end, i))); setView(null); };
   useEffect(() => {
     const h = (e: KeyboardEvent) => {
@@ -273,63 +332,96 @@ export function TurnPage({ a, t, review, labelMode, mine, onSaveLabel, onNextUnl
 
   // Said from the turn's rating, which a missed Knock Out lowers even when the scores are close.
   let say = '';
+  let mood: Mood = 'standard';
   if (review) {
     const ko = review.notes.find(n => n.startsWith('You had a KO'));
-    if (review.label === 'Unrated') say = "The engine can't rate this turn: it used an effect the engine can't simulate.";
-    else if (ko) say = /won the game/.test(ko) ? 'You missed a Knock Out that would have won the game.' : 'You missed a Knock Out the engine found.';
-    else if (review.label === 'Best') say = 'You played the best line the engine found.';
-    else if (review.label === 'Good') say = 'Close: the engine found a slightly better line.';
-    else say = 'The engine found a better line.';
+    if (review.label === 'Unrated') { say = "The engine can't rate this turn: it used an effect the engine can't simulate."; mood = 'dizzy'; }
+    else if (ko && /won the game/.test(ko)) { say = 'You missed a Knock Out that would have won the game.'; mood = 'stunned'; }
+    else if (ko) { say = 'You missed a Knock Out the engine found.'; mood = 'surprised'; }
+    else if (review.label === 'Best') { say = 'You played the best line the engine found.'; mood = 'joyous'; }
+    else if (review.label === 'Good') { say = 'Close: the engine found a slightly better line.'; mood = 'grin'; }
+    else { say = 'The engine found a better line.'; mood = review.label === 'Mistake' ? 'pained' : 'worried'; }
   }
 
+  // Showing a line on the board brings the board into view when it's off-screen (below the lines on a narrow screen).
+  // It runs after the page has updated, once the line's steps have opened above the board and moved it down.
+  const [toBoard, setToBoard] = useState(0);
+  useEffect(() => {
+    const el = board.current;
+    if (!toBoard || !el) return;
+    const r = el.getBoundingClientRect();
+    if (r.top > window.innerHeight * 0.5 || r.bottom < 80) el.scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+  }, [toBoard]);
+
+  const head = (
+    <div className="turn-head">
+      <div className="eyebrow">{t.mine ? 'Your turn' : `${they}'s turn`} {t.turn}</div>
+      <h1 className="page-title">{t.title}</h1>
+    </div>
+  );
+
+  // Narrow (a phone, or a foldable folded): title, suggested lines, the lines, then the board, in one column.
+  // Wide (a foldable opened, a tablet, a desktop): the board on the left, and the same column on the right.
   return (
-    <section className="page">
-      <div className="turn-head">
-        <div className="eyebrow">{t.mine ? 'Your turn' : `${they}'s turn`} {t.turn}</div>
-        <h1 className="page-title">{t.title}</h1>
-      </div>
-      <Mat snap={snap} user={a.user} opponent={a.opponent} k={a.k} activeNames={viewing?.hl || !ev ? [] : [ev.card, ev.target].filter(Boolean) as string[]} engine={viewing?.hl ?? null} />
-      {t.mine
-        ? snap.sides[a.user] && <HandView side={snap.sides[a.user]} inferred={a.hidden[snapIdx] ?? []} a={a} />
-        : <p className="tray muted small">{they}'s hand: {(snap.sides[they]?.handKnown.length ?? 0) + (snap.sides[they]?.handUnknown ?? 0)} cards, hidden</p>}
-      <div className="controls">
-        <button className="icon-btn" onClick={() => go(t.start)} aria-label="Start of turn">⏮</button>
-        <button className="icon-btn" onClick={() => go(idx - 1)} aria-label="Previous">◀</button>
-        <div className="event-text" aria-live="polite">{viewing?.hl ? <span className="engine-note">The engine's line from the start of the turn</span> : ev?.raw}</div>
-        <button className="icon-btn" onClick={() => go(idx + 1)} aria-label="Next">▶</button>
-        <button className="icon-btn" onClick={() => go(t.end)} aria-label="End of turn">⏭</button>
+    <section className="page turn-page" ref={pageRef}>
+      <div className="turn-main">
+        {/* The title sits beside Rotom's portrait when Rotom speaks: the engine's verdict on your turn, or a note on theirs.
+            While a turn is being labeled blind, Rotom stays quiet and the title stands alone. */}
+        {!blind && review ? (
+          <RotomSays mood={mood} title={head}>
+            <p>{say}</p>
+            {review.engineBetter && <p>{review.reason}</p>}
+            {rows.length > 1 && <p className="muted">Tap <b>View</b> on a line to see it on the board.</p>}
+          </RotomSays>
+        ) : !t.mine ? (
+          <RotomSays title={head}><p>Your opponent's hand is hidden, so the engine doesn't rate their turns. Step through it with ◀ ▶ on the board to see what they did.</p></RotomSays>
+        ) : head}
+
+        {blind && review && (
+          <LabelCard
+            key={`${review.seq}-${editing}`} turn={review.turn}
+            initial={editing && mine ? { label: mine.label, confidence: mine.confidence, betterLine: mine.betterLine } : undefined}
+            onSave={l => { onSaveLabel(review, l); setEditing(false); }}
+            onCancel={editing ? () => setEditing(false) : undefined}
+            onJumpEnd={() => go(t.end)} atTurnEnd={idx >= t.end} onNextUnlabeled={onNextUnlabeled}
+          />
+        )}
+        {!blind && labelMode && t.mine && mine && review && <CompareCard mine={mine} r={review} onEdit={() => setEditing(true)} onNextUnlabeled={onNextUnlabeled} />}
+
+        {!blind && review && (
+          <>
+            <h2 className="section-title">Suggested lines</h2>
+            <table className="lines">
+              <thead><tr><th scope="col">Line</th><th scope="col">Strategy</th><th scope="col"><span className="sr-only">View</span></th></tr></thead>
+              <tbody>
+                {rows.map(r => (
+                  <LineRow key={r.key} r={r} open={view === r.key} onView={() => {
+                    // Closing a line stays put; opening one (or your own, which shows your end of turn) goes to the board.
+                    const closing = !r.yours && view === r.key;
+                    if (r.yours) go(t.end); else setView(closing ? null : r.key);
+                    if (!closing) setToBoard(n => n + 1);
+                  }} />
+                ))}
+              </tbody>
+            </table>
+            {review.notes.length > 0 && <ul className="notes">{review.notes.map((n, i) => <li key={i}>{n}</li>)}</ul>}
+          </>
+        )}
       </div>
 
-      {blind && review && (
-        <LabelCard
-          key={`${review.seq}-${editing}`} turn={review.turn}
-          initial={editing && mine ? { label: mine.label, confidence: mine.confidence, betterLine: mine.betterLine } : undefined}
-          onSave={l => { onSaveLabel(review, l); setEditing(false); }}
-          onCancel={editing ? () => setEditing(false) : undefined}
-          onJumpEnd={() => go(t.end)} atTurnEnd={idx >= t.end} onNextUnlabeled={onNextUnlabeled}
-        />
-      )}
-      {!blind && labelMode && t.mine && mine && review && <CompareCard mine={mine} r={review} onEdit={() => setEditing(true)} onNextUnlabeled={onNextUnlabeled} />}
-
-      {!blind && review && (
-        <>
-          <h2 className="section-title">Suggested lines</h2>
-          <p className="lede small-lede">{say}</p>
-          <table className="lines">
-            <thead><tr><th scope="col">Line</th><th scope="col">Strategy</th><th scope="col"><span className="sr-only">View</span></th></tr></thead>
-            <tbody>
-              {rows.map(r => (
-                <LineRow key={r.key} r={r} open={view === r.key} onView={() => {
-                  if (r.yours) go(t.end); else setView(view === r.key ? null : r.key);
-                }} />
-              ))}
-            </tbody>
-          </table>
-          {review.engineBetter && <p className="reason">{review.reason}</p>}
-          {review.notes.length > 0 && <ul className="notes">{review.notes.map((n, i) => <li key={i}>{n}</li>)}</ul>}
-        </>
-      )}
-      {!t.mine && <p className="muted small">Your opponent's hand is hidden, so the engine doesn't rate their turns. Step through it to see what they did.</p>}
+      <div className="turn-board" ref={board} role="region" aria-label="Board">
+        <Mat snap={snap} user={a.user} opponent={a.opponent} k={a.k} activeNames={viewing?.hl || !ev ? [] : [ev.card, ev.target].filter(Boolean) as string[]} engine={viewing?.hl ?? null} />
+        {t.mine
+          ? snap.sides[a.user] && <HandView side={snap.sides[a.user]} inferred={a.hidden[snapIdx] ?? []} a={a} />
+          : <p className="tray muted small">{they}'s hand: {(snap.sides[they]?.handKnown.length ?? 0) + (snap.sides[they]?.handUnknown ?? 0)} cards, hidden</p>}
+        <div className="controls">
+          <button className="icon-btn" onClick={() => go(t.start)} aria-label="Start of turn">⏮</button>
+          <button className="icon-btn" onClick={() => go(idx - 1)} aria-label="Previous">◀</button>
+          <div className="event-text" aria-live="polite">{viewing?.hl ? <span className="engine-note">The engine's line from the start of the turn</span> : ev?.raw}</div>
+          <button className="icon-btn" onClick={() => go(idx + 1)} aria-label="Next">▶</button>
+          <button className="icon-btn" onClick={() => go(t.end)} aria-label="End of turn">⏭</button>
+        </div>
+      </div>
     </section>
   );
 }
@@ -369,13 +461,16 @@ export function PagerBar({ pages, at, onGo, backLabel, nextLabel, onBack, onNext
   backLabel: string; nextLabel: string; onBack?: () => void; onNext?: () => void;
 }) {
   const strip = useRef<HTMLDivElement>(null);
+  const bar = useRef<HTMLElement>(null);
+  // The page makes room at its end for this bar, and a pinned board fits above it (--pager-h in index.css).
+  useBarHeight(bar, '--pager-h');
   useEffect(() => {
     const el = strip.current?.querySelector<HTMLElement>('.chip.on');
     const box = strip.current;
     if (el && box) box.scrollTo({ left: el.offsetLeft - box.clientWidth / 2 + el.clientWidth / 2, behavior: 'smooth' });
   }, [at]);
   return (
-    <nav className="pager-bar" aria-label="Review pages">
+    <nav className="pager-bar" aria-label="Review pages" ref={bar}>
       <div className="pager">
         <button className="icon-btn" onClick={() => onGo(at - 1)} disabled={at <= 0} aria-label="Previous page">‹</button>
         <div className="chips" ref={strip}>

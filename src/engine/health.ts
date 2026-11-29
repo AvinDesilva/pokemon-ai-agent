@@ -1,5 +1,5 @@
 // Log checks for Phase 3b: what in a game the engine couldn't read or rate, and whether a deck's labels can be trusted yet.
-import { analyze, type Analysis } from './analyze';
+import { tryAnalyze, type Analysis } from './analyze';
 import { type EventKind, isUnread } from './parser';
 import { lookup, nameKey, idMatch } from './cards';
 
@@ -87,12 +87,7 @@ export function analyzeSaved(g: { id: string; log: string; deck: string; swap: b
   const hit = cache.get(g.id);
   if (hit?.key === key) return hit.a;
   // A saved game that breaks the engine shows as an error for that game, not a crash of the screen listing it.
-  let a: Analysis | { error: string };
-  try {
-    a = analyze(g.log, g.deck ?? '', !!g.swap);
-  } catch (e) {
-    a = { error: `The review failed on this game: ${e instanceof Error ? e.message : String(e)}` };
-  }
+  const a = tryAnalyze(g.log, g.deck ?? '', !!g.swap);
   cache.set(g.id, { key, a });
   return a;
 }

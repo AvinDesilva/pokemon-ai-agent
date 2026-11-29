@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { SOURCE_LABEL, STORAGE_WARN_BYTES, localDate, type GameRecord, type LabelRecord } from '../library';
 import { analyzeSaved, logHealth, type LogHealth } from '../engine/health';
+import { RotomSays } from './Rotom';
 
 /** What the engine couldn't read or rate in this game (Phase 3b: check every new log). */
 function LogCheck({ h }: { h: LogHealth }) {
@@ -98,16 +99,20 @@ export function Library({ games, labels, labeler, onLabeler, onOpen, onDelete, o
         <button className="btn small" onClick={() => file.current?.click()}>Import</button>
         <input ref={file} type="file" accept="application/json,.json" hidden onChange={e => { const f = e.target.files?.[0]; if (f) onImport(f); e.target.value = ''; }} />
       </div>
-      {message && <p className="callout">{message}</p>}
+      {message && <RotomSays><p>{message}</p></RotomSays>}
       {accountBar}
       {signedIn && browserOnly > 0 && onAddBrowser && (
-        <div className="callout row space">
-          <span>{browserOnly} game{browserOnly === 1 ? ' is' : 's are'} saved in this browser but not in your account.</span>
-          <button className="btn small" onClick={onAddBrowser}>Add to account</button>
-        </div>
+        <RotomSays mood="surprised">
+          <p>{browserOnly} game{browserOnly === 1 ? ' is' : 's are'} saved in this browser but not in your account.</p>
+          <div className="rotom-actions"><button className="btn small" onClick={onAddBrowser}>Add to account</button></div>
+        </RotomSays>
       )}
-      {!signedIn && bytes > STORAGE_WARN_BYTES && <p className="callout">The library uses {mb} MB of the browser's ~5 MB. Export it to a file soon.</p>}
-      {!games.length && <p className="muted center">No games yet. Paste a log and choose “Save to library”.</p>}
+      {!signedIn && bytes > STORAGE_WARN_BYTES && (
+        <RotomSays mood="worried"><p>The library uses {mb} MB of the browser's ~5 MB. Export it to a file soon.</p></RotomSays>
+      )}
+      {!games.length && (
+        <RotomSays mood="sad"><p>No games yet. Paste a log and choose “Save to library”, and I'll keep it here for you.</p></RotomSays>
+      )}
       <ul className="library">
         {sorted.map(g => {
           const result = g.winner ? (g.winner === g.user ? 'Win' : 'Loss') : '–';
