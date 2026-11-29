@@ -2,7 +2,7 @@
 // The shapes the pages use, and the pure sums they show. Reading and writing Supabase is in cloud.ts.
 import type { Analysis } from './engine/analyze';
 import { ENGINE_VERSION, type TurnReview } from './engine/policy';
-import { RECHECK_ODDS, type Tier } from './engine/pool';
+import { MAX_CALIBRATION_MODELS, RECHECK_ODDS, type Tier } from './engine/pool';
 import type { HumanLabel, LabelInput, LabelRecord } from './library';
 import { analyzePool, poolModel } from './share';
 
@@ -122,4 +122,40 @@ export function readGold<G extends GoldGame>(games: G[]): ReadGold<G>[] {
     const a = analyzePool(game.log, game.deck);
     return 'error' in a ? { game, error: a.error } : { game, a };
   });
+}
+
+/**
+ * The admin's AI labels on a game going into the gold set, as each model's calibration answers (one per turn per model:
+ * the latest), or why they can't go in: a labeler name calibration can't use, two names that would be the same model,
+ * or more model names than one account may calibrate, counting the ones it has already (`used`).
+ */
+export function aiAnswersFrom(labels: LabelRecord[], gameId: string, seqs: Set<number>, names: string[], used: string[]):
+  { rows: Omit<CalibrationAnswer, 'goldGameId'>[] } | { error: string } {
+  const byModel = new Map<string, string>();
+  for (const name of names) {
+    const model = poolModel(name);
+    if (!model) return { error: `“${name}” can't be used as a model name in calibration.` };
+    const other = byModel.get(model);
+    if (other) return { error: `“${other}” and “${name}” would both be “${model}” in calibration. Tick only one of them.` };
+    byModel.set(model, name);
+  }
+  const fresh = [...byModel.keys()].filter(m => !used.includes(m));
+  if (used.length + fresh.length > MAX_CALIBRATION_MODELS) {
+    return { error: `One account can calibrate at most ${MAX_CALIBRATION_MODELS} AI model names, and yours has ${used.length} already${used.length ? ` (${used.join(', ')})` : ''}. Tick fewer models, or only ones it has already.` };
+  }
+  const rows = [...byModel].flatMap(([model, name]) => {
+    const latest = new Map(labels.filter(l => l.gameId === gameId && l.labeler === name && seqs.has(l.seq))
+      .sort((p, q) => p.at.localeCompare(q.at)).map(l => [l.seq, l]));
+    return [...latest.values()].map(l => ({ seq: l.seq, turn: l.turn, kind: 'ai' as const, model, label: l.label, confidence: l.confidence, at: l.at }));
+  });
+  return { rows };
+}
+
+/** Where one gold game stands, for the admin: what's left to label, or whether it counts. */
+export function goldState(g: { turns: number; labeled: number; rated: number; active: boolean }): { done: boolean; text: string } {
+  if (!g.turns) return { done: true, text: 'This game has no turns of PlayerMe\'s to label, so it doesn\'t count' };
+  if (g.labeled < g.turns) return { done: false, text: `${g.labeled} of ${g.turns} turns labeled. Next: label the other ${g.turns - g.labeled}` };
+  if (!g.rated) return { done: true, text: `All ${g.turns} turns labeled, but all Unsure, so none count` };
+  if (!g.active) return { done: true, text: `All ${g.turns} turns labeled. Retired: answers already given count, and it takes no new ones` };
+  return { done: true, text: `All ${g.turns} turns labeled: ${g.rated} count toward calibration` };
 }
