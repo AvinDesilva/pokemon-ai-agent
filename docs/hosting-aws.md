@@ -334,13 +334,37 @@ Use a private browser window, so you start with no saved sign-in:
 
 The site is one page that shows a different screen for each address: `/home`, `/battlelogs`, `/battlelogs/stats`,
 `/reviewer`, `/reviewer/<game id>`, `/about` and `/signin` (see `src/router.ts`). Amplify has to answer every one of them
-with `index.html`. The app's rewrite rule already does that, but with status **404**, so browsers show the page while
-link previews and search engines treat it as missing. In the Amplify console, under **Hosting > Rewrites and redirects**,
-change the rule to a 200 rewrite that leaves real files alone:
+with `index.html` and status 200. A `404-200` rule alone answers with status **404**, so browsers show the page while link
+previews and search engines treat it as missing.
 
-| Source | Target | Type |
-| --- | --- | --- |
-| `</^[^.]+$\|\.(?!(css\|gif\|ico\|jpg\|js\|png\|txt\|svg\|woff\|woff2\|ttf\|map\|json\|webp\|html)$)([^.]+$)/>` | `/index.html` | 200 (Rewrite) |
+In the Amplify console, under **Hosting > Rewrites and redirects**, choose **Manage redirects** and paste these rules (Amplify
+checks them top to bottom):
 
-Keep the `www` redirect above it. Amplify also adds a trailing slash to some paths (`/home` → `/home/`); the app accepts
-both and shows the address without it.
+```json
+[
+  {
+    "source": "https://www.rotomreview.app/<*>",
+    "status": "302",
+    "target": "https://rotomreview.app/<*>"
+  },
+  {
+    "source": "</^[^.]+$|\\.(?!(css|js|map|json|txt|html|xml|webmanifest|png|jpg|gif|ico|svg|webp|woff|woff2|ttf|otf)$)([^.]+$)/>",
+    "status": "200",
+    "target": "/index.html"
+  },
+  {
+    "source": "/<*>",
+    "status": "404-200",
+    "target": "/index.html"
+  }
+]
+```
+
+1. `www` goes to the bare domain, keeping the rest of the address (so `www.rotomreview.app/about` lands on `/about`, not the
+   home page).
+2. Any path without a file extension, or with an extension the site doesn't serve, gets `index.html` with status 200. Real
+   files (scripts, styles, images, fonts, `privacy.html`) are served as themselves.
+3. Anything left over, such as a missing image, still gets `index.html`, with status 404, so the app can say the page isn't
+   there.
+
+Amplify also adds a trailing slash to some paths (`/home` → `/home/`); the app accepts both and shows the address without it.

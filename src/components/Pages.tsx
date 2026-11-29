@@ -85,7 +85,7 @@ export function GameMissing({ loading, error, footer }: { loading: boolean; erro
           <RotomSays mood="dizzy" title={<h1 className="page-title">Can't read that game</h1>}><p>Bzzt… I couldn't read this game's log.</p><p className="error-text">{error}</p></RotomSays>
         ) : (
           <RotomSays mood="surprised" title={<h1 className="page-title">Game not found</h1>}>
-            <p>I can't find that game here. Games are private: a link only opens in the browser that saved the game, or when you're signed in to the account that has it.</p>
+            <p>I can't find that game here. Saved games are private: a link opens only in the browser that saved the game, or when you're signed in to the account that has it. A game you reviewed without saving stays reachable in its tab for your last ten reviews.</p>
           </RotomSays>
         )}
         {!loading && (

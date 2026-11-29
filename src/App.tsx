@@ -40,6 +40,26 @@ const store: Store = {
   setItem: (k, v) => localStorage.setItem(k, v),
 };
 
+/**
+ * Logs reviewed from the home page in this tab, newest first, so Back and Forward can reopen a game that wasn't saved
+ * after another one was pasted over it. Kept for the tab only (sessionStorage), like its history.
+ */
+const REVIEWED = { key: 'tcgr.reviewed', max: 10 };
+function reviewedLogs(): { log: string; deck: string }[] {
+  try {
+    const v: unknown = JSON.parse(sessionStorage.getItem(REVIEWED.key) ?? '[]');
+    return Array.isArray(v) ? v.filter((x): x is { log: string; deck: string } => typeof x?.log === 'string' && typeof x?.deck === 'string') : [];
+  } catch { return []; }
+}
+function rememberReviewed(log: string, deck: string) {
+  const id = hashLog(log);
+  const list = [{ log, deck }, ...reviewedLogs().filter(x => hashLog(x.log) !== id)].slice(0, REVIEWED.max);
+  // Logs are large: when the tab's storage is full, drop the oldest until the list fits.
+  for (let n = list.length; n > 0; n--) {
+    try { sessionStorage.setItem(REVIEWED.key, JSON.stringify(list.slice(0, n))); return; } catch { /* full or blocked */ }
+  }
+}
+
 function PasteScreen({ onAnalyze, onSave, libraryCount, initialLog, initialDeck, error, openDeck, savedDate, account, notice, footer }: {
   /** playedOn is the date the user picked, or undefined when they left it alone (or cleared it). */
   onAnalyze: (log: string, deck: string, playedOn?: string) => void;
@@ -439,17 +459,21 @@ export default function App() {
 
   // /reviewer/<id> names a game: one in the battle logs, the last log reviewed from the home page, or the sample game.
   // Opening that address (a link, a reload, Back or Forward) loads the game when it isn't the one already loaded.
+  // A game's id is the hash of its log, the same as gameId, so loading it settles the address. Games are matched by that
+  // hash, not by their stored id: an imported record's id may differ, and loading it would never settle.
   const findGame = (id: string): { log: string; deck: string; swap: boolean } | undefined => {
-    const saved = games.find(g => g.id === id);
+    const saved = games.find(g => g.id === id && hashLog(g.log) === id) ?? games.find(g => hashLog(g.log) === id);
     if (saved) return saved;
     const pasted = store.getItem(LS.log);
     if (pasted && hashLog(pasted) === id) return { log: pasted, deck: store.getItem(LS.deck) ?? '', swap: false };
+    const recent = reviewedLogs().find(x => hashLog(x.log) === id);
+    if (recent) return { ...recent, swap: false };
     if (id === DEMO_ID) return { log: DEMO_LOG, deck: DEMO_DECKLIST, swap: false };
     return undefined;
   };
   const wanted = route.name === 'game' ? route.id : undefined;
   const toLoad = wanted && wanted !== gameId ? findGame(wanted) : undefined;
-  if (toLoad) {
+  if (toLoad && hashLog(toLoad.log) === wanted) {
     // Adjusting state while rendering (React re-renders straight away with it), so the old game never shows at the new address.
     setLog(toLoad.log); setDeck(toLoad.deck); setSwap(toLoad.swap); setLabelMode(false); setStartPage({ page: 'summary' });
   }
@@ -548,7 +572,7 @@ export default function App() {
     if (!g) return;
     // A turn opened from Stats opens that turn's page; labeling opens the first unlabeled turn; reviewing starts at the summary.
     setLog(g.log); setDeck(g.deck); setSwap(g.swap); setLabelMode(label); setStartPage(seq !== undefined ? { page: 'turn', seq } : label ? { page: 'label' } : { page: 'summary' });
-    navigate(gamePath(id));
+    navigate(gamePath(hashLog(g.log)));
   };
 
   const saveLabel = (r: TurnReview, input: LabelInput) => {
@@ -643,6 +667,7 @@ export default function App() {
           // Signed in, every game reviewed is saved to the account's battle logs.
           if (userId && account === 'ready' && !games.some(g => g.id === hashLog(l))) commit(upsertGame(games, gameRecord(a, l, d, sw, 'manual', chooseDate(playedOn))), labels);
           try { localStorage.setItem(LS.log, l); localStorage.setItem(LS.deck, d); } catch { /* storage full or blocked */ }
+          rememberReviewed(l, d);
           navigate(gamePath(hashLog(l)));
         }}
         onSave={(l, d, source, playedOn) => {

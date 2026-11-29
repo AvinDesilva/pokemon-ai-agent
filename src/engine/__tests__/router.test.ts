@@ -12,6 +12,8 @@ it('reads each page from its address, ignoring trailing slashes', () => {
   expect(parseRoute('/signin')).toEqual({ name: 'signin' });
   expect(parseRoute('/reviewer/a/b')).toEqual({ name: 'notfound', path: '/reviewer/a/b' });
   expect(parseRoute('/nope')).toEqual({ name: 'notfound', path: '/nope' });
+  // A cut-off % escape is a page that isn't there, not a crash.
+  expect(parseRoute('/reviewer/%E0%A4')).toEqual({ name: 'notfound', path: '/reviewer/%E0%A4' });
 });
 
 it('gives each page one address, and the menu section it belongs to', () => {

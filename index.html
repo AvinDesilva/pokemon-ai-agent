@@ -4,9 +4,9 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Battle Review</title>
-    <!-- Absolute paths: the page is also served at /home, /reviewer/<id> and the others (see src/router.ts). -->
-    <link rel="icon" type="image/png" sizes="32x32" href="/favicon.png" />
-    <link rel="apple-touch-icon" href="/logo.png" />
+    <!-- From the site root (%BASE_URL%): the page is also served at /home, /reviewer/<id> and the others (see src/router.ts). -->
+    <link rel="icon" type="image/png" sizes="32x32" href="%BASE_URL%favicon.png" />
+    <link rel="apple-touch-icon" href="%BASE_URL%logo.png" />
     <meta name="description" content="Battle Review: paste a battle log from Pokémon TCG Live to replay the game, see what your opponent showed, and find the turns where a better line existed." />
     <meta name="theme-color" content="#0c1d35" />
   </head>
@@ -29,7 +29,7 @@
           </div>
           <noscript><p class="center">Battle Review needs JavaScript turned on.</p></noscript>
         </div>
-        <footer class="site-footer muted small center"><p><a href="/privacy.html">Privacy policy</a></p></footer>
+        <footer class="site-footer muted small center"><p><a href="%BASE_URL%privacy.html">Privacy policy</a></p></footer>
       </main>
     </div>
     <script type="module" src="/src/main.tsx"></script>

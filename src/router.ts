@@ -5,6 +5,8 @@
 //   /reviewer             pick a game          /reviewer/<id>      one game's review (id = hashLog of its log)
 //   /about                how the reviewer decides
 //   /signin               sign in
+// Opened from disk (the single-file build, `npm run build:single`), there's no server to answer these paths, so the
+// page keeps them after a # instead: index.html#/about.
 import { useEffect, useState } from 'react';
 
 export type Route =
@@ -27,7 +29,10 @@ export function parseRoute(pathname: string): Route {
   if (p === PATHS.about) return { name: 'about' };
   if (p === PATHS.signin) return { name: 'signin' };
   const g = p.match(/^\/reviewer\/([^/]+)$/);
-  if (g) return { name: 'game', id: decodeURIComponent(g[1]) };
+  if (g) {
+    // A hand-edited or cut-off link can hold a broken % escape, which decoding would throw on.
+    try { return { name: 'game', id: decodeURIComponent(g[1]) }; } catch { return { name: 'notfound', path: p }; }
+  }
   return { name: 'notfound', path: p };
 }
 
@@ -51,31 +56,39 @@ export function pathOf(r: Route): string {
 
 const hasWindow = typeof window !== 'undefined';
 const EVENT = 'tcgr:navigate';
+/** Addresses go after a # (opened from disk, where only the file itself exists). */
+const HASH = hasWindow && window.location.protocol === 'file:';
+
+/** The path of the page showing now. */
+const currentPath = () => (HASH ? window.location.hash.replace(/^#/, '') || '/' : window.location.pathname);
+/** What to put in a link or the address bar for a path. */
+export const hrefOf = (path: string) => (HASH ? `#${path}` : path);
 
 /** Go to a path. `replace` swaps the current history entry instead of adding one. */
 export function navigate(path: string, { replace = false } = {}) {
   if (!hasWindow) return;
-  if (path !== window.location.pathname) {
-    if (replace) window.history.replaceState(null, '', path); else window.history.pushState(null, '', path);
+  if (path !== currentPath()) {
+    if (replace) window.history.replaceState(null, '', hrefOf(path)); else window.history.pushState(null, '', hrefOf(path));
   }
   window.dispatchEvent(new Event(EVENT));
 }
 
 /** The current route, kept in step with the address bar (links, Back and Forward). Rendered on a server: the home page. */
 export function useRoute(): Route {
-  const [path, setPath] = useState(() => (hasWindow ? window.location.pathname : PATHS.home));
+  const [path, setPath] = useState(() => (hasWindow ? currentPath() : PATHS.home));
   useEffect(() => {
-    const sync = () => setPath(window.location.pathname);
+    const sync = () => setPath(currentPath());
     window.addEventListener('popstate', sync);
+    window.addEventListener('hashchange', sync);
     window.addEventListener(EVENT, sync);
     // Show the canonical address: / becomes /home, and a trailing slash is dropped. The search and hash (a sign-in
     // redirect can carry one) are kept.
-    const canonical = pathOf(parseRoute(window.location.pathname));
-    if (canonical !== window.location.pathname) {
-      window.history.replaceState(null, '', canonical + window.location.search + window.location.hash);
+    const canonical = pathOf(parseRoute(currentPath()));
+    if (canonical !== currentPath()) {
+      window.history.replaceState(null, '', HASH ? `${window.location.pathname}#${canonical}` : canonical + window.location.search + window.location.hash);
       sync();
     }
-    return () => { window.removeEventListener('popstate', sync); window.removeEventListener(EVENT, sync); };
+    return () => { window.removeEventListener('popstate', sync); window.removeEventListener('hashchange', sync); window.removeEventListener(EVENT, sync); };
   }, []);
   return parseRoute(path);
 }
@@ -83,7 +96,7 @@ export function useRoute(): Route {
 /** A link to one of the site's pages: a real link (so it can open in a new tab), followed in place when clicked. */
 export function linkProps(path: string, after?: () => void) {
   return {
-    href: path,
+    href: hrefOf(path),
     onClick: (e: React.MouseEvent<HTMLAnchorElement>) => {
       if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
       e.preventDefault();
