@@ -46,7 +46,7 @@ block. Copy "game" and "check" exactly as given here:
 const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 /** Every card name the game mentions: in the log's events and on the board, in hands and discard piles at any point. */
-function gameCardNames(a: Analysis): Set<string> {
+export function gameCardNames(a: Analysis): Set<string> {
   const names = new Set<string>();
   const add = (n?: string) => { if (n) names.add(n); };
   for (const e of a.parsed.events) eventNames(e).forEach(add);
@@ -63,12 +63,13 @@ function gameCardNames(a: Analysis): Set<string> {
 }
 
 /**
- * Replaces the two players' names with Me / Opp. A name only matches as a whole word, and never inside a card name the
- * game mentions, so a player called "Iron" or "Mew" leaves Iron Hands ex, Mewtwo and Mew ex alone. (A player named
- * exactly like a card still has that card renamed: there's no telling the two apart in a line.)
+ * Replaces the two players' names with Me / Opp (or the names given in `names`: the training pool uses PlayerMe /
+ * PlayerOpp). A name only matches as a whole word, and never inside a card name the game mentions, so a player called
+ * "Iron" or "Mew" leaves Iron Hands ex, Mewtwo and Mew ex alone. (A player named exactly like a card still has that card
+ * renamed: there's no telling the two apart in a line.) Both names are replaced in one pass, so the two can trade places.
  */
-export function anonymiser(user: string, opp: string, cardNames: Iterable<string> = []): (s: string) => string {
-  const pairs = ([[user, ME], [opp, OPP]] as const).filter(([n]) => n).sort((a, b) => b[0].length - a[0].length);
+export function anonymiser(user: string, opp: string, cardNames: Iterable<string> = [], names: readonly [string, string] = [ME, OPP]): (s: string) => string {
+  const pairs = ([[user, names[0]], [opp, names[1]]] as const).filter(([n]) => n).sort((a, b) => b[0].length - a[0].length);
   if (!pairs.length) return s => s;
   const word = (n: string) => `(?<![\\p{L}\\p{N}_])${escape(n)}(?![\\p{L}\\p{N}_])`;
   const re = new RegExp(pairs.map(([n]) => word(n)).join('|'), 'gu');

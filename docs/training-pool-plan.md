@@ -1,8 +1,8 @@
 # Plan: a shared training pool to refine the engine for everyone
 
-Status: part 1 (the database) built on branch `training-pool`: `supabase/migrations/20261129120100_training_pool.sql`,
-checked by `supabase/tests/pool_rls.sql` (`scripts/check-pool-rls.sh`, and CI on changes to `supabase/`). Parts 2-5
-are not built yet. It builds on the weight fit merged in PR #18 (`src/engine/tuning.ts`).
+Status: part 1 (the database) is live, merged in PR #19: `supabase/migrations/20261129120100_training_pool.sql`,
+checked by `supabase/tests/pool_rls.sql` (`scripts/check-pool-rls.sh`, and CI on changes to `supabase/`). Part 2
+(sharing) is built on branch `pool-sharing`: `src/share.ts`, `src/components/Share.tsx`. Parts 3-5 are not built yet. It builds on the weight fit merged in PR #18 (`src/engine/tuning.ts`).
 
 Today the fit trusts one person, the owner of the library. To refine the engine that judges every player's games,
 games and labels from many players go into a shared, curated pool. The design combines three of the options:
@@ -77,8 +77,14 @@ Guards enforced by the database:
   - that weights already adopted can't be unlearned.
 - **Anonymising before upload:** reuse `anonymiser` from `aiLabels.ts`, parameterised to PlayerMe / PlayerOpp, the
   names the repo's sample logs use. The job checks again: a pool log must contain only those two player names.
+- **Before sending,** `prepareShare` (`src/share.ts`) reads the anonymised log again: it must name only PlayerMe and
+  PlayerOpp, and give the same turns (the same `seq`s), so every label still points at its turn. Better lines are
+  anonymised too, and cut to 500 characters.
 - **Status chip:** Pending, Held (with the reason, for example "finish calibration"), Approved, or Rejected (with the
   reason), plus a Withdraw button.
+  - A library game is matched to its share by working out its `log_key` in the browser (`logKey`, the database's
+    formula), so no extra column is needed. Swapping players doesn't change it.
+  - Deleting a game from the library doesn't withdraw it: the delete prompt says so.
 - **Privacy page:** `public/privacy.html` gets a section on the pool.
 
 ## 3. Calibration (D)

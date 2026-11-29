@@ -154,3 +154,35 @@ it('renders the summary, key turns and a turn page, hiding the engine while labe
   expect(tp).toContain('doesn&#x27;t rate their turns');
   expect(sum(false)).not.toContain('Them');
 });
+
+it('renders the share consent, a shared game\'s status, and the share card', async () => {
+  const { ShareCard, ShareConsent, ShareStatus } = await import('../../components/Share');
+  const none = async () => null;
+  const ai: LabelRecord = { ...l, labeler: 'ai:claude', label: 'Best' };
+  const consent = renderToString(<ShareConsent person="me" labels={[l, ai]} onShare={none} />).replace(/<!-- -->/g, '');
+  expect(consent).toContain('Yours (“me”): 1 turn');
+  expect(consent).toContain('ai:claude: 1 turns');
+  expect(consent).toContain('both players&#x27; names taken out');
+  expect(consent).toContain('withdraw it at any time');
+  expect(consent).toContain("can&#x27;t be unlearned");
+  expect(consent).toContain('Agree and share');
+  // Nothing labeled: nothing to share yet.
+  expect(renderToString(<ShareConsent person="me" labels={[]} onShare={none} />)).toContain('Label some of your turns first');
+  const held = renderToString(<ShareStatus share={{ id: 'p1', logKey: 'k', status: 'held', reason: 'finish calibration', createdAt: '' }} onWithdraw={none} />);
+  expect(held).toContain('Shared: on hold');
+  expect(held).toContain('finish calibration');
+  expect(held).toContain('Withdraw');
+  expect(renderToString(<ShareCard share={undefined} person="me" labels={[l]} onShare={none} onWithdraw={none} />)).toContain('Checking whether');
+  expect(renderToString(<ShareCard share={null} person="me" labels={[l]} onShare={none} onWithdraw={none} />)).toContain('Share for training</button>');
+});
+
+it('renders the library with sharing on, before the games\' pool keys are worked out', () => {
+  const html = renderToString(
+    <Library games={[g]} labels={[l]} labeler="me" onLabeler={noop} onOpen={noop} onDelete={noop} onPlayedOn={noop}
+      onExport={noop} onImport={noop} onStats={noop} bytes={1000} signedIn
+      pool={{ shares: new Map(), onShare: async () => null, onWithdraw: async () => null }} />,
+  );
+  expect(html).toContain('Gardevoir ex');
+  // Until its key is known, a game shows neither a status nor a Share button.
+  expect(html).not.toContain('>Share<');
+});
