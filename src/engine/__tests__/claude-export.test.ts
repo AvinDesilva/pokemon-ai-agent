@@ -15,6 +15,9 @@ const blocks = [...text.matchAll(/>>> LABEL TURN (\d+)\n([\s\S]*?)<<</g)].map(m 
 it('adds one LABEL TURN block after each of the user turns, in order', () => {
   expect(blocks.map(b => b.turn)).toEqual(a.reviews.map(r => r.turn));
   expect(text).toContain(`"game":"${id}"`);
+  // Claude is told it can see past each turn, and to set that hindsight aside.
+  expect(text).toContain('you have an advantage Me didn\'t');
+  expect(text.indexOf('rate the decision')).toBeLessThan(text.indexOf('--- BATTLE LOG ---'));
   // Every log line is there, in order, before the block for its turn.
   const firstTurn = a.reviews[0];
   expect(text.indexOf(`>>> LABEL TURN ${firstTurn.turn}`)).toBeGreaterThan(text.indexOf('--- BATTLE LOG ---'));

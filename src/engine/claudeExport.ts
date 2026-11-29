@@ -25,7 +25,13 @@ Rate each of ${ME}'s turns:
 - Mistake: a much better line existed (it cost a Prize card, a Knock Out or the game).
 - Unsure: you can't tell from what is shown.
 Judge each turn only on what ${ME} knew at that point (the board, ${ME}'s hand, what the opponent had shown), not on
-what happened in later turns. Give a confidence from 1 (low) to 3 (high). If a better line existed, give it in
+what happened in later turns.
+Be aware that you have an advantage ${ME} didn't: the log goes on past each turn, so you can see what the opponent
+drew and played next, which cards came off the Prize cards and how the game ended. Hindsight like that makes a turn
+look better or worse than it was. Before you label a turn, set aside everything after its LABEL TURN block. If the
+only reason a line looks wrong is something ${ME} couldn't have known then, that is not a mistake: rate the decision,
+not how it turned out.
+Give a confidence from 1 (low) to 3 (high). If a better line existed, give it in
 "better": a candidate letter (for example "B") or your own line in a few words. "note" is optional: one short reason.
 
 Reply with only this JSON, one entry for every LABEL TURN block:
