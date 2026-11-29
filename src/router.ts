@@ -5,19 +5,28 @@
 //   /reviewer             pick a game          /reviewer/<id>      one game's review (id = hashLog of its log)
 //   /about                how the reviewer decides       /about#legal  its privacy and licences section
 //   /signin               sign in
+//   /calibrate            label gold games blind (signed in)   /calibrate/<id>     one gold game
+//   /admin                the gold set (admins)                /admin/gold/<id>    label one gold game
 // Opened from disk (the single-file build, `npm run build:single`), there's no server to answer these paths, so the
 // page keeps them after a # instead: index.html#/about (and index.html#/about#legal for a section).
 import { useEffect, useState } from 'react';
 
 export type Route =
   | { name: 'home' } | { name: 'battlelogs' } | { name: 'stats' } | { name: 'reviewer' }
-  | { name: 'game'; id: string } | { name: 'about' } | { name: 'signin' } | { name: 'notfound'; path: string };
+  | { name: 'game'; id: string } | { name: 'about' } | { name: 'signin' }
+  | { name: 'calibrate'; id?: string } | { name: 'admin'; id?: string } | { name: 'notfound'; path: string };
 
 /** The section of the site a route belongs to, for the menu. */
-export type Section = 'home' | 'battlelogs' | 'reviewer' | 'about';
+export type Section = 'home' | 'battlelogs' | 'reviewer' | 'calibrate' | 'admin' | 'about';
 
-export const PATHS = { home: '/home', battlelogs: '/battlelogs', stats: '/battlelogs/stats', reviewer: '/reviewer', about: '/about', signin: '/signin' } as const;
+export const PATHS = {
+  home: '/home', battlelogs: '/battlelogs', stats: '/battlelogs/stats', reviewer: '/reviewer', about: '/about', signin: '/signin',
+  calibrate: '/calibrate', admin: '/admin',
+} as const;
 export const gamePath = (id: string) => `${PATHS.reviewer}/${encodeURIComponent(id)}`;
+/** A gold game on the calibration page, and on the admin page (where the admin labels it). */
+export const calibratePath = (id: string) => `${PATHS.calibrate}/${encodeURIComponent(id)}`;
+export const goldPath = (id: string) => `${PATHS.admin}/gold/${encodeURIComponent(id)}`;
 /** The About page's section on privacy and the licences the card data and the font ship with. */
 export const LEGAL_PATH = `${PATHS.about}#legal`;
 
@@ -30,10 +39,14 @@ export function parseRoute(pathname: string): Route {
   if (p === PATHS.reviewer) return { name: 'reviewer' };
   if (p === PATHS.about) return { name: 'about' };
   if (p === PATHS.signin) return { name: 'signin' };
-  const g = p.match(/^\/reviewer\/([^/]+)$/);
-  if (g) {
-    // A hand-edited or cut-off link can hold a broken % escape, which decoding would throw on.
-    try { return { name: 'game', id: decodeURIComponent(g[1]) }; } catch { return { name: 'notfound', path: p }; }
+  if (p === PATHS.calibrate) return { name: 'calibrate' };
+  if (p === PATHS.admin) return { name: 'admin' };
+  // A hand-edited or cut-off link can hold a broken % escape, which decoding would throw on.
+  const id = (re: RegExp) => { const m = p.match(re); if (!m) return undefined; try { return decodeURIComponent(m[1]); } catch { return null; } };
+  for (const [re, name] of [[/^\/reviewer\/([^/]+)$/, 'game'], [/^\/calibrate\/([^/]+)$/, 'calibrate'], [/^\/admin\/gold\/([^/]+)$/, 'admin']] as const) {
+    const x = id(re);
+    if (x === null) return { name: 'notfound', path: p };
+    if (x !== undefined) return { name, id: x };
   }
   return { name: 'notfound', path: p };
 }
@@ -43,6 +56,8 @@ export function sectionOf(r: Route): Section | undefined {
   if (r.name === 'battlelogs' || r.name === 'stats') return 'battlelogs';
   if (r.name === 'reviewer' || r.name === 'game') return 'reviewer';
   if (r.name === 'about') return 'about';
+  if (r.name === 'calibrate') return 'calibrate';
+  if (r.name === 'admin') return 'admin';
   return undefined;
 }
 
@@ -52,6 +67,8 @@ export function pathOf(r: Route): string {
     case 'game': return gamePath(r.id);
     case 'notfound': return r.path;
     case 'stats': return PATHS.stats;
+    case 'calibrate': return r.id ? calibratePath(r.id) : PATHS.calibrate;
+    case 'admin': return r.id ? goldPath(r.id) : PATHS.admin;
     default: return PATHS[r.name];
   }
 }

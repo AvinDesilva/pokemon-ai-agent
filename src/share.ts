@@ -45,27 +45,52 @@ const bytes = (s: string) => new TextEncoder().encode(s).length;
 const namesIn = (a: Analysis) => a.parsed.events.flatMap(e => [e.player, e.owner, e.targetOwner, e.turnPlayer]).filter((x): x is string => !!x);
 
 /**
- * The game as the pool takes it, or why it can't be shared. `labels` are this game's labels; `person` is the player's
- * own labeler name, and `models` the AI labeler names they ticked. Before anything is sent it checks:
+ * A pool log (PlayerMe and PlayerOpp) read from PlayerMe's side, the player who shared it. A player is the "me" of a
+ * log when their draws name the cards, so this is the analysis whichever way round the guess goes; an error if the
+ * log doesn't read, or has players other than those two.
+ */
+export function analyzePool(log: string, deck = ''): Analysis | { error: string } {
+  let b = tryAnalyze(log, deck, false);
+  if (!('error' in b) && b.user !== POOL_ME) b = tryAnalyze(log, deck, true);
+  if ('error' in b) return b;
+  if (b.user !== POOL_ME || b.opponent !== POOL_OPP || b.parsed.players.length !== 2 || !namesIn(b).every(n => n === POOL_ME || n === POOL_OPP)) {
+    return { error: 'This log names players other than PlayerMe and PlayerOpp.' };
+  }
+  return b;
+}
+
+/**
+ * A game anonymised for the pool or the gold set, with what `what` is being done to it named in its errors ("shared",
+ * "made a gold game"), or why it can't be. It checks:
  * - the log names only PlayerMe and PlayerOpp, the check the pool's job makes again;
  * - the anonymised log reads as the same game, with the same turns, so every label still points at its turn;
- * - the sizes and the label count fit what the database takes.
+ * - the sizes fit what the database takes.
  */
-export function prepareShare(a: Analysis, game: { log: string; deck: string }, labels: LabelRecord[], person: string, models: string[]): Shareable | { error: string } {
-  if (isAiLabeler(person)) return { error: `“${person}” is an AI model's labeler name. Pick your own name on the battle logs page first.` };
+export function anonymiseForPool(a: Analysis, game: { log: string; deck: string }, what = 'shared'): { log: string; deck: string; anon: (s: string) => string } | { error: string } {
   const anon = poolAnonymiser(a);
   const log = anon(game.log);
   const deck = anon(game.deck ?? '');
-  const fail = { error: "I couldn't take the player names out of this game's log safely, so it can't be shared." };
+  const fail = { error: `I couldn't take the player names out of this game's log safely, so it can't be ${what}.` };
   // The same game read again, with PlayerMe as the player.
-  let b = tryAnalyze(log, '', false);
-  if (!('error' in b) && b.user !== POOL_ME) b = tryAnalyze(log, '', true);
-  if ('error' in b || b.user !== POOL_ME || b.opponent !== POOL_OPP) return fail;
-  if (!namesIn(b).every(n => n === POOL_ME || n === POOL_OPP) || b.parsed.players.length !== 2) return fail;
+  const b = analyzePool(log);
+  if ('error' in b) return fail;
   const turns = (x: Analysis) => JSON.stringify(x.reviews.map(r => [r.seq, r.turn]));
   if (turns(a) !== turns(b)) return fail;
-  if (bytes(log) > POOL_LIMITS.logBytes) return { error: 'This game\'s log is too long to share (over 256 KB).' };
-  if (bytes(deck) > POOL_LIMITS.deckBytes) return { error: 'This game\'s deck list is too long to share.' };
+  if (bytes(log) > POOL_LIMITS.logBytes) return { error: `This game's log is too long to be ${what} (over 256 KB).` };
+  if (bytes(deck) > POOL_LIMITS.deckBytes) return { error: `This game's deck list is too long to be ${what}.` };
+  return { log, deck, anon };
+}
+
+/**
+ * The game as the pool takes it, or why it can't be shared. `labels` are this game's labels; `person` is the player's
+ * own labeler name, and `models` the AI labeler names they ticked. Besides anonymiseForPool's checks, the label count
+ * must fit what the database takes.
+ */
+export function prepareShare(a: Analysis, game: { log: string; deck: string }, labels: LabelRecord[], person: string, models: string[]): Shareable | { error: string } {
+  if (isAiLabeler(person)) return { error: `“${person}” is an AI model's labeler name. Pick your own name on the battle logs page first.` };
+  const copy = anonymiseForPool(a, game);
+  if ('error' in copy) return copy;
+  const { log, deck, anon } = copy;
 
   const seqs = new Set(a.reviews.map(r => r.seq));
   const out: PoolLabel[] = [];

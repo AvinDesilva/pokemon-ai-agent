@@ -2,7 +2,9 @@
 
 Status: part 1 (the database) is live, merged in PR #19: `supabase/migrations/20261129120100_training_pool.sql`,
 checked by `supabase/tests/pool_rls.sql` (`scripts/check-pool-rls.sh`, and CI on changes to `supabase/`). Part 2
-(sharing) is built on branch `pool-sharing`: `src/share.ts`, `src/components/Share.tsx`. Parts 3-5 are not built yet. It builds on the weight fit merged in PR #18 (`src/engine/tuning.ts`).
+(sharing) is live, merged in PR #21: `src/share.ts`, `src/components/Share.tsx`. Part 3 (calibration) is built on
+branch `calibration`: `src/calibration.ts`, `src/engine/pool.ts` (the tier thresholds), `src/components/Calibrate.tsx`
+and `src/components/Admin.tsx`. It needs no migration. Parts 4-5 are not built yet. It builds on the weight fit merged in PR #18 (`src/engine/tuning.ts`).
 
 Today the fit trusts one person, the owner of the library. To refine the engine that judges every player's games,
 games and labels from many players go into a shared, curated pool. The design combines three of the options:
@@ -88,10 +90,20 @@ Guards enforced by the database:
 - **Privacy page:** `public/privacy.html` gets a section on the pool.
 
 ## 3. Calibration (D)
-- **The gold set:** about 5 games and 40 or more of your turns. You build it on the admin page by marking anonymised
-  games (your own, or shared ones) as gold and labeling them blind. Gold games are never used for training.
-- **The player's page** (`/calibrate`): it reuses the game screen's blind label mode on a gold game. Saving writes
-  `calibration_labels`, not the library. Gold verdicts are never shown, only the number of turns done.
+- **The gold set:** about 5 games and 40 or more of your turns. You build it on the admin page (`/admin`) by adding
+  games from your own battle logs, anonymised the way a share is (`anonymiseForPool`), and labeling them blind at
+  `/admin/gold/<id>`. Your library labels on the game can be copied in, if you made them blind. A game already in the
+  set (the same `logKey`) isn't added twice. Notes, Retire and Delete are there too; the database refuses to delete a
+  gold game someone has answered.
+  - **Only your own games:** every signed-in player can read an active gold game, and consent version 1 told sharers
+    that other players can't see their game. A shared game could become gold only under a new consent version that
+    says so.
+  - **Gold games are never used for training.** The job (part 4) must keep out any pool game whose `log_key` matches
+    a gold game's `logKey`, for example a game you also shared.
+- **The player's page** (`/calibrate`, one game at `/calibrate/<id>`): it reuses the game screen's blind label mode
+  on a gold game (`GameScreen` in `src/components/Game.tsx`), with no Edit and no better line. Saving writes
+  `calibration_labels`, not the library. Gold verdicts are never shown, only the number of turns done and the tier.
+  The engine's own verdict shows after a turn is answered, as it does on any game.
 - **AI models:** the AI card works on gold games too. The model's reply goes into `calibration_labels` with its model
   name, so each model earns its own tier. An account can calibrate at most 3 model names: answers are final per name,
   so unlimited names would let a player probe the gold answers and read which tiers turn trusted.
@@ -99,8 +111,9 @@ Guards enforced by the database:
   - `calibrating` until there are 15 comparable gold turns (Unsure doesn't count);
   - then `trusted` at a weighted kappa of 0.5 or more, or `demoted` below 0.3;
   - in between, the player is asked to label more gold turns.
-- **Ongoing checks:** after a labeler is trusted, a gold game is suggested now and then (1 in 10 labeling sessions),
-  so drift shows up. If a labeler is demoted, their approved games go back to held.
+- **Ongoing checks:** after a labeler is trusted, a gold game is suggested now and then (1 in 10 labeling sessions:
+  opening one of your games to label, or turning Label on), so drift shows up. If a labeler is demoted, their
+  approved games go back to held (part 4).
 
 ## 4. The checker job (C)
 - **Code:** `src/engine/pool.ts`, pure and unit-tested, decides each game. `scripts/pool-check.ts` reads and writes
@@ -156,7 +169,8 @@ Guards enforced by the database:
 1. **Database:** the migration, tables, RLS, triggers, `is_admin()`, and an RLS check script run against
    `supabase start` locally (who can read and write what).
 2. **Sharing (A):** consent, share, status chips, withdraw, the anonymiser change, and the privacy page.
-3. **Calibration (D):** gold set tools on the admin page, and the player's calibration page.
+3. **Calibration (D):** gold set tools on the admin page, and the player's calibration page. No migration; the
+   access checks cover the requests both pages send.
 4. **Checker job (C):** `pool.ts` with unit tests, the script, the workflow, and setup steps in `docs/hosting-aws.md`.
 5. **Admin queue and pool fit:** the queue, overrides, snapshots, and `tuning.ts` pool mode with its gold-set gate.
 

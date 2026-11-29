@@ -16,7 +16,11 @@ const MenuContext = createContext<() => void>(() => {});
  * closing the menu re-renders only the menu: the page under it is passed in as children and left as it is.
  * `page` is the address showing: when it changes (a choice in the menu, or Back while it's open), the menu closes.
  */
-export function SiteMenu({ current, page, children }: { current?: Section; page: string; children: ReactNode }) {
+export function SiteMenu({ current, page, children, signedIn = false, admin = false }: {
+  current?: Section; page: string; children: ReactNode;
+  /** Calibration is for signed-in players, and the admin page for admins (the database is the real gate). */
+  signedIn?: boolean; admin?: boolean;
+}) {
   const [open, setOpen] = useState(false);
   const show = useCallback(() => setOpen(true), []);
   const hide = useCallback(() => setOpen(false), []);
@@ -25,7 +29,7 @@ export function SiteMenu({ current, page, children }: { current?: Section; page:
   return (
     <MenuContext.Provider value={show}>
       {children}
-      <SideMenu open={open} onClose={hide} current={current} />
+      <SideMenu open={open} onClose={hide} current={current} signedIn={signedIn} admin={admin} />
     </MenuContext.Provider>
   );
 }
@@ -56,10 +60,12 @@ export function SiteBar({ title, sub, children, barRef, back }: {
   );
 }
 
-const ITEMS: { section: Section; path: string; label: string; hint: string }[] = [
+const ITEMS: { section: Section; path: string; label: string; hint: string; who?: 'signedIn' | 'admin' }[] = [
   { section: 'home', path: PATHS.home, label: 'Home', hint: 'Paste a battle log' },
   { section: 'battlelogs', path: PATHS.battlelogs, label: 'Battle logs', hint: 'Your saved games' },
   { section: 'reviewer', path: PATHS.reviewer, label: 'Reviewer', hint: 'Go through a game' },
+  { section: 'calibrate', path: PATHS.calibrate, label: 'Calibrate', hint: 'Rate gold games blind', who: 'signedIn' },
+  { section: 'admin', path: PATHS.admin, label: 'Admin', hint: 'The gold set', who: 'admin' },
   { section: 'about', path: PATHS.about, label: 'About', hint: 'How the reviewer decides' },
 ];
 
@@ -67,7 +73,7 @@ const ITEMS: { section: Section; path: string; label: string; hint: string }[] =
  * The side bar: the site's pages as a menu, the current one marked with the cursor, as in the games' menus. A modal
  * <dialog>, so the page behind it can't be reached until it closes (Esc, the close button, a tap outside or a choice).
  */
-function SideMenu({ open, onClose, current }: { open: boolean; onClose: () => void; current?: Section }) {
+function SideMenu({ open, onClose, current, signedIn, admin }: { open: boolean; onClose: () => void; current?: Section; signedIn: boolean; admin: boolean }) {
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     const d = ref.current;
@@ -104,7 +110,7 @@ function SideMenu({ open, onClose, current }: { open: boolean; onClose: () => vo
           <button className="icon-btn" onClick={onClose} aria-label="Close the menu">✕</button>
         </div>
         <ul className="side-list">
-          {ITEMS.map(i => (
+          {ITEMS.filter(i => !i.who || (i.who === 'admin' ? admin : signedIn)).map(i => (
             <li key={i.section}>
               <a className={`side-item ${current === i.section ? 'on' : ''}`} aria-current={current === i.section ? 'page' : undefined} {...linkProps(i.path, onClose)}>
                 <span className="cursor" aria-hidden>▶</span>

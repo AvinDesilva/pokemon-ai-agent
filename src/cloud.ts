@@ -2,9 +2,11 @@
 // supabase/migrations; row-level security keeps every row private to its owner). Without the two VITE_SUPABASE_*
 // settings the app has no sign-in and keeps the browser-only library.
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
-import type { GameRecord, LabelRecord } from './library';
+import type { GameRecord, HumanLabel, LabelRecord } from './library';
 import { fromGameRow, fromLabelRow, toGameRow, toLabelRow, type Changes, type GameRow, type LabelRow } from './sync';
 import { CONSENT_VERSION, type PoolShare, type PoolStatus, type Shareable } from './share';
+import type { AdminGoldGame, CalibrationAnswer, GoldGame, GoldLabel, TierRow } from './calibration';
+import type { Tier } from './engine/pool';
 
 export { changes, isEmpty } from './sync';
 
@@ -100,6 +102,114 @@ export async function loadPoolShares(c: SupabaseClient): Promise<PoolShare[] | {
 export async function withdrawPoolGame(c: SupabaseClient, id: string): Promise<string | null> {
   const { error } = await c.from('pool_games').delete().eq('id', id);
   return error ? poolError(error, 'withdraw this game') : null;
+}
+
+// ---------- Calibration (docs/training-pool-plan.md, part 3) ----------
+
+const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
+
+/** Whether the signed-in player is one of the site's admins. Only decides what's shown: row-level security is the gate. */
+export async function isAdmin(c: SupabaseClient): Promise<boolean> {
+  const { data, error } = await c.rpc('is_admin');
+  return !error && data === true;
+}
+
+type GoldRow = { id: string; log: string; deck: string; active: boolean; created_at: string };
+const fromGoldRow = (r: GoldRow): GoldGame => ({ id: r.id, log: r.log, deck: r.deck, active: r.active, createdAt: r.created_at });
+
+/**
+ * What the calibration page needs: the active gold games (the columns players may read), the player's answers, and
+ * their tiers (without agreement numbers). Row-level security returns only the player's own answers and tiers.
+ */
+export async function loadCalibration(c: SupabaseClient): Promise<{ games: GoldGame[]; answers: CalibrationAnswer[]; tiers: TierRow[] } | { error: string }> {
+  try {
+    const [g, l, t] = await Promise.all([
+      all<GoldRow>(c, 'gold_games', ['created_at', 'id'], 'id,log,deck,active,created_at'),
+      all<{ gold_game_id: string; seq: number; turn: number; kind: 'person' | 'ai'; model: string; label: HumanLabel; confidence: 1 | 2 | 3; at: string }>(
+        c, 'calibration_labels', ['at', 'gold_game_id', 'seq', 'kind', 'model'], 'gold_game_id,seq,turn,kind,model,label,confidence,at'),
+      all<{ model: string; tier: Tier; updated_at: string }>(c, 'labeler_tiers', ['model'], 'model,tier,updated_at'),
+    ]);
+    return {
+      // An admin also reads retired games; calibration uses active ones only.
+      games: g.filter(r => r.active).map(fromGoldRow),
+      answers: l.map(r => ({ goldGameId: r.gold_game_id, seq: r.seq, turn: r.turn, kind: r.kind, model: r.model, label: r.label, confidence: r.confidence, at: r.at })),
+      tiers: t.map(r => ({ model: r.model, tier: r.tier, updatedAt: r.updated_at })),
+    };
+  } catch (e) {
+    return { error: `Couldn't load calibration: ${errText(e)}` };
+  }
+}
+
+/** Saves blind answers on gold turns. They're final: the database refuses a second answer for a turn. */
+export async function addCalibrationAnswers(c: SupabaseClient, userId: string, rows: CalibrationAnswer[]): Promise<string | null> {
+  if (!rows.length) return null;
+  const { error } = await c.from('calibration_labels').insert(rows.map(r => ({
+    user_id: userId, gold_game_id: r.goldGameId, seq: r.seq, turn: r.turn, kind: r.kind, model: r.model, label: r.label, confidence: r.confidence, at: r.at,
+  })));
+  if (!error) return null;
+  if (error.code === '23505') return 'One of these turns already has an answer, and answers are final. Reload the page to see your saved answers.';
+  // The database's own refusal (the model limit) is written for players; a retired gold game fails the insert policy.
+  if (error.code === 'P0001') return error.message;
+  if (error.code === '42501') return 'This gold game has been retired, so it takes no more answers.';
+  return `Couldn't save your answer: ${error.message}`;
+}
+
+/** The gold set as an admin sees it: every gold game with its note, and the admin's own gold labels. */
+export async function loadGoldSet(c: SupabaseClient, userId: string): Promise<{ games: AdminGoldGame[]; labels: GoldLabel[] } | { error: string }> {
+  try {
+    const { data, error } = await c.rpc('admin_gold_games');
+    if (error) throw new Error(error.message);
+    const rows = (data ?? []) as (GoldRow & { note: string | null; added_by: string | null })[];
+    const labels: GoldLabel[] = [];
+    for (let from = 0; ; from += PAGE) {
+      const r = await c.from('gold_labels').select('gold_game_id,seq,turn,label,confidence,at').eq('labeled_by', userId)
+        .order('gold_game_id').order('seq').range(from, from + PAGE - 1);
+      if (r.error) throw new Error(r.error.message);
+      labels.push(...(r.data as { gold_game_id: string; seq: number; turn: number; label: HumanLabel; confidence: 1 | 2 | 3; at: string }[])
+        .map(x => ({ goldGameId: x.gold_game_id, seq: x.seq, turn: x.turn, label: x.label, confidence: x.confidence, at: x.at })));
+      if (!r.data || r.data.length < PAGE) break;
+    }
+    return { games: rows.map(r => ({ ...fromGoldRow(r), note: r.note, addedBy: r.added_by })), labels };
+  } catch (e) {
+    return { error: `Couldn't load the gold set: ${errText(e)}` };
+  }
+}
+
+/**
+ * Adds a gold game (already anonymised), with any gold labels copied from the admin's library. The id is made here,
+ * so nothing has to be read back: players' column grants leave out the note, and a returned row would ask for it.
+ */
+export async function addGoldGame(c: SupabaseClient, userId: string, g: { log: string; deck: string; note: string }, labels: Omit<GoldLabel, 'goldGameId'>[]): Promise<{ id: string } | { error: string }> {
+  const id = crypto.randomUUID();
+  const { error } = await c.from('gold_games').insert({ id, log: g.log, deck: g.deck, note: g.note.trim() || null });
+  if (error) return { error: `Couldn't add the gold game: ${error.message}` };
+  if (labels.length) {
+    const err = await saveGoldLabels(c, userId, labels.map(l => ({ ...l, goldGameId: id })));
+    if (err) return { error: `The game was added, but its labels weren't: ${err}` };
+  }
+  return { id };
+}
+
+/** Saves the admin's gold labels, replacing their earlier label on the same turn. */
+export async function saveGoldLabels(c: SupabaseClient, userId: string, labels: GoldLabel[]): Promise<string | null> {
+  const { error } = await c.from('gold_labels').upsert(labels.map(l => ({
+    gold_game_id: l.goldGameId, seq: l.seq, turn: l.turn, label: l.label, confidence: l.confidence, labeled_by: userId, at: l.at,
+  })), { onConflict: 'gold_game_id,seq,labeled_by' });
+  return error ? `Couldn't save the gold label: ${error.message}` : null;
+}
+
+/** Changes a gold game's note, or retires it (active false) or brings it back. */
+export async function updateGoldGame(c: SupabaseClient, id: string, change: { note?: string | null; active?: boolean }): Promise<string | null> {
+  const { error } = await c.from('gold_games').update(change).eq('id', id);
+  return error ? `Couldn't change the gold game: ${error.message}` : null;
+}
+
+/** Deletes a gold game and its gold labels. The database refuses once anyone has answered it: retire it instead. */
+export async function deleteGoldGame(c: SupabaseClient, id: string): Promise<string | null> {
+  const { error } = await c.from('gold_games').delete().eq('id', id);
+  if (!error) return null;
+  if (error.code === '23503') return 'Players have answered this gold game, so it can\'t be deleted (their answers would go with it). Retire it instead.';
+  return `Couldn't delete the gold game: ${error.message}`;
 }
 
 /** Emails a sign-in link that opens this page signed in. Returns an error message, or null. */
