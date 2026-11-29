@@ -15,7 +15,7 @@ const noop = () => {};
 it('renders the library with who went first and the date played', () => {
   const html = renderToString(
     <Library games={[g]} labels={[l]} labeler="me" onLabeler={noop} onOpen={noop} onDelete={noop} onPlayedOn={noop}
-      onExport={noop} onImport={noop} onStats={noop} onBack={noop} bytes={1000} />,
+      onExport={noop} onImport={noop} onStats={noop} bytes={1000} />,
   );
   expect(html).toContain('Went second');
   expect(html).toContain('value="2026-11-20"');
@@ -25,7 +25,7 @@ it('renders the library with who went first and the date played', () => {
   const bare = { ...g, addedAt: undefined as unknown as string, playedOn: undefined };
   expect(() => renderToString(
     <Library games={[bare, { ...bare, id: 'b2' }]} labels={[]} labeler="me" onLabeler={noop} onOpen={noop} onDelete={noop} onPlayedOn={noop}
-      onExport={noop} onImport={noop} onStats={noop} onBack={noop} bytes={0} />,
+      onExport={noop} onImport={noop} onStats={noop} bytes={0} />,
   )).not.toThrow();
 });
 

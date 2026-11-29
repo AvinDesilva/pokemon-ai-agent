@@ -80,7 +80,15 @@ export interface TurnReview {
   alternatives: Alternative[];
 }
 
-const W = { prizes: 250, win: 3000, exposure: -120, readyNext: 90, pressure: 80, evolution: 40, bench: 15, energy: 20 };
+/** Points per unit for each term of a board's score (the About page shows these). */
+export const W = { prizes: 250, win: 3000, exposure: -120, readyNext: 90, pressure: 80, evolution: 40, bench: 15, energy: 20 };
+
+/** The most a line can trail the engine's best and still get each label (points of score). */
+export const LABEL_GAPS = { best: 15, good: 60, inaccuracy: 150 };
+/** Accuracy (0-100) for a line that trails the best by `gap` points: 100 at no gap, falling to 1/e (about 37) at ACCURACY_SCALE. */
+export const ACCURACY_SCALE = 250;
+export const accuracyFor = (gap: number) => Math.round(100 * Math.exp(-gap / ACCURACY_SCALE));
+export const labelFor = (gap: number): Label => (gap <= LABEL_GAPS.best ? 'Best' : gap <= LABEL_GAPS.good ? 'Good' : gap <= LABEL_GAPS.inaccuracy ? 'Inaccuracy' : 'Mistake');
 
 const gustText = (c: string) => trainer(c)?.t ?? '';
 const isGust = (c: string) => /switch in 1 of your opponent's benched/i.test(gustText(c)) || ["Boss's Orders", 'Counter Catcher', 'Prime Catcher'].includes(c);
@@ -259,7 +267,7 @@ function evalBoard(b: SimBoard, c: EvalCtx): { total: number; terms: Terms; thre
 //   2. your follow-up: your best attack after that (one more Energy, a gust if you still hold one);
 //   3. the risk after that: how open your follow-up attacker is to their next reply.
 // ---------------------------------------------------------------------------------------------------------
-const LOOK = { top: 8, follow: 0.8, later: 0.7, gustDraw: 0.15 };
+export const LOOK = { top: 8, follow: 0.8, later: 0.7, gustDraw: 0.15 };
 
 interface Reply { q: number; prizes: number; pWin: number; a0?: Mon; attacker?: Mon; target?: Mon; dmg: number }
 
@@ -1000,7 +1008,7 @@ export function reviewGame(parsed: ParsedLog, snaps: Snapshot[], k: Knowledge, u
       }
     }
     const gap = Math.max(0, best.e.total - actual.total);
-    let label: Label = gap <= 15 ? 'Best' : gap <= 60 ? 'Good' : gap <= 150 ? 'Inaccuracy' : 'Mistake';
+    let label: Label = labelFor(gap);
     const rank = (l: Label) => ['Best', 'Good', 'Inaccuracy', 'Mistake'].indexOf(l);
     const wins = !!best.c && best.c.board.me.prizesLeft <= 0;
     if (best.c && best.c.koP >= 0.9 && prizesTaken === 0) {
@@ -1037,12 +1045,12 @@ export function reviewGame(parsed: ParsedLog, snaps: Snapshot[], k: Knowledge, u
       const g = Math.max(0, top - x.total);
       alternatives.push({
         plan: x.c.plan.length ? x.c.plan : [{ text: 'Pass' }], highlight: x.c.hl, score: Math.round(x.total),
-        accuracy: Math.round(100 * Math.exp(-g / 250)), label: g <= 15 ? 'Best' : g <= 60 ? 'Good' : g <= 150 ? 'Inaccuracy' : 'Mistake',
+        accuracy: accuracyFor(g), label: labelFor(g),
       });
     }
     out.push({
       turn: h.count ?? 0, seq: h.seq, startEvent: h.idx, endEvent, label, gap: Math.round(gap),
-      accuracy: unrated ? null : Math.round(100 * Math.exp(-gap / 250)),
+      accuracy: unrated ? null : accuracyFor(gap),
       engineScore: Math.round(best.e.total), actualScore: Math.round(actual.total),
       engineTerms: best.e.terms, actualTerms: actual.terms,
       plan: best.c ? (best.c.plan.length ? best.c.plan : [{ text: 'Pass' }]) : [{ text: 'Your line' }],

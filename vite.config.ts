@@ -6,5 +6,7 @@ import { viteSingleFile } from 'vite-plugin-singlefile'
 export default defineConfig(({ mode }) => ({
   plugins: mode === 'single' ? [react(), viteSingleFile()] : [react()],
   build: mode === 'single' ? { outDir: 'dist-single' } : {},
+  // The single file is opened from disk, so its links to the favicon, logo and privacy page are relative to it.
+  base: mode === 'single' ? './' : '/',
   test: { environment: 'node' },
 }))

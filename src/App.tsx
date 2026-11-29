@@ -10,15 +10,15 @@ import { ReviewCard, MoveList, RevealedCards, PrizePanel, LabelBadge, HumanBadge
 import { Library } from './components/Library';
 import { RotomSays, Announce } from './components/Rotom';
 import { useBarHeight } from './useBarHeight';
-import FONT_LICENSE from './assets/fonts/pmd/license.txt?raw';
-import FONT_README from './assets/fonts/pmd/readme.txt?raw';
 import { Stats } from './components/Stats';
+import { AboutPage } from './components/About';
+import { ReviewerIndex, GameMissing, NotFound } from './components/Pages';
+import { MenuButton, SiteBar, SiteFooter, SiteMenu } from './components/SiteNav';
+import { PATHS, gamePath, linkProps, navigate, pathOf, scrollForPage, sectionOf, useRoute } from './router';
 import { SummaryPage, KeyTurnsPage, TurnPage, PagerBar, type PageRef } from './components/Summary';
 import { winCurve, luck, halfTurns, keyTurnList } from './engine/summary';
 import { logHealth, forgetSaved } from './engine/health';
-// The MIT notice has to ship with the card data, so the app carries it.
-import TCGDEX_LICENSE from './data/LICENSE-tcgdex.txt?raw';
-import { SAMPLE_LOG, SAMPLE_DECKLIST } from './sample/sampleLog';
+import { DEMO_LOG, DEMO_DECKLIST } from './sample/demoGame';
 import {
   KEYS, SOURCE_LABEL, hashLog, archetypeKey, loadGames, loadLabels, saveAll, upsertGame, upsertLabel, removeGame,
   exportBundle, importBundle, storageBytes, localDate, isDate, chooseDate, setPlayedOn, type GameRecord, type LabelRecord, type Source, type Store,
@@ -26,32 +26,71 @@ import {
 
 const LS = { log: 'tcgr.log', deck: 'tcgr.deck' };
 type Tab = 'moves' | 'opponent' | 'prizes';
-type View = 'paste' | 'review' | 'library' | 'stats' | 'signin';
 /** Where a game opens: its summary, its full replay, or one turn's page (by half-turn number). */
 interface Start { page: 'summary' | 'turn' | 'label'; seq?: number }
 
 /** The library shown while an account's games load (one object, so screens don't redo work on every render). */
 const NO_GAMES: { games: GameRecord[]; labels: LabelRecord[] } = { games: [], labels: [] };
 
+/**
+ * The engine's review of a log, worked out once for each (log, deck list, swap) and kept for the last few: reviewing a
+ * log checks it, then shows it, then may save it, and each needs the same analysis.
+ */
+const analyses = new Map<string, ReturnType<typeof tryAnalyze>>();
+function analyzeOnce(log: string, deck: string, swap: boolean) {
+  const key = `${swap ? 1 : 0}\u0000${deck}\u0000${log}`;
+  let a = analyses.get(key);
+  if (!a) {
+    a = tryAnalyze(log, deck, swap);
+    analyses.set(key, a);
+    if (analyses.size > 4) analyses.delete(analyses.keys().next().value!);
+  }
+  return a;
+}
+
+/** The sample game's address is /reviewer/<this>, so it opens from a link (the About page has one) in any browser. */
+const DEMO_ID = hashLog(DEMO_LOG);
+
 const store: Store = {
   getItem: k => { try { return localStorage.getItem(k); } catch { return null; } },
   setItem: (k, v) => localStorage.setItem(k, v),
 };
 
-function PasteScreen({ onAnalyze, onSave, onLibrary, libraryCount, initialLog, initialDeck, error, openDeck, savedDate, account, signedIn, notice }: {
+/**
+ * Logs reviewed from the home page in this tab, newest first, so Back and Forward can reopen a game that wasn't saved
+ * after another one was pasted over it. Kept for the tab only (sessionStorage), like its history.
+ */
+const REVIEWED = { key: 'tcgr.reviewed', max: 10 };
+function reviewedLogs(): { log: string; deck: string }[] {
+  try {
+    const v: unknown = JSON.parse(sessionStorage.getItem(REVIEWED.key) ?? '[]');
+    return Array.isArray(v) ? v.filter((x): x is { log: string; deck: string } => typeof x?.log === 'string' && typeof x?.deck === 'string') : [];
+  } catch { return []; }
+}
+function rememberReviewed(log: string, deck: string) {
+  const id = hashLog(log);
+  const list = [{ log, deck }, ...reviewedLogs().filter(x => hashLog(x.log) !== id)].slice(0, REVIEWED.max);
+  // Logs are large: when the tab's storage is full, drop the oldest until the list fits.
+  for (let n = list.length; n > 0; n--) {
+    try { sessionStorage.setItem(REVIEWED.key, JSON.stringify(list.slice(0, n))); return; } catch { /* full or blocked */ }
+  }
+}
+
+function PasteScreen({ onAnalyze, onSave, libraryCount, initialLog, initialDeck, error, openDeck, savedDate, account, notice, footer }: {
   /** playedOn is the date the user picked, or undefined when they left it alone (or cleared it). */
   onAnalyze: (log: string, deck: string, playedOn?: string) => void;
   onSave: (log: string, deck: string, source: Source, playedOn?: string) => void;
   /** The date already stored for this log, when it's in the library. */
   savedDate: (log: string) => string | undefined;
-  onLibrary: () => void; libraryCount: number;
+  libraryCount: number;
   initialLog: string; initialDeck: string; openDeck?: boolean;
   /** Why the log in `log` couldn't be reviewed or saved. Shown only while that log is still the one in the box. */
   error?: { text: string; log: string };
   /** The account bar, when the app is set up for accounts. */
-  account?: React.ReactNode; signedIn: boolean;
+  account?: React.ReactNode;
   /** A note about saving to the account. */
   notice?: string;
+  footer: React.ReactNode;
 }) {
   const [log, setLog] = useState(initialLog);
   const [deck, setDeck] = useState(initialDeck);
@@ -66,7 +105,9 @@ function PasteScreen({ onAnalyze, onSave, onLibrary, libraryCount, initialLog, i
     try { setLog(await navigator.clipboard.readText()); } catch { /* clipboard blocked; user can paste manually */ }
   };
   return (
-    <main className="paste">
+    <main className="review-screen home">
+      <SiteBar title={<b>Home</b>} sub={<span className="muted"> · review a battle log</span>} />
+      <div className="paste">
       {account}
       <Announce text={failed} />
       {/* index.html repeats this name, and the tagline in Rotom's first box below (its meta description and static
@@ -96,7 +137,7 @@ function PasteScreen({ onAnalyze, onSave, onLibrary, libraryCount, initialLog, i
       </label>
       <div className="row gap wrap">
         <button className="btn ghost" onClick={paste}>Paste from clipboard</button>
-        <button className="btn ghost" onClick={() => { setLog(SAMPLE_LOG); setDeck(SAMPLE_DECKLIST); }}>Load sample game</button>
+        <button className="btn ghost" onClick={() => { setLog(DEMO_LOG); setDeck(DEMO_DECKLIST); }}>Load sample game</button>
       </div>
       <details className="field" open={openDeck || !!deck}>
         <summary>Your deck list <span className="muted">(optional, unlocks Prize odds)</span></summary>
@@ -106,28 +147,16 @@ function PasteScreen({ onAnalyze, onSave, onLibrary, libraryCount, initialLog, i
       {failed && <p className="error">{failed}</p>}
       <button className="btn primary block" disabled={!log.trim()} onClick={() => onAnalyze(log, deck, playedOn)}>Review game</button>
       <div className="row gap wrap">
-        <button className="btn" disabled={!log.trim()} onClick={() => onSave(log, deck, source, playedOn)}>Save to library</button>
+        <button className="btn" disabled={!log.trim()} onClick={() => onSave(log, deck, source, playedOn)}>Save to battle logs</button>
         <select value={source} onChange={e => setSource(e.target.value as Source)} aria-label="Who played this game">
           {(Object.keys(SOURCE_LABEL) as Source[]).map(s => <option key={s} value={s}>{SOURCE_LABEL[s]}</option>)}
         </select>
         <input type="date" className="text-input date-input" value={pickedDate ?? savedDate(log) ?? localDate()} max={localDate()} onChange={e => setPicked({ log: hashLog(log), date: e.target.value })} aria-label="Date the game was played" title="Date played (the log doesn't record it)" />
         <span style={{ flex: 1 }} />
-        <button className="btn ghost" onClick={onLibrary}>Library ({libraryCount})</button>
+        <a className="btn ghost" {...linkProps(PATHS.battlelogs)}>Battle logs ({libraryCount})</a>
       </div>
-      <p className="muted small center">
-        {signedIn ? 'Games you review are saved to your account, where only you can see them.' : 'Everything runs in your browser. Nothing is uploaded.'}
-        {' '}<a href={`${import.meta.env.BASE_URL}privacy.html`}>Privacy policy</a>
-      </p>
-      <details className="muted small center licence">
-        <summary>Card data: TCGdex, MIT License</summary>
-        <pre>{TCGDEX_LICENSE}</pre>
-      </details>
-      <details className="muted small center licence">
-        <summary>Font: PKMN Mystery Dungeon by N0tHumqn, SIL Open Font License</summary>
-        {/* The font's terms: it travels with every file from its archive, so the readme ships beside the licence. */}
-        <pre>{FONT_README}</pre>
-        <pre>{FONT_LICENSE}</pre>
-      </details>
+      </div>
+      {footer}
     </main>
   );
 }
@@ -136,8 +165,10 @@ function PasteScreen({ onAnalyze, onSave, onLibrary, libraryCount, initialLog, i
  * The guided review: Summary, Key turns, one page per half-turn, then the full replay. A fixed bar at the bottom moves
  * between them. `initial` picks the first page: the summary, the replay, or a turn (by its half-turn number).
  */
-function GameScreen({ a, deck, initial, onBack, onSwap, onEditDeck, labelMode, onToggleLabel, labels, onSaveLabel, message, onDismiss }: {
-  a: Analysis; deck: string; initial: Start; onBack: () => void; onSwap: () => void; onEditDeck: () => void;
+function GameScreen({ a, deck, initial, onSwap, onEditDeck, labelMode, onToggleLabel, labels, onSaveLabel, message, onDismiss, footer }: {
+  a: Analysis; deck: string; initial: Start; onSwap: () => void; onEditDeck: () => void;
+  /** The site footer, given this game's note about the card data. */
+  footer: (note: React.ReactNode) => React.ReactNode;
   /** A note about saving (for example a label that couldn't be saved), shown under the top bar. */
   message?: string; onDismiss: () => void;
   labelMode: boolean; onToggleLabel: () => void; labels: Map<number, LabelRecord>;
@@ -180,6 +211,7 @@ function GameScreen({ a, deck, initial, onBack, onSwap, onEditDeck, labelMode, o
     return r ? () => go(pageOfSeq(r.seq)) : undefined;
   })();
   const result = a.winner ? (a.winner === a.user ? 'Win' : 'Loss') : 'Unfinished';
+  const unknownCards = useMemo(() => logHealth(a).unknownCards, [a]);
   let nextLabel = 'Next'; let onNext: (() => void) | undefined = () => go(at + 1);
   if (page.id === 'summary') nextLabel = 'Start review';
   else if (page.id === 'keys' && keys.length && !hidden) { nextLabel = 'First key turn'; onNext = () => go(pageOfSeq(keys[0].review.seq)); }
@@ -190,7 +222,7 @@ function GameScreen({ a, deck, initial, onBack, onSwap, onEditDeck, labelMode, o
   return (
     <main className="review-screen guided">
       <header className="topbar" ref={topbar}>
-        <button className="icon-btn" onClick={onBack} aria-label="Back to the library">✕</button>
+        <MenuButton />
         <div className="matchup">
           <div><b>{a.user}</b> <span className="muted">{a.userDeck}</span></div>
           <div className="vs">vs <b>{a.opponent}</b> <span className="muted">{a.oppDeck}</span></div>
@@ -232,6 +264,11 @@ function GameScreen({ a, deck, initial, onBack, onSwap, onEditDeck, labelMode, o
           <ReviewScreen key={replayIdx.n} a={a} onEditDeck={onEditDeck} labelMode={labelMode} labels={labels} onSaveLabel={onSaveLabel} initialIdx={replayIdx.idx} />
         </section>
       )}
+      {footer(<>
+        Card facts come from the card database; for cards outside it, HP and attack costs are learned from this game.
+        {a.parsed.unknownCount > 0 && ` ${a.parsed.unknownCount} log lines weren't understood and are shown in grey in the replay.`}
+        {unknownCards.length > 0 && ` Not in the card data: ${unknownCards.map(c => c.name).join(', ')}.`}
+      </>)}
       <PagerBar
         pages={pages} at={at} onGo={i => { if (pages[i]?.id === 'replay') setReplayIdx(v => ({ idx: turn ? turn.start : v.idx, n: v.n + 1 })); go(i); }}
         backLabel="Back" onBack={at > 0 ? () => go(at - 1) : undefined} nextLabel={nextLabel}
@@ -295,7 +332,6 @@ function ReviewScreen({ a, onEditDeck, labelMode, labels, onSaveLabel, initialId
   const engineAt = engineOn && review && a.snaps[review.startEvent + 2] ? review.startEvent + 2 : idx + 1;
   const engineSnap = a.snaps[engineAt];
   const activeNames = ev ? [ev.card, ev.target].filter(Boolean) as string[] : [];
-  const unknownCards = useMemo(() => logHealth(a).unknownCards, [a]);
 
   return (
     <>
@@ -365,11 +401,6 @@ function ReviewScreen({ a, onEditDeck, labelMode, labels, onSaveLabel, initialId
       {tab === 'moves' && <MoveList a={a} idx={idx} onJump={go} showLabel={seq => !blind(seq)} />}
       {tab === 'opponent' && <RevealedCards side={snap.sides[a.opponent]} a={a} title={`${a.opponent} has shown`} />}
       {tab === 'prizes' && <PrizePanel a={a} side={snap.sides[a.user]} stadium={snap.stadium} marked={marked} setMarked={setMarked} atSearch={a.searches.includes(idx)} onNeedDeck={onEditDeck} />}
-      <p className="muted small center foot">
-        Card facts come from the card database; for cards outside it, HP and attack costs are learned from this game.
-        {a.parsed.unknownCount > 0 && ` ${a.parsed.unknownCount} log lines weren't understood and are shown in grey.`}
-        {unknownCards.length > 0 && ` Not in the card data: ${unknownCards.map(c => c.name).join(', ')}.`}
-      </p>
     </>
   );
 }
@@ -394,14 +425,29 @@ export default function App() {
   const [log, setLog] = useState(() => store.getItem(LS.log) ?? '');
   const [deck, setDeck] = useState(() => store.getItem(LS.deck) ?? '');
   const [swap, setSwap] = useState(false);
-  const [view, setView] = useState<View>('paste');
+  // The page comes from the address bar (see router.ts).
+  const route = useRoute();
+  const routePath = pathOf(route);
   const [openDeck, setOpenDeck] = useState(false);
   // This browser's library. Signed in, the account's library (below) is shown instead, and this one is left as it is.
   const [local, setLocal] = useState(() => ({ games: loadGames(store), labels: loadLabels(store) }));
   const [labeler, setLabeler] = useState(() => store.getItem(KEYS.labeler) || 'me');
   const [labelMode, setLabelMode] = useState(false);
   const [startPage, setStartPage] = useState<Start>({ page: 'summary' });
-  const [message, setMessage] = useState<string>();
+  // A message belongs to the page it was left on ('*': whichever page is showing, for news from the account): moving to
+  // another page clears it, so a note such as "Saved: …" doesn't follow the player around.
+  const [note, setNote] = useState<{ text: string; path: string }>();
+  const message = note && (note.path === '*' || note.path === routePath) ? note.text : undefined;
+  /** Shows a message on `path` (the current page unless given), or clears it. */
+  const setMessage = (text?: string, path = routePath) => setNote(text ? { text, path } : undefined);
+  // On a new page: other pages' messages go (adjusted while rendering, as React suggests for state that follows a prop),
+  // and the page starts at its top. The menu closes itself (SiteMenu).
+  const [shownPath, setShownPath] = useState(routePath);
+  if (shownPath !== routePath) {
+    setShownPath(routePath);
+    if (note && note.path !== routePath) setNote(undefined);
+  }
+  useEffect(() => { if (typeof window !== 'undefined') window.scrollTo(0, scrollForPage()); }, [routePath]);
   const [pasteError, setPasteError] = useState<{ text: string; log: string }>();
   /** The date picked on the paste screen for the game being reviewed, used if labeling saves it to the library. */
   const [pendingDate, setPendingDate] = useState<string>();
@@ -419,10 +465,37 @@ export default function App() {
   const [unsaved, setUnsaved] = useState(false);
   const [saver] = useState(() => createSaver(
     (uid, ch) => (cloud ? saveChanges(cloud, uid, ch) : Promise.resolve('Accounts are not set up.')),
-    { unsaved: setUnsaved, error: setMessage },
+    { unsaved: setUnsaved, error: text => setNote({ text, path: '*' }) },
   ));
-  const result = useMemo(() => (log ? tryAnalyze(log, deck, swap) : null), [log, deck, swap]);
+  const result = useMemo(() => (log ? analyzeOnce(log, deck, swap) : null), [log, deck, swap]);
   const gameId = useMemo(() => (log ? hashLog(log) : ''), [log]);
+
+  // /reviewer/<id> names a game: one in the battle logs, the last log reviewed from the home page, or the sample game.
+  // Opening that address (a link, a reload, Back or Forward) loads the game when it isn't the one already loaded.
+  // A game's id is the hash of its log, the same as gameId, so loading it settles the address. Games are matched by that
+  // hash, not by their stored id: an imported record's id may differ, and loading it would never settle.
+  const findGame = (id: string): { log: string; deck: string; swap: boolean } | undefined => {
+    const saved = games.find(g => g.id === id && hashLog(g.log) === id) ?? games.find(g => hashLog(g.log) === id);
+    if (saved) return saved;
+    const pasted = store.getItem(LS.log);
+    if (pasted && hashLog(pasted) === id) return { log: pasted, deck: store.getItem(LS.deck) ?? '', swap: false };
+    const recent = reviewedLogs().find(x => hashLog(x.log) === id);
+    if (recent) return { ...recent, swap: false };
+    if (id === DEMO_ID) return { log: DEMO_LOG, deck: DEMO_DECKLIST, swap: false };
+    return undefined;
+  };
+  const wanted = route.name === 'game' ? route.id : undefined;
+  const toLoad = wanted && wanted !== gameId ? findGame(wanted) : undefined;
+  if (toLoad && hashLog(toLoad.log) === wanted) {
+    // Adjusting state while rendering (React re-renders straight away with it), so the old game never shows at the new address.
+    setLog(toLoad.log); setDeck(toLoad.deck); setSwap(toLoad.swap); setLabelMode(false); setStartPage({ page: 'summary' });
+  }
+  // Signed in (say, by a link opened in another tab), or with no accounts set up, the sign-in page gives way to the home page.
+  useEffect(() => { if (route.name === 'signin' && (!cloud || userId)) navigate(PATHS.home, { replace: true }); }, [route.name, userId]);
+  useEffect(() => {
+    const names: Record<string, string> = { battlelogs: 'Battle logs', stats: 'Stats', reviewer: 'Reviewer', game: 'Review', about: 'About', signin: 'Sign in', notfound: 'Not found' };
+    if (typeof document !== 'undefined') document.title = names[route.name] ? `${names[route.name]} · Battle Review` : 'Battle Review';
+  }, [route.name]);
 
   useEffect(() => { try { store.setItem(KEYS.labeler, labeler); } catch { /* storage blocked */ } }, [labeler]);
   useEffect(() => {
@@ -442,7 +515,7 @@ export default function App() {
     let live = true;
     loadAccount(cloud).then(r => {
       if (!live) return;
-      if ('error' in r) { setMessage(r.error); setRemote({ uid: userId, error: r.error }); return; }
+      if ('error' in r) { setNote({ text: r.error, path: '*' }); setRemote({ uid: userId, error: r.error }); return; }
       saver.loaded({ uid: userId, ...r });
       setRemote({ uid: userId, ...r });
     });
@@ -492,13 +565,13 @@ export default function App() {
     setMessage(undefined);
   };
   const accountBar = cloud ? (
-    <AccountBar email={session?.user.email} loading={account === 'loading'} unsaved={unsaved} onRetry={() => { saver.retry(); }} onSignIn={() => setView('signin')} onSignOut={signOut} />
+    <AccountBar email={session?.user.email} loading={account === 'loading'} unsaved={unsaved} onRetry={() => { saver.retry(); }} onSignIn={() => navigate(PATHS.signin)} onSignOut={signOut} />
   ) : undefined;
   /** Re-save a library game after it's reviewed differently (Swap, or an edited deck list). */
   const resync = (l: string, d: string, sw: boolean, playedOn?: string) => {
     const g = games.find(x => x.id === hashLog(l));
     if (!g) return;
-    const a = tryAnalyze(l, d, sw);
+    const a = analyzeOnce(l, d, sw);
     if (!('error' in a)) commit(upsertGame(games, gameRecord(a, l, d, sw, g.source, chooseDate(playedOn, g.playedOn))), labels);
   };
 
@@ -511,9 +584,8 @@ export default function App() {
     const g = games.find(x => x.id === id);
     if (!g) return;
     // A turn opened from Stats opens that turn's page; labeling opens the first unlabeled turn; reviewing starts at the summary.
-    // A note left on the library (such as "Saved: …") isn't about this game, so it doesn't follow it in.
-    setMessage(undefined);
-    setLog(g.log); setDeck(g.deck); setSwap(g.swap); setLabelMode(label); setStartPage(seq !== undefined ? { page: 'turn', seq } : label ? { page: 'label' } : { page: 'summary' }); setView('review');
+    setLog(g.log); setDeck(g.deck); setSwap(g.swap); setLabelMode(label); setStartPage(seq !== undefined ? { page: 'turn', seq } : label ? { page: 'label' } : { page: 'summary' });
+    navigate(gamePath(hashLog(g.log)));
   };
 
   const saveLabel = (r: TurnReview, input: LabelInput) => {
@@ -527,90 +599,115 @@ export default function App() {
     commit(g, upsertLabel(labels, rec));
   };
 
-  /** The screen being shown. */
-  const screen = (): React.ReactNode => {
-    // Once signed in (say, by the link opened in another tab), the sign-in screen gives way to the paste screen.
-    if (view === 'signin' && cloud && !userId) {
-      const c = cloud;
-      return <SignIn onSend={email => sendSignInLink(c, email)} onGoogle={() => signInWithGoogle(c)} methods={signInMethods} onBack={() => setView('paste')} />;
-    }
-    if (view === 'library' || view === 'stats') {
-      if (view === 'stats') {
-        return <Stats games={games} labels={labels} onBack={() => setView('library')} onOpenTurn={(id, seq) => openGame(id, true, seq)} />;
-      }
-      return (
-        <Library
-          games={games} labels={labels} labeler={labeler} onLabeler={n => setLabeler(n.trim() ? n : 'me')}
-          message={message} bytes={storageBytes(games, labels)}
-          accountBar={accountBar} signedIn={!!userId} browserOnly={browserOnly.length} onAddBrowser={addBrowserGames}
-          onOpen={(id, label) => openGame(id, label)}
-          onDelete={id => { const r = removeGame(games, labels, id); commit(r.games, r.labels); }}
-          onPlayedOn={(id, date) => commit(setPlayedOn(games, id, date), labels)}
-          onExport={() => download(`battle-review-${new Date().toISOString().slice(0, 10)}.json`, JSON.stringify(exportBundle(games, labels), null, 1))}
-          onImport={async f => {
-            try {
-              const r = importBundle(games, labels, JSON.parse(await f.text()));
-              if ('error' in r) { setMessage(r.error); return; }
-              // Into an account, records the database can't take are filled in or left out.
-              const fit = userId ? fitForAccount(r.games, r.labels) : { games: r.games, labels: r.labels, dropped: { games: 0, labels: 0 } };
-              commit(fit.games, fit.labels);
-              const left = fit.dropped.games + fit.dropped.labels;
-              setMessage(`Imported ${r.added.games} games and ${r.added.labels} labels.${left ? ` ${left} incomplete record${left === 1 ? ' was' : 's were'} left out.` : ''}`);
-            } catch {
-              setMessage("Couldn't read that file.");
-            }
-          }}
-          onStats={() => setView('stats')} onBack={() => { setMessage(undefined); setView('paste'); }}
-        />
-      );
-    }
+  const footer = (text?: React.ReactNode) => <SiteFooter note={text} signedIn={!!userId} />;
+  const mb = (storageBytes(games, labels) / 1024 / 1024).toFixed(2);
 
-    if (view === 'review' && result && !('error' in result)) {
-      return (
-        <GameScreen
-          key={`${gameId}-${swap}-${deck.length}-${startPage.page}-${startPage.seq ?? ''}`} a={result} deck={deck}
-          initial={startPage}
-          onBack={() => setView(games.some(g => g.id === gameId) ? 'library' : 'paste')}
-          onSwap={() => { setSwap(!swap); resync(log, deck, !swap); }}
-          onEditDeck={() => { setOpenDeck(true); setView('paste'); }}
-          labelMode={labelMode} onToggleLabel={() => setLabelMode(m => !m)} labels={labelsBySeq} onSaveLabel={saveLabel}
-          message={message} onDismiss={() => setMessage(undefined)}
-        />
-      );
+  /** The screen for the page in the address bar. */
+  const screen = (): React.ReactNode => {
+    switch (route.name) {
+      case 'signin':
+        if (!cloud || userId) break; // on its way to the home page
+        {
+          const c = cloud;
+          return <SignIn onSend={email => sendSignInLink(c, email)} onGoogle={() => signInWithGoogle(c)} methods={signInMethods} onBack={() => navigate(PATHS.home)} footer={footer()} />;
+        }
+      case 'stats':
+        return <Stats games={games} labels={labels} onBack={() => navigate(PATHS.battlelogs)} onOpenTurn={(id, seq) => openGame(id, true, seq)} footer={footer()} />;
+      case 'battlelogs':
+        return (
+          <Library
+            games={games} labels={labels} labeler={labeler} onLabeler={n => setLabeler(n.trim() ? n : 'me')}
+            message={message} bytes={storageBytes(games, labels)}
+            accountBar={accountBar} signedIn={!!userId} browserOnly={browserOnly.length} onAddBrowser={addBrowserGames}
+            onOpen={(id, label) => openGame(id, label)}
+            onDelete={id => { const r = removeGame(games, labels, id); commit(r.games, r.labels); }}
+            onPlayedOn={(id, date) => commit(setPlayedOn(games, id, date), labels)}
+            onExport={() => download(`battle-review-${new Date().toISOString().slice(0, 10)}.json`, JSON.stringify(exportBundle(games, labels), null, 1))}
+            onImport={async f => {
+              try {
+                const r = importBundle(games, labels, JSON.parse(await f.text()));
+                if ('error' in r) { setMessage(r.error); return; }
+                // Into an account, records the database can't take are filled in or left out.
+                const fit = userId ? fitForAccount(r.games, r.labels) : { games: r.games, labels: r.labels, dropped: { games: 0, labels: 0 } };
+                commit(fit.games, fit.labels);
+                const left = fit.dropped.games + fit.dropped.labels;
+                setMessage(`Imported ${r.added.games} games and ${r.added.labels} labels.${left ? ` ${left} incomplete record${left === 1 ? ' was' : 's were'} left out.` : ''}`);
+              } catch {
+                setMessage("Couldn't read that file.");
+              }
+            }}
+            onStats={() => navigate(PATHS.stats)}
+            footer={footer(userId ? 'Saved to your account. Only you can see these games and labels.' : `Stored in this browser only (${mb} MB). Export to move labels between browsers or share them.`)}
+          />
+        );
+      case 'about':
+        return <AboutPage sampleHref={gamePath(DEMO_ID)} footer={footer()} />;
+      case 'reviewer': {
+        // The last log reviewed from the home page, while it isn't saved (and isn't the sample game). Hidden until the
+        // account's games load, since it may be one of them.
+        const last = store.getItem(LS.log);
+        const lastId = last ? hashLog(last) : '';
+        const lastA = last && lastId !== DEMO_ID && account !== 'loading' && !games.some(g => g.id === lastId) ? analyzeOnce(last, store.getItem(LS.deck) ?? '', false) : undefined;
+        const pasted = lastA && !('error' in lastA) ? { id: lastId, a: lastA } : undefined;
+        return <ReviewerIndex games={games} pasted={pasted} sampleId={DEMO_ID} loading={account === 'loading'} footer={footer()} />;
+      }
+      case 'game':
+        if (wanted === gameId && result && !('error' in result)) {
+          return (
+            <GameScreen
+              key={`${gameId}-${swap}-${deck.length}-${startPage.page}-${startPage.seq ?? ''}`} a={result} deck={deck}
+              initial={startPage}
+              onSwap={() => { setSwap(!swap); resync(log, deck, !swap); }}
+              onEditDeck={() => { setOpenDeck(true); navigate(PATHS.home); }}
+              labelMode={labelMode} onToggleLabel={() => setLabelMode(m => !m)} labels={labelsBySeq} onSaveLabel={saveLabel}
+              message={message} onDismiss={() => setMessage(undefined)} footer={footer}
+            />
+          );
+        }
+        return <GameMissing loading={account === 'loading'} error={wanted === gameId && result && 'error' in result ? result.error : undefined} footer={footer()} />;
+      case 'notfound':
+        return <NotFound path={route.path} footer={footer()} />;
+      default:
     }
     return (
       <PasteScreen
-        initialLog={log} initialDeck={deck} openDeck={openDeck} libraryCount={games.length} account={accountBar} signedIn={!!userId} notice={message}
+        initialLog={log} initialDeck={deck} openDeck={openDeck} libraryCount={games.length} account={accountBar} notice={message}
         savedDate={l => { const id = hashLog(l); return games.find(g => g.id === id)?.playedOn; }}
-        error={pasteError ?? (view === 'review' && result && 'error' in result ? { text: result.error, log } : undefined)}
+        error={pasteError}
         onAnalyze={(l, d, playedOn) => {
-          setPendingDate(playedOn);
           const sw = games.find(g => g.id === hashLog(l))?.swap ?? false;
+          const a = analyzeOnce(l, d, sw);
+          // A log that can't be read stays on the home page, with the reason.
+          if ('error' in a) { setPasteError({ text: a.error, log: l }); return; }
+          setPendingDate(playedOn);
           setLog(l); setDeck(d); setSwap(sw); setStartPage({ page: 'summary' }); setPasteError(undefined);
           resync(l, d, sw, playedOn); // a date picked for a saved game is kept
-          // Signed in, every game reviewed is saved to the account's library.
-          if (userId && account === 'ready' && !games.some(g => g.id === hashLog(l))) {
-            const a = tryAnalyze(l, d, sw);
-            if (!('error' in a)) commit(upsertGame(games, gameRecord(a, l, d, sw, 'manual', chooseDate(playedOn))), labels);
-          }
+          // Signed in, every game reviewed is saved to the account's battle logs.
+          if (userId && account === 'ready' && !games.some(g => g.id === hashLog(l))) commit(upsertGame(games, gameRecord(a, l, d, sw, 'manual', chooseDate(playedOn))), labels);
           try { localStorage.setItem(LS.log, l); localStorage.setItem(LS.deck, d); } catch { /* storage full or blocked */ }
-          setView('review');
+          rememberReviewed(l, d);
+          navigate(gamePath(hashLog(l)));
         }}
         onSave={(l, d, source, playedOn) => {
           const existing = games.find(g => g.id === hashLog(l));
-          const a = tryAnalyze(l, d, existing?.swap ?? false);
+          const a = analyzeOnce(l, d, existing?.swap ?? false);
           if ('error' in a) { setPasteError({ text: a.error, log: l }); return; }
           setPasteError(undefined);
           // Re-saving a game keeps its stored date unless the user picked another one.
           commit(upsertGame(games, gameRecord(a, l, d, existing?.swap ?? false, source, chooseDate(playedOn, existing?.playedOn))), labels);
-          setMessage(existing ? 'That game was already in the library; updated its details.' : `Saved: ${a.userDeck} vs ${a.oppDeck}.`);
-          setView('library');
+          setMessage(existing ? 'That game was already in your battle logs; updated its details.' : `Saved: ${a.userDeck} vs ${a.oppDeck}.`, PATHS.battlelogs);
+          navigate(PATHS.battlelogs);
         }}
-        onLibrary={() => { setMessage(undefined); setView('library'); }}
+        footer={footer()}
       />
     );
   };
   // One status region for the whole app, mounted before any screen and never replaced, so a message set as the screen
-  // changes (such as "Saved: …" on opening the library) is still read out. Paste errors have their own, on that screen.
-  return <><Announce text={message} />{screen()}</>;
+  // changes (such as "Saved: …" on opening the battle logs) is still read out. Paste errors have their own, on that screen.
+  return (
+    <SiteMenu current={sectionOf(route)} page={routePath}>
+      <Announce text={message} />
+      {screen()}
+    </SiteMenu>
+  );
 }

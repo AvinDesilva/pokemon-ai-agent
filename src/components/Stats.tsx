@@ -4,6 +4,7 @@ import { ENGINE_VERSION, type Label } from '../engine/policy';
 import { agreement, confusion, distance, ENGINE_COLS, HUMAN_ROWS, type Pair } from '../engine/agreement';
 import { SOURCE_LABEL, firstLabel, type GameRecord, type LabelRecord } from '../library';
 import { HumanBadge, LabelBadge } from './Panels';
+import { SiteBar } from './SiteNav';
 
 type Basis = 'live' | 'stored';
 interface Row extends Pair { l: LabelRecord; g: GameRecord }
@@ -11,8 +12,10 @@ interface Row extends Pair { l: LabelRecord; g: GameRecord }
 const pct = (x: number | null) => (x === null ? '–' : `${Math.round(100 * x)}%`);
 const kap = (x: number | null) => (x === null ? '–' : x.toFixed(2));
 
-export function Stats({ games, labels, onOpenTurn, onBack }: {
+export function Stats({ games, labels, onOpenTurn, onBack, footer }: {
   games: GameRecord[]; labels: LabelRecord[]; onOpenTurn: (gameId: string, seq: number) => void; onBack: () => void;
+  /** The site footer, shown at the end of the page. */
+  footer?: React.ReactNode;
 }) {
   const [basis, setBasis] = useState<Basis>('live');
   const [who, setWho] = useState('all');
@@ -57,10 +60,7 @@ export function Stats({ games, labels, onOpenTurn, onBack }: {
 
   return (
     <main className="review-screen">
-      <header className="topbar">
-        <button className="icon-btn" onClick={onBack} aria-label="Back to library">←</button>
-        <div className="matchup"><b>You vs the engine</b> <span className="muted">{rows.length} labeled turns</span></div>
-      </header>
+      <SiteBar title={<b>You vs the engine</b>} sub={<span className="muted"> {rows.length} labeled turns</span>} back={{ label: 'Back to battle logs', onClick: onBack }} />
       <div className="card row gap wrap">
         <span className="muted small">Compare with</span>
         <button className={`btn small ${basis === 'live' ? 'on' : 'ghost'}`} onClick={() => setBasis('live')}>Current engine</button>
@@ -114,7 +114,7 @@ export function Stats({ games, labels, onOpenTurn, onBack }: {
         </table>
         <p className="muted small">
           Counts every saved game, labeled or not. A deck's labels are trusted once no more than {pct(TRUST_MAX_UNRATED)} of its turns are Unrated.
-          {ready.some(d => !d.trusted) && ' Open a game from the library to see why its turns are Unrated: unread log lines and cards missing from the card data are the usual causes.'}
+          {ready.some(d => !d.trusted) && ' Open a game from your battle logs to see why its turns are Unrated: unread log lines and cards missing from the card data are the usual causes.'}
         </p>
       </div>
 
@@ -161,6 +161,7 @@ export function Stats({ games, labels, onOpenTurn, onBack }: {
           ))}
         </ul>
       </div>
+      {footer}
     </main>
   );
 }
