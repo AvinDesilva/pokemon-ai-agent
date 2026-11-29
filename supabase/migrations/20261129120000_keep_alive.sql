@@ -10,5 +10,7 @@ security invoker
 set search_path = ''
 as $$ select now() $$;
 
-revoke execute on function public.keep_alive() from public;
+-- Supabase's default privileges already let anon and authenticated execute new functions in the public schema, so
+-- this grant only states the intent. Revoking from `public` would not take that away. A function that must stay
+-- private needs `revoke execute ... from anon, authenticated` explicitly.
 grant execute on function public.keep_alive() to anon, authenticated;
