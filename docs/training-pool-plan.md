@@ -1,6 +1,6 @@
 # Plan: a shared training pool to refine the engine for everyone
 
-Status: part 1 (the database) built on branch `training-pool`: `supabase/migrations/20261130120000_training_pool.sql`,
+Status: part 1 (the database) built on branch `training-pool`: `supabase/migrations/20261129120100_training_pool.sql`,
 checked by `supabase/tests/pool_rls.sql` (`scripts/check-pool-rls.sh`, and CI on changes to `supabase/`). Parts 2-5
 are not built yet. It builds on the weight fit merged in PR #18 (`src/engine/tuning.ts`).
 
@@ -37,30 +37,40 @@ Every table has row-level security (RLS). The job uses Supabase's secret key, wh
 | Table | What it holds | Who can do what |
 | --- | --- | --- |
 | `admins` | `user_id`s of admins | Changed only by SQL in the dashboard. `is_admin()` is a `security definer` function that reads it |
-| `pool_games` | `id`, `user_id`, the **anonymised** log (players become PlayerMe / PlayerOpp), deck list, `consent_at`, `consent_version`, `game_key`, `side_key`, `status` (`pending` / `held` / `approved` / `rejected`), `reason`, `checked_version`, `checked_at`, `created_at` | Players insert their own games (status forced to `pending`), read their own, and delete their own (that is the withdrawal). Admins read all and set status. Players can never set status |
-| `pool_labels` | `pool_game_id`, `seq`, `turn`, `kind` (`person` / `ai`), `model` (for AI), `label`, `confidence`, `better_line`, `at` | Players insert only for their own `pending` games and read their own. Admins read all. To change labels, a player shares the game again |
+| `pool_games` | `id`, `user_id`, the **anonymised** log (players become PlayerMe / PlayerOpp), deck list, `consent_at` (set by the server), `consent_version`, `log_key`, `status` (`pending` / `held` / `approved` / `rejected`), `reason`, `checked_version`, `checked_at`, `created_at` | Players share their own games only through `share_pool_game` (status forced to `pending`), read their own, and delete their own (that is the withdrawal). Admins read all and set status. Players can never set status |
+| `pool_labels` | `pool_game_id`, `seq`, `turn`, `kind` (`person` / `ai`), `model` (for AI), `label`, `confidence`, `better_line`, `at` | Labels arrive only with their game, in the same `share_pool_game` call, and are fixed from then on. Players read their own. Admins read all. To change labels, a player withdraws the game and shares it again |
 | `gold_games`, `gold_labels` | The calibration set: anonymised logs, and your gold labels for each turn | Signed-in players can read **gold games** (they label them), but not an admin's note on one or who added it. Only admins can read or write **gold labels**, so the answers can't be copied |
-| `calibration_labels` | A player's (or one of their models') blind labels on gold turns | Players insert and read their own. Admins read all |
+| `calibration_labels` | A player's (or one of their models') blind labels on gold turns | Players insert and read their own, and can't change or delete them. Admins read all. A gold game with answers can't be deleted, only retired (`active = false`) |
 | `labeler_tiers` | Per (`user_id`, `model`): `tier` (`calibrating` / `trusted` / `demoted`), `gold_n`, `gold_kappa`, `updated_at` | Written by the job only. Players read their own row. Admins read all |
-| `training_snapshots` | `id`, `created_at`, `created_by`, `engine_version`, `fingerprint`, the approved `pool_game_id`s | Admins only |
+| `training_snapshots` | `id`, `created_at`, `created_by`, `engine_version`, `fingerprint`, the approved `pool_game_id`s | Admins only. A snapshot stays if its admin's account is removed |
 
 Guards enforced by the database:
 - **Sizes:** each log is at most 256 KB, each better line at most 500 characters, each game at most 200 labels.
 - **Rate limit:** a trigger refuses more than 50 shared games per account in 24 hours. It counts shares in a log that
   withdrawals don't touch, and shares sent at the same time take turns, so neither withdrawing nor sending in parallel
   gets past it.
+- **One call per share:** `share_pool_game` inserts the game and its labels in one transaction, so a game is never
+  shared without its labels, and a refused share (a bad label, a duplicate, the daily limit) keeps nothing and uses no
+  share. Players can't insert into `pool_games` or `pool_labels` directly.
 - **Duplicates:**
-  - `game_key` is the SHA-256 of the log with both player names blanked, computed in SQL so a client can't forge it.
-    Two players sharing the same game is allowed: they labeled different turns.
-  - `side_key` is the SHA-256 of the anonymised log as stored. If it matches a game another account already shared,
-    someone is reusing another player's game, so the job holds it for an admin.
-  - `(user_id, game_key)` is unique.
+  - `log_key` is the SHA-256 of the log with both player names blanked, computed in SQL so a client can't forge it.
+    The log is read the way `hashLog` in `library.ts` reads it: line endings normalised, and outer whitespace trimmed
+    exactly as JavaScript's `trim` does.
+  - `(user_id, log_key)` is unique: an account can't share the same log twice, even with the names swapped.
+  - If a game's `log_key` matches a game another account already shared, someone is reusing another player's log, so
+    the job holds it for an admin.
+  - The two players' own copies of one game do **not** share a key: they differ in hidden information (your draws
+    name the card, the opponent's say "drew a card"), so they're two games in the pool, each with its sharer's labels
+    on their own turns. Nothing (the job, snapshots, the fit) treats them as one game.
+- **Records that outlive an account:** an admin's account can't be removed while they have gold labels (move them to
+  another admin first), and a snapshot keeps its game ids when the admin who froze it is removed.
 - **Who labeled:** labels in the pool belong to the account that shared them, plus a model name for AI labels. Free-text
   labeler names don't exist in the pool.
 
 ## 2. Sharing (A)
 - **Where:** "Share for training" on each library game and on the game's summary page. It's available signed in only.
-- **Consent dialog** (its version is recorded with each share). It explains:
+  It calls `share_pool_game` once, with the log, the consent version and the labels.
+- **Consent dialog** (its version is recorded with each share, and the server records the time). It explains:
   - what's shared: the log with player names removed, your labels, and any AI models' labels you tick;
   - what it's for: tuning the engine that judges everyone's games;
   - that you can withdraw at any time, and future fits won't use the game;
@@ -103,7 +113,7 @@ Guards enforced by the database:
        - the labeler isn't trusted yet;
        - the deck isn't trusted yet (more than 15% of its turns Unrated across the pool);
        - the log check finds unread lines or unknown cards (these may clear when the card data or parser is updated);
-       - it's a duplicate side.
+       - its log is reused: another account already shared a game with the same `log_key`.
      - **Approve** otherwise.
   3. After an `ENGINE_VERSION` change, re-check approved games too (`checked_version`).
 - **Safety:** each run is idempotent. A game's status changes only when the decision changes. Every decision is kept
@@ -129,7 +139,7 @@ Guards enforced by the database:
 | --- | --- |
 | A client claiming its game passed the checks | Clients can't set status. Only the job (secret key) and admins can, and the job re-runs the engine itself |
 | Copying the calibration answers | Gold labels are admin-only under RLS, and verdicts are never shown to players |
-| Many accounts | Each account must pass calibration before its games count, each is capped at 10% of the fit, and a reused game is held as a duplicate side |
+| Many accounts | Each account must pass calibration before its games count, each is capped at 10% of the fit, and a reused log (same `log_key` as another account's game) is held |
 | A labeler who passes calibration, then drifts or turns | Gold games keep appearing after calibration, and demotion re-holds the labeler's approved games |
 | Flooding the pool | 50 games a day per account, size caps, and at most 200 games checked per run |
 | Leaking players' names | Logs are anonymised before upload, and the job rejects any pool log with other player names |

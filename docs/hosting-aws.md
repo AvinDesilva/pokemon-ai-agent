@@ -323,7 +323,7 @@ Use a private browser window, so you start with no saved sign-in:
 
   **The training pool** (docs/training-pool-plan.md), once it's on `main`:
   1. Add its tables to the live database: `supabase db push`. The list it shows should be only
-     `20261130120000_training_pool.sql`; if there's anything else, answer no and find out why.
+     `20261129120100_training_pool.sql`; if there's anything else, answer no and find out why.
   2. Make yourself an admin. In the Supabase dashboard → SQL Editor, run (with your sign-in email):
 
      ```sql
@@ -331,7 +331,10 @@ Use a private browser window, so you start with no saved sign-in:
      ```
 
      Admins can read every shared game and set its status, so add only people you trust. Remove one with
-     `delete from public.admins where user_id = '…';`.
+     `delete from public.admins where user_id = '…';`. An account that labeled gold turns can't be deleted (the
+     answer key would go with it): first move its gold labels to another admin with
+     `update public.gold_labels set labeled_by = '<other admin>' where labeled_by = '…';`. To take a gold game out of
+     calibration, set `active = false`; one that players have answered can't be deleted.
   3. Before changing a migration that touches the pool, run the access checks locally: `supabase db start`, then
      `scripts/check-pool-rls.sh`. They also run on every pull request that changes `supabase/`.
 
