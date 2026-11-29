@@ -186,3 +186,61 @@ it('renders the library with sharing on, before the games\' pool keys are worked
   // Until its key is known, a game shows neither a status nor a Share button.
   expect(html).not.toContain('>Share<');
 });
+
+it('labels a gold game: final answers and no better line in calibration', async () => {
+  const { LabelCard, CompareCard } = await import('../../components/Panels');
+  const { analyze } = await import('../analyze');
+  const a = analyze(SAMPLE_LOG, '');
+  if ('error' in a) throw new Error(a.error);
+  const r = a.reviews[0];
+  const card = (opts?: { final?: boolean; betterLine?: boolean }) => renderToString(<LabelCard turn={1} onSave={noop} onJumpEnd={noop} atTurnEnd opts={opts} />);
+  expect(card()).toContain('Better line');
+  expect(card({ final: true, betterLine: false })).not.toContain('Better line');
+  expect(card({ final: true, betterLine: false })).toContain('final once saved');
+  const mine: LabelRecord = { ...l, seq: r.seq, turn: r.turn };
+  expect(renderToString(<CompareCard mine={mine} r={r} onEdit={noop} />)).toContain('>Edit<');
+  expect(renderToString(<CompareCard mine={mine} r={r} />)).not.toContain('>Edit<');
+});
+
+it('renders the calibration and admin pages signed out, and the menu for each kind of player', async () => {
+  const { CalibratePage } = await import('../../components/Calibrate');
+  const { AdminPage } = await import('../../components/Admin');
+  const { SiteMenu } = await import('../../components/SiteNav');
+  const foot = () => null;
+  expect(renderToString(<CalibratePage c={null} onDownload={noop} footer={foot} />)).toContain('no calibration');
+  expect(renderToString(<AdminPage c={null} games={[]} labels={[]} labeler="me" libraryReady footer={foot} />)).toContain('Admins only');
+  // The side menu is a dialog that renders its items even while closed.
+  const menu = (signedIn: boolean, admin: boolean) => renderToString(<SiteMenu page="/home" signedIn={signedIn} admin={admin}><p /></SiteMenu>);
+  expect(menu(false, false)).not.toContain('Calibrate');
+  expect(menu(true, false)).toContain('Calibrate');
+  expect(menu(true, false)).not.toContain('>Admin<');
+  expect(menu(true, true)).toContain('>Admin<');
+});
+
+it('asks for only the player\'s own calibration answers and tiers (an admin can read everyone\'s)', async () => {
+  const { loadCalibration } = await import('../../cloud');
+  const filters: Record<string, string[]> = {};
+  const query = (table: string) => {
+    const q = {
+      select: () => q, order: () => q,
+      eq: (col: string, v: string) => { (filters[table] ??= []).push(`${col}=${v}`); return q; },
+      range: async () => ({ data: [], error: null }),
+    };
+    return q;
+  };
+  const r = await loadCalibration({ from: query } as never, 'me-id');
+  expect(r).toEqual({ games: [], answers: [], tiers: [] });
+  expect(filters.calibration_labels).toEqual(['user_id=me-id']);
+  expect(filters.labeler_tiers).toEqual(['user_id=me-id']);
+  expect(filters.gold_games).toBeUndefined();
+});
+
+it('keeps a gold game whose labels failed: its id comes back with the error', async () => {
+  const { addGoldGame } = await import('../../cloud');
+  const c = { from: (t: string) => (t === 'gold_games'
+    ? { insert: async () => ({ error: null }) }
+    : { upsert: async () => ({ error: { message: 'network' } }) }) };
+  const r = await addGoldGame(c as never, 'me-id', { log: 'x', deck: '', note: '' }, [{ seq: 1, turn: 1, label: 'Good', confidence: 2, at: '' }]);
+  expect('id' in r && r.id).toBeTruthy();
+  expect(r.error).toMatch(/added, but its labels weren't: Couldn't save the gold label: network/);
+});

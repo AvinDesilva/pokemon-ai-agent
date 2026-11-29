@@ -1,28 +1,28 @@
-import { useEffect, useMemo, useRef, useState, useCallback } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import type { Session } from '@supabase/supabase-js';
-import { cloud, loadAccount, loadPoolShares, saveChanges, sendSignInLink, sharePoolGame, signInWithGoogle, signInMethods, withdrawPoolGame } from './cloud';
+import { cloud, isAdmin, loadAccount, loadCalibration, loadPoolShares, saveChanges, sendSignInLink, sharePoolGame, signInWithGoogle, signInMethods, withdrawPoolGame } from './cloud';
 import { prepareShare, shareKey, type PoolShare } from './share';
+import { answersBy, offerRecheck, progress, readGold } from './calibration';
+import { RECHECK_ODDS } from './engine/pool';
+import { CalibratePage } from './components/Calibrate';
+import { AdminPage } from './components/Admin';
 import { ShareCard } from './components/Share';
 import { fitForAccount, createSaver } from './sync';
 import { AccountBar, SignIn } from './components/Account';
 import { tryAnalyze, type Analysis } from './engine/analyze';
 import { ENGINE_VERSION, type TurnReview } from './engine/policy';
-import { Mat } from './components/Mat';
 import { AiLabels } from './components/AiLabels';
 import type { ImportedLabel } from './engine/aiLabels';
-import { ReviewCard, MoveList, RevealedCards, PrizePanel, LabelBadge, HumanBadge, LabelCard, CompareCard, HandView, type LabelInput } from './components/Panels';
+import type { LabelInput } from './components/Panels';
+import { GameScreen, type Start } from './components/Game';
 import { Library } from './components/Library';
 import { RotomSays, Announce } from './components/Rotom';
-import { useBarHeight } from './useBarHeight';
 import { Stats } from './components/Stats';
 import { AboutPage } from './components/About';
 import { ReviewerIndex, GameMissing, NotFound } from './components/Pages';
-import { MenuButton, SiteBar, SiteFooter, SiteMenu } from './components/SiteNav';
-import { PixelIcon } from './components/PixelIcon';
+import { SiteBar, SiteFooter, SiteMenu } from './components/SiteNav';
 import { PATHS, gamePath, linkProps, navigate, pathOf, scrollForPage, sectionOf, useRoute } from './router';
-import { SummaryPage, KeyTurnsPage, TurnPage, PagerBar, type PageRef } from './components/Summary';
-import { winCurve, luck, halfTurns, keyTurnList } from './engine/summary';
-import { logHealth, forgetSaved } from './engine/health';
+import { forgetSaved } from './engine/health';
 import { DEMO_LOG, DEMO_DECKLIST } from './sample/demoGame';
 import {
   KEYS, SOURCE_LABEL, hashLog, archetypeKey, loadGames, loadLabels, saveAll, upsertGame, upsertLabel, removeGame,
@@ -30,9 +30,6 @@ import {
 } from './library';
 
 const LS = { log: 'tcgr.log', deck: 'tcgr.deck' };
-type Tab = 'moves' | 'opponent' | 'prizes';
-/** Where a game opens: its summary, its full replay, or one turn's page (by half-turn number). */
-interface Start { page: 'summary' | 'turn' | 'label'; seq?: number }
 
 /** The library shown while an account's games load (one object, so screens don't redo work on every render). */
 const NO_GAMES: { games: GameRecord[]; labels: LabelRecord[] } = { games: [], labels: [] };
@@ -166,259 +163,6 @@ function PasteScreen({ onAnalyze, onSave, libraryCount, initialLog, initialDeck,
   );
 }
 
-/**
- * The guided review: Summary, Key turns, one page per half-turn, then the full replay. A fixed bar at the bottom moves
- * between them. `initial` picks the first page: the summary, the replay, or a turn (by its half-turn number).
- */
-function GameScreen({ a, deck, initial, onSwap, onEditDeck, labelMode, onToggleLabel, labels, onSaveLabel, message, onDismiss, footer, aiCard, shareCard }: {
-  a: Analysis; deck: string; initial: Start; onSwap: () => void; onEditDeck: () => void;
-  /** The site footer, given this game's note about the card data: shown at the end of the summary. */
-  footer: (note: React.ReactNode) => React.ReactNode;
-  /** A note about saving (for example a label that couldn't be saved), shown under the top bar. */
-  message?: string; onDismiss: () => void;
-  labelMode: boolean; onToggleLabel: () => void; labels: Map<number, LabelRecord>;
-  onSaveLabel: (r: TurnReview, l: LabelInput) => void;
-  /** The AI labeling card, shown on the summary page. */
-  aiCard?: React.ReactNode;
-  /** Sharing the game into the training pool (signed in only), shown on the summary page. */
-  shareCard?: React.ReactNode;
-}) {
-  const curve = useMemo(() => winCurve(a), [a]);
-  const topbar = useRef<HTMLElement>(null);
-  // A pinned board sits just below this bar (--topbar-h in index.css).
-  useBarHeight(topbar, '--topbar-h');
-  const mineLuck = useMemo(() => luck(a, deck), [a, deck]);
-  const turns = useMemo(() => halfTurns(a), [a]);
-  const keys = useMemo(() => keyTurnList(a, curve), [a, curve]);
-  const allLabeled = a.reviews.every(r => labels.has(r.seq));
-  const hidden = labelMode && !allLabeled;
-  const keySeqs = new Set(hidden ? [] : keys.map(k => k.review.seq));
-
-  const pages: PageRef[] = [
-    { id: 'summary', title: 'Summary' }, { id: 'keys', title: 'Key turns' },
-    ...turns.map(t => ({ id: `t${t.seq}`, title: `${t.mine ? 'You' : 'Them'} · T${t.turn}`, sub: t.move, key: keySeqs.has(t.seq), mine: t.mine })),
-    { id: 'replay', title: 'Replay' },
-  ];
-  const pageOfSeq = (seq: number) => pages.findIndex(p => p.id === `t${seq}`);
-  const [at, setAt] = useState(() => {
-    // Labeling opens the first of the user's turns not labeled yet.
-    const seq = initial.page === 'label' ? (a.reviews.find(r => !labels.has(r.seq)) ?? a.reviews[0])?.seq : initial.seq;
-    return seq !== undefined ? Math.max(0, pageOfSeq(seq)) : 0;
-  });
-  // The full replay opens on a moment: the start of a turn, or a point picked on the chart.
-  const [replayIdx, setReplayIdx] = useState<{ idx?: number; n: number }>({ n: 0 });
-  const go = (i: number) => setAt(Math.max(0, Math.min(pages.length - 1, i)));
-  useEffect(() => { window.scrollTo(0, 0); }, [at]);
-
-  const page = pages[at];
-  const turn = turns.find(t => page.id === `t${t.seq}`);
-  const nextKey = keys.find(k => pageOfSeq(k.review.seq) > at);
-  /** The next of the user's turns not labeled yet, after this page (wrapping round), excluding this turn. */
-  const nextUnlabeled = (() => {
-    const todo = a.reviews.filter(r => !labels.has(r.seq) && r.seq !== turn?.seq);
-    const r = todo.find(x => pageOfSeq(x.seq) > at) ?? todo[0];
-    return r ? () => go(pageOfSeq(r.seq)) : undefined;
-  })();
-  const result = a.winner ? (a.winner === a.user ? 'Win' : 'Loss') : 'Unfinished';
-  const unknownCards = useMemo(() => logHealth(a).unknownCards, [a]);
-  let nextLabel = 'Next'; let onNext: (() => void) | undefined = () => go(at + 1);
-  if (page.id === 'summary') nextLabel = 'Start review';
-  else if (page.id === 'keys' && keys.length && !hidden) { nextLabel = 'First key turn'; onNext = () => go(pageOfSeq(keys[0].review.seq)); }
-  else if (turn && labelMode && nextUnlabeled) { nextLabel = 'Next turn to label'; onNext = nextUnlabeled; }
-  else if (turn && nextKey && !hidden) { nextLabel = 'Next key turn'; onNext = () => go(pageOfSeq(nextKey.review.seq)); }
-  else if (page.id === 'replay') onNext = undefined;
-
-  return (
-    <main className="review-screen guided">
-      <header className="topbar" ref={topbar}>
-        <MenuButton />
-        <div className="matchup">
-          <div><b>{a.user}</b> <span className="muted">{a.userDeck}</span></div>
-          <div className="vs">vs <b>{a.opponent}</b> <span className="muted">{a.oppDeck}</span></div>
-        </div>
-        <button className={`btn small ${labelMode ? 'on' : 'ghost'}`} title="Label your turns before seeing the engine's view"
-          onClick={() => {
-            // Turning labeling on from the summary or key turns opens your first unlabeled turn.
-            if (!labelMode && !turn && page.id !== 'replay') {
-              const first = a.reviews.find(r => !labels.has(r.seq)) ?? a.reviews[0];
-              if (first) go(pageOfSeq(first.seq));
-            }
-            onToggleLabel();
-          }}>Label</button>
-        <div className={`result ${result.toLowerCase()}`}>{result}</div>
-      </header>
-      {a.confidence < 0.5 && (
-        <RotomSays mood="worried">
-          <p>Hmm, is <b>{a.user}</b> you? I guessed from whose draws are named.</p>
-          <div className="rotom-actions"><button className="btn small" onClick={onSwap}>No, swap players</button></div>
-        </RotomSays>
-      )}
-      {message && (
-        <RotomSays mood="surprised">
-          <p>{message}</p>
-          <div className="rotom-actions"><button className="btn small" onClick={onDismiss}>OK</button></div>
-        </RotomSays>
-      )}
-      {page.id === 'summary' && (
-        <>
-          <SummaryPage a={a} curve={curve} mine={mineLuck} hidden={hidden} labeled={labels.size} onOpen={p => go(p.seq ? pageOfSeq(p.seq) : 2)} />
-          {aiCard && <section className="page">{aiCard}</section>}
-          {shareCard && <section className="page">{shareCard}</section>}
-        </>
-      )}
-      {page.id === 'keys' && <KeyTurnsPage a={a} items={keys} turns={turns} hidden={hidden} labeled={labels.size} onOpen={seq => go(pageOfSeq(seq))} />}
-      {turn && (
-        <TurnPage key={turn.seq} a={a} t={turn} review={turn.mine ? a.reviews.find(r => r.seq === turn.seq) : undefined}
-          labelMode={labelMode} mine={labels.get(turn.seq)} onSaveLabel={onSaveLabel} onNextUnlabeled={nextUnlabeled} />
-      )}
-      {page.id === 'replay' && (
-        <section className="page">
-          <RotomSays title={<h1 className="page-title">Replay</h1>}><p>Step through the whole game, move by move, with <PixelIcon name="prev" inline /> <PixelIcon name="next" inline /> or your arrow keys. Tap a red or green marker to jump to a Knock Out.</p></RotomSays>
-          <ReviewScreen key={replayIdx.n} a={a} onEditDeck={onEditDeck} labelMode={labelMode} labels={labels} onSaveLabel={onSaveLabel} initialIdx={replayIdx.idx} />
-        </section>
-      )}
-      {/* The footer ends the summary only: scrolling to the end of a turn shouldn't turn up the same notes every time. */}
-      {page.id === 'summary' && footer(<>
-        Card facts come from the card database; for cards outside it, HP and attack costs are learned from this game.
-        {a.parsed.unknownCount > 0 && ` ${a.parsed.unknownCount} log lines weren't understood and are shown in grey in the replay.`}
-        {unknownCards.length > 0 && ` Not in the card data: ${unknownCards.map(c => c.name).join(', ')}.`}
-      </>)}
-      <PagerBar
-        pages={pages} at={at} onGo={i => { if (pages[i]?.id === 'replay') setReplayIdx(v => ({ idx: turn ? turn.start : v.idx, n: v.n + 1 })); go(i); }}
-        backLabel="Back" onBack={at > 0 ? () => go(at - 1) : undefined} nextLabel={nextLabel}
-        onNext={onNext && (() => { if (pages[at + 1]?.id === 'replay' && nextLabel === 'Next') setReplayIdx(v => ({ idx: turn?.start, n: v.n + 1 })); onNext!(); })}
-      />
-    </main>
-  );
-}
-
-function ReviewScreen({ a, onEditDeck, labelMode, labels, onSaveLabel, initialIdx }: {
-  a: Analysis; onEditDeck: () => void;
-  labelMode: boolean; labels: Map<number, LabelRecord>;
-  onSaveLabel: (r: TurnReview, l: LabelInput) => void; initialIdx?: number;
-}) {
-  const N = a.parsed.events.length;
-  const [idx, setIdx] = useState(initialIdx ?? -1);
-  const [editing, setEditing] = useState<number | null>(null);
-  const [tab, setTab] = useState<Tab>('moves');
-  const [showEngine, setShowEngine] = useState(false);
-  const [marked, setMarked] = useState<Record<string, number>>({});
-  const snap = a.snaps[idx + 1];
-  const ev = idx >= 0 ? a.parsed.events[idx] : undefined;
-
-  const review = useMemo(() => a.reviews.find(r => idx >= r.startEvent && idx <= r.endEvent), [a, idx]);
-  const knockOuts = useMemo(() => a.parsed.events.filter(e => e.kind === 'ko'), [a]);
-  const go = useCallback((i: number) => { setIdx(Math.max(-1, Math.min(N - 1, i))); setShowEngine(false); }, [N]);
-  const userTurns = a.reviews;
-
-  useEffect(() => {
-    const h = (e: KeyboardEvent) => {
-      if (['TEXTAREA', 'INPUT', 'SELECT'].includes((e.target as HTMLElement)?.tagName)) return;
-      if (e.key === 'ArrowRight') go(idx + 1);
-      if (e.key === 'ArrowLeft') go(idx - 1);
-    };
-    window.addEventListener('keydown', h);
-    return () => window.removeEventListener('keydown', h);
-  }, [idx, go]);
-
-  useEffect(() => {
-    // Keep the current move visible inside the list without scrolling the page.
-    const list = document.querySelector<HTMLElement>('.moves');
-    const el = list?.querySelector<HTMLElement>('.move.current');
-    if (list && el) {
-      const top = el.offsetTop - list.offsetTop;
-      if (top < list.scrollTop + 30 || top > list.scrollTop + list.clientHeight - 40) list.scrollTop = top - list.clientHeight / 2;
-    }
-  }, [idx]);
-
-  // Blind labeling: nothing the engine thinks about a turn shows until the user has labeled it.
-  const blind = (seq: number) => labelMode && !labels.has(seq);
-  const mine = review ? labels.get(review.seq) : undefined;
-  const labeling = labelMode && !!review && (!mine || editing === review.seq);
-  const allLabeled = a.reviews.every(r => labels.has(r.seq));
-  const nextUnlabeled = () => {
-    const after = a.reviews.filter(r => !labels.has(r.seq) && r.seq !== review?.seq);
-    const next = after.find(r => r.seq > (review?.seq ?? -1)) ?? after[0];
-    return next ? () => go(next.startEvent) : undefined;
-  };
-  const engineOn = showEngine && !labeling;
-  // When showing the engine line, show the board at the start of that turn with the engine's targets marked.
-  const engineAt = engineOn && review && a.snaps[review.startEvent + 2] ? review.startEvent + 2 : idx + 1;
-  const engineSnap = a.snaps[engineAt];
-  const activeNames = ev ? [ev.card, ev.target].filter(Boolean) as string[] : [];
-
-  return (
-    <>
-      <div className="turn-strip" role="tablist" aria-label="Your turns">
-        {userTurns.map(r => (
-          <button key={r.seq} className={`turn-pill ${review?.seq === r.seq ? 'on' : ''}`} onClick={() => go(r.startEvent)}>
-            T{r.turn} {labelMode
-              ? (labels.has(r.seq) ? <HumanBadge label={labels.get(r.seq)!.label} small /> : <span className="badge todo small" title="Not labeled yet">·</span>)
-              : <LabelBadge label={r.label} small />}
-          </button>
-        ))}
-      </div>
-
-      <Mat snap={engineSnap} user={a.user} opponent={a.opponent} k={a.k} activeNames={engineOn ? [] : activeNames} engine={engineOn && review ? review.highlight : null} />
-
-      {engineSnap.sides[a.user] && <HandView side={engineSnap.sides[a.user]} inferred={a.hidden[engineAt] ?? []} a={a} />}
-
-      <div className="controls">
-        <button className="icon-btn" onClick={() => go(-1)} aria-label="Start"><PixelIcon name="first" /></button>
-        <button className="icon-btn" onClick={() => go(idx - 1)} aria-label="Previous"><PixelIcon name="prev" /></button>
-        <div className="event-text" aria-live="polite">
-          {engineOn ? <span className="engine-note">Engine's line from the start of turn {review?.turn}</span> : ev ? ev.raw : 'Start of game'}
-        </div>
-        <button className="icon-btn" onClick={() => go(idx + 1)} aria-label="Next"><PixelIcon name="next" /></button>
-        <button className="icon-btn" onClick={() => go(N - 1)} aria-label="End"><PixelIcon name="last" /></button>
-      </div>
-      <div className="scrub-wrap">
-        <div className="ko-marks" aria-label="Knock Outs">
-          {knockOuts.map(e => {
-            const mine = e.owner === a.user;
-            const p = (e.idx + 1) / Math.max(1, N);
-            return (
-              <button
-                key={e.idx} className={`ko-mark ${mine ? 'mine' : 'theirs'} ${e.idx === idx ? 'on' : ''}`}
-                style={{ left: `calc(8px + (100% - 16px) * ${p})` }} onClick={() => go(e.idx)}
-                title={`${mine ? 'Your' : `${e.owner}'s`} ${e.card} was Knocked Out`}
-                aria-label={`Jump to: ${mine ? 'your' : `${e.owner}'s`} ${e.card} Knocked Out`}
-              />
-            );
-          })}
-        </div>
-        <input className="scrub" type="range" min={-1} max={N - 1} value={idx} onChange={e => go(+e.target.value)} aria-label="Scrub through the game" />
-      </div>
-
-      {review && labeling && (
-        <LabelCard
-          key={`${review.seq}-${editing}`} turn={review.turn}
-          initial={editing === review.seq && mine ? { label: mine.label, confidence: mine.confidence, betterLine: mine.betterLine } : undefined}
-          onSave={l => { onSaveLabel(review, l); setEditing(null); }}
-          onCancel={editing === review.seq ? () => setEditing(null) : undefined}
-          onJumpEnd={() => go(review.endEvent)} onNextUnlabeled={nextUnlabeled()} atTurnEnd={idx >= review.endEvent}
-        />
-      )}
-      {review && labelMode && mine && !labeling && <CompareCard mine={mine} r={review} onEdit={() => setEditing(review.seq)} onNextUnlabeled={nextUnlabeled()} />}
-      {review && !labeling && <ReviewCard r={review} showEngine={showEngine} onToggle={() => setShowEngine(s => !s)} onJumpEnd={() => go(review.endEvent)} />}
-      {!review && labelMode && (
-        <p className="callout">Label mode: step into one of your turns (or tap a turn above), play it through, then rate it.{allLabeled ? ' Every turn is labeled.' : ''}</p>
-      )}
-
-      <nav className="tabs">
-        {(['moves', 'opponent', 'prizes'] as Tab[]).map(t => (
-          <button key={t} className={tab === t ? 'on' : ''} onClick={() => setTab(t)}>
-            {t === 'moves' ? 'Moves' : t === 'opponent' ? 'Opponent cards' : 'Prizes'}
-          </button>
-        ))}
-      </nav>
-      {tab === 'moves' && <MoveList a={a} idx={idx} onJump={go} showLabel={seq => !blind(seq)} />}
-      {tab === 'opponent' && <RevealedCards side={snap.sides[a.opponent]} a={a} title={`${a.opponent} has shown`} />}
-      {tab === 'prizes' && <PrizePanel a={a} side={snap.sides[a.user]} stadium={snap.stadium} marked={marked} setMarked={setMarked} atSearch={a.searches.includes(idx)} onNeedDeck={onEditDeck} />}
-    </>
-  );
-}
-
 function gameRecord(a: Analysis, log: string, deck: string, swap: boolean, source: Source, playedOn?: string): GameRecord {
   return {
     id: hashLog(log), log, deck, swap, source, addedAt: new Date().toISOString(),
@@ -509,7 +253,7 @@ export default function App() {
   // Signed in (say, by a link opened in another tab), or with no accounts set up, the sign-in page gives way to the home page.
   useEffect(() => { if (route.name === 'signin' && (!cloud || userId)) navigate(PATHS.home, { replace: true }); }, [route.name, userId]);
   useEffect(() => {
-    const names: Record<string, string> = { battlelogs: 'Battle logs', stats: 'Stats', reviewer: 'Reviewer', game: 'Review', about: 'About', signin: 'Sign in', notfound: 'Not found' };
+    const names: Record<string, string> = { battlelogs: 'Battle logs', stats: 'Stats', reviewer: 'Reviewer', game: 'Review', about: 'About', signin: 'Sign in', calibrate: 'Calibrate', admin: 'Admin', notfound: 'Not found' };
     if (typeof document !== 'undefined') document.title = names[route.name] ? `${names[route.name]} · Battle Review` : 'Battle Review';
   }, [route.name]);
 
@@ -640,6 +384,32 @@ export default function App() {
     return (await withdrawPoolGame(cloud, id)) ?? refreshPool();
   };
 
+  // Whether the player is an admin: only what the menu and the admin page show. Row-level security is the gate.
+  const [adminOf, setAdminOf] = useState<{ uid: string; is: boolean }>();
+  const admin = userId && adminOf?.uid === userId ? adminOf.is : undefined;
+  useEffect(() => {
+    if (!cloud || !userId) return;
+    let live = true;
+    isAdmin(cloud).then(is => { if (live) setAdminOf({ uid: userId, is }); });
+    return () => { live = false; };
+  }, [userId]);
+  /**
+   * Starting to label one of your games: 1 time in 10, a trusted labeler with gold turns left is offered a gold game,
+   * so drift shows up after calibration (docs/training-pool-plan.md, "Ongoing checks"). The note shows on `path`.
+   */
+  const maybeOfferRecheck = (path: string) => {
+    const roll = Math.random();
+    if (!cloud || !userId || roll >= RECHECK_ODDS) return;
+    loadCalibration(cloud, userId).then(r => {
+      if ('error' in r) return;
+      const p = progress(readGold(r.games), answersBy(r.answers));
+      if (!offerRecheck(r.tiers, p.total - p.done, roll)) return;
+      // Only into an empty slot: a note already showing there (a label that didn't save) matters more than this one.
+      const text = `Time for a calibration check: there are ${p.total - p.done} gold turns you haven't labeled. Open Calibrate from the menu when you have a moment.`;
+      setNote(n => (n && (n.path === '*' || n.path === path) ? n : { text, path }));
+    }, () => {});
+  };
+
   const labelsBySeq = useMemo(
     () => new Map(labels.filter(l => l.gameId === gameId && l.labeler === labeler).map(l => [l.seq, l])),
     [labels, gameId, labeler],
@@ -650,6 +420,7 @@ export default function App() {
     if (!g) return;
     // A turn opened from Stats opens that turn's page; labeling opens the first unlabeled turn; reviewing starts at the summary.
     setLog(g.log); setDeck(g.deck); setSwap(g.swap); setLabelMode(label); setStartPage(seq !== undefined ? { page: 'turn', seq } : label ? { page: 'label' } : { page: 'summary' });
+    if (label && seq === undefined) maybeOfferRecheck(gamePath(hashLog(g.log)));
     navigate(gamePath(hashLog(g.log)));
   };
 
@@ -743,7 +514,7 @@ export default function App() {
               initial={startPage}
               onSwap={() => { setSwap(!swap); resync(log, deck, !swap); }}
               onEditDeck={() => { setOpenDeck(true); navigate(PATHS.home); }}
-              labelMode={labelMode} onToggleLabel={() => setLabelMode(m => !m)} labels={labelsBySeq} onSaveLabel={saveLabel}
+              labelMode={labelMode} onToggleLabel={() => { if (!labelMode) maybeOfferRecheck(routePath); setLabelMode(m => !m); }} labels={labelsBySeq} onSaveLabel={saveLabel}
               message={message} onDismiss={() => setMessage(undefined)} footer={footer}
               aiCard={
                 <AiLabels a={result} gameId={gameId} onImport={importLabels} onDownload={download}
@@ -758,6 +529,13 @@ export default function App() {
           );
         }
         return <GameMissing loading={account === 'loading'} error={wanted === gameId && result && 'error' in result ? result.error : undefined} footer={footer()} />;
+      case 'calibrate':
+        return <CalibratePage c={cloud} userId={userId} id={route.id} onDownload={download} footer={footer} />;
+      case 'admin':
+        return (
+          <AdminPage c={cloud} userId={userId} admin={admin} id={route.id} games={games} labels={labels} labeler={labeler}
+            libraryReady={account === 'ready'} footer={footer} />
+        );
       case 'notfound':
         return <NotFound path={route.path} footer={footer()} />;
       default:
@@ -798,7 +576,7 @@ export default function App() {
   // One status region for the whole app, mounted before any screen and never replaced, so a message set as the screen
   // changes (such as "Saved: …" on opening the battle logs) is still read out. Paste errors have their own, on that screen.
   return (
-    <SiteMenu current={sectionOf(route)} page={routePath}>
+    <SiteMenu current={sectionOf(route)} page={routePath} signedIn={!!cloud && !!userId} admin={!!admin}>
       <Announce text={message} />
       {screen()}
     </SiteMenu>

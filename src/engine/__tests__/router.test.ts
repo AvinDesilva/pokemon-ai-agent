@@ -25,3 +25,17 @@ it('gives each page one address, and the menu section it belongs to', () => {
   expect(sectionOf(parseRoute('/reviewer/abc'))).toBe('reviewer');
   expect(sectionOf(parseRoute('/signin'))).toBeUndefined();
 });
+
+it('reads the calibration and admin pages, and their gold games', async () => {
+  const { calibratePath, goldPath } = await import('../../router');
+  expect(parseRoute('/calibrate/')).toEqual({ name: 'calibrate' });
+  expect(parseRoute('/calibrate/abc')).toEqual({ name: 'calibrate', id: 'abc' });
+  expect(parseRoute('/admin')).toEqual({ name: 'admin' });
+  expect(parseRoute('/admin/gold/abc/')).toEqual({ name: 'admin', id: 'abc' });
+  expect(parseRoute('/admin/abc')).toEqual({ name: 'notfound', path: '/admin/abc' });
+  expect(parseRoute('/calibrate/%E0%A4')).toEqual({ name: 'notfound', path: '/calibrate/%E0%A4' });
+  expect(pathOf(parseRoute(calibratePath('a b')))).toBe('/calibrate/a%20b');
+  expect(pathOf(parseRoute(goldPath('x')))).toBe('/admin/gold/x');
+  expect(sectionOf(parseRoute('/calibrate/x'))).toBe('calibrate');
+  expect(sectionOf(parseRoute('/admin/gold/x'))).toBe('admin');
+});

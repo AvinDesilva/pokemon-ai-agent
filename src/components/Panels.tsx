@@ -24,11 +24,20 @@ export function HumanBadge({ label, small }: { label: HumanLabel; small?: boolea
 
 export type { LabelInput } from '../library';
 
+/** How labeling works on a game's screen. The player's own games take the defaults. */
+export interface LabelOpts {
+  /** A saved label can't be changed (calibration answers are final). */
+  final?: boolean;
+  /** Offer the better line box. The gold set and calibration don't keep one. Default true. */
+  betterLine?: boolean;
+}
+
 /** Blind labeling: the user rates the turn before seeing anything the engine thinks. */
-export function LabelCard({ turn, initial, onSave, onCancel, onJumpEnd, onNextUnlabeled, atTurnEnd }: {
+export function LabelCard({ turn, initial, onSave, onCancel, onJumpEnd, onNextUnlabeled, atTurnEnd, opts = {} }: {
   turn: number; initial?: LabelInput; onSave: (l: LabelInput) => void; onCancel?: () => void;
-  onJumpEnd: () => void; onNextUnlabeled?: () => void; atTurnEnd: boolean;
+  onJumpEnd: () => void; onNextUnlabeled?: () => void; atTurnEnd: boolean; opts?: LabelOpts;
 }) {
+  const withBetter = opts.betterLine ?? true;
   const [label, setLabel] = useState<HumanLabel | undefined>(initial?.label);
   const [confidence, setConfidence] = useState<1 | 2 | 3>(initial?.confidence ?? 2);
   const [better, setBetter] = useState(initial?.betterLine ?? '');
@@ -47,7 +56,7 @@ export function LabelCard({ turn, initial, onSave, onCancel, onJumpEnd, onNextUn
     <div className="card label-card">
       <div className="review-head">
         <b>Label turn {turn}</b>
-        <span className="muted small">The engine's view stays hidden until you save.</span>
+        <span className="muted small">{opts.final ? 'Your answer is final once saved.' : "The engine's view stays hidden until you save."}</span>
       </div>
       {!atTurnEnd && (
         <p className="callout small">Step through the whole turn first, or <button className="link" onClick={onJumpEnd}>jump to the end of the turn</button>.</p>
@@ -65,12 +74,14 @@ export function LabelCard({ turn, initial, onSave, onCancel, onJumpEnd, onNextUn
           <button key={c} className={`btn small ${confidence === c ? 'on' : 'ghost'}`} onClick={() => setConfidence(c)}>{['Low', 'Medium', 'High'][c - 1]}</button>
         ))}
       </div>
-      <label className="field small-field">
-        <span>Better line <span className="muted">(optional)</span></span>
-        <textarea rows={2} value={better} onChange={e => setBetter(e.target.value)} placeholder="e.g. Boss's Orders the Meowth ex, then Terminal Period" />
-      </label>
+      {withBetter && (
+        <label className="field small-field">
+          <span>Better line <span className="muted">(optional)</span></span>
+          <textarea rows={2} value={better} onChange={e => setBetter(e.target.value)} placeholder="e.g. Boss's Orders the Meowth ex, then Terminal Period" />
+        </label>
+      )}
       <div className="row gap wrap">
-        <button className="btn primary" disabled={!label} onClick={() => label && onSave({ label, confidence, betterLine: better.trim() || undefined })}>Save label</button>
+        <button className="btn primary" disabled={!label} onClick={() => label && onSave({ label, confidence, betterLine: (withBetter && better.trim()) || undefined })}>Save label</button>
         {onCancel && <button className="btn ghost" onClick={onCancel}>Cancel</button>}
         {onNextUnlabeled && <button className="btn ghost" onClick={onNextUnlabeled}>Skip to next unlabeled</button>}
       </div>
@@ -78,8 +89,8 @@ export function LabelCard({ turn, initial, onSave, onCancel, onJumpEnd, onNextUn
   );
 }
 
-/** After labeling: the user's label next to the engine's (then and now). */
-export function CompareCard({ mine, r, onEdit, onNextUnlabeled }: { mine: LabelRecord; r: TurnReview; onEdit: () => void; onNextUnlabeled?: () => void }) {
+/** After labeling: the user's label next to the engine's (then and now). Without onEdit, the label is final. */
+export function CompareCard({ mine, r, onEdit, onNextUnlabeled }: { mine: LabelRecord; r: TurnReview; onEdit?: () => void; onNextUnlabeled?: () => void }) {
   const d = distance({ human: mine.label, engine: r.label });
   const verdict = mine.label === 'Unsure' ? 'You were unsure.'
     : r.label === 'Unrated' ? "The engine couldn't rate this turn."
@@ -92,7 +103,7 @@ export function CompareCard({ mine, r, onEdit, onNextUnlabeled }: { mine: LabelR
           <span className="muted small">You</span><HumanBadge label={mine.label} />
           <span className="muted small">Engine</span><LabelBadge label={r.label} />
         </div>
-        <button className="btn small ghost" onClick={onEdit}>Edit</button>
+        {onEdit && <button className="btn small ghost" onClick={onEdit}>Edit</button>}
       </div>
       <p className="reason">{verdict}</p>
       {mine.betterLine && <p className="small"><b>Your better line:</b> {mine.betterLine}</p>}
@@ -244,14 +255,16 @@ export function RevealedCards({ side, a, title }: { side: Side; a: Analysis; tit
 }
 
 export function PrizePanel({ a, side, stadium, marked, setMarked, atSearch, onNeedDeck }: {
-  a: Analysis; side: Side; stadium?: Snapshot['stadium']; marked: Record<string, number>; setMarked: (m: Record<string, number>) => void; atSearch: boolean; onNeedDeck: () => void;
+  a: Analysis; side: Side; stadium?: Snapshot['stadium']; marked: Record<string, number>; setMarked: (m: Record<string, number>) => void; atSearch: boolean;
+  /** Where to add a deck list; none on a game whose deck list can't be changed (a gold game). */
+  onNeedDeck?: () => void;
 }) {
   if (!a.deck.length) {
     return (
       <div className="card">
         <div className="card-title">Your Prize cards</div>
         <p>Add your deck list to see which cards could be prized. Every card from your list that hasn't shown up yet is either in your deck or in your Prizes.</p>
-        <button className="btn" onClick={onNeedDeck}>Add deck list</button>
+        {onNeedDeck && <button className="btn" onClick={onNeedDeck}>Add deck list</button>}
         {side.prizeCardsSeen.length > 0 && <p className="small">Prize cards you've taken so far: {side.prizeCardsSeen.join(', ')}</p>}
       </div>
     );

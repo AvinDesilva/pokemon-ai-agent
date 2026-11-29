@@ -136,15 +136,35 @@ insert into public.gold_games (id, log, note) values ('20000000-0000-0000-0000-0
 update public.gold_games set active = false where id = '20000000-0000-0000-0000-000000000002';
 insert into public.gold_labels (gold_game_id, seq, turn, label, confidence) values ('20000000-0000-0000-0000-000000000001', 1, 1, 'Mistake', 3);
 select rls_test.check(rls_test.fails($q$insert into public.gold_labels (gold_game_id, seq, turn, label, confidence, labeled_by) values ('20000000-0000-0000-0000-000000000001', 2, 2, 'Good', 3, '00000000-0000-0000-0000-00000000000a')$q$), 'an admin labels gold turns only as themselves');
+-- The admin page's requests, as the API sends them: a gold label saved again replaces the admin's earlier one (an
+-- upsert), and a note or a retirement is a plain update.
+insert into public.gold_labels (gold_game_id, seq, turn, label, confidence, labeled_by, at)
+  values ('20000000-0000-0000-0000-000000000001', 1, 1, 'Inaccuracy', 2, '00000000-0000-0000-0000-0000000000ad', now())
+  on conflict (gold_game_id, seq, labeled_by) do update set gold_game_id = excluded.gold_game_id, seq = excluded.seq, turn = excluded.turn,
+    label = excluded.label, confidence = excluded.confidence, labeled_by = excluded.labeled_by, at = excluded.at;
+select rls_test.check((select label = 'Inaccuracy' and confidence = 2 from public.gold_labels where seq = 1), 'an admin changes their gold label by saving it again');
+update public.gold_labels set label = 'Mistake', confidence = 3 where seq = 1;
+update public.gold_games set note = 'T1 was the mistake' where id = '20000000-0000-0000-0000-000000000001';
 reset role;
+select rls_test.check((select label = 'Mistake' from public.gold_labels where seq = 1), 'an admin changes their gold label');
+select rls_test.check((select note = 'T1 was the mistake' from public.gold_games where id = '20000000-0000-0000-0000-000000000001'), 'an admin changes a gold game''s note');
 select rls_test.act('00000000-0000-0000-0000-00000000000a');
 select rls_test.check(rls_test.n('select id, log, deck, active, created_at from public.gold_games') = 1, 'a player reads active gold games only');
 select rls_test.check(rls_test.fails('select note from public.gold_games'), 'a player cannot read an admin''s note on a gold game');
 select rls_test.check(rls_test.fails('select added_by from public.gold_games'), 'a player cannot see which admin added a gold game');
 select rls_test.check(rls_test.n('select * from public.admin_gold_games()') = 0, 'the admin gold list is empty for players');
 select rls_test.check(rls_test.n('select * from public.gold_labels') = 0, 'a player cannot read the gold answers');
-insert into public.calibration_labels (gold_game_id, seq, turn, kind, model, label, confidence) values ('20000000-0000-0000-0000-000000000001', 1, 1, 'person', '', 'Good', 2);
+-- As the calibration page sends it: the player's own id and the time are in the request.
+insert into public.calibration_labels (user_id, gold_game_id, seq, turn, kind, model, label, confidence, at) values ('00000000-0000-0000-0000-00000000000a', '20000000-0000-0000-0000-000000000001', 1, 1, 'person', '', 'Good', 2, now());
 select rls_test.check(rls_test.fails($q$update public.calibration_labels set label = 'Mistake'$q$), 'a calibration answer is final');
+select rls_test.check(rls_test.fails($q$insert into public.calibration_labels (gold_game_id, seq, turn, kind, model, label, confidence) values ('20000000-0000-0000-0000-000000000001', 1, 1, 'person', '', 'Mistake', 2)$q$), 'a gold turn takes one answer per labeler');
+select rls_test.check(rls_test.fails('delete from public.calibration_labels'), 'a calibration answer can''t be deleted');
+update public.gold_games set note = 'changed', active = false;
+update public.gold_labels set label = 'Good';
+reset role;
+select rls_test.check((select active and note = 'T1 was the mistake' from public.gold_games where id = '20000000-0000-0000-0000-000000000001'), 'a player cannot retire a gold game or change its note');
+select rls_test.check((select label = 'Mistake' from public.gold_labels where seq = 1), 'a player cannot change gold labels');
+select rls_test.act('00000000-0000-0000-0000-00000000000a');
 select rls_test.check(rls_test.fails($q$insert into public.calibration_labels (gold_game_id, seq, turn, kind, model, label, confidence) values ('20000000-0000-0000-0000-000000000002', 1, 1, 'person', '', 'Good', 2)$q$), 'no calibration on a retired gold game');
 select rls_test.check(rls_test.fails($q$insert into public.calibration_labels (user_id, gold_game_id, seq, turn, kind, model, label, confidence) values ('00000000-0000-0000-0000-00000000000b', '20000000-0000-0000-0000-000000000001', 2, 2, 'person', '', 'Good', 2)$q$), 'a player cannot answer calibration as another player');
 -- AI models: at most 3 names per account, so new names can't be used to probe the gold answers.

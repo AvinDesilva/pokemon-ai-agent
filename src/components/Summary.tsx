@@ -6,7 +6,7 @@ import type { Analysis } from '../engine/analyze';
 import { ENGINE_VERSION, type Label, type TurnReview, type Highlight } from '../engine/policy';
 import type { Luck, WinPoint, HalfTurn, KeyTurnItem } from '../engine/summary';
 import type { LabelRecord } from '../library';
-import { HandView, LabelCard, CompareCard, type LabelInput } from './Panels';
+import { HandView, LabelCard, CompareCard, type LabelInput, type LabelOpts } from './Panels';
 import { Mat } from './Mat';
 import { useBarHeight } from '../useBarHeight';
 import { RotomSays, type Mood } from './Rotom';
@@ -334,11 +334,12 @@ function lineName(plan: { text: string }[]): { name: string; rest: string } {
 
 interface Row { key: string; name: string; rest: string; accuracy: number | null; label: Label; plan?: { text: string }[]; hl?: Highlight; yours?: boolean }
 
-export function TurnPage({ a, t, review, labelMode, mine, onSaveLabel, onNextUnlabeled }: {
+export function TurnPage({ a, t, review, labelMode, mine, onSaveLabel, onNextUnlabeled, labelOpts }: {
   a: Analysis; t: HalfTurn; review?: TurnReview;
   labelMode: boolean; mine?: LabelRecord; onSaveLabel: (r: TurnReview, l: LabelInput) => void;
   /** Opens the next of the user's turns not labeled yet, if any. */
   onNextUnlabeled?: () => void;
+  labelOpts?: LabelOpts;
 }) {
   // The board starts at the end of the turn (before Pokemon Checkup), the way it was left.
   const [idx, setIdx] = useState(t.end);
@@ -429,10 +430,10 @@ export function TurnPage({ a, t, review, labelMode, mine, onSaveLabel, onNextUnl
             initial={editing && mine ? { label: mine.label, confidence: mine.confidence, betterLine: mine.betterLine } : undefined}
             onSave={l => { onSaveLabel(review, l); setEditing(false); }}
             onCancel={editing ? () => setEditing(false) : undefined}
-            onJumpEnd={() => go(t.end)} atTurnEnd={idx >= t.end} onNextUnlabeled={onNextUnlabeled}
+            onJumpEnd={() => go(t.end)} atTurnEnd={idx >= t.end} onNextUnlabeled={onNextUnlabeled} opts={labelOpts}
           />
         )}
-        {!blind && labelMode && t.mine && mine && review && <CompareCard mine={mine} r={review} onEdit={() => setEditing(true)} onNextUnlabeled={onNextUnlabeled} />}
+        {!blind && labelMode && t.mine && mine && review && <CompareCard mine={mine} r={review} onEdit={labelOpts?.final ? undefined : () => setEditing(true)} onNextUnlabeled={onNextUnlabeled} />}
 
         {!blind && review && (
           <>
