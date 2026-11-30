@@ -1,6 +1,6 @@
 // The saved-decks row under the deck list on the home page: pick a deck saved to the account, or save the list in the
 // box under a name (saving under an existing name updates that deck; a quite different list asks first).
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { DECK_LIMITS, deckNamed, deckSaveError, sameList, sameName, similarLists, type SavedDeck } from '../decks';
 
 export function DeckPicker({ decks, user, list, onPick, onSave, onDelete, onSignIn, onRetry }: {
@@ -27,7 +27,10 @@ export function DeckPicker({ decks, user, list, onPick, onSave, onDelete, onSign
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState<{ text: string; error?: boolean }>();
   const [owner, setOwner] = useState(user);
-  if (owner !== user) { setOwner(user); setTyped(undefined); setBase(undefined); setStatus(undefined); }
+  if (owner !== user) { setOwner(user); setTyped(undefined); setBase(undefined); setStatus(undefined); setBusy(false); }
+  // The account now, for a save or delete that finishes after a switch: its result belongs to the account before.
+  const userRef = useRef(user);
+  useEffect(() => { userRef.current = user; }, [user]);
 
   const saved = Array.isArray(decks) ? decks : [];
   // The saved deck whose list is in the box, if any: the menu shows it as chosen.
@@ -62,12 +65,15 @@ export function DeckPicker({ decks, user, list, onPick, onSave, onDelete, onSign
   // One check for the button and for Enter in the name field. Until the decks load, the names taken aren't known.
   const canSave = !busy && decks !== 'loading' && !!n && !!list.trim() && !unchanged;
 
-  /** Runs a save or delete, shows how it went, and returns its error (null when it worked). */
+  /** Runs a save or delete, shows how it went, and returns its error (null when it worked). If the account changed
+   * while it ran, it shows nothing and returns undefined: the row now belongs to the other account. */
   const run = async (work: () => Promise<string | null>, done: string) => {
+    const started = user;
     setBusy(true);
     let err: string | null;
     try { err = await work(); } catch (e) { err = e instanceof Error && e.message ? e.message : 'That didn’t work. Try again.'; }
-    finally { setBusy(false); }
+    if (userRef.current !== started) return undefined;
+    setBusy(false);
     setStatus(err ? { text: err, error: true } : { text: done });
     return err;
   };
@@ -80,13 +86,13 @@ export function DeckPicker({ decks, user, list, onPick, onSave, onDelete, onSign
     const as = existing?.name ?? n;
     if (existing && !similarLists(existing.list, list) && !confirm(`Replace the saved list of “${as}” with the different list in the box?`)) return;
     run(() => onSave(as, list.trim()), existing ? `Updated “${as}”.` : `Saved “${as}”.`)
-      .then(e => { if (!e) { setBase(as); setTyped(undefined); } });
+      .then(e => { if (e === null) { setBase(as); setTyped(undefined); } });
   };
   const remove = () => {
     if (!shown || !confirm(`Delete the saved deck “${shown.name}”? The list stays in the box.`)) return;
     const gone = shown.name;
     run(() => onDelete(gone), `Deleted “${gone}”.`).then(e => {
-      if (e) return;
+      if (e !== null) return;
       if (sameName(n, gone)) setTyped(undefined);
       if (base === gone) setBase(undefined);
     });
