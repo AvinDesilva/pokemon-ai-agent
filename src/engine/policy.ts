@@ -76,8 +76,11 @@
  *    An Ability that attaches Energy from the hand (Teal Dance) needs an Energy card of its own. In a swapped review (the
  *    log's exporter is the opponent) only the hand cards the user saw (revealed searches, cards back from play) count,
  *    and their Prize cards no longer count as shown. A revealed hand is the whole hand.
+ * 14: the replay reads a card whose name has its own "'s" (Ethan's Ho-Oh ex) as that card when the line names no
+ *    owner (Golden Flame's Energy was lost before), Ruler's Roar's "shuffled their cards", and trainingcourt.app's Prize
+ *    count lines.
  */
-export const ENGINE_VERSION = 13;
+export const ENGINE_VERSION = 14;
 import { type ParsedLog, type LogEvent, isUnread } from './parser';
 import { type Snapshot, type Side, type Mon, attachSource, attackText, inferHiddenHand, visibleCounts } from './game';
 import { type DeckEntry, deckSearchEvents } from './prizes';
