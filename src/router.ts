@@ -11,6 +11,7 @@
 // Opened from disk (the single-file build, `npm run build:single`), there's no server to answer these paths, so the
 // page keeps them after a # instead: index.html#/about (and index.html#/about#legal for a section).
 import { useEffect, useState } from 'react';
+import { scrollToElement } from './viewport';
 
 export type Route =
   | { name: 'home' } | { name: 'battlelogs' } | { name: 'stats' } | { name: 'reviewer' }
@@ -111,7 +112,7 @@ export function navigate(path: string, { replace = false } = {}) {
   }
   fromHistory = false;
   // Already on the page: the page doesn't change, so go to the section here.
-  if (samePage && id) document.getElementById(id)?.scrollIntoView();
+  if (samePage && id) { const el = document.getElementById(id); if (el) scrollToElement(el); }
   window.dispatchEvent(new Event(EVENT));
 }
 

@@ -113,6 +113,9 @@ textarea {
 }
 textarea::placeholder, input::placeholder { color: #7480a0; }
 textarea:focus, select:focus, .text-input:focus { outline: 2px solid var(--yellow); outline-offset: 0; }
+/* iOS zooms the page in on a focused field whose text is under 16px, and stays zoomed after: the fixed and sticky bars
+   then sit off the screen's edges. On touch screens, fields get 16px (wider ones that set more keep it). */
+@media (pointer: coarse) { textarea, select, .text-input { font-size: 16px; } }
 
 /* Review screen */
 .review-screen { padding: 0 0 32px; display: flex; flex-direction: column; gap: 12px; }
