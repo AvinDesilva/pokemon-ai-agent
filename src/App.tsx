@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Session } from '@supabase/supabase-js';
-import { cloud, isAdmin, loadAccount, loadCalibration, loadPoolShares, saveChanges, sendSignInLink, sharePoolGame, signInWithGoogle, signInMethods, withdrawPoolGame } from './cloud';
+import { cloud, deleteDeck, isAdmin, loadAccount, loadDecks, saveDeck, loadCalibration, loadPoolShares, saveChanges, sendSignInLink, sharePoolGame, signInWithGoogle, signInMethods, withdrawPoolGame } from './cloud';
 import { prepareShare, shareKey, type PoolShare } from './share';
 import { answersBy, offerRecheck, progress, readGold } from './calibration';
 import { RECHECK_ODDS } from './engine/pool';
@@ -10,6 +10,8 @@ import { PoolQueuePage } from './components/PoolQueue';
 import { ShareCard } from './components/Share';
 import { fitForAccount, createSaver } from './sync';
 import { AccountBar, SignIn } from './components/Account';
+import { DeckPicker } from './components/Decks';
+import { upsertDeck, type SavedDeck } from './decks';
 import { tryAnalyze, type Analysis } from './engine/analyze';
 import { parseDecklist } from './engine/prizes';
 import { ENGINE_VERSION, type TurnReview } from './engine/policy';
@@ -80,7 +82,7 @@ function rememberReviewed(log: string, deck: string) {
   }
 }
 
-function PasteScreen({ onAnalyze, onSave, libraryCount, initialLog, initialDeck, error, openDeck, savedDate, account, notice, footer }: {
+function PasteScreen({ onAnalyze, onSave, libraryCount, initialLog, initialDeck, error, openDeck, savedDate, account, notice, decks, footer }: {
   /** playedOn is the date the user picked, or undefined when they left it alone (or cleared it). */
   onAnalyze: (log: string, deck: string, playedOn?: string) => void;
   onSave: (log: string, deck: string, source: Source, playedOn?: string) => void;
@@ -94,6 +96,8 @@ function PasteScreen({ onAnalyze, onSave, libraryCount, initialLog, initialDeck,
   account?: React.ReactNode;
   /** A note about saving to the account. */
   notice?: string;
+  /** The saved-decks row's data and actions, when the app is set up for accounts. */
+  decks?: Omit<React.ComponentProps<typeof DeckPicker>, 'list' | 'onPick'>;
   footer: React.ReactNode;
 }) {
   const logBox = useRef<HTMLTextAreaElement>(null);
@@ -154,6 +158,7 @@ function PasteScreen({ onAnalyze, onSave, libraryCount, initialLog, initialDeck,
         <span>Your deck list</span>
         <textarea value={deck} onChange={e => setDeck(e.target.value)} autoFocus={openDeck} required aria-invalid={!!deck.trim() && !deckOk} placeholder={'Export from TCG Live deck builder, e.g.\nPokémon: 16\n4 Ralts SVI 84\n...'} rows={6} spellCheck={false} />
       </label>
+      {decks && <DeckPicker {...decks} list={deck} onPick={setDeck} />}
       {deck.trim() && !deckOk && <p className="error">I can't read any cards in that deck list. Copy it with the export button in TCG Live's deck builder.</p>}
       {/* Also by the buttons, so the error shows where the user tapped even when Rotom's box is scrolled away. */}
       {failed && <p className="error">{failed}</p>}
@@ -373,6 +378,36 @@ export default function App() {
     });
     return () => { live = false; };
   }, [userId]);
+  // Saved deck lists, for the account they belong to. Loaded on signing in; a failure is only a note, as for the pool.
+  const [decksOf, setDecksOf] = useState<{ uid: string; decks: SavedDeck[] }>();
+  const savedDecks = decksOf && decksOf.uid === userId ? decksOf.decks : undefined;
+  useEffect(() => {
+    if (!cloud || !userId) return;
+    let live = true;
+    loadDecks(cloud).then(r => {
+      if (!live) return;
+      if ('error' in r) setNote({ text: r.error, path: '*' }); else setDecksOf({ uid: userId, decks: r });
+    });
+    return () => { live = false; };
+  }, [userId]);
+  const deckActions: React.ComponentProps<typeof PasteScreen>['decks'] = cloud ? {
+    decks: !userId ? 'signed-out' : savedDecks ?? 'loading',
+    onSignIn: () => navigate(PATHS.signin),
+    onSave: async (name, list) => {
+      if (!cloud || !userId) return 'Sign in to save decks.';
+      const d = { name, list, updatedAt: new Date().toISOString() };
+      const err = await saveDeck(cloud, userId, d);
+      if (!err) setDecksOf(p => (p && p.uid === userId ? { uid: userId, decks: upsertDeck(p.decks, d) } : p));
+      return err;
+    },
+    onDelete: async name => {
+      if (!cloud || !userId) return 'Sign in to delete decks.';
+      const err = await deleteDeck(cloud, userId, name);
+      if (!err) setDecksOf(p => (p && p.uid === userId ? { uid: userId, decks: p.decks.filter(d => d.name !== name) } : p));
+      return err;
+    },
+  } : undefined;
+
   const [currentKey, setCurrentKey] = useState<{ log: string; key?: string }>();
   useEffect(() => {
     if (!userId || !result || 'error' in result) return;
@@ -555,6 +590,7 @@ export default function App() {
     return (
       <PasteScreen
         initialLog={log} initialDeck={deck} openDeck={openDeck} libraryCount={games.length} account={accountBar} notice={message}
+        decks={deckActions}
         savedDate={l => { const id = hashLog(l); return games.find(g => g.id === id)?.playedOn; }}
         error={pasteError}
         onAnalyze={(l, d, playedOn) => {
