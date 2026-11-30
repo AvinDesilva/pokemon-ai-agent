@@ -67,8 +67,10 @@ You can use the same AWS account as your other project; Amplify apps are indepen
 7. Open the `https://main.<id>.amplifyapp.com` link. The site should load and analyse a pasted log. Sign-in will fail
    until steps 4-6 are done, because Supabase and Google don't know this address yet. That's expected.
 
-`customHttp.yml` in the repo adds security headers: HTTPS only, no framing by other sites, no MIME sniffing. Amplify
-reads it on each deploy.
+`customHttp.yml` in the repo adds security headers: HTTPS only, no framing by other sites, no MIME sniffing. It also
+lets browsers keep the files in `/assets` for a year: their names carry a hash of their content, so a changed file gets
+a new name. `index.html` keeps Amplify's default and is checked on every visit, so a deploy reaches everyone at once.
+Amplify reads the file on each deploy.
 
 ## 3. Connect rotomreview.app
 
@@ -294,6 +296,10 @@ Use a private browser window, so you start with no saved sign-in:
 - [ ] Paste a log, save it, then reload on your phone after signing in there: the game is in your library.
 - [ ] The **Privacy policy** link on the sign-in page opens and shows your contact address.
 - [ ] `curl -sI https://rotomreview.app | grep -i -E 'strict-transport|x-frame'` shows both headers.
+- [ ] A file under `/assets` is cached for a year and keeps the security headers, while the page itself isn't cached:
+      `js=$(curl -s https://rotomreview.app | grep -oE '/assets/[^"]+\.js' | head -1); curl -sI https://rotomreview.app$js | grep -i -E 'cache-control|strict-transport|x-frame'`
+      shows `max-age=31536000, immutable` and both security headers, and `curl -sI https://rotomreview.app | grep -i cache-control`
+      still shows `max-age=0`.
 - [ ] A friend's Google account (if public), or a listed tester (if invite-only), can sign in. Someone not listed
       sees Google's "access blocked" page.
 

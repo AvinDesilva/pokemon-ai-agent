@@ -10,3 +10,20 @@ customHeaders:
         value: DENY
       - key: Referrer-Policy
         value: strict-origin-when-cross-origin
+  # Everything Vite builds into /assets has a hash of its content in its name, so a file there never
+  # changes: browsers may keep it a year without asking again. index.html and the files from public/
+  # live outside /assets and keep Amplify's default (max-age=0), so a deploy reaches everyone at once.
+  # Amplify's docs don't say whether a path matching two patterns gets both sets of headers, so the
+  # security headers are repeated here.
+  - pattern: '/assets/*'
+    headers:
+      - key: Cache-Control
+        value: public, max-age=31536000, immutable
+      - key: Strict-Transport-Security
+        value: max-age=31536000
+      - key: X-Content-Type-Options
+        value: nosniff
+      - key: X-Frame-Options
+        value: DENY
+      - key: Referrer-Policy
+        value: strict-origin-when-cross-origin
