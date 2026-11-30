@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Session } from '@supabase/supabase-js';
 import { cloud, isAdmin, loadAccount, loadCalibration, loadPoolShares, saveChanges, sendSignInLink, sharePoolGame, signInWithGoogle, signInMethods, withdrawPoolGame } from './cloud';
 import { prepareShare, shareKey, type PoolShare } from './share';
@@ -96,6 +96,7 @@ function PasteScreen({ onAnalyze, onSave, libraryCount, initialLog, initialDeck,
   notice?: string;
   footer: React.ReactNode;
 }) {
+  const logBox = useRef<HTMLTextAreaElement>(null);
   const [log, setLog] = useState(initialLog);
   const [deck, setDeck] = useState(initialDeck);
   const [source, setSource] = useState<Source>('manual');
@@ -141,10 +142,12 @@ function PasteScreen({ onAnalyze, onSave, libraryCount, initialLog, initialDeck,
       )}
       <label className="field">
         <span>Battle log</span>
-        <textarea value={log} onChange={e => setLog(e.target.value)} placeholder={'In TCG Live: after a match, open Battle Log and tap the export button. Then paste here.\n\nTurn # 1 - YourName\'s Turn\nYourName drew Nest Ball.\n...'} rows={9} spellCheck={false} />
+        <textarea ref={logBox} value={log} onChange={e => setLog(e.target.value)} placeholder={'In TCG Live: after a match, open Battle Log and tap the export button. Then paste here.\n\nTurn # 1 - YourName\'s Turn\nYourName drew Nest Ball.\n...'} rows={9} spellCheck={false} />
       </label>
       <div className="row gap wrap">
         <button className="btn ghost" onClick={paste}>Paste from clipboard</button>
+        {/* The box keeps the last log reviewed; this empties it for the next game (and leaves the deck list). */}
+        <button className="btn ghost" disabled={!log} onClick={() => { setLog(''); logBox.current?.focus(); }}>Clear</button>
         <button className="btn ghost" onClick={() => { setLog(DEMO_LOG); setDeck(DEMO_DECKLIST); }}>Load sample game</button>
       </div>
       <label className="field">
