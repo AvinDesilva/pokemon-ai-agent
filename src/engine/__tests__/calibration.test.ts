@@ -1,8 +1,13 @@
-import { it, expect } from 'vitest';
+import { it, expect, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { answersBy, labelMap, modelsUsed, newAnswers, offerRecheck, progress, readGold, type CalibrationAnswer, type GoldGame } from '../../calibration';
 import { analyzePool } from '../../share';
 import type { HumanLabel, LabelRecord } from '../../library';
+
+// These tests review real games: up to ~9 s each on a fast machine and ~21 s on the Amplify
+// build box (measured 2026-11-30), past Vitest's 5 s default. A test that needs longer still
+// says so itself.
+vi.setConfig({ testTimeout: 30_000 });
 
 // A real game, already anonymised (PlayerMe / PlayerOpp): what a gold game's log looks like.
 const log = readFileSync(new URL('../../sample/realLog1.txt', import.meta.url), 'utf8');
@@ -25,7 +30,7 @@ it('reads gold games oldest first, from PlayerMe\'s side', () => {
   const b = analyzePool(swapped);
   expect('error' in b ? b.error : b.user).toBe('PlayerMe');
   expect(analyzePool(log.replace(/PlayerOpp/g, 'Mew'))).toEqual({ error: 'This log names players other than PlayerMe and PlayerOpp.' });
-}, 30_000); // reviews a real game twice: about 3 s alone, over 5 s while the whole suite runs at once
+});
 
 it('counts the turns answered, rated (not Unsure), and in all', () => {
   const [s1, s2] = a.reviews.map(r => r.seq);

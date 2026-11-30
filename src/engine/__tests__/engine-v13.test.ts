@@ -1,6 +1,6 @@
 // Engine 13 (docs/engine-evaluation-roadmap.md, Phase C): the opponent's card counts by deck type, the Energy each of
 // their attackers actually lacks, the hand the log showed them taking, and the discard choice of Claw of Darkness.
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { __test } from '../policy';
 import {
@@ -12,6 +12,11 @@ import { analyze } from '../analyze';
 import { withCardIds } from '../cards';
 import type { Knowledge } from '../knowledge';
 import type { Mon, Side } from '../game';
+
+// These tests review real games: up to ~9 s each on a fast machine and ~21 s on the Amplify
+// build box (measured 2026-11-30), past Vitest's 5 s default. A test that needs longer still
+// says so itself.
+vi.setConfig({ testTimeout: 30_000 });
 
 const k: Knowledge = { mons: {} };
 let uid = 1;
@@ -315,7 +320,7 @@ describe('Claw of Darkness: what the log shows of the discard', () => {
     const r = a.reviews.find(x => x.turn === 10)!;
     expect(r.notes.some(n => /could have discarded/.test(n))).toBe(false);
     expect(['Best', 'Good']).toContain(r.label);
-  }, 30_000);
+  });
 });
 
 describe('Claw of Darkness: the discard, judged end to end on a real game', () => {
@@ -340,7 +345,7 @@ describe('Claw of Darkness: the discard, judged end to end on a real game', () =
     const plain = turn10(log);
     expect(plain.notes.some(n => /could have discarded/.test(n))).toBe(false);
     expect(plain.label).toBe('Good');
-  }, 30_000); // two full reviews of a real game
+  });
 });
 
 describe('a revealed hand', () => {

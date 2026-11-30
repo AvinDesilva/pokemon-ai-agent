@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import {
   checkPatch, computeTiers, decideGame, labelerKey, lostTrust, nextTier, pickBatch, poolDecks, reusedIds, tierChanges,
@@ -6,6 +6,11 @@ import {
 } from '../pool';
 import { readPoolGame } from '../../share';
 import type { HumanLabel } from '../../library';
+
+// These tests review real games: up to ~9 s each on a fast machine and ~21 s on the Amplify
+// build box (measured 2026-11-30), past Vitest's 5 s default. A test that needs longer still
+// says so itself.
+vi.setConfig({ testTimeout: 30_000 });
 
 // A real game, already anonymised (PlayerMe / PlayerOpp): what a pool log looks like.
 const log = readFileSync(new URL('../../sample/realLog1.txt', import.meta.url), 'utf8');
@@ -140,7 +145,7 @@ describe('deciding a game', () => {
     expect(r.turns.size).toBe(4);
     expect(readPoolGame('not a log')).toMatchObject({ engineFault: false });
     expect(readPoolGame(log.replace(/PlayerOpp/g, 'Mew'))).toMatchObject({ engineFault: false });
-  }, 20_000); // three full reviews of a real game: about 3 s alone, over 5 s while the whole suite runs at once
+  });
 });
 
 describe('a run', () => {

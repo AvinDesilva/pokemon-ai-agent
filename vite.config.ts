@@ -8,8 +8,7 @@ export default defineConfig(({ mode }) => ({
   build: mode === 'single' ? { outDir: 'dist-single' } : {},
   // The single file is opened from disk, so its links to the favicon, logo and privacy page are relative to it.
   base: mode === 'single' ? './' : '/',
-  // Many tests review real games (1–3 s each alone); on the Amplify build box, with the
-  // whole suite running at once, they pass Vitest's 5 s default. One generous default
-  // instead of a per-test timeout on every test that reads a real log.
-  test: { environment: 'node', testTimeout: 30_000 },
+  // Vitest's 5 s default stays, so a unit test that turns slow fails fast. The test files
+  // that review real games raise it for themselves with vi.setConfig.
+  test: { environment: 'node' },
 }))
