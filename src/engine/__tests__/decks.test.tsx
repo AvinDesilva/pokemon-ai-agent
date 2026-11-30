@@ -1,6 +1,6 @@
 import { it, expect } from 'vitest';
 import { renderToString } from 'react-dom/server';
-import { DECK_LIMITS, deckSaveError, sameList, similarLists, upsertDeck, type SavedDeck } from '../../decks';
+import { DECK_LIMITS, deckNamed, deckSaveError, sameList, sameName, similarLists, upsertDeck, type SavedDeck } from '../../decks';
 import { DEMO_DECKLIST } from '../../sample/demoGame';
 import { SAMPLE_DECKLIST } from '../../sample/sampleLog';
 import { DeckPicker } from '../../components/Decks';
@@ -71,4 +71,19 @@ it('does not offer to save while the decks load', () => {
   const html = renderToString(<DeckPicker decks="loading" list="4 Ralts" {...all} />).replace(/<!-- -->/g, '');
   expect(html).toContain('Loading your decks');
   expect(html).toMatch(/disabled="">Save deck<\/button>/);
+});
+
+it('counts a name in characters as the database does, and treats a change of capitals as the same deck', () => {
+  // 60 emoji are 120 UTF-16 units but 60 characters: within the limit.
+  expect(deckSaveError([], '🔥'.repeat(DECK_LIMITS.nameChars), 'x')).toBeUndefined();
+  expect(deckSaveError([], '🔥'.repeat(DECK_LIMITS.nameChars + 1), 'x')).toMatch(/60 characters/);
+  expect(sameName('Gardevoir', 'gardevoir')).toBe(true);
+  expect(sameName('Pokémon', 'Pokemon')).toBe(false);
+  // Older decks can differ only in capitals: the exact name wins, so each can still be updated.
+  const pair = [d('Gardevoir', 'A'), d('gardevoir', 'B')];
+  expect(deckNamed(pair, 'gardevoir')?.list).toBe('B');
+  expect(deckNamed(pair, 'GARDEVOIR')?.list).toBe('A');
+  // At the limit, a change of capitals updates the existing deck rather than counting as a new one.
+  const full = Array.from({ length: DECK_LIMITS.count }, (_, i) => d(`Deck ${i}`));
+  expect(deckSaveError(full, 'deck 3', 'x')).toBeUndefined();
 });
