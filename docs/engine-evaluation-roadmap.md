@@ -90,6 +90,29 @@ Goal: fix the places where the engine uses hindsight or ignores the rules, stop 
    - **Later:** adjust the starting counts gradually toward what ladder opponents in the user's own games actually play.
 2. **Revealed hands (#12):** read hand-reveal log lines into the opponent's known hand, and count the cards drawn since the reveal as unknown. When the user's attack makes the opponent discard, score each choice by how much it weakens the opponent's best reply.
 
+**Status:** built on branch `engine-phase-c` (`ENGINE_VERSION` 13).
+- `src/engine/decks.ts` holds the starting counts for five deck types, from Limitless LAIC 2026-27 São Paulo (2026-11-20):
+  - Dragapult ex: averages over 109 lists.
+  - N's Zoroark ex, Hydrapple ex, Crustle, and the Mega Kangaskhan ex box: one top list each, because the per-deck averages weren't reachable.
+  - Other decks (Mega Lucario ex, Gardevoir ex, Mega Absol ex and more) have no list yet, so they keep the old defaults: about 3 gusts (at least 1 until 4 are seen) and 12 Energy of whatever type helps.
+- The deck type is named from the Pokémon seen by the start of the turn. It takes one of the deck's main Pokémon (its attackers and their lines), or a pair specific to it shown together (Applin with Teal Mask Ogerpon ex for Hydrapple). Shared techs and staples, such as Lillie's Clefairy ex, Latias ex or a lone Applin, name nothing however many show, because a wrong deck type would zero out cards the real deck plays.
+- **Cards left:** the starting count, raised to the most copies seen at once, less the copies visible now. A card searched into the hand and then shuffled back counts as unknown again.
+- **Known hand:** cards the log names going to their hand (searches, a revealed hand) count as held, so a known gust makes the gust certain. The replay already kept these: hidden draws are the unknown part, and a shuffle clears the hand.
+- **Energy odds:** the flat 0.85 is gone. `withAttach` attaches the Energy the attacker's hardest-hitting attack lacks, at the odds they hold one. When none of it is left, nothing is attached, and `onlyAttacker` uses the same counts. Dragon Pokémon used to get a Colorless Energy. An Ability that attaches from the hand (Teal Dance) needs its own Energy card: the odds are for holding that many. The attachment alone is a further option, at the better odds of needing one card fewer.
+- **Revealed hands:** TCG Live's log doesn't list the hand Claw of Darkness reveals; it shows only the discarded card. The parser has a guessed rule for "X revealed their hand." with a card list, but no sample yet. Claw of Darkness lines choose the discard among the cards the log showed them taking, by the best line score. When the user's choice did less, a note says so.
+  - The user saw the whole hand, so every Claw outcome, the user's and the engine's alike, assumes the unnamed cards hold no gust they'd rather have taken.
+  - When the user took a card the log had named, the engine doesn't credit itself with taking an unnamed one instead.
+  - A discard that leaves the opponent's odds as another one does is scored only once.
+  - When the log doesn't name the card the user's Claw took, their line gets the best discard it could have been, with no note.
+  - A revealed hand is taken as the whole hand, and a reveal with no card list as an empty one. A card the replay thought they held that the reveal doesn't show is dropped, and the log check lists the correction.
+  - The gust odds a disruption step prints are its own; what a Claw of Darkness takes after it isn't counted there.
+- **Fairness fix:** in a swapped review, the opponent is the log's exporter, so the log names their draws and their Prize cards. The engine had read those private cards since `seen` was added. The replay now tracks the public part of each hand (`Side.handPublic`): cards a search showed (one that says to reveal the card, or names a kind of card; a search for any card shows nothing), cards back from the board or the discard pile, and a revealed hand. A card that leaves a hand holding both kinds of copy takes its public copy first. Without a deck type, a hand refresh also returns the known hand's gusts and Energy to the old defaults' counts. In a swapped review only that part counts as known, the rest of their hand is unknown, and `seen` counts only public cards (not their Prize cards). `analyze` passes the swap to `reviewGame`, which no longer guesses it from the events.
+- **Label diff** (sample games, both sides): 11 of 56 turns changed. Their gaps moved because of the Energy odds and the Hydrapple counts. In real1 turn 3, the engine now prefers Mega Audino ex's Knock Out on Teal Mask Ogerpon ex. Its gap grows from 770 to 2,363, because Teal Dance needs a second Grass, which makes their Knock Out on Mega Audino ex less likely and the next turn's winning Knock Out likelier. In real3 turn 10, the best line becomes Claw of Darkness, and the label moves from Inaccuracy to Good (gap 60). In the swapped real3 turn 7, the label moves from Inaccuracy to Mistake once the private hand no longer counts.
+- **Still open:**
+  - Starting counts for the other deck types.
+  - Moving the counts toward what ladder opponents play ("Later" above).
+  - The other roles in the table (switching, recovery, disruption): they are stored but not used before Phases D and E.
+
 ## Phase D: turns-to-win clock
 
 1. **The clock (#3):** for each side, count the attacking turns needed to take the remaining Prizes.

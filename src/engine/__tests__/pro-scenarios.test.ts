@@ -8,6 +8,7 @@
 import { describe, it, expect } from 'vitest';
 import { __test } from '../policy';
 import { comebacksTurnedOn } from '../format';
+import { DECKS } from '../decks';
 import type { Knowledge } from '../knowledge';
 import type { Mon, Side, Snapshot } from '../game';
 
@@ -152,15 +153,57 @@ describe('Bad matchup: discarded Munkidori while the other copy was prized', () 
   });
 });
 
+describe('AzulGG R7: the discard from a revealed hand, by the drop in their best reply', () => {
+  // He weighed which card to take with Claw of Darkness by what it would cost them next turn. TCG Live's log doesn't
+  // list the revealed hand, so the engine chooses among the cards the log showed them taking (a search names them).
+  const BOSS = "Boss's Orders";
+  const F = 'Basic Fighting Energy';
+  const opp = side('opp', mon('Mega Lucario ex', [F, F]), [], { handKnown: [BOSS, 'Judge'], handUnknown: 3, prizesLeft: 4 });
+  const board = { me: { active: mon('Mega Absol ex', [D, D, D]), bench: [mon('Latias ex'), mon('Munkidori', [D])], prizesLeft: 4 }, opp: { active: opp.active, bench: [], prizesLeft: 4 }, prizesTaken: 0 };
+  const base = { k, stadium: undefined, oppSeen: {}, myEnergy: [D], seq: 9 };
+  const score = (take?: string) => __test.evalDeep(board, __test.oppCtx(base, opp, [], true, null, take), 0.3).total;
+
+  it("takes their Boss's Orders, which their reply on the Benched Latias ex needs, over a Judge", () => {
+    expect(__test.clawTakes(opp, [])).toEqual([undefined, BOSS, 'Judge']);
+    expect(score(BOSS)).toBeGreaterThan(score('Judge'));
+    // An unnamed card can't be the Boss's Orders they are known to hold.
+    expect(score(BOSS)).toBeGreaterThan(score(undefined));
+  });
+});
+
+describe('Bad matchup: pushed Zoroark ex Active instead of Munkidori (exposure by the cards they still need)', () => {
+  // With Munkidori Active, the damaged Zoroark ex on the Bench is at risk only through a gust. Once their deck type has
+  // no gust left, it is safe there; Active, it is not.
+  const G = 'Basic Grass Energy';
+  const BOSS = "Boss's Orders";
+  const hydrapple = DECKS.find(d => d.key === 'hydrapple')!;
+  const munk = mon('Munkidori', [P, D]);
+  const zoro = mon("N's Zoroark ex", [D, D], 260);
+  const base = { k, stadium: undefined, oppSeen: {}, myEnergy: [D], seq: 9 };
+  const risk = (bossSeen: number, up: 'munk' | 'zoro') => {
+    const opp = side('opp', mon('Hydrapple ex', [G, G]), [], { discard: Array(bossSeen).fill(BOSS), seen: { [BOSS]: bossSeen, Applin: 1 } });
+    const me = up === 'munk' ? { active: munk, bench: [zoro], prizesLeft: 4 } : { active: zoro, bench: [munk], prizesLeft: 4 };
+    return __test.lossFrom({ active: opp.active, bench: [], prizesLeft: 6 }, me, __test.oppCtx(base, opp, [], false, hydrapple)).loss;
+  };
+
+  it('keeps the Benched Zoroark ex at risk while they may still hold a gust', () => {
+    expect(risk(0, 'munk')).toBeGreaterThan(0);
+    expect(risk(0, 'munk')).toBeLessThan(risk(0, 'zoro'));
+  });
+
+  it('counts it safe on the Bench once their deck has no gust left, but not Active', () => {
+    expect(risk(2, 'munk')).toBe(0);
+    expect(risk(2, 'zoro')).toBe(2);
+  });
+});
+
 describe('later phases', () => {
   it.todo('Phase E: AzulGG R7, benching Munkidori early fed their bench-scaling damage (a "hold" bench mode)');
   it.todo('Phase F: AzulGG R7, missing a Boss KO on Tatsugiri, their draw engine');
-  it.todo('Phase C: AzulGG R7, choosing the discard from a revealed hand by the drop in their best reply');
   it.todo('Phase F: AzulGG R4, Petrel for a Boss\'s Orders to hold (search-to-hold lines, gustNext)');
   it.todo('Phase E: AzulGG R3, benching Yveltal instead of keeping a slot for a second Munkidori (bench-slot value)');
   it.todo('Phase E: AzulGG R6, Energy not placed so Jumbo Ice Cream could heal (heal-threshold Energy)');
   it.todo('Phase F: bad matchup, discarding Punk Helmet to Trade gave up a way to win (liveWinRoutes)');
   it.todo('Phase F: bad matchup, trading away his own Stadium early (Stadium parity)');
-  it.todo('Phase C: bad matchup, pushing Zoroark ex Active instead of Munkidori (exposure by the cards they still need)');
-  it.todo('Phase C: six tcg, Ultra Ball discarding the Grass Energy needed to retreat at 1 Prize, against an opponent out of disruption');
+  it.todo('Phase E: six tcg, Ultra Ball discarding the Grass Energy needed to retreat at 1 Prize, against an opponent out of disruption (Phase C counts their gusts and disruption left; the retention term is Phase E)');
 });

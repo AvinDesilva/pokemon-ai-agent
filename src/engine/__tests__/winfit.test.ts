@@ -52,7 +52,7 @@ it('tells how a game ended', () => {
   expect(endingOf(ok(analyze(real(2), '')))).toBe('conceded'); // "You conceded. PlayerOpp wins." is a win line
   const timedOut = real(1).replace('Opponent took all of their Prize cards. PlayerOpp wins.', "Your time ran out. PlayerOpp wins.");
   expect(endingOf(ok(analyze(timedOut, '')))).toBe('timeout');
-});
+}, 30_000); // reviews three real games: about 3 s alone, over 5 s while the whole suite runs at once
 
 it('leaves out concessions (unless asked), timeouts and games without a result', () => {
   const rec = (log: string, addedAt: string): GameRecord => {

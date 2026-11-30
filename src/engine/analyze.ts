@@ -39,7 +39,8 @@ export function analyze(log: string, decklist: string, swap = false): Analysis |
     const k = buildKnowledge(parsed, snaps);
     const last = snaps[snaps.length - 1];
     const deck = decklist.trim() ? parseDecklist(decklist) : [];
-    const reviews = reviewGame(parsed, snaps, k, user, opponent, deck);
+    // In a swapped review the opponent exported the log, so the hand it names for them is theirs alone.
+    const reviews = reviewGame(parsed, snaps, k, user, opponent, deck, opponent === det.user);
     const rated = reviews.flatMap(r => (r.accuracy === null ? [] : [r.accuracy]));
     const accuracy = rated.length ? Math.round(rated.reduce((a, x) => a + x, 0) / rated.length) : null;
     return {

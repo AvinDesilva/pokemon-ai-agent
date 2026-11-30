@@ -25,7 +25,7 @@ it('reads gold games oldest first, from PlayerMe\'s side', () => {
   const b = analyzePool(swapped);
   expect('error' in b ? b.error : b.user).toBe('PlayerMe');
   expect(analyzePool(log.replace(/PlayerOpp/g, 'Mew'))).toEqual({ error: 'This log names players other than PlayerMe and PlayerOpp.' });
-});
+}, 30_000); // reviews a real game twice: about 3 s alone, over 5 s while the whole suite runs at once
 
 it('counts the turns answered, rated (not Unsure), and in all', () => {
   const [s1, s2] = a.reviews.map(r => r.seq);

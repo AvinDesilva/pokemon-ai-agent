@@ -122,6 +122,9 @@ const RULES: Rule[] = [
   { re: /^(.+?) was discarded from (.+?)'s (.+?)\.?$/i, make: m => ({ kind: 'discardFrom', card: m[1], targetOwner: m[2], target: m[3] }) },
   { re: /^(.+?) discarded (\d+) cards?\.?$/i, make: m => ({ kind: 'discard', player: m[1], count: +m[2] }) },
   { re: /^(.+?) discarded (.+?)\.$/i, make: m => ({ kind: 'discard', player: m[1], cards: m[2].split(/,\s*/) }) },
+  // GUESS (no sample yet): a whole hand shown to both players, with the cards in a bullet list below it. Claw of
+  // Darkness doesn't log one (2026-11-29: only the discarded card), so this is for effects that do.
+  { re: /^(.+?) revealed their hand\.?$/i, make: m => ({ kind: 'reveal', player: m[1] }) },
   { re: /^(.+?) shuffled their hand into their deck\.?$/i, make: m => ({ kind: 'shuffleHand', player: m[1] }) },
   { re: /^(.+?) shuffled (.+?) into their deck\.?$/i, make: m => ({ kind: 'shuffle', player: m[1], card: m[2] }) },
   { re: /^(.+?) shuffled their deck\.?$/i, make: m => ({ kind: 'shuffle', player: m[1] }) },
