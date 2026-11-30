@@ -19,9 +19,9 @@ export interface DeckPrior {
   name: string;
   /** Pokemon that name the deck on their own: its main attackers and their evolution lines, which other decks don't play. */
   main: string[];
-  /** Other Pokemon the deck plays that other decks play too (techs, shared Basics): two of these, or one with a main
-   *  Pokemon, name it. */
-  signature: string[];
+  /** Pokemon that together, all of them shown, name the deck though each alone doesn't (Applin with Teal Mask Ogerpon
+   *  ex). Only pairs specific to the deck: common staples (Latias ex, Lillie's Clefairy ex) never name one. */
+  combos: string[][];
   /** Copies of each card the engine reasons about (gusts, Energy, switching, Stadiums, recovery, disruption). Averages
    *  may be fractional. A card not listed is taken to be absent unless the game shows it. */
   cards: Record<string, number>;
@@ -31,12 +31,12 @@ export interface DeckPrior {
 const LAIC = 'Limitless, LAIC 2026-27 São Paulo (2026-11-20)';
 
 /**
- * Starting counts per deck type. Order breaks ties in deckTypeOf (put a deck whose signature is a subset of another's
- * later). Only the roles above are listed; the engine uses gusts and Energy so far (the rest is for later phases).
+ * Starting counts per deck type. Order breaks ties in deckTypeOf. Only the roles above are listed; the engine uses gusts
+ * and Energy so far (the rest is for later phases).
  */
 export const DECKS: DeckPrior[] = [
   {
-    key: 'dragapult', name: 'Dragapult ex', main: ['Dragapult ex', 'Drakloak', 'Dreepy'], signature: [],
+    key: 'dragapult', name: 'Dragapult ex', main: ['Dragapult ex', 'Drakloak', 'Dreepy'], combos: [],
     cards: {
       "Boss's Orders": 3, 'Basic Fire Energy': 3, 'Basic Psychic Energy': 3, 'Basic Darkness Energy': 2.4,
       'Risky Ruins': 1.8, "Team Rocket's Watchtower": 0.2, 'Jamming Tower': 0.1, 'Night Stretcher': 2.9, Judge: 1,
@@ -45,7 +45,7 @@ export const DECKS: DeckPrior[] = [
     source: `${LAIC}: averages over 109 lists`,
   },
   {
-    key: 'zoroark', name: "N's Zoroark ex", main: ["N's Zoroark ex", "N's Zorua"], signature: [],
+    key: 'zoroark', name: "N's Zoroark ex", main: ["N's Zoroark ex", "N's Zorua"], combos: [],
     cards: {
       "Boss's Orders": 3, 'Basic Darkness Energy': 8, "Team Rocket's Watchtower": 2, 'Gravity Mountain': 1, "N's Castle": 1,
       'Night Stretcher': 2, Judge: 2, 'Special Red Card': 1,
@@ -53,14 +53,14 @@ export const DECKS: DeckPrior[] = [
     source: `${LAIC}: the 1st-place list (47 lists in the event)`,
   },
   {
-    key: 'hydrapple', name: 'Hydrapple ex', main: ['Hydrapple ex', 'Dipplin'], signature: ['Applin', 'Teal Mask Ogerpon ex'],
+    key: 'hydrapple', name: 'Hydrapple ex', main: ['Hydrapple ex', 'Dipplin'], combos: [['Applin', 'Teal Mask Ogerpon ex']],
     cards: {
       "Boss's Orders": 2, 'Basic Grass Energy': 13, 'Forest of Vitality': 3, 'Night Stretcher': 2, Judge: 1, 'Unfair Stamp': 1,
     },
     source: `${LAIC}: the 29th-place list (23 lists in the event)`,
   },
   {
-    key: 'crustle', name: 'Crustle', main: ['Crustle', 'Dwebble'], signature: [],
+    key: 'crustle', name: 'Crustle', main: ['Crustle', 'Dwebble'], combos: [],
     cards: {
       "Boss's Orders": 4, 'Basic Fighting Energy': 1, 'Growing Grass Energy': 4, 'Mist Energy': 4, 'Spiky Energy': 3,
       Switch: 2, 'Festival Grounds': 1, 'Prism Tower': 1, 'Lumiose City': 1, "Xerosic's Machinations": 1,
@@ -68,7 +68,7 @@ export const DECKS: DeckPrior[] = [
     source: `${LAIC}: the 11th-place list (24 lists in the event)`,
   },
   {
-    key: 'basics', name: 'Mega Kangaskhan ex box', main: ['Mega Kangaskhan ex'], signature: ["Lillie's Clefairy ex", 'Latias ex', 'Teal Mask Ogerpon ex'],
+    key: 'basics', name: 'Mega Kangaskhan ex box', main: ['Mega Kangaskhan ex'], combos: [],
     cards: {
       "Boss's Orders": 2, 'Basic Grass Energy': 6, 'Basic Lightning Energy': 2, 'Basic Fighting Energy': 2,
       'Basic Psychic Energy': 2, 'Basic Water Energy': 1, 'Energy Switch': 4, Crispin: 4, 'Area Zero Underdepths': 2,
@@ -83,18 +83,18 @@ export const DEFAULT_COUNTS = { gusts: 3, gustsMax: 4, energy: 12, energyMin: 2 
 
 /**
  * The opponent's deck type from their Pokemon seen as of the start of the turn under review (`seen`). A deck is named by
- * one of its main Pokemon, or by two of its other signature Pokemon; a single shared tech (Lillie's Clefairy ex, a lone
- * Applin) names nothing, since a wrong deck type would zero out cards the real deck plays. The deck with a main Pokemon
- * shown wins, then the one with more shown, then the earlier one. Null until one is named.
+ * one of its main Pokemon, or by one of its combos shown whole. Shared techs and staples (Lillie's Clefairy ex, Latias ex,
+ * a lone Applin) name nothing, however many show, since a wrong deck type would zero out cards the real deck plays. The
+ * deck with more main Pokemon shown wins, then one named by a combo, then the earlier one. Null until one is named.
  */
 export function deckTypeOf(seen: Record<string, number>): DeckPrior | null {
   let best: DeckPrior | null = null; let most = 0;
   for (const d of DECKS) {
     const has = (p: string) => (seen[p] ?? 0) > 0;
     const main = d.main.filter(has).length;
-    const n = main + d.signature.filter(has).length;
-    if (!main && n < 2) continue;
-    const score = (main ? 100 : 0) + n;
+    const combo = d.combos.some(c => c.every(has));
+    if (!main && !combo) continue;
+    const score = 10 * main + (combo ? 1 : 0);
     if (score > most) { best = d; most = score; }
   }
   return best;
@@ -198,7 +198,13 @@ export function energyChance(o: OppCards, kinds: string[], m = 1): number {
 export function refreshHand(o: OppCards, n: number): OppCards {
   const left = { ...o.left };
   if (o.deck) for (const c of o.handKnown) left[c] = (left[c] ?? 0) + 1;
-  return { ...o, left, unknown: o.unknown + o.handKnown.length, handKnown: [], handUnknown: n, noHiddenGust: false };
+  // Without a deck type the old defaults count down from what was shown: the known hand's gusts and Energy are shown no
+  // longer.
+  const back = (f: (c: string) => boolean) => o.handKnown.filter(f).length;
+  return {
+    ...o, left, unknown: o.unknown + o.handKnown.length, handKnown: [], handUnknown: n, noHiddenGust: false,
+    shownGusts: Math.max(0, o.shownGusts - back(isGust)), shownEnergy: Math.max(0, o.shownEnergy - back(isEnergyCard)),
+  };
 }
 
 /**

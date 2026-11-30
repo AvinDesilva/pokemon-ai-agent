@@ -7,7 +7,7 @@ import {
   DECKS, deckTypeOf, oppCards, gustChance, gustsLeft, energyChance, energyKinds, refreshHand, discardFromHand, pAny, pAtLeast, wantedEnergy,
 } from '../decks';
 import { parseLog } from '../parser';
-import { replay } from '../game';
+import { replay, revealsFound } from '../game';
 import { analyze } from '../analyze';
 import { withCardIds } from '../cards';
 import type { Knowledge } from '../knowledge';
@@ -38,7 +38,10 @@ describe('deck type, from the Pokemon shown before the turn', () => {
     expect(deckTypeOf({ "Lillie's Clefairy ex": 1 })).toBeNull();
     expect(deckTypeOf({ Applin: 1 })).toBeNull();
     expect(deckTypeOf({ 'Latias ex': 1, 'Gardevoir ex': 1, Ralts: 2 })).toBeNull();
-    expect(deckTypeOf({ "Lillie's Clefairy ex": 1, 'Latias ex': 1 })?.key).toBe('basics');
+    // Two common staples name nothing either: a Mega Lucario ex deck may bench both.
+    expect(deckTypeOf({ "Lillie's Clefairy ex": 1, 'Latias ex': 1, 'Teal Mask Ogerpon ex': 1, Riolu: 1 })).toBeNull();
+    // A combo specific to one deck does.
+    expect(deckTypeOf({ Applin: 1, 'Teal Mask Ogerpon ex': 1 })?.key).toBe('hydrapple');
   });
 
   it('takes the deck with a main Pokemon shown, then the most shown, and the earlier one on a tie', () => {
@@ -92,6 +95,10 @@ describe('the hand the log showed them taking', () => {
     expect(gustsLeft(r)).toBe(3);
     // The known card joins the pool they draw from, so the pool grows with it.
     expect(r.unknown).toBe(o.unknown + 1);
+    // Without a deck type too: the old defaults count the known gust as back among the unknown cards.
+    const d = refreshHand(oppCards(side('opp', mon('Dragapult ex'), [], { handKnown: [BOSS, P], seen: { [BOSS]: 1, [P]: 1 } }), undefined, null), 3);
+    expect(gustsLeft(d)).toBe(3);
+    expect(d.shownEnergy).toBe(0);
     expect(gustChance(r)).toBeLessThan(1);
   });
 
@@ -137,6 +144,33 @@ describe('the hand the log showed them taking', () => {
     for (const sn of snaps) for (const sd of Object.values(sn.sides)) {
       for (const c of new Set(sd.handPublic ?? [])) expect(sd.handPublic!.filter(x => x === c).length).toBeLessThanOrEqual(sd.handKnown.filter(x => x === c).length);
     }
+  });
+
+  it('shows a searched card only when the search shows it', () => {
+    expect(revealsFound('Look at the top 7 cards of your deck. You may reveal a Supporter card you find there and put it into your hand.')).toBe(true);
+    expect(revealsFound('Search your deck for a Supporter card, reveal it, and put it into your hand.')).toBe(true);
+    expect(revealsFound('Search your deck for a Pokémon and put it into your hand.')).toBe(true);
+    expect(revealsFound('Search your deck for up to 2 cards and put them into your hand.')).toBe(false);
+    expect(revealsFound('Search your deck for a card and put it into your hand.')).toBe(false);
+    expect(revealsFound('Draw 2 cards.')).toBe(false);
+  });
+
+  it('takes the public copy out first when a card the hand holds twice leaves it', () => {
+    // A draws a Boss's Orders privately, finds a second with Pokégear 3.0 (public), then plays one: the other player can
+    // only assume the one they saw is gone.
+    const log = [
+      'A drew 7 cards for the opening hand.', 'B drew 7 cards for the opening hand.',
+      "Turn # 1 - A's Turn", "A drew (me1_114) Boss's Orders.", 'A played (sv1_186) Pokégear 3.0.', "- A drew (me1_114) Boss's Orders.",
+      "A played (me1_114) Boss's Orders.", 'A ended their turn.',
+    ].join('\n');
+    const p = parseLog(log);
+    const snaps = replay(p);
+    const gear = p.events.find(e => e.kind === 'draw' && e.sub)!;
+    expect(snaps[gear.idx + 1].sides.A.handPublic).toEqual([BOSS]);
+    const last = snaps.at(-1)!.sides.A;
+    expect(last.handKnown).toEqual([BOSS]);
+    expect(last.handPublic ?? []).toEqual([]);
+    expect(__test.publicView(snaps, 'A', true)(snaps.length - 1).handKnown).toEqual([]);
   });
 
   it('hides a privately drawn gust in a swapped review, so it no longer makes their gust certain', () => {
@@ -326,6 +360,15 @@ describe('a revealed hand', () => {
     expect(a.handPublic).toEqual(a.handKnown);
     expect(a.handUnknown).toBe(1);
     expect(snaps.some(sn => sn.fixes?.length)).toBe(false); // 2 + 1 cards: the count agrees
+  });
+
+  it('takes a reveal with no card list as an empty hand, and says so', () => {
+    const p = parseLog(lines([]).replace(/\n {3}• \n/, '\n'));
+    const snaps = replay(p);
+    const at = p.events.find(e => e.kind === 'reveal')!.idx + 1;
+    expect(snaps[at].sides.A.handKnown).toEqual([]);
+    expect(snaps[at].sides.A.handUnknown).toBe(0);
+    expect(snaps[at].fixes?.[0]?.text).toMatch(/revealed an empty hand \(the log listed no cards\), but the replay had 3/);
   });
 
   it('drops a card the replay thought they held that the reveal does not show, and says so', () => {

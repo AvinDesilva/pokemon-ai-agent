@@ -293,6 +293,8 @@ function replayOnce(parsed: ParsedLog, hints: AttachHints): { snaps: Snapshot[];
   };
 
   for (const e of parsed.events) {
+    // Each hand's named cards before the event, to tell which of them leave it.
+    const knownBefore = Object.fromEntries(Object.entries(cur.sides).map(([n, sd]) => [n, [...sd.handKnown]]));
     const s = clone(cur);
     cur = s;
     ev = e;
@@ -338,8 +340,8 @@ function replayOnce(parsed: ParsedLog, hints: AttachHints): { snaps: Snapshot[];
       case 'draw':
         if (me && e.card) {
           me.handKnown.push(e.card); me.deck--;
-          // A card a search finds and reveals ("Search your deck for ..., reveal it"): both players saw it.
-          if (e.sub && /search your deck|reveal/i.test(lastTop?.card ? effectText(lastTop.card, lastTop.attack) : '')) (me.handPublic ??= []).push(e.card);
+          // A card a search finds and shows: both players saw it.
+          if (e.sub && revealsFound(lastTop?.card ? effectText(lastTop.card, lastTop.attack) : '')) (me.handPublic ??= []).push(e.card);
         }
         break;
       case 'drawToBench':
@@ -577,13 +579,15 @@ function replayOnce(parsed: ParsedLog, hints: AttachHints): { snaps: Snapshot[];
         break;
       }
       case 'reveal':
-        // The whole hand shown to both players: it is exactly the cards named (the cards drawn after it stay unknown until
-        // the log names them). A count that disagrees with the replay's is a line the replay missed.
-        if (me && named.length) {
+        // The whole hand shown to both players: it is exactly the cards named, none when no list follows (an empty hand).
+        // The cards drawn after it stay unknown until the log names them. A count that disagrees with the replay's is a
+        // line the replay missed.
+        if (me) {
           const size = me.handKnown.length + me.handUnknown;
           const stale = without(me.handKnown, named);
           if (size !== named.length || stale.length) {
-            fix(me.name, 'hand', `${me.name} revealed a hand of ${named.length} card${named.length === 1 ? '' : 's'}, but the replay had ${size}${stale.length ? ` (with ${stale.join(', ')}, which it didn't show)` : ''}.`);
+            const shown = named.length ? `a hand of ${named.length} card${named.length === 1 ? '' : 's'}` : 'an empty hand (the log listed no cards)';
+            fix(me.name, 'hand', `${me.name} revealed ${shown}, but the replay had ${size}${stale.length ? ` (with ${stale.join(', ')}, which it didn't show)` : ''}.`);
             me.deck -= named.length - size;
           }
           me.handKnown = [...named]; me.handUnknown = 0; me.handPublic = [...named];
@@ -691,8 +695,15 @@ function replayOnce(parsed: ParsedLog, hints: AttachHints): { snaps: Snapshot[];
     }
     if (!e.sub && e.kind !== 'info') lastTop = e;
     if (e.kind === 'turn') pendingPrizes = {};
-    // A public card that left the hand (played, discarded, shuffled away) is no longer in it.
-    for (const sd of Object.values(s.sides)) if (sd.handPublic?.length) sd.handPublic = keepWithin(sd.handPublic, sd.handKnown);
+    // A card that left the hand (played, discarded, shuffled away) takes its public copy first: when both a privately
+    // drawn copy and a publicly searched one were held, the other player can only assume the one they saw is gone.
+    for (const [n, sd] of Object.entries(s.sides)) {
+      if (!sd.handPublic?.length) continue;
+      const gone = without(knownBefore[n] ?? [], sd.handKnown);
+      let pub = sd.handPublic;
+      for (const c of gone) { const i = pub.lastIndexOf(c); if (i >= 0) pub = [...pub.slice(0, i), ...pub.slice(i + 1)]; }
+      sd.handPublic = keepWithin(pub, sd.handKnown);
+    }
     for (const sd of Object.values(s.sides)) {
       const v = visibleCounts(sd, s.stadium);
       for (const [c, n] of Object.entries(v)) if (n > (sd.seen[c] ?? 0)) sd.seen[c] = n;
@@ -700,6 +711,18 @@ function replayOnce(parsed: ParsedLog, hints: AttachHints): { snaps: Snapshot[];
     snaps.push(s);
   }
   return { snaps, found };
+}
+
+/**
+ * Does a search show the card it finds to both players? When the text says to reveal it, or when the search names a kind
+ * of card (a Pokémon, a Supporter, an Energy...), which the rules make the player show. A search for any card ("up to 2
+ * cards") shows nothing.
+ */
+export function revealsFound(text: string): boolean {
+  if (/\breveal/i.test(text)) return true;
+  const m = text.match(/search your deck for ([^.]*)/i);
+  if (!m) return false;
+  return !/^(?:up to \w+ |any |a |an |\d+ |one |two |three )?cards?\b/i.test(m[1]);
 }
 
 /** `cards`, keeping no more copies of each than `limit` has (the latest ones). */

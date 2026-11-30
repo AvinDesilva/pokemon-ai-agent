@@ -1708,7 +1708,8 @@ export function reviewGame(parsed: ParsedLog, snaps: Snapshot[], k0: Knowledge, 
         const g = d?.selfShuffle ? gustAfterShuffle(d, kept) : gustNext(kept);
         // A hand-discarding attack: the discard that weakens their reply most (each card they were known to hold).
         const { take, cx, e } = bestTake(c.claw ? clawTakes(oppStart, ds, userTookNamed) : [undefined], t => ctxFor(ds, !!c.claw, t), x => evalDeep(c.board, x, g));
-        const withD = d ? withDisruption(c, d, oppStart, ctx0.pGust, cx.pGust) : c;
+        // The disruption step's gust odds are its own: what a Claw of Darkness takes afterwards isn't the disruption's doing.
+        const withD = d ? withDisruption(c, d, oppStart, ctx0.pGust, c.claw ? ctxFor(ds, false).pGust : cx.pGust) : c;
         const line = take ? withTake(withD, take) : withD;
         scored.push({ c: line, total: e.total, terms: e.terms, look: lookParts(e.detail), raw: e.raw });
         if (e.total > best.e.total) best = { c: line, e };
