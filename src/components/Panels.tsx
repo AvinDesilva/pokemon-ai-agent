@@ -6,10 +6,10 @@ import { distance } from '../engine/agreement';
 import { HUMAN_LABELS, type HumanLabel, type LabelInput, type LabelRecord } from '../library';
 import type { Side, Snapshot } from '../engine/game';
 import { prizeCandidates } from '../engine/prizes';
-import { energyColor } from './Mat';
+import { energyColor } from './energy';
 import { lookup } from '../engine/cards';
 
-export const LABEL_ICON: Record<Label, string> = { Best: '★', Good: '✓', Inaccuracy: '?!', Mistake: '?', Unrated: '–' };
+const LABEL_ICON: Record<Label, string> = { Best: '★', Good: '✓', Inaccuracy: '?!', Mistake: '?', Unrated: '–' };
 
 export function LabelBadge({ label, small }: { label: Label; small?: boolean }) {
   return <span className={`badge ${label.toLowerCase()} ${small ? 'small' : ''}`}>{LABEL_ICON[label]}{small ? '' : ` ${label}`}</span>;
