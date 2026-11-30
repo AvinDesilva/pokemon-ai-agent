@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Checks the training pool's access rules (supabase/tests/pool_rls.sql) against the local Supabase database, with
+# Checks the access rules in supabase/tests/*.sql (the training pool, saved decks) against the local Supabase database, with
 # every migration applied. Needs Docker and the Supabase CLI. Only the database container is needed:
 #   supabase db start          # the first time, or after `supabase stop`
 #   scripts/check-pool-rls.sh
@@ -15,4 +15,6 @@ if ! docker ps --format '{{.Names}}' | grep -qx "$container"; then
   echo "The local database isn't running. Start it with: supabase db start" >&2
   exit 1
 fi
-docker exec -i "$container" psql -U postgres -v ON_ERROR_STOP=1 -q -X < supabase/tests/pool_rls.sql
+for f in supabase/tests/*.sql; do
+  docker exec -i "$container" psql -U postgres -v ON_ERROR_STOP=1 -q -X < "$f"
+done

@@ -725,3 +725,8 @@ a { padding-block: 13px; }
 .legend .key { display: inline-block; width: 12px; height: 12px; margin-right: 6px; vertical-align: -1px; }
 .legend .key.today { border: 2px solid #6281f9; }
 .legend .key.fitted { background: #e0782c; border-radius: 50%; }
+
+/* Saved decks, under the deck list on the home page */
+.deck-saves { display: flex; flex-direction: column; gap: 6px; margin-top: -6px; }
+.deck-saves select, .text-input.deck-name { flex: 1; min-width: 0; width: auto; }
+.deck-hint { margin: -6px 0 0; }
