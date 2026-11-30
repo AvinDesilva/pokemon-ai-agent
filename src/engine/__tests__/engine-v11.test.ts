@@ -76,6 +76,52 @@ describe('own gust odds for next turn', () => {
     expect(ownGustOdds(0, 30)).toBe(0);
     expect(ownGustOdds(2, 0)).toBe(0);
   });
+
+  it('counts hand cards the log never named as cards already drawn', () => {
+    // 3 gusts among 12 unknown cards (10 in the deck and Prizes, 2 unnamed in hand): 3 of the 12 reach the hand.
+    const p = ownGustOdds(3, 12, 3);
+    expect(p).toBeCloseTo(1 - (9 * 8 * 7) / (12 * 11 * 10));
+    expect(p).toBeLessThan(0.75); // not 3 gusts over a 10-card deck, all drawable
+  });
+
+  it("after the line's own hand shuffle, counts the new hand's draws (Judge: 4, plus next turn's)", () => {
+    // 3 gusts (1 shuffled back from hand) in 30 cards, 5 draws: well above one draw's 10%.
+    expect(ownGustOdds(3, 30, 5)).toBeCloseTo(1 - choose(27, 5) / choose(30, 5));
+    expect(ownGustOdds(3, 30, 5)).toBeGreaterThan(0.4);
+  });
+});
+
+function choose(n: number, k: number): number {
+  let r = 1;
+  for (let i = 1; i <= k; i++) r = (r * (n - k + i)) / i;
+  return r;
+}
+
+describe('self-shuffle disruption draws', () => {
+  it("knows how many cards the user draws after Judge and Unfair Stamp", async () => {
+    const { handDisruption } = await import('../effects');
+    expect(handDisruption('Judge')?.selfDraw).toBe(4);
+    expect(handDisruption('Unfair Stamp')).toMatchObject({ to: 2, selfDraw: 5 });
+  });
+});
+
+describe('deck list names', () => {
+  it('names Basic Energy the way the log does', async () => {
+    const { parseDecklist, canonicalName } = await import('../prizes');
+    expect(canonicalName('Basic {P} Energy')).toBe('Basic Psychic Energy');
+    expect(canonicalName('Psychic Energy')).toBe('Basic Psychic Energy');
+    expect(canonicalName('Basic Darkness Energy')).toBe('Basic Darkness Energy');
+    expect(canonicalName('Jet Energy')).toBe('Jet Energy');
+    expect(parseDecklist('Energy: 10\n6 Psychic Energy\n4 Basic {D} Energy').map(d => d.name)).toEqual(['Basic Psychic Energy', 'Basic Darkness Energy']);
+  });
+});
+
+describe('comeback notes count whole Prize cards', () => {
+  it('counts only a sure Knock Out, rounded', async () => {
+    const { __test } = await import('../policy');
+    expect(__test.prizesAfter(0.95, 4, 2.1)).toBe(2);
+    expect(__test.prizesAfter(0.05, 6, 5.95)).toBe(6);
+  });
 });
 
 describe('last-copy note, end to end (the demo game)', () => {

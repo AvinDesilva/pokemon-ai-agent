@@ -11,6 +11,7 @@ import { ShareCard } from './components/Share';
 import { fitForAccount, createSaver } from './sync';
 import { AccountBar, SignIn } from './components/Account';
 import { tryAnalyze, type Analysis } from './engine/analyze';
+import { parseDecklist } from './engine/prizes';
 import { ENGINE_VERSION, type TurnReview } from './engine/policy';
 import { AiLabels } from './components/AiLabels';
 import type { ImportedLabel } from './engine/aiLabels';
@@ -104,6 +105,9 @@ function PasteScreen({ onAnalyze, onSave, libraryCount, initialLog, initialDeck,
   const playedOn = isDate(pickedDate) ? pickedDate : undefined;
   // Editing the log (or loading another) clears the error about the old one.
   const failed = error && error.log === log ? error.text : undefined;
+  // The deck list is required: the review counts what the user could still draw, and which cards are Prize cards, from it.
+  const deckOk = parseDecklist(deck).length > 0;
+  const ready = !!log.trim() && deckOk;
   const paste = async () => {
     try { setLog(await navigator.clipboard.readText()); } catch { /* clipboard blocked; user can paste manually */ }
   };
@@ -125,8 +129,9 @@ function PasteScreen({ onAnalyze, onSave, libraryCount, initialLog, initialDeck,
         <RotomSays mood="dizzy"><p>Bzzt… I couldn't read that log.</p><p className="error-text">{failed}</p></RotomSays>
       ) : log.trim() ? (
         <RotomSays mood="grin">
-          <p>Got your log! Tap <b>Review game</b> and I'll walk you through it, turn by turn.</p>
-          {!deck.trim() && <p>Add your deck list below too, and I can work out your Prize odds.</p>}
+          {deckOk
+            ? <p>Got your log and deck list! Tap <b>Review game</b> and I'll walk you through it, turn by turn.</p>
+            : <p>Got your log! Now paste your deck list below. I need it to know which cards you could still draw and which are in your Prizes.</p>}
         </RotomSays>
       ) : (
         <RotomSays mood="joyous">
@@ -142,15 +147,16 @@ function PasteScreen({ onAnalyze, onSave, libraryCount, initialLog, initialDeck,
         <button className="btn ghost" onClick={paste}>Paste from clipboard</button>
         <button className="btn ghost" onClick={() => { setLog(DEMO_LOG); setDeck(DEMO_DECKLIST); }}>Load sample game</button>
       </div>
-      <details className="field" open={openDeck || !!deck}>
-        <summary>Your deck list <span className="muted">(optional, unlocks Prize odds)</span></summary>
-        <textarea value={deck} onChange={e => setDeck(e.target.value)} placeholder={'Export from TCG Live deck builder, e.g.\nPokémon: 16\n4 Ralts SVI 84\n...'} rows={6} spellCheck={false} />
-      </details>
+      <label className="field">
+        <span>Your deck list</span>
+        <textarea value={deck} onChange={e => setDeck(e.target.value)} autoFocus={openDeck} required aria-invalid={!!deck.trim() && !deckOk} placeholder={'Export from TCG Live deck builder, e.g.\nPokémon: 16\n4 Ralts SVI 84\n...'} rows={6} spellCheck={false} />
+      </label>
+      {deck.trim() && !deckOk && <p className="error">I can't read any cards in that deck list. Copy it with the export button in TCG Live's deck builder.</p>}
       {/* Also by the buttons, so the error shows where the user tapped even when Rotom's box is scrolled away. */}
       {failed && <p className="error">{failed}</p>}
-      <button className="btn primary block" disabled={!log.trim()} onClick={() => onAnalyze(log, deck, playedOn)}>Review game</button>
+      <button className="btn primary block" disabled={!ready} onClick={() => onAnalyze(log, deck, playedOn)}>Review game</button>
       <div className="row gap wrap">
-        <button className="btn" disabled={!log.trim()} onClick={() => onSave(log, deck, source, playedOn)}>Save to battle logs</button>
+        <button className="btn" disabled={!ready} onClick={() => onSave(log, deck, source, playedOn)}>Save to battle logs</button>
         <select value={source} onChange={e => setSource(e.target.value as Source)} aria-label="Who played this game">
           {(Object.keys(SOURCE_LABEL) as Source[]).map(s => <option key={s} value={s}>{SOURCE_LABEL[s]}</option>)}
         </select>

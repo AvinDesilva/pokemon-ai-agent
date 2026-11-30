@@ -37,14 +37,6 @@ export function legalTurn(cards: string[]): boolean {
   return cards.filter(isSupporter).length <= FORMAT.supportersPerTurn && cards.filter(isAceSpec).length <= FORMAT.aceSpecsPerDeck;
 }
 
-/**
- * The most gusts the opponent's reply can play in one turn: one Supporter gust, plus Item gusts. `items`: how many
- * Item gusts they might hold (the engine assumes at most one until Phase C counts their cards).
- */
-export function replyGusts(items = 1): number {
-  return FORMAT.supportersPerTurn + items;
-}
-
 /** The board around a Knock Out: each side's Prize cards left before and after it, and the user's hand after the turn. */
 export interface PrizeState { meBefore: number; meAfter: number; oppLeft: number; myHand: number }
 

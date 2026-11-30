@@ -141,6 +141,10 @@ describe('Bad matchup: discarded Munkidori while the other copy was prized', () 
     expect(__test.copiesLeft('Munkidori', deck, after, [])).toBe(1);
   });
 
+  it("says nothing about a card the deck list doesn't name", () => {
+    expect(__test.copiesLeft('Basic Psychic Energy', deck, after, [])).toBeNull();
+  });
+
   it('counts Munkidori as needed (its Ability) and a copy in play as one the user has', () => {
     expect(__test.neededBy('Munkidori', after)).toMatch(/Adrena-Brain/);
     const inPlay = side('me', mon('Mega Absol ex'), [mon('Munkidori')], { discard: ['Munkidori'] });

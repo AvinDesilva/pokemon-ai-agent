@@ -44,16 +44,18 @@ function diff(a: { engine: number; rows: Row[] }, b: { engine: number; rows: Row
   let changed = 0;
   for (const r of b.rows) {
     const o = before.get(key(r));
-    if (!o) { out.push(`+ ${key(r)} (new turn) ${r.label}`); continue; }
+    if (!o) { changed++; out.push(`+ ${key(r)} (new turn) ${r.label}`); continue; }
     const notesAdded = r.notes.filter(n => !o.notes.includes(n));
     const notesGone = o.notes.filter(n => !r.notes.includes(n));
-    if (o.label === r.label && o.gap === r.gap && !notesAdded.length && !notesGone.length) continue;
+    if (o.label === r.label && o.gap === r.gap && o.plan === r.plan && !notesAdded.length && !notesGone.length) continue;
     changed++;
     out.push(`${r.game} turn ${r.turn}: ${o.label} (gap ${o.gap}) -> ${r.label} (gap ${r.gap})`);
     if (o.plan !== r.plan) out.push(`    plan: ${o.plan}\n       -> ${r.plan}`);
     for (const n of notesAdded) out.push(`    + note: ${n}`);
     for (const n of notesGone) out.push(`    - note: ${n}`);
   }
+  const after = new Set(b.rows.map(key));
+  for (const o of a.rows) if (!after.has(key(o))) { changed++; out.push(`- ${key(o)} (no longer reviewed) was ${o.label}`); }
   out.push(`${changed} turn(s) changed`);
   return out.join('\n');
 }

@@ -5,6 +5,16 @@ import type { ParsedLog } from './parser';
 
 export interface DeckEntry { name: string; count: number; kind: 'pokemon' | 'trainer' | 'energy' }
 
+const ENERGY_TYPES: Record<string, string> = { G: 'Grass', R: 'Fire', W: 'Water', L: 'Lightning', P: 'Psychic', F: 'Fighting', D: 'Darkness', M: 'Metal' };
+
+/** A deck list's card name as the battle log writes it: "Basic {P} Energy" and "Psychic Energy" are "Basic Psychic Energy". */
+export function canonicalName(name: string): string {
+  const m = name.match(/^(?:basic\s+)?(?:\{([GRWLPFDM])\}|(grass|fire|water|lightning|psychic|fighting|darkness|metal))\s+energy$/i);
+  if (!m) return name;
+  const type = m[1] ? ENERGY_TYPES[m[1].toUpperCase()] : m[2][0].toUpperCase() + m[2].slice(1).toLowerCase();
+  return `Basic ${type} Energy`;
+}
+
 /** Parses the TCG Live deck export ("Pokémon: 16 / 4 Ralts SVI 84 / ..."). Tolerates lines without set codes. */
 export function parseDecklist(text: string): DeckEntry[] {
   const out: DeckEntry[] = [];
@@ -18,9 +28,8 @@ export function parseDecklist(text: string): DeckEntry[] {
     if (/^total/i.test(line)) continue;
     const m = line.match(/^\*?\s*(\d+)\s*x?\s+(.+?)(?:\s+[A-Z][A-Za-z0-9-]{1,5}\s+[A-Z]*\d+[a-z]?)?$/);
     if (!m) continue;
-    let name = m[2].trim();
-    // Basic energy in exports can be "Basic {P} Energy" or "Psychic Energy"; keep as is.
-    name = name.replace(/\s+(PH|\{.\})$/, '');
+    // Basic Energy in exports can be "Basic {P} Energy" or "Psychic Energy": named as the log names it.
+    const name = canonicalName(m[2].trim().replace(/\s+(PH|\{.\})$/, ''));
     const k: DeckEntry['kind'] = /energy/i.test(name) && kind !== 'pokemon' ? 'energy' : kind;
     const ex = out.find(o => o.name === name);
     if (ex) ex.count += +m[1]; else out.push({ name, count: +m[1], kind: k });

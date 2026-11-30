@@ -52,11 +52,12 @@
  *    distinct plans. A disruption Item shuffled away by the user's own Lillie's Determination is noted.
  * 11: fairness fixes (docs/engine-evaluation-roadmap.md, Phase A). A turn is judged only on HP limits the log showed
  *    before it. The look-ahead's chance of drawing a gust for next turn is the turn's one draw from the user's unseen
- *    cards (their deck list, else the cards seen with at least 3 gusts assumed), not a flat 15%. After a deck search,
+ *    cards (and any hand cards the log never named), not a flat 15%; a line's own hand shuffle (Judge) counts its draws.
+ *    The paste screen now requires a deck list (without one, the cards the game showed stand in). After a deck search,
  *    the Prize cards it showed (named when taken later) leave the cards the user can search for or draw. The missed-KO
  *    minimum label holds only when the Knock Out wins, removes their only Pokemon ready to attack, or beats the user's
- *    line by more than a Good gap; a line that trails the best only on Prize cards is still listed. The opponent's reply
- *    gusts at most once (format.ts holds the format's rules and card lists). New notes: a Knock Out that turns on their
+ *    line by more than a Good gap; a line that trails the best only on Prize cards is still listed. format.ts holds the
+ *    format's rules and card lists (one Supporter a turn, ACE SPEC, gusts). New notes: a Knock Out that turns on their
  *    Unfair Stamp, Special Red Card, Briar or Counter Catcher, where the user's line and the engine's differ; and, with
  *    a saved deck list, a discard of the last copy the user could still get of a card their game needs.
  */
@@ -69,7 +70,7 @@ import {
   type Knowledge, type AttackCtx, prizeValue, koChance, bestAttack, attackCost, hpEstimate, maxHp,
   isBasicPokemon, evolvesFrom, basicOf, retreatFor, locked, knowledgeBefore, type PlannedAttack,
 } from './knowledge';
-import { isGust, gustBasicOnly, isSupporter, replyGusts, comebacksTurnedOn, type Comeback, type PrizeState } from './format';
+import { isGust, gustBasicOnly, isSupporter, comebacksTurnedOn, type Comeback, type PrizeState } from './format';
 import {
   type Stadium, type Disruption, type DamageBoost, abilitiesOn, accelAbility, deckAttach, expectedDeckAttach, moveEnergy, freeRetreat, boostedTypes,
   counterMove, exactCounterKO, abilitySwitch, healItem, handDisruption, attackDiscardsFromHand, energyUnits,
@@ -381,16 +382,15 @@ function evalBoard(b: SimBoard, c: EvalCtx): { total: number; terms: Terms; thre
 export const LOOK = { top: 12, follow: 0.8, later: 0.7 };
 
 /**
- * Odds the user draws a gust for next turn: `gusts` gust cards among the `unknown` cards they can't see (deck and
- * Prize cards not yet known). Only the turn's one draw counts: drawing more takes a Supporter, and Boss's Orders needs
- * the turn's Supporter itself.
+ * Odds the user has a gust for next turn: at least one of `gusts` gust cards among `draws` of the `unknown` cards they
+ * can't name (deck, Prize cards not yet known, and hand cards the log never named). `draws` is those unnamed hand cards
+ * plus the turn's one draw: drawing more takes a Supporter, and Boss's Orders needs the turn's Supporter itself.
  */
-export function ownGustOdds(gusts: number, unknown: number): number {
-  return unknown > 0 ? Math.max(0, Math.min(1, gusts / unknown)) : 0;
+export function ownGustOdds(gusts: number, unknown: number, draws = 1): number {
+  if (unknown <= 0 || gusts <= 0) return 0;
+  const k = Math.min(unknown, Math.max(0, draws));
+  return 1 - choose(Math.max(0, unknown - gusts), k) / choose(unknown, k);
 }
-
-/** Gust cards a deck is assumed to hold when no deck list was saved (as for the opponent: see gustOdds). */
-export const OWN_GUST_PRIOR = 3;
 
 interface Reply { q: number; prizes: number; pWin: number; a0?: Mon; attacker?: Mon; target?: Mon; dmg: number }
 
@@ -406,10 +406,8 @@ function bestReply(me: SimSide, opp: SimSide, c: EvalCtx): Reply {
       if (shielded(t, c.seq === undefined ? undefined : c.seq + 1)) continue;
       const ctx = { ...atkCtx(opp, me, t, oppBoost, myBoost), twice: attacksTwice(a0.name, c.stadium), when: 'next' as const };
       const onActive = me.active?.uid === t.uid;
+      // The reply is one attack on one target, so it gusts at most once: well within the format's limits (format.ts).
       for (const [m, pe] of [[a0, 1], [powered, c.pAttach]] as const) for (const { atk, reach } of attackOptions(c.k, m, ctx, onActive, c.pGust)) {
-        // The reply is one attack, so it gusts at most once: within the format's limit (one Supporter gust a turn). A
-        // reply that took Prize cards from two gusted Pokemon would need two gusts, and isn't considered.
-        if ((onActive || atk.snipe ? 0 : 1) > replyGusts()) continue;
         const q = act * pe * reach * koChance(c.k, t, atk.damage);
         const pv = prizeValue(t.name);
         const wins = pv >= opp.prizesLeft;
@@ -1340,13 +1338,23 @@ function neededBy(card: string, side: Side): string | undefined {
 
 /**
  * Copies of `card` the user could still get after a discard: their deck list's count less the copies in play, in the
- * discard pile, and known to be Prize cards. Copies in hand or in the deck count.
+ * discard pile, and known to be Prize cards. Copies in hand or in the deck count. Null when the list doesn't name the
+ * card (an old list, or a name it writes differently): then nothing is known.
  */
-function copiesLeft(card: string, deck: DeckEntry[], side: Side, prized: string[]): number {
-  const total = deck.find(d => d.name === card)?.count ?? 0;
+function copiesLeft(card: string, deck: DeckEntry[], side: Side, prized: string[]): number | null {
+  const total = deck.find(d => d.name === card)?.count;
+  if (total === undefined) return null;
   let out = total - side.discard.filter(c => c === card).length - prized.filter(c => c === card).length;
   for (const m of [side.active, ...side.bench]) if (m) out -= [...m.line, ...m.energy, ...m.tools].filter(c => c === card).length;
   return out;
+}
+
+/**
+ * A line's Prize cards left, in whole cards, for the comeback notes. A line's count is an expectation (chance of the
+ * Knock Out × its Prize cards), so only a sure Knock Out (0.9 or more) counts; otherwise the line took none.
+ */
+function prizesAfter(koP: number, before: number, expectedLeft: number): number {
+  return koP >= 0.9 ? Math.round(expectedLeft) : before;
 }
 
 /** A comeback card a Knock Out turns on for the opponent, as a note (`who`: "Your" or "The engine's"). */
@@ -1486,15 +1494,23 @@ export function reviewGame(parsed: ParsedLog, snaps: Snapshot[], k0: Knowledge, 
     }
 
     const prizesTaken = start.sides[user].prizesLeft - end.sides[user].prizesLeft;
-    // Odds of a gust next turn: 1 when the line keeps one in hand, else the odds of drawing one from the cards the user
-    // can't see at the end of the turn (their deck and the Prize cards they don't know).
+    // Odds of a gust next turn: 1 when the line keeps one in hand, else the odds that one is among the cards the user
+    // can't name at the end of the turn and reaches their hand: the hand cards the log never named, and the turn's draw.
+    // The pool is their deck list (without one, the cards the game showed) less what they can see and their known Prizes.
     const meEnd = end.sides[user];
     const prizedEnd = knownPrizes(snaps, user, searches, endEvent + 1);
     const poolEnd = deckPool(deck, snaps[snaps.length - 1].sides[user].seen, meEnd, end.stadium, inferredEnd, [], prizedEnd);
-    const gustsSeen = Object.entries(visibleCounts(meEnd, end.stadium)).reduce((n, [c, v]) => n + (isGust(c) ? v : 0), 0) + inferredEnd.filter(isGust).length;
     const gustsLeft = Object.entries(poolEnd).reduce((n, [c, v]) => n + (isGust(c) ? v : 0), 0);
-    const pDrawGust = ownGustOdds(deck.length ? gustsLeft : Math.max(gustsLeft, OWN_GUST_PRIOR - gustsSeen), meEnd.deck + meEnd.prizesLeft - prizedEnd.length);
+    const unnamedHand = Math.max(0, meEnd.handUnknown - inferredEnd.length);
+    const unknownEnd = meEnd.deck + meEnd.prizesLeft - prizedEnd.length + unnamedHand;
+    const pDrawGust = ownGustOdds(gustsLeft, unknownEnd, unnamedHand + 1);
     const gustNext = (cards: string[]) => (cards.some(isGust) ? 1 : pDrawGust);
+    /** After a line's own hand shuffle (Judge, Unfair Stamp): the hand it kept goes back into the deck, and the user
+     *  draws the card's count now plus one next turn. */
+    const gustAfterShuffle = (d: Disruption, kept: string[]) => {
+      const draws = (d.selfDraw === 'prizes' ? meEnd.prizesLeft : d.selfDraw ?? 0) + 1;
+      return ownGustOdds(gustsLeft + kept.filter(isGust).length, unknownEnd + kept.length, draws);
+    };
     const actualBoard: SimBoard = { me: cloneSide(end.sides[user]), opp: cloneSide(end.sides[opp]), prizesTaken };
     checkup(actualBoard.me); checkup(actualBoard.opp);
     const actualDis = used.map(handDisruption).filter((d): d is Disruption => !!d);
@@ -1519,7 +1535,8 @@ export function reviewGame(parsed: ParsedLog, snaps: Snapshot[], k0: Knowledge, 
         || (!first && !c.uses.some(isSupporter) && (!!c.supporterFree || playedSupporters.includes(d.card))));
       for (const d of [null, ...disruptors.filter(canPlay)]) {
         const cx = ctxFor(d ? [d] : [], !!c.claw);
-        const e = evalDeep(c.board, cx, d?.selfShuffle ? pDrawGust : gustNext(d ? without(left, [d.card]) : left));
+        const kept = d ? without(left, [d.card]) : left;
+        const e = evalDeep(c.board, cx, d?.selfShuffle ? gustAfterShuffle(d, kept) : gustNext(kept));
         const line = d ? withDisruption(c, d, oppStart, ctx0.pGust, cx.pGust) : c;
         scored.push({ c: line, total: e.total, terms: e.terms, look: lookParts(e.detail) });
         if (e.total > best.e.total) best = { c: line, e };
@@ -1575,7 +1592,10 @@ export function reviewGame(parsed: ParsedLog, snaps: Snapshot[], k0: Knowledge, 
       const meBefore = start.sides[user].prizesLeft;
       const mine: PrizeState = { meBefore, meAfter: meEnd.prizesLeft, oppLeft: end.sides[opp].prizesLeft, myHand: handEnd };
       // The engine's line ends with about as many cards in hand as the user's, give or take the cards each plays.
-      const theirs: PrizeState = { meBefore, meAfter: best.c.board.me.prizesLeft, oppLeft: best.c.board.opp.prizesLeft, myHand: Math.max(0, handEnd + used.length - best.c.uses.length) };
+      const theirs: PrizeState = {
+        meBefore, meAfter: prizesAfter(best.c.koP, meBefore, best.c.board.me.prizesLeft), oppLeft: Math.round(best.c.board.opp.prizesLeft),
+        myHand: Math.max(0, handEnd + used.length - best.c.uses.length),
+      };
       const a = comebacksTurnedOn(mine, oppStart.seen); const b = comebacksTurnedOn(theirs, oppStart.seen);
       for (const c of a) if (!b.includes(c)) notes.push(comebackNote('Your', c, mine));
       for (const c of b) if (!a.includes(c)) notes.push(comebackNote("The engine's", c, theirs));
@@ -1591,7 +1611,8 @@ export function reviewGame(parsed: ParsedLog, snaps: Snapshot[], k0: Knowledge, 
         const prized = knownPrizes(snaps, user, searches, cause.idx);
         for (const c of new Set(e.cards)) {
           const need = neededBy(c, snaps[e.idx].sides[user]);
-          if (!need || copiesLeft(c, deck, after, prized) > 0) continue;
+          const left = copiesLeft(c, deck, after, prized);
+          if (!need || left === null || left > 0) continue;
           const inPrizes = prized.filter(x => x === c).length;
           const n = `${cause.card ? `${cause.card} discarded` : 'You discarded'} your last ${c} you could still get${inPrizes ? ` (${inPrizes === 1 ? 'the other copy is a Prize card' : `${inPrizes} more are Prize cards`}, as your deck search had shown)` : ''}. You need it for ${need}.`;
           if (!notes.includes(n)) notes.push(n);
@@ -1644,5 +1665,5 @@ export function reviewGame(parsed: ParsedLog, snaps: Snapshot[], k0: Knowledge, 
 /** Internals exposed for scenario tests. */
 export const __test = {
   generate, evalDeep, evalBoard, gustOdds, energyOdds, oppCtx, counterVariants, checkup, bestReply, missedKoFloor, onlyAttacker,
-  knownPrizes, neededBy, copiesLeft,
+  knownPrizes, neededBy, copiesLeft, prizesAfter,
 };

@@ -61,7 +61,7 @@ Goal: fix the places where the engine uses hindsight or ignores the rules, stop 
 
 **Done when:** all tests pass. A recorded before/after label diff on the saved fixture games shows only the changes intended. `ENGINE_VERSION` is 11.
 
-**Status:** done on branch `engine-phase-a` (`ENGINE_VERSION` 11). The label diff is recorded with `scripts/label-diff.ts`.
+**Status:** done on branch `engine-phase-a` (`ENGINE_VERSION` 11). The label diff is recorded with `scripts/label-diff.ts`. The paste screen now requires a deck list, so the exact own odds have one. Games saved without a list fall back to the cards the game showed.
 
 ## Phase B: fit the win curve; let the tuner learn new terms
 
