@@ -32,7 +32,7 @@ jobs:
       - name: CDK synth
         working-directory: infra
         run: |
-          npm install --no-audit --no-fund
+          npm ci --no-audit --no-fund
           npx tsc -p .
           npx cdk synth -q
           npx cdk synth -q -c training=true -c budgetEmail=ci@example.com
