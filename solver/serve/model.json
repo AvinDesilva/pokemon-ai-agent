@@ -1,0 +1,61 @@
+{
+ "version": "stub-0",
+ "schema": 1,
+ "note": "Stub: the win chart's board weights plus the engine's own line score / 1000. Proves the plumbing; judges nothing the engine doesn't.",
+ "features": [
+  "board.prizeLead",
+  "board.activeReady",
+  "board.energyLead",
+  "board.nextToAct",
+  "board.wentFirst",
+  "board.phase",
+  "term.prizes",
+  "term.win",
+  "term.reply",
+  "term.followUp",
+  "term.exposure",
+  "term.readyNext",
+  "term.pressure",
+  "term.evolution",
+  "term.bench",
+  "term.energy",
+  "term.added",
+  "look.replyPrizes",
+  "look.replyWin",
+  "look.followPrizes",
+  "look.followWin"
+ ],
+ "layers": [
+  {
+   "W": [
+    [
+     0.55,
+     0.35,
+     0.05,
+     0.1,
+     0,
+     0,
+     0.001,
+     0.001,
+     0.001,
+     0.001,
+     0.001,
+     0.001,
+     0.001,
+     0.001,
+     0.001,
+     0.001,
+     0.001,
+     0,
+     0,
+     0,
+     0
+    ]
+   ],
+   "b": [
+    0.0
+   ],
+   "act": "sigmoid"
+  }
+ ]
+}

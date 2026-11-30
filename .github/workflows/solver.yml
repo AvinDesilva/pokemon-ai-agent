@@ -1,0 +1,38 @@
+# Checks the learned solver (docs/solver-aws.md) whenever it, its infrastructure or this workflow change: the Python
+# tests (the Lambda handler, the league, the stage 1 fit) and a CDK synth of the stack, with and without the training
+# queues. It needs no AWS credentials and deploys nothing.
+name: Solver
+
+on:
+  pull_request:
+    paths: ['solver/**', 'infra/**', '.github/workflows/solver.yml']
+  push:
+    branches: [main]
+    paths: ['solver/**', 'infra/**', '.github/workflows/solver.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  solver:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install numpy
+      - name: Python tests
+        run: python -m unittest discover -s solver/tests -v
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: CDK synth
+        working-directory: infra
+        run: |
+          npm install --no-audit --no-fund
+          npx tsc -p .
+          npx cdk synth -q
+          npx cdk synth -q -c training=true -c budgetEmail=ci@example.com

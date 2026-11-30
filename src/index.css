@@ -411,6 +411,8 @@ select, .text-input { font-size: 13.5px; padding: 6px 10px; border-radius: 0; bo
 /* Meters are drawn like HP bars. */
 .meter { width: 56px; height: 10px; background: var(--well); box-shadow: inset 0 0 0 2px var(--line); overflow: hidden; padding: 2px; }
 .meter span { display: block; height: 100%; }
+/* The learned solver's chance to win, under the engine's rating (docs/solver-aws.md). */
+.score + .solver { display: block; margin-top: 2px; white-space: nowrap; }
 .meter .best { background: var(--best); }
 .meter .good { background: var(--good); }
 .meter .inaccuracy { background: var(--inacc); }

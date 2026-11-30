@@ -11,6 +11,7 @@ import { Mat } from './Mat';
 import { useBarHeight } from '../useBarHeight';
 import { RotomSays, type Mood } from './Rotom';
 import { PixelIcon } from './PixelIcon';
+import { useSolver } from '../solver/useSolver';
 
 const pct = (p: number) => `${Math.round(100 * p)}%`;
 
@@ -332,7 +333,7 @@ function lineName(plan: { text: string }[]): { name: string; rest: string } {
   return { name: m ? m[1] : key.text, rest: steps.filter(p => p !== key).map(p => p.text).join(' · ') };
 }
 
-interface Row { key: string; name: string; rest: string; accuracy: number | null; label: Label; plan?: { text: string }[]; hl?: Highlight; yours?: boolean }
+interface Row { key: string; name: string; rest: string; accuracy: number | null; label: Label; plan?: { text: string }[]; hl?: Highlight; yours?: boolean; solver?: number }
 
 export function TurnPage({ a, t, review, labelMode, mine, onSaveLabel, onNextUnlabeled, labelOpts }: {
   a: Analysis; t: HalfTurn; review?: TurnReview;
@@ -361,12 +362,15 @@ export function TurnPage({ a, t, review, labelMode, mine, onSaveLabel, onNextUnl
     return () => window.removeEventListener('keydown', h);
   });
 
+  // The learned solver's chance to win for each line (docs/solver-aws.md). Shown beside the engine's rating, never
+  // instead of it; absent unless the site was built with VITE_SOLVER_URL.
+  const solver = useSolver(a, review);
   const rows: Row[] = useMemo(() => {
     if (!review) return [];
-    const alts: Row[] = review.alternatives.map((x, i) => ({ key: `e${i}`, ...lineName(x.plan), accuracy: x.accuracy, label: x.label, plan: x.plan, hl: x.highlight }));
-    const yours: Row = { key: 'you', name: t.move, rest: '', accuracy: review.accuracy, label: review.label, yours: true };
+    const alts: Row[] = review.alternatives.map((x, i) => ({ key: `e${i}`, ...lineName(x.plan), accuracy: x.accuracy, label: x.label, plan: x.plan, hl: x.highlight, solver: solver?.pWin[`e${i}`] }));
+    const yours: Row = { key: 'you', name: t.move, rest: '', accuracy: review.accuracy, label: review.label, yours: true, solver: solver?.pWin.you };
     return [yours, ...alts].sort((p, q) => (q.accuracy ?? -1) - (p.accuracy ?? -1) || (p.yours ? -1 : q.yours ? 1 : 0));
-  }, [review, t.move]);
+  }, [review, t.move, solver]);
 
   const viewing = rows.find(r => r.key === view);
   // An engine line shows on the board at the start of the turn, after the draw, with its targets marked.
@@ -488,6 +492,7 @@ function LineRow({ r, open, onView }: { r: Row; open: boolean; onView: () => voi
             <span className="meter" aria-hidden><span className={r.label.toLowerCase()} style={{ width: `${r.accuracy ?? 0}%` }} /></span>
             <span className="score-label">{r.label}</span>
           </span>
+          {r.solver !== undefined && <span className="muted small solver" title="The learned solver's chance that this line goes on to win (experimental)">Solver: {Math.round(r.solver * 100)}% to win</span>}
         </td>
         <td className="view-cell">
           <button className={`btn small ${open ? 'on' : 'ghost'}`} onClick={onView} aria-expanded={r.yours ? undefined : open}>View</button>
