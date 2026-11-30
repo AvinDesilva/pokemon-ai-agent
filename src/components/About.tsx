@@ -289,8 +289,11 @@ export function AboutPage({ footer, sampleHref }: { footer: ReactNode; sampleHre
         <LookAhead />
         <p>
           Their hand is hidden, so the engine reasons with <b className="term">probability</b>. Take Boss's Orders and other
-          cards that drag a Benched Pokémon into the Active Spot. A deck usually runs about 3. From the cards they haven't
-          shown yet, the engine works out the chance they hold one, like drawing from a bag of cards. A Pokémon on your Bench
+          cards that drag a Benched Pokémon into the Active Spot. Once their Pokémon show which deck they play, the engine
+          knows about how many it runs (from tournament lists; about 3 when it can't tell), and takes away the ones they have
+          already used. From the cards they haven't shown yet, it works out the chance they hold one, like drawing from a bag
+          of cards. None left means none: then your Bench is safe from a gust. A card the log showed them putting in their
+          hand counts as held. Energy works the same way, by the type their attacker still needs. A Pokémon on your Bench
           then counts as at risk by that chance, not as safe and not as certainly lost. Adding up results weighted by their
           chances like this gives an <b className="term">expected value</b>.
         </p>

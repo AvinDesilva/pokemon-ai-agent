@@ -41,6 +41,12 @@ export interface Side {
   bench: Mon[];
   prizesLeft: number;
   handKnown: string[];   // named cards we know are in hand
+  /**
+   * Of handKnown, the cards the other player saw go into this hand: found by a search that reveals them, brought back
+   * from the board or the discard pile, or shown by a revealed hand. The log names the exporter's own draws and Prize
+   * cards too, which the other player never saw; those are the rest of handKnown. Always within handKnown.
+   */
+  handPublic?: string[];
   handUnknown: number;   // cards in hand we can't name
   deck: number;          // approximate
   discard: string[];
@@ -330,7 +336,11 @@ function replayOnce(parsed: ParsedLog, hints: AttachHints): { snaps: Snapshot[];
         }
         break;
       case 'draw':
-        if (me && e.card) { me.handKnown.push(e.card); me.deck--; }
+        if (me && e.card) {
+          me.handKnown.push(e.card); me.deck--;
+          // A card a search finds and reveals ("Search your deck for ..., reveal it"): both players saw it.
+          if (e.sub && /search your deck|reveal/i.test(lastTop?.card ? effectText(lastTop.card, lastTop.attack) : '')) (me.handPublic ??= []).push(e.card);
+        }
         break;
       case 'drawToBench':
         if (me && e.card) {
@@ -553,6 +563,8 @@ function replayOnce(parsed: ParsedLog, hints: AttachHints): { snaps: Snapshot[];
         break;
       case 'discardFrom': {
         const sd = side(e.targetOwner);
+        // "Judge was discarded from Opp's hand." (an attack that discards from the opponent's hand, in this form).
+        if (sd && e.card && /^hand$/i.test(e.target ?? '')) { fromHand(sd, e.card); sd.discard.push(e.card); break; }
         const mon = sd && e.target ? findMon(sd, e.target) : undefined;
         if (sd && e.card) {
           if (mon) {
@@ -564,6 +576,19 @@ function replayOnce(parsed: ParsedLog, hints: AttachHints): { snaps: Snapshot[];
         }
         break;
       }
+      case 'reveal':
+        // The whole hand shown to both players: it is exactly the cards named (the cards drawn after it stay unknown until
+        // the log names them). A count that disagrees with the replay's is a line the replay missed.
+        if (me && named.length) {
+          const size = me.handKnown.length + me.handUnknown;
+          const stale = without(me.handKnown, named);
+          if (size !== named.length || stale.length) {
+            fix(me.name, 'hand', `${me.name} revealed a hand of ${named.length} card${named.length === 1 ? '' : 's'}, but the replay had ${size}${stale.length ? ` (with ${stale.join(', ')}, which it didn't show)` : ''}.`);
+            me.deck -= named.length - size;
+          }
+          me.handKnown = [...named]; me.handUnknown = 0; me.handPublic = [...named];
+        }
+        break;
       case 'shuffleHand':
         if (me) { me.deck += me.handKnown.length + me.handUnknown; me.handKnown = []; me.handUnknown = 0; }
         break;
@@ -630,6 +655,8 @@ function replayOnce(parsed: ParsedLog, hints: AttachHints): { snaps: Snapshot[];
           }
           sd.handKnown.push(...named);
           sd.handUnknown += Math.max(0, (e.count ?? 0) - named.length);
+          // Back from the board, or a card from the discard pile: both players saw it.
+          if (mon || fromDiscard) (sd.handPublic ??= []).push(...named);
           break;
         }
         // A card put into the hand from the discard pile (Night Stretcher) never touches a same-named Pokemon in play,
@@ -638,6 +665,7 @@ function replayOnce(parsed: ParsedLog, hints: AttachHints): { snaps: Snapshot[];
           const i = sd.discard.lastIndexOf(e.card);
           if (i >= 0) sd.discard.splice(i, 1);
           sd.handKnown.push(e.card);
+          (sd.handPublic ??= []).push(e.card);
           break;
         }
         if (sd && e.card) {
@@ -646,7 +674,7 @@ function replayOnce(parsed: ParsedLog, hints: AttachHints): { snaps: Snapshot[];
             sd.discard.push(...mon.energy, ...mon.tools, ...mon.line.slice(0, -1));
             if (sd.active?.uid === mon.uid) sd.active = null; else sd.bench = sd.bench.filter(b => b.uid !== mon.uid);
           }
-          if (/hand/i.test(e.target ?? '')) sd.handKnown.push(e.card);
+          if (/hand/i.test(e.target ?? '')) { sd.handKnown.push(e.card); if (mon) (sd.handPublic ??= []).push(e.card); }
           else if (/prize/i.test(e.target ?? '')) sd.prizesLeft++;
           else sd.discard.push(e.card);
         }
@@ -663,6 +691,8 @@ function replayOnce(parsed: ParsedLog, hints: AttachHints): { snaps: Snapshot[];
     }
     if (!e.sub && e.kind !== 'info') lastTop = e;
     if (e.kind === 'turn') pendingPrizes = {};
+    // A public card that left the hand (played, discarded, shuffled away) is no longer in it.
+    for (const sd of Object.values(s.sides)) if (sd.handPublic?.length) sd.handPublic = keepWithin(sd.handPublic, sd.handKnown);
     for (const sd of Object.values(s.sides)) {
       const v = visibleCounts(sd, s.stadium);
       for (const [c, n] of Object.entries(v)) if (n > (sd.seen[c] ?? 0)) sd.seen[c] = n;
@@ -670,6 +700,15 @@ function replayOnce(parsed: ParsedLog, hints: AttachHints): { snaps: Snapshot[];
     snaps.push(s);
   }
   return { snaps, found };
+}
+
+/** `cards`, keeping no more copies of each than `limit` has (the latest ones). */
+function keepWithin(cards: string[], limit: string[]): string[] {
+  const left: Record<string, number> = {};
+  for (const c of limit) left[c] = (left[c] ?? 0) + 1;
+  const out: string[] = [];
+  for (let i = cards.length - 1; i >= 0; i--) if ((left[cards[i]] ?? 0) > 0) { left[cards[i]]--; out.unshift(cards[i]); }
+  return out;
 }
 
 /** `cards` less one copy of each of `remove`. */

@@ -64,8 +64,20 @@
  *    start at weight 0) in `raw`, with their weighted sum in Terms.added, so tuning.ts can fit them additively with sign
  *    limits and a prior toward 0. The win chart gains an intercept, a went-first flag and a late-game Prize-lead term,
  *    all at 0, which winfit.ts (Stats → "Fit the win chart") fits to saved games' results and checks on later games.
+ * 13: the opponent's card counts (Phase C, decks.ts). Their deck type, named only from the Pokemon they had shown before
+ *    the turn, sets how many gusts and Energy of each type they play (from Limitless lists); what is left is that count
+ *    less the copies visible now, and zero means zero. Without a deck type the old defaults hold (about 3 gusts and 12
+ *    Energy). Cards the log showed them taking into their hand (a search names them; so would a revealed hand) count as
+ *    held: a known Boss's Orders makes their gust certain. Their next attachment is the Energy their attacker's best
+ *    attack lacks, at the odds they hold one (no longer a flat 85%; Dragon Pokemon such as Dragapult ex used to get a
+ *    Colorless Energy), and none once that Energy has run out, which can leave them no Pokemon ready to attack. Claw of
+ *    Darkness chooses its discard among the cards they were known to hold, by how much it weakens their next turn, with a
+ *    note when the user's choice did less (when the log doesn't name the card taken, the user's line gets the best one).
+ *    An Ability that attaches Energy from the hand (Teal Dance) needs an Energy card of its own. In a swapped review (the
+ *    log's exporter is the opponent) only the hand cards the user saw (revealed searches, cards back from play) count,
+ *    and their Prize cards no longer count as shown. A revealed hand is the whole hand.
  */
-export const ENGINE_VERSION = 12;
+export const ENGINE_VERSION = 13;
 import { type ParsedLog, type LogEvent, isUnread } from './parser';
 import { type Snapshot, type Side, type Mon, attachSource, attackText, inferHiddenHand, visibleCounts } from './game';
 import { type DeckEntry, deckSearchEvents } from './prizes';
@@ -75,6 +87,9 @@ import {
   isBasicPokemon, evolvesFrom, basicOf, retreatFor, locked, knowledgeBefore, type PlannedAttack,
 } from './knowledge';
 import { isGust, gustBasicOnly, isSupporter, comebacksTurnedOn, type Comeback, type PrizeState } from './format';
+import {
+  type OppCards, type DeckPrior, oppCards, deckTypeOf, gustChance, energyChance, energyKinds, refreshHand, discardFromHand, wantedEnergy, oddsKey,
+} from './decks';
 import {
   type Stadium, type Disruption, type DamageBoost, abilitiesOn, accelAbility, deckAttach, expectedDeckAttach, moveEnergy, freeRetreat, boostedTypes,
   counterMove, exactCounterKO, abilitySwitch, healItem, handDisruption, attackDiscardsFromHand, energyUnits,
@@ -187,29 +202,25 @@ function choose(n: number, k: number): number {
   return r;
 }
 
-/** Odds the opponent can gust next turn: hypergeometric on their unseen cards. */
-/** hand: cards in their hand that could be a gust (fewer after a hand refresh); the unseen pool doesn't change. */
-export function gustOdds(opp: Side, hand = opp.handUnknown): number {
-  const seen = Object.entries(opp.seen).reduce((n, [c, v]) => n + (isGust(c) ? v : 0), 0);
-  const g = seen >= 4 ? 0 : Math.max(1, 3 - seen); // prior: ~3 gust cards in a 60-card deck
-  const pool = Math.max(1, opp.deck + opp.handUnknown + opp.prizesLeft);
-  const k = Math.min(pool, hand + 1);
-  return 1 - choose(pool - g, k) / choose(pool, k);
+/**
+ * Odds the opponent can gust next turn (decks.ts: their deck type's gusts left, or one known in hand). `deck`: their deck
+ * type as of the turn (null: the old default of about 3).
+ */
+export function gustOdds(opp: Side, deck: DeckPrior | null = null, stadium?: Stadium): number {
+  return gustChance(oppCards(opp, stadium, deck));
 }
 
-/** Odds the opponent holds an Energy card next turn with this many cards in hand (prior: ~12 Energy in a deck). */
-export function energyOdds(opp: Side, hand: number): number {
-  const seen = Object.entries(opp.seen).reduce((n, [c, v]) => n + (/energy$/i.test(c) && !trainer(c) ? v : 0), 0);
-  const e = Math.max(2, 12 - seen);
-  const pool = Math.max(1, opp.deck + opp.handUnknown + opp.prizesLeft);
-  const k = Math.min(pool, hand + 1);
-  return 1 - choose(Math.max(0, pool - e), k) / choose(pool, k);
+/** Odds the opponent holds an Energy card of any kind they could attach next turn. */
+export function energyOdds(opp: Side, deck: DeckPrior | null = null, stadium?: Stadium): number {
+  const o = oppCards(opp, stadium, deck);
+  return energyChance(o, energyKinds(o));
 }
 
 /** myEnergy: the Basic Energy kinds the user plays, for "one more attachment powers it up". */
-/** pAttach: odds the opponent can attach an Energy next turn (lower after a hand refresh). */
+/** pAttach: odds the opponent can attach an Energy next turn (lower after a hand refresh); `opp`, when given, refines it
+ *  to the Energy each attacker of theirs lacks (decks.ts). */
 /** seq: the half-turn under review; a Pokemon whose shield was set on it is safe from attacks on the next one. */
-interface EvalCtx { k: Knowledge; pGust: number; pAttach: number; stadium: Stadium; oppSeen: Record<string, number>; myEnergy: string[]; seq?: number }
+interface EvalCtx { k: Knowledge; pGust: number; pAttach: number; stadium: Stadium; oppSeen: Record<string, number>; myEnergy: string[]; seq?: number; opp?: OppCards }
 
 /**
  * Is `t` safe from attacks ("prevent all damage from attacks done to this Pokémon") on the half-turn `seq`? A shield set on
@@ -237,18 +248,50 @@ function checkup(s: SimSide) {
 const TYPE_NAME: Record<string, string> = { G: 'Grass', R: 'Fire', W: 'Water', L: 'Lightning', P: 'Psychic', F: 'Fighting', D: 'Darkness', M: 'Metal' };
 
 /**
- * The opponent's Pokemon after their next turn's energy: one manual attachment of its own type, plus
- * any energy-acceleration Abilities on their board we understand (e.g. Teal Dance on this Pokemon).
+ * The opponent's Pokemon after their next turn's energy: one manual attachment, plus any energy-acceleration Abilities on
+ * their board we understand (e.g. Teal Dance on this Pokemon). Without `opp`, the attachment is a Basic Energy of its own
+ * type and `p` is undefined (the caller's flat odds apply). With `opp` (their card counts, decks.ts), it is the Energy its
+ * hardest-hitting attack lacks, and `p` the odds they hold one: 0 attachments when they have no Energy left, in which case
+ * only Abilities that take Energy from the discard pile still add any.
  */
-function withAttach(m: Mon, board: Mon[], stadium: Stadium, onBench: boolean): Mon {
-  const t = pokemon(m.name)?.ty?.[0];
-  const extra = [t && TYPE_NAME[t] ? `Basic ${TYPE_NAME[t]} Energy` : 'Colorless Energy'];
+/** `alone`: with Abilities that attach from the hand, the attachment without them (it needs one Energy card fewer). */
+function withAttach(m: Mon, board: Mon[], stadium: Stadium, onBench: boolean, opp?: OppCards): { mon: Mon; p?: number; bare: Mon; alone?: { mon: Mon; p: number } } {
+  const accel: { e: string; fromHand: boolean }[] = [];
   for (const o of board) {
     if (!abilitiesOn(o.name, stadium)) continue;
     const ab = accelAbility(o.name);
-    if (ab && (ab.self ? o.uid === m.uid : accelFits(ab, m, onBench)) && TYPE_NAME[ab.type]) extra.push(`Basic ${TYPE_NAME[ab.type]} Energy`);
+    if (ab && (ab.self ? o.uid === m.uid : accelFits(ab, m, onBench)) && TYPE_NAME[ab.type]) accel.push({ e: `Basic ${TYPE_NAME[ab.type]} Energy`, fromHand: ab.from === 'hand' });
   }
-  return { ...m, energy: [...m.energy, ...extra] };
+  if (!opp) {
+    const t = pokemon(m.name)?.ty?.[0];
+    return { mon: { ...m, energy: [...m.energy, t && TYPE_NAME[t] ? `Basic ${TYPE_NAME[t]} Energy` : 'Colorless Energy', ...accel.map(a => a.e)] }, bare: m };
+  }
+  // With no Energy card to attach, only Abilities that take Energy from the discard pile add any.
+  const fromDiscard = accel.filter(a => !a.fromHand).map(a => a.e);
+  const bare = { ...m, energy: [...m.energy, ...fromDiscard] };
+  const kinds = energyKinds(opp);
+  if (!kinds.length) return { mon: bare, p: 1, bare };
+  // An Ability that attaches from the hand (Teal Dance) needs an Energy card of its own, of a type they may still hold.
+  const fromHand = accel.filter(a => a.fromHand && kinds.includes(a.e)).map(a => a.e);
+  const extra = [...fromDiscard, ...fromHand];
+  const want = wantedEnergy(m.name, m.energy, kinds, boostedTypes(board, stadium), extra);
+  const t = pokemon(m.name)?.ty?.[0];
+  const own = t && TYPE_NAME[t] ? `Basic ${TYPE_NAME[t]} Energy` : '';
+  const pick = want.kinds.includes(own) ? own : want.kinds[0];
+  // The odds they hold every Energy card this takes: the attachment's (one of want.kinds) together with the hand
+  // Abilities' of those kinds, then each other kind the Abilities take, as if independent.
+  let p = energyChance(opp, want.kinds, 1 + fromHand.filter(e => want.kinds.includes(e)).length);
+  const others = countOf(fromHand.filter(e => !want.kinds.includes(e)));
+  for (const [e, n] of Object.entries(others)) p *= energyChance(opp, [e], n);
+  const mon = { ...m, energy: [...m.energy, pick, ...extra] };
+  if (!fromHand.length) return { mon, p, bare };
+  const solo = wantedEnergy(m.name, m.energy, kinds, boostedTypes(board, stadium), fromDiscard);
+  const p1 = energyChance(opp, solo.kinds);
+  // The full variant has every Energy this one has, so it hits at least as hard: this one adds something only when they
+  // are likelier to manage it.
+  if (p1 <= p) return { mon, p, bare };
+  const pick1 = solo.kinds.includes(own) ? own : solo.kinds[0];
+  return { mon, p, bare, alone: { mon: { ...m, energy: [...m.energy, pick1, ...fromDiscard] }, p: p1 } };
 }
 
 /**
@@ -302,12 +345,14 @@ function lossFrom(opp: SimSide, me: SimSide, c: EvalCtx, when: 'now' | 'next' = 
   for (const a0 of mons(opp)) {
     const isActive = opp.active?.uid === a0.uid;
     const act = isActive ? statusOdds(a0) : !opp.active ? 1 : 0.6; // a benched attacker needs a switch or retreat
-    const powered = withAttach(a0, mons(opp), c.stadium, !isActive);
+    const pw = withAttach(a0, mons(opp), c.stadium, !isActive, c.opp);
+    const powered = pw.mon;
+    const pe1 = pw.p ?? c.pAttach;
     for (const t of mons(me)) {
       // A shield set on this turn holds during their next one.
       if (when === 'next' && shielded(t, c.seq === undefined ? undefined : c.seq + 1)) continue;
       const ctx = { ...atkCtx(opp, me, t, oppBoost, myBoost), twice: attacksTwice(a0.name, c.stadium), when };
-      for (const [m, pe] of [[a0, 1], [powered, c.pAttach]] as const) {
+      for (const [m, pe] of [[a0, 1], [powered, pe1], ...(pw.alone ? [[pw.alone.mon, pw.alone.p]] : [])] as [Mon, number][]) {
         for (const o of attackOptions(c.k, m, ctx, me.active?.uid === t.uid, c.pGust)) {
           const l = act * pe * o.reach * koChance(c.k, t, o.atk.damage) * prizeValue(t.name);
           if (l > best.loss) best = { loss: l, by: a0.name, dmg: o.atk.damage, victim: t.name };
@@ -432,13 +477,15 @@ function bestReply(me: SimSide, opp: SimSide, c: EvalCtx): Reply {
   const myBoost = boostedTypes(mons(me), c.stadium);
   for (const a0 of mons(opp)) {
     const act = opp.active?.uid === a0.uid ? statusOdds(a0) : !opp.active ? 1 : 0.6;
-    const powered = withAttach(a0, mons(opp), c.stadium, opp.active?.uid !== a0.uid);
+    const pw = withAttach(a0, mons(opp), c.stadium, opp.active?.uid !== a0.uid, c.opp);
+    const powered = pw.mon;
+    const pe1 = pw.p ?? c.pAttach;
     for (const t of mons(me)) {
       if (shielded(t, c.seq === undefined ? undefined : c.seq + 1)) continue;
       const ctx = { ...atkCtx(opp, me, t, oppBoost, myBoost), twice: attacksTwice(a0.name, c.stadium), when: 'next' as const };
       const onActive = me.active?.uid === t.uid;
       // The reply is one attack on one target, so it gusts at most once: well within the format's limits (format.ts).
-      for (const [m, pe] of [[a0, 1], [powered, c.pAttach]] as const) for (const { atk, reach } of attackOptions(c.k, m, ctx, onActive, c.pGust)) {
+      for (const [m, pe] of [[a0, 1], [powered, pe1], ...(pw.alone ? [[pw.alone.mon, pw.alone.p]] : [])] as [Mon, number][]) for (const { atk, reach } of attackOptions(c.k, m, ctx, onActive, c.pGust)) {
         const q = act * pe * reach * koChance(c.k, t, atk.damage);
         const pv = prizeValue(t.name);
         const wins = pv >= opp.prizesLeft;
@@ -525,7 +572,7 @@ function lookAhead(b: SimBoard, c: EvalCtx, gustNext: number): { reply: number; 
     if (a && r.attacker) {
       a.energy = [...r.attacker.energy];
       if (o.active?.uid !== a.uid) { o.bench = o.bench.filter(x => x.uid !== a.uid); if (o.active) o.bench.push(o.active); o.active = a; }
-    } else if (o.active) o.active = withAttach(o.active, mons(o), c.stadium, false);
+    } else if (o.active) o.active = withAttach(o.active, mons(o), c.stadium, false, c.opp).mon;
     else if (o.bench.length) { // they promote: assume their sturdiest Pokemon
       const i = o.bench.reduce((bi, m, j) => (maxHp(c.k, m) - m.damage > maxHp(c.k, o.bench[bi]) - o.bench[bi].damage ? j : bi), 0);
       [o.active] = o.bench.splice(i, 1);
@@ -1232,19 +1279,58 @@ function unusedDisruption(res: string[], used: string[], oppPrizes: number): str
   return out;
 }
 
-/** Opponent-side odds after the given disruption: a refreshed (random) hand changes their gust and Energy odds; a hand
- *  they choose to keep (Xerosic) doesn't, since they keep their best cards; an attack that discards from their hand
- *  takes the gust if they show one. */
-function oppCtx(base: Omit<EvalCtx, 'pGust' | 'pAttach'>, opp: Side, ds: Disruption[], claw: boolean): EvalCtx {
-  const hand = opp.handUnknown;
-  let gh = hand; let eh = hand;
-  for (const d of ds) {
-    if (!d.random) continue;
-    gh = eh = d.to === 'prizes' ? opp.prizesLeft : d.to;
+/**
+ * Opponent-side odds after the given disruption, from their card counts (decks.ts; `deck`: their deck type as of the
+ * turn). A refreshed (random) hand changes their gust and Energy odds, and the cards they were known to hold go back
+ * among the unknown ones; a hand they choose to keep (Xerosic) doesn't, since they keep their best cards. An attack that
+ * discards from their hand (`claw`) takes `take`: a card they were known to hold, or else one of the cards the log never
+ * named, taken to be the gust if they showed one.
+ */
+function oppCtx(base: Omit<EvalCtx, 'pGust' | 'pAttach' | 'opp'>, opp: Side, ds: Disruption[], claw: boolean, deck: DeckPrior | null = null, take?: string): EvalCtx {
+  let o = oppCards(opp, base.stadium, deck);
+  for (const d of ds) if (d.random) o = refreshHand(o, d.to === 'prizes' ? opp.prizesLeft : d.to);
+  if (claw) o = discardFromHand(o, take);
+  return { ...base, opp: o, pGust: gustChance(o), pAttach: energyChance(o, energyKinds(o)) };
+}
+
+/**
+ * Cards a line's hand-discarding attack (Claw of Darkness) could take that the engine can tell apart: each card they
+ * were known to hold after the line's disruption (a random new hand has none), and undefined for one of the cards the
+ * log never named. `userTookNamed`: the user's own Claw took a card the log had named, though they saw the unnamed ones
+ * too, so on their hand as it was (no refresh first) an unnamed card is no option the engine may credit itself with.
+ */
+function clawTakes(opp: Side, ds: Disruption[], userTookNamed = false): (string | undefined)[] {
+  const fresh = ds.some(d => d.random);
+  const named = fresh ? [] : [...new Set(opp.handKnown)];
+  const unnamed = (fresh || opp.handUnknown > 0) && !(userTookNamed && !fresh);
+  const out = [...(unnamed ? [undefined] : []), ...named];
+  return out.length ? out : [undefined];
+}
+
+/**
+ * The best discard for a hand-discarding line and its score. A discard that leaves their odds as another one already
+ * tried does (a card the engine doesn't count, such as a second copy) would score the same, so it isn't scored again.
+ */
+function bestTake(takes: (string | undefined)[], ctxOf: (take?: string) => EvalCtx, score: (cx: EvalCtx) => ReturnType<typeof evalDeep>) {
+  let pick: { take?: string; cx: EvalCtx; e: ReturnType<typeof evalDeep> } | undefined;
+  const tried = new Set<string>();
+  for (const take of takes) {
+    const cx = ctxOf(take);
+    const key = cx.opp ? oddsKey(cx.opp) : String(take);
+    if (tried.has(key)) continue;
+    tried.add(key);
+    const e = score(cx);
+    if (!pick || e.total > pick.e.total) pick = { take, cx, e };
   }
-  if (claw) gh = 0;
-  const e0 = energyOdds(opp, hand);
-  return { ...base, pGust: gustOdds(opp, gh), pAttach: 0.85 * (e0 > 0 ? energyOdds(opp, eh) / e0 : 1) };
+  return pick!;
+}
+
+/** The line with its hand-discarding attack's choice written in, after the attack. */
+function withTake(c: Candidate, take: string): Candidate {
+  const plan = [...c.plan];
+  const atk = plan.findIndex(p => / uses /.test(p.text));
+  plan.splice(atk >= 0 ? atk + 1 : plan.length, 0, { text: `Discard their ${take} (the log showed it going to their hand)` });
+  return { ...c, plan };
 }
 
 function withDisruption(c: Candidate, d: Disruption, opp: Side, before: number, after: number): Candidate {
@@ -1334,8 +1420,9 @@ function missedKoFloor(a: { koP: number; prizesTaken: number; wins: boolean; onl
 }
 
 /** Could this Pokemon attack next turn, after one more Energy (and the Energy Abilities on its board)? */
-function canAttackNext(k: Knowledge, m: Mon, side: SimSide, stadium: Stadium): boolean {
-  const p = withAttach(m, mons(side), stadium, side.active?.uid !== m.uid);
+function canAttackNext(k: Knowledge, m: Mon, side: SimSide, stadium: Stadium, opp?: OppCards): boolean {
+  const pw = withAttach(m, mons(side), stadium, side.active?.uid !== m.uid, opp);
+  const p = pw.p !== 0 ? pw.mon : pw.alone && pw.alone.p > 0 ? pw.alone.mon : pw.bare;
   const card = pokemon(m.name);
   if (!card) {
     const cost = attackCost(k, m.name);
@@ -1346,8 +1433,8 @@ function canAttackNext(k: Knowledge, m: Mon, side: SimSide, stadium: Stadium): b
 }
 
 /** The opponent's only Pokemon that could attack next turn, if exactly one could. */
-function onlyAttacker(k: Knowledge, opp: SimSide, stadium: Stadium): Mon | undefined {
-  const ready = mons(opp).filter(m => canAttackNext(k, m, opp, stadium));
+function onlyAttacker(k: Knowledge, opp: SimSide, stadium: Stadium, cards?: OppCards): Mon | undefined {
+  const ready = mons(opp).filter(m => canAttackNext(k, m, opp, stadium, cards));
   return ready.length === 1 ? ready[0] : undefined;
 }
 
@@ -1394,12 +1481,47 @@ function comebackNote(who: string, c: Comeback, p: PrizeState): string {
   return `${who} Knock Out turns on their ${c.card}${c.typical ? '' : ' (they have shown one this game)'}: ${c.why(p)}.`;
 }
 
-export function reviewGame(parsed: ParsedLog, snaps: Snapshot[], k0: Knowledge, user: string, opp: string, deck: DeckEntry[] = []): TurnReview[] {
+/**
+ * The opponent's side as the user could know it, at each snapshot. When the log was exported by the opponent
+ * (`oppExported`: a swapped review, as analyze decided it), the log names their draws and Prize cards, which the user never
+ * saw. Then only the hand cards both players saw (Side.handPublic: revealed searches, cards back from the board or the
+ * discard pile, a revealed hand) stay named, the rest of their hand counts as unknown, their Prize cards are no longer
+ * named, and `seen` counts only what was public, most at once so far.
+ */
+function publicView(snaps: Snapshot[], opp: string, oppExported: boolean): (i: number) => Side {
+  const at = (i: number) => snaps[Math.min(i, snaps.length - 1)].sides[opp];
+  if (!oppExported) return at;
+  const pub = (sd: Side): Side => {
+    const hand = sd.handPublic ?? [];
+    return { ...sd, handKnown: [...hand], handPublic: [...hand], handUnknown: sd.handUnknown + sd.handKnown.length - hand.length, prizeCardsSeen: [] };
+  };
+  const seen: Record<string, number>[] = [];
+  let run: Record<string, number> = {};
+  for (const sn of snaps) {
+    const sd = sn.sides[opp];
+    if (sd) {
+      const v = visibleCounts(pub(sd), sn.stadium);
+      if (Object.entries(v).some(([c, n]) => n > (run[c] ?? 0))) {
+        run = { ...run };
+        for (const [c, n] of Object.entries(v)) if (n > (run[c] ?? 0)) run[c] = n;
+      }
+    }
+    seen.push(run);
+  }
+  return i => {
+    const j = Math.min(i, snaps.length - 1);
+    return { ...pub(at(j)), seen: seen[j] };
+  };
+}
+
+/** `oppExported`: the log was exported by `opp` (a swapped review), so their hand as the log names it is private. */
+export function reviewGame(parsed: ParsedLog, snaps: Snapshot[], k0: Knowledge, user: string, opp: string, deck: DeckEntry[] = [], oppExported = false): TurnReview[] {
   const evs = parsed.events;
   const out: TurnReview[] = [];
   const headers = evs.filter(e => e.kind === 'turn');
   const hidden = inferHiddenHand(parsed, snaps, user);
   const searches = deckSearchEvents(parsed, user);
+  const oppView = publicView(snaps, opp, oppExported);
   headers.forEach((h, hi) => {
     if (h.player !== user) return;
     // What the log taught about cards (HP limits) only up to this turn: nothing learned later may judge it.
@@ -1422,9 +1544,15 @@ export function reviewGame(parsed: ParsedLog, snaps: Snapshot[], k0: Knowledge, 
     const tutorFound = new Map<string, string[]>(); // what each search card the user played found (Team Rocket's Petrel)
     let lastTop: LogEvent | undefined;
     let actualClaw = false;
+    let actualTake: string | undefined; // the card the user's hand-discarding attack took (Claw of Darkness)
+    let clawName: string | undefined;
     const tucked: Mon[] = []; // Pokemon whose attack must put them back in the hand (Tuck Tail)
     for (const e of evs.slice(startEvent + 1, endEvent + 1)) {
       if (!e.sub) lastTop = e;
+      if (e.sub && actualClaw && lastTop?.kind === 'attack' && lastTop.player === user) {
+        if (e.kind === 'discard' && e.player === opp && e.cards?.length) actualTake ??= e.cards[0];
+        if (e.kind === 'discardFrom' && e.targetOwner === opp && /^hand$/i.test(e.target ?? '') && e.card) actualTake ??= e.card;
+      }
       if (e.player !== user) continue;
       if (e.sub && e.kind === 'draw' && e.card && lastTop?.kind === 'playTrainer' && lastTop.player === user && lastTop.card && tutor(lastTop.card)) {
         tutorFound.set(lastTop.card, [...(tutorFound.get(lastTop.card) ?? []), e.card]);
@@ -1440,7 +1568,7 @@ export function reviewGame(parsed: ParsedLog, snaps: Snapshot[], k0: Knowledge, 
         if (da.isAttack) (fetched ??= []).push(e.card); else (fetchedEvolve ??= []).push(e.card);
       } else if (e.kind === 'attach' && e.card && (!e.sub || (lastTop?.kind === 'ability' && attachSource(lastTop) !== 'deck'))) used.push(e.card);
       const atkText = e.kind === 'attack' && e.card ? pokemon(e.card)?.at.find(a => a.n === e.attack)?.t : undefined;
-      if (attackDiscardsFromHand(atkText)) actualClaw = true;
+      if (attackDiscardsFromHand(atkText)) { actualClaw = true; clawName = e.attack; }
       const before = snaps[e.idx]?.sides[user]?.active;
       if (before && returnsToHand(atkText) === 'must' && before.name === e.card) tucked.push(before);
       const n = unmodeled(e, evs);
@@ -1479,8 +1607,11 @@ export function reviewGame(parsed: ParsedLog, snaps: Snapshot[], k0: Knowledge, 
     const defaultEnergy = myEnergy[0] ?? 'Colorless Energy';
     // The opponent's next-turn odds come from their hand at the START of this turn, changed only by the disruption the
     // line itself plays: an engine line must not inherit the user's own Judge or Special Red Card.
-    const oppStart = start.sides[opp];
-    const ctxFor = (ds: Disruption[], claw: boolean) => oppCtx({ k, stadium, oppSeen: end.sides[opp].seen, myEnergy, seq: h.seq }, oppStart, ds, claw);
+    const oppStart = oppView(startEvent + 1);
+    // Their deck type, from the Pokemon they had shown by the start of the turn: it sets their card counts (decks.ts).
+    const deckType = deckTypeOf(oppStart.seen);
+    const ctxFor = (ds: Disruption[], claw: boolean, take?: string) =>
+      oppCtx({ k, stadium, oppSeen: oppView(endEvent + 1).seen, myEnergy, seq: h.seq }, oppStart, ds, claw, deckType, take);
     const prevH = headers[hi - 1];
     const koLastTurn = !!prevH && (snaps[prevH.idx]?.sides[opp]?.prizesLeft ?? 0) > oppStart.prizesLeft;
     const gen = { start, user, opp, k, seq: h.seq, ownTurn: h.count ?? 1, canAttack: !first, canSupporter: !first, stadium, fetched, fetchedEvolve, defaultEnergy, myEnergy, prizeCards };
@@ -1546,7 +1677,13 @@ export function reviewGame(parsed: ParsedLog, snaps: Snapshot[], k0: Knowledge, 
     const actualBoard: SimBoard = { me: cloneSide(end.sides[user]), opp: cloneSide(end.sides[opp]), prizesTaken };
     checkup(actualBoard.me); checkup(actualBoard.opp);
     const actualDis = used.map(handDisruption).filter((d): d is Disruption => !!d);
-    const actual = evalDeep(actualBoard, ctxFor(actualDis, actualClaw), gustNext([...end.sides[user].handKnown, ...inferredEnd]));
+    const actualGust = gustNext([...end.sides[user].handKnown, ...inferredEnd]);
+    const userTookNamed = actualTake !== undefined && oppStart.handKnown.includes(actualTake);
+    // A Claw of Darkness whose discard the log doesn't name: the user saw the hand, so their line gets the best discard it
+    // could have been.
+    const actual = actualClaw && actualTake === undefined
+      ? bestTake(clawTakes(oppStart, actualDis), t => ctxFor(actualDis, true, t), x => evalDeep(actualBoard, x, actualGust)).e
+      : evalDeep(actualBoard, ctxFor(actualDis, actualClaw, actualTake), actualGust);
 
     // Shortlist by the one-turn score, then re-rank the shortlist with the look-ahead, trying each disruption card the
     // line could still play on top of it.
@@ -1566,10 +1703,13 @@ export function reviewGame(parsed: ParsedLog, snaps: Snapshot[], k0: Knowledge, 
       const canPlay = (d: Disruption) => left.includes(d.card) && (!isSupporter(d.card)
         || (!first && !c.uses.some(isSupporter) && (!!c.supporterFree || playedSupporters.includes(d.card))));
       for (const d of [null, ...disruptors.filter(canPlay)]) {
-        const cx = ctxFor(d ? [d] : [], !!c.claw);
+        const ds = d ? [d] : [];
         const kept = d ? without(left, [d.card]) : left;
-        const e = evalDeep(c.board, cx, d?.selfShuffle ? gustAfterShuffle(d, kept) : gustNext(kept));
-        const line = d ? withDisruption(c, d, oppStart, ctx0.pGust, cx.pGust) : c;
+        const g = d?.selfShuffle ? gustAfterShuffle(d, kept) : gustNext(kept);
+        // A hand-discarding attack: the discard that weakens their reply most (each card they were known to hold).
+        const { take, cx, e } = bestTake(c.claw ? clawTakes(oppStart, ds, userTookNamed) : [undefined], t => ctxFor(ds, !!c.claw, t), x => evalDeep(c.board, x, g));
+        const withD = d ? withDisruption(c, d, oppStart, ctx0.pGust, cx.pGust) : c;
+        const line = take ? withTake(withD, take) : withD;
         scored.push({ c: line, total: e.total, terms: e.terms, look: lookParts(e.detail), raw: e.raw });
         if (e.total > best.e.total) best = { c: line, e };
       }
@@ -1578,7 +1718,7 @@ export function reviewGame(parsed: ParsedLog, snaps: Snapshot[], k0: Knowledge, 
     let label: Label = labelFor(gap);
     const rank = (l: Label) => ['Best', 'Good', 'Inaccuracy', 'Mistake'].indexOf(l);
     const wins = !!best.c && best.c.board.me.prizesLeft <= 0;
-    const lone = best.c ? onlyAttacker(k, cloneSide(start.sides[opp]), stadium) : undefined;
+    const lone = best.c ? onlyAttacker(k, cloneSide(start.sides[opp]), stadium, ctx0.opp) : undefined;
     const removesLone = !!lone && !!best.c && !mons(best.c.board.opp).some(m => m.uid === lone.uid);
     if (best.c && best.c.koP >= 0.9 && prizesTaken === 0) {
       const floor = missedKoFloor({ koP: best.c.koP, prizesTaken, wins, onlyAttacker: removesLone, gap });
@@ -1616,6 +1756,16 @@ export function reviewGame(parsed: ParsedLog, snaps: Snapshot[], k0: Knowledge, 
     for (const c of unusedDisruption(res, used, start.sides[opp].prizesLeft)) {
       if (shuffledAway.has(c)) continue;
       notes.push(`You had ${c} available. The engine doesn't score hand disruption, so weigh it yourself.`);
+    }
+    // The user's hand-discarding attack (Claw of Darkness): a card they were known to hold whose loss would have weakened
+    // their reply more than the one the user took.
+    if (actualClaw && actualTake !== undefined) {
+      const named = clawTakes(oppStart, actualDis, userTookNamed).filter((t): t is string => !!t && t !== actualTake);
+      const pick = named.length ? bestTake(named, t => ctxFor(actualDis, true, t), x => evalDeep(actualBoard, x, actualGust)) : undefined;
+      const better = pick && pick.e.total - actual.total > LABEL_GAPS.best ? { take: pick.take! } : undefined;
+      if (better) {
+        notes.push(`${clawName ?? 'Your attack'} could have discarded their ${better.take} (the log showed it going to their hand)${actualTake ? ` instead of ${actualTake}` : ''}: it would have weakened their next turn more.`);
+      }
     }
     // Comeback cards a Knock Out turns on for the opponent (notes only, judged on the cards they had shown before this
     // turn). Only where the user's line and the engine's differ: a card both lines turn on doesn't tell them apart.
@@ -1698,5 +1848,5 @@ export function reviewGame(parsed: ParsedLog, snaps: Snapshot[], k0: Knowledge, 
 /** Internals exposed for scenario tests. */
 export const __test = {
   generate, evalDeep, evalBoard, gustOdds, energyOdds, oppCtx, counterVariants, checkup, bestReply, missedKoFloor, onlyAttacker,
-  knownPrizes, neededBy, copiesLeft, prizesAfter,
+  knownPrizes, neededBy, copiesLeft, prizesAfter, withAttach, lossFrom, clawTakes, bestTake, publicView,
 };
