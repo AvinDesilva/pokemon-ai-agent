@@ -36,10 +36,14 @@ export function watchViewports(): () => void {
   const vv = typeof window !== 'undefined' ? window.visualViewport : null;
   if (!vv) return () => {};
   let timer: ReturnType<typeof setTimeout> | undefined;
+  /** Whether this gap has had its one correction. If the gap outlives it, scrolling again would only walk the page
+   * down by the gap each time, so the watcher waits for the viewports to meet before it tries again. */
+  let tried = false;
   const check = () => {
     timer = undefined;
-    if (Math.abs(vv.scale - 1) > 0.01 || typing()) return;
-    if (Math.abs(vv.offsetTop) < 1 && Math.abs(vv.offsetLeft) < 1) return;
+    if (Math.abs(vv.offsetTop) < 1 && Math.abs(vv.offsetLeft) < 1) { tried = false; return; }
+    if (tried || Math.abs(vv.scale - 1) > 0.01 || typing()) return;
+    tried = true;
     window.scrollTo({ top: vv.pageTop, left: vv.pageLeft, behavior: 'auto' });
   };
   const later = () => { clearTimeout(timer); timer = setTimeout(check, 150); };
