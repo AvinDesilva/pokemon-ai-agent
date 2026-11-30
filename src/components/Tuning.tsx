@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { ENGINE_VERSION, LABEL_GAPS, TERM_LABEL, W } from '../engine/policy';
-import { buildDataset, propose, TERM_KEYS, TUNE, type Proposal, type TermKey } from '../engine/tuning';
+import { ADD_TERMS, buildDataset, propose, TERM_KEYS, TUNE, type Proposal, type TermKey } from '../engine/tuning';
 import { isAiLabeler, type GameRecord, type LabelRecord } from '../library';
 import { RotomSays } from './Rotom';
 
@@ -115,6 +115,15 @@ function ProposalView({ p, onOpenTurn, onDownload }: { p: Proposal; onOpenTurn: 
               </tr>
             );
           })}
+          {/* Terms added from Phase B on start at 0 and are fitted additively (points per unit). */}
+          {ADD_TERMS.map(t => (
+            <tr key={t.key}>
+              <th>{t.label} <span className="muted">(new)</span></th>
+              <td>{t.w}</td>
+              <td>{p.fit.added[t.key] ?? 0}</td>
+              <td>–</td>
+            </tr>
+          ))}
           {gaps.map(([name, now, next]) => (
             <tr key={name}><th>{name} up to</th><td>{now}</td><td>{next}</td><td>{(next / now).toFixed(2)}</td></tr>
           ))}

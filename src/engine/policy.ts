@@ -60,8 +60,12 @@
  *    format's rules and card lists (one Supporter a turn, ACE SPEC, gusts). New notes: a Knock Out that turns on their
  *    Unfair Stamp, Special Red Card, Briar or Counter Catcher, where the user's line and the engine's differ; and, with
  *    a saved deck list, a discard of the last copy the user could still get of a card their game needs.
+ * 12: weight fitting (Phase B). No label changes. Each line keeps the unweighted values of ADDED terms (new terms that
+ *    start at weight 0) in `raw`, with their weighted sum in Terms.added, so tuning.ts can fit them additively with sign
+ *    limits and a prior toward 0. The win chart gains an intercept, a went-first flag and a late-game Prize-lead term,
+ *    all at 0, which winfit.ts (Stats → "Fit the win chart") fits to saved games' results and checks on later games.
  */
-export const ENGINE_VERSION = 11;
+export const ENGINE_VERSION = 12;
 import { type ParsedLog, type LogEvent, isUnread } from './parser';
 import { type Snapshot, type Side, type Mon, attachSource, attackText, inferHiddenHand, visibleCounts } from './game';
 import { type DeckEntry, deckSearchEvents } from './prizes';
@@ -80,11 +84,13 @@ import {
 
 export type Label = 'Best' | 'Good' | 'Inaccuracy' | 'Mistake' | 'Unrated';
 
-export interface Terms { prizes: number; win: number; reply: number; followUp: number; exposure: number; readyNext: number; pressure: number; evolution: number; bench: number; energy: number }
+/** added: the terms in ADDED, weighted and summed (0 until one of them is given a weight). */
+export interface Terms { prizes: number; win: number; reply: number; followUp: number; exposure: number; readyNext: number; pressure: number; evolution: number; bench: number; energy: number; added: number }
 export const TERM_LABEL: Record<keyof Terms, string> = {
   prizes: 'Prizes this turn', win: 'Winning now', reply: 'Their next attack', followUp: 'Your next attack',
   exposure: 'Risk after that', readyNext: 'Attackers ready',
   pressure: 'Damage on board', evolution: 'Evolutions', bench: 'Bench', energy: 'Energy that does something',
+  added: 'Newer terms',
 };
 
 export interface PlanStep { text: string }
@@ -99,8 +105,11 @@ export interface LookParts { replyPrizes: number; replyWin: number; followPrizes
 export const lookParts = (d?: { reply: { prizes: number; pWin: number }; follow: { prizes: number; pWin: number } }): LookParts =>
   ({ replyPrizes: d?.reply.prizes ?? 0, replyWin: d?.reply.pWin ?? 0, followPrizes: d?.follow.prizes ?? 0, followWin: d?.follow.pWin ?? 0 });
 
-/** terms and look: the line's score by term (they sum to its score) and its look-ahead parts, so a weight fit can re-score it (tuning.ts). */
-export interface Alternative { plan: PlanStep[]; highlight: Highlight; score: number; accuracy: number; label: Label; terms: Terms; look: LookParts }
+/**
+ * terms and look: the line's score by term (they sum to its score) and its look-ahead parts; raw: the unweighted value of
+ * each ADDED term. A weight fit (tuning.ts) needs all three to re-score the line.
+ */
+export interface Alternative { plan: PlanStep[]; highlight: Highlight; score: number; accuracy: number; label: Label; terms: Terms; look: LookParts; raw: Raw }
 
 export interface TurnReview {
   turn: number;            // the user's own turn number
@@ -117,6 +126,9 @@ export interface TurnReview {
   /** The look-ahead parts behind engineTerms and actualTerms (see LookParts). */
   engineLook: LookParts;
   actualLook: LookParts;
+  /** The ADDED terms' unweighted values behind engineTerms and actualTerms. */
+  engineRaw: Raw;
+  actualRaw: Raw;
   plan: PlanStep[];
   highlight: Highlight;
   reason: string;
@@ -135,6 +147,21 @@ export const READY_MAX = 3;
 
 /** Points per unit for each term of a board's score (the About page shows these). */
 export const W = { prizes: 250, win: 3000, exposure: -120, readyNext: 90, pressure: 80, evolution: 40, bench: 15, energy: 20 };
+
+/**
+ * Terms added from Phase B on (docs/engine-evaluation-roadmap.md, Phases C-E). Each starts at weight 0, so it changes no
+ * score or label until tuning.ts fits it and a person adopts the fitted weight here. A line keeps each term's unweighted
+ * value in `raw`, and Terms.added is their weighted sum.
+ *  - w: points per unit (0 to start).
+ *  - unit: a guess at how many points one unit might be worth: the fit's step size and the scale of its prior.
+ *  - sign: the sign the fitted weight must keep (1: helps the player, -1: hurts, 0: either).
+ */
+export interface AddedTerm { label: string; w: number; unit: number; sign: -1 | 0 | 1 }
+/** The unweighted values of the ADDED terms for one line. */
+export type Raw = Record<string, number>;
+/** Each ADDED term's definition and how to read its value from a line's end-of-turn board. */
+const ADDED_TERMS: (AddedTerm & { key: string; value: (b: SimBoard, c: EvalCtx) => number })[] = [];
+export const ADDED: Record<string, AddedTerm> = Object.fromEntries(ADDED_TERMS.map(({ key, label, w, unit, sign }) => [key, { label, w, unit, sign }]));
 
 /** The most a line can trail the engine's best and still get each label (points of score). */
 export const LABEL_GAPS = { best: 15, good: 60, inaccuracy: 150 };
@@ -342,7 +369,7 @@ function usefulEnergy(m: Mon, stadium: Stadium): number {
   return Math.max(Math.min(m.energy.length, cost), abilityOn(m, stadium) ? 1 : 0);
 }
 
-function evalBoard(b: SimBoard, c: EvalCtx): { total: number; terms: Terms; threat: Threat } {
+function evalBoard(b: SimBoard, c: EvalCtx): { total: number; terms: Terms; raw: Raw; threat: Threat } {
   const my = mons(b.me);
   const threat = expectedLoss(b, c);
   let ready = 0;
@@ -366,10 +393,14 @@ function evalBoard(b: SimBoard, c: EvalCtx): { total: number; terms: Terms; thre
     evolution: W.evolution * my.reduce((n, m) => n + m.line.length - 1, 0),
     bench: W.bench * Math.min(4, b.me.bench.length),
     energy: W.energy * my.reduce((n, m) => n + usefulEnergy(m, c.stadium), 0),
+    added: 0,
   };
   // A line that wins the game is worth the win and its Prize cards; the rest of the board no longer matters.
-  if (terms.win > 0) for (const t of ['exposure', 'readyNext', 'pressure', 'evolution', 'bench', 'energy'] as const) terms[t] = 0;
-  return { total: Object.values(terms).reduce((a, x) => a + x, 0), terms, threat };
+  const won = terms.win > 0;
+  if (won) for (const t of ['exposure', 'readyNext', 'pressure', 'evolution', 'bench', 'energy'] as const) terms[t] = 0;
+  const raw: Raw = {};
+  for (const t of ADDED_TERMS) { raw[t.key] = won ? 0 : t.value(b, c); terms.added += t.w * raw[t.key]; }
+  return { total: Object.values(terms).reduce((a, x) => a + x, 0), terms, raw, threat };
 }
 
 // ---------------------------------------------------------------------------------------------------------
@@ -523,11 +554,11 @@ function lookAhead(b: SimBoard, c: EvalCtx, gustNext: number): { reply: number; 
 }
 
 /** Full score: the one-turn terms, with exposure replaced by the look-ahead. */
-function evalDeep(b: SimBoard, c: EvalCtx, gustNext: number): { total: number; terms: Terms; detail?: LookDetail } {
+function evalDeep(b: SimBoard, c: EvalCtx, gustNext: number): { total: number; terms: Terms; raw: Raw; detail?: LookDetail } {
   const one = evalBoard(b, c);
   const la = lookAhead(b, c, gustNext);
   const terms: Terms = { ...one.terms, reply: la.reply, followUp: la.followUp, exposure: la.exposure };
-  return { total: Object.values(terms).reduce((a, x) => a + x, 0), terms, detail: la.detail };
+  return { total: Object.values(terms).reduce((a, x) => a + x, 0), terms, raw: one.raw, detail: la.detail };
 }
 
 /** claw: the line's attack discards a card from the opponent's hand. supporterFree: the line doesn't rely on the
@@ -1156,6 +1187,7 @@ function reasonFor(best: Terms, actual: Terms, mine?: LookDetail, theirs?: LookD
     case 'evolution': return 'It develops your evolution lines further.';
     case 'bench': return 'It builds a deeper Bench.';
     case 'energy': return 'It gets more Energy into play.';
+    case 'added': return 'It scores better on the newer terms.';
   }
 }
 
@@ -1528,7 +1560,7 @@ export function reviewGame(parsed: ParsedLog, snaps: Snapshot[], k0: Knowledge, 
     const shortlist = cands.map(c => ({ c, one: evalBoard(c.board, ctx0).total })).sort((x, y) => y.one - x.one)
       .filter(x => !keys.has(planKey(x.c)) && !!keys.add(planKey(x.c))).slice(0, LOOK.top);
     let best: { c?: Candidate; e: ReturnType<typeof evalDeep> } = { e: actual };
-    const scored: { c: Candidate; total: number; terms: Terms; look: LookParts }[] = [];
+    const scored: { c: Candidate; total: number; terms: Terms; look: LookParts; raw: Raw }[] = [];
     for (const { c } of shortlist) {
       const left = without(res, c.uses);
       const canPlay = (d: Disruption) => left.includes(d.card) && (!isSupporter(d.card)
@@ -1538,7 +1570,7 @@ export function reviewGame(parsed: ParsedLog, snaps: Snapshot[], k0: Knowledge, 
         const kept = d ? without(left, [d.card]) : left;
         const e = evalDeep(c.board, cx, d?.selfShuffle ? gustAfterShuffle(d, kept) : gustNext(kept));
         const line = d ? withDisruption(c, d, oppStart, ctx0.pGust, cx.pGust) : c;
-        scored.push({ c: line, total: e.total, terms: e.terms, look: lookParts(e.detail) });
+        scored.push({ c: line, total: e.total, terms: e.terms, look: lookParts(e.detail), raw: e.raw });
         if (e.total > best.e.total) best = { c: line, e };
       }
     }
@@ -1643,7 +1675,7 @@ export function reviewGame(parsed: ParsedLog, snaps: Snapshot[], k0: Knowledge, 
       const g = Math.max(0, top - x.total);
       alternatives.push({
         plan: x.c.plan.length ? x.c.plan : [{ text: 'Pass' }], highlight: x.c.hl, score: Math.round(x.total),
-        accuracy: accuracyFor(g), label: labelFor(g), terms: x.terms, look: x.look,
+        accuracy: accuracyFor(g), label: labelFor(g), terms: x.terms, look: x.look, raw: x.raw,
       });
     }
     out.push({
@@ -1651,6 +1683,7 @@ export function reviewGame(parsed: ParsedLog, snaps: Snapshot[], k0: Knowledge, 
       accuracy: unrated ? null : accuracyFor(gap),
       engineScore: Math.round(best.e.total), actualScore: Math.round(actual.total),
       engineTerms: best.e.terms, actualTerms: actual.terms, engineLook: lookParts(best.e.detail), actualLook: lookParts(actual.detail),
+      engineRaw: best.e.raw, actualRaw: actual.raw,
       plan: best.c ? (best.c.plan.length ? best.c.plan : [{ text: 'Pass' }]) : [{ text: 'Your line' }],
       highlight: best.c?.hl ?? {},
       reason: engineBetter ? reasonFor(best.e.terms, actual.terms, actual.detail, best.e.detail)

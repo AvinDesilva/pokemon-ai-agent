@@ -164,3 +164,45 @@ it('matches a stored letter answer to its line, brackets in the line and a note 
   expect(namedLine('candidate B of an earlier copy', lines)).toBe(-1);
   expect(namedLine(undefined, lines)).toBe(-1);
 });
+
+// Phase B: terms added on at weight 0 (policy.ts ADDED) can be fitted, keep their sign, and stay at 0 with no signal.
+const NEW = { key: 'newTerm', label: 'A new term', w: 0, unit: 50, sign: 1 as const };
+/** synth() with one more column per line: an added term's raw value (in units), with true weight vTrue (in units). */
+function synthAdded(n: number, vTrue: number, seed: number): TuneRow[] {
+  const r = rand(seed);
+  const terms = () => [...TERM_KEYS.map((_, k) => (k === BENCH ? 60 * r() : 40 * r())), NEW.unit * 2 * r()];
+  return Array.from({ length: n }, (_, i) => {
+    const played = terms(); const lines = [terms(), terms()];
+    const row: TuneRow = { gameId: `g${i % 40}`, seq: i, turn: i, deck: `d${i % 3}`, labeler: 'me', reference: true, y: 0, weight: 1, engine: 'Best', played, lines };
+    row.engine = ORDINAL[predict(row, { ...CURRENT, v: [0] })];
+    row.y = predict(row, { m: CURRENT.m, v: [vTrue], theta: CURRENT.theta });
+    return row;
+  });
+}
+
+it('fits a term that starts at weight 0 (Phase B)', () => {
+  const rows = synthAdded(600, 2, 21);
+  const p = fit(rows, TUNE.iterations, [NEW]);
+  expect(p.v![0]).toBeGreaterThan(1);
+  const right = (q: typeof p) => rows.filter(r => predict(r, q) === r.y).length;
+  expect(right(p)).toBeGreaterThan(right({ ...CURRENT, v: [0] }));
+});
+
+it('keeps an added term at 0 when its sign is wrong or the labels say nothing about it', () => {
+  // The truth says the term hurts, but it is declared to help: the fit can't push it below 0.
+  const wrongSign = fit(synthAdded(400, -2, 22), TUNE.iterations, [NEW]);
+  expect(wrongSign.v![0]).toBe(0);
+  // No signal: the prior holds it near 0.
+  const none = fit(synthAdded(400, 0, 23), TUNE.iterations, [{ ...NEW, sign: 0 }]);
+  expect(Math.abs(none.v![0])).toBeLessThan(0.3);
+});
+
+it('puts an added term\'s raw value after the W features, in units', () => {
+  const t = { prizes: 0, win: 0, reply: 0, followUp: 0, exposure: 0, readyNext: 0, pressure: 0, evolution: 0, bench: 0, energy: 0, added: 0 };
+  const look = { replyPrizes: 0, replyWin: 0, followPrizes: 0, followWin: 0 };
+  const f = features(t, look, { newTerm: 3 }, [NEW]);
+  expect(f).toHaveLength(K + 1);
+  expect(f[K]).toBe(150);
+  // Reviews carry the raw values (none are registered yet, so they're empty).
+  expect(turns.every(({ r }) => typeof r.engineRaw === 'object' && typeof r.actualRaw === 'object' && r.alternatives.every(x => typeof x.raw === 'object'))).toBe(true);
+});
