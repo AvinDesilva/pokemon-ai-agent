@@ -38,7 +38,8 @@ Self-play needs a forward model that plays whole games: shuffles, draws, every c
 | **Write our own in TypeScript** on top of `src/engine/` (rules, `effects.ts`, the card data) | Same cards and ids as the app; one rules codebase shared by the review and the solver; runs in Node on the Mac's CPU cores | Months of rules work before the first self-play game. Start with the archetypes the pool has the most games of, and only their cards |
 | An open-source simulator (e.g. keeshii/ryuu-play, TypeScript) | Open source | Older formats; would need today's cards |
 
-**Recommendation:** our own TypeScript simulator, grown deck by deck. Don't build on CABT: even a private, local copy
+**Recommendation:** our own TypeScript simulator, grown deck by deck. It has started: `src/sim/` plays Dragapult ex
+against N's Zoroark ex with every card simulated ([docs/simulator.md](simulator.md)). Don't build on CABT: even a private, local copy
 would break its licence now. Stages 0 and 1 pay off on their own while the simulator is built.
 
 ## Stages

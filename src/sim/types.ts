@@ -1,0 +1,101 @@
+// The simulator's state (docs/simulator.md). Plain data only, so a game copies with structuredClone (search needs
+// copies) and serialises to JSON (replays, worker messages). Cards are numbers: `keys[uid]` is the card's TCGdex key.
+
+export type PlayerId = 0 | 1;
+
+export interface Conditions {
+  poisoned?: boolean;
+  burned?: boolean;
+  asleep?: boolean;
+  confused?: boolean;
+  /** The game turn it was Paralyzed on; it recovers at the Checkup after its owner's next turn. */
+  paralyzed?: number;
+}
+
+/** A Pokémon in play: its cards (the Basic first, the top card last) and what is attached. */
+export interface Mon {
+  stack: number[];
+  energy: number[];
+  tool: number | null;
+  /** Damage in HP (10 per damage counter). */
+  dmg: number;
+  cond: Conditions;
+  /** Game turn it came into play, and the turn it last evolved (no evolving it again that turn). */
+  playedTurn: number;
+  evolvedTurn: number;
+  /** "During your next turn, this Pokémon can't use attacks": the game turn that holds. */
+  noAttackTurn?: number;
+  /** "During your opponent's next turn, the Defending Pokémon can't retreat." */
+  noRetreatTurn?: number;
+  /** "Prevent all damage from and effects of attacks done to this Pokémon" during this game turn. */
+  shieldTurn?: number;
+}
+
+export interface Player {
+  /** Index 0 is the top of the deck. */
+  deck: number[];
+  hand: number[];
+  discard: number[];
+  prizes: number[];
+  active: Mon | null;
+  bench: Mon[];
+  /** Game turn one of this player's Pokémon was last Knocked Out on (-1 if never). */
+  koTurn: number;
+  mulligans: number;
+}
+
+export interface Option {
+  /** What a person would read: "Attach Basic Darkness Energy to N's Zorua (Bench 2)". */
+  label: string;
+  /** Machine-readable payload for the continuation. */
+  v: number[];
+}
+
+/** A continuation: which handler runs next and the data it needs. Data, not a closure, so the state stays copyable. */
+export interface Cont { fn: string; d?: unknown }
+
+/** A decision a player must make now. Pick between min and max distinct option indices. */
+export interface Choice {
+  player: PlayerId;
+  kind: string;
+  prompt: string;
+  options: Option[];
+  min: number;
+  max: number;
+  cont: Cont;
+}
+
+export interface TurnFlags {
+  energyAttached: boolean;
+  supporterPlayed: boolean;
+  retreated: boolean;
+  stadiumPlayed: boolean;
+  /** Abilities used this turn: "uid:Ability" for once-per-Pokémon ones, "p0:Name" for once-per-player ones. */
+  used: string[];
+  /** Black Belt's Training: extra damage to the opponent's Active Pokémon ex this turn. */
+  exBoost: number;
+}
+
+export interface GameState {
+  keys: string[];
+  p: [Player, Player];
+  /** Game turn, 1 = the first player's first turn; 0 during setup. */
+  turn: number;
+  cur: PlayerId;
+  first: PlayerId;
+  phase: 'setup' | 'main' | 'between' | 'over';
+  stadium: { uid: number; owner: PlayerId } | null;
+  rng: number;
+  flags: TurnFlags;
+  /** The game turn each player can't play Items in (Itchy Pollen), else -1. */
+  itemLock: [number, number];
+  pending: Choice | null;
+  stack: Cont[];
+  /** 1 if player 0 won, 0 if player 1 won, 0.5 for a draw; null while the game goes on. */
+  result: number | null;
+  /** Why the game ended. */
+  reason?: string;
+  /** Turn limit: past it the game is a draw (a guard against agents that never attack). */
+  maxTurns: number;
+  log?: string[];
+}
