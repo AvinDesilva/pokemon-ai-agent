@@ -12,6 +12,9 @@
 //   P(label is Best or better) = σ((θ_Best − z) / S), P(Good or better) = σ((θ_Good − z) / S), ...
 // A labeler who named one of the candidate lines as better (an AI model's letter answers) adds a pairwise term:
 //   P(that line beats the played one) = σ((m·terms_line − m·terms_played) / S).
+// Added terms (policy.ts ADDED, from Phase B on) are fitted alongside, but additively: each has a weight a (points per
+// unit of its raw value) that starts at today's (0 for a new term), is pulled back toward it by the same prior, keeps the
+// sign the term declares, and stays within maxFactor of its declared unit. So the score above is m·terms + a·raw.
 //
 // Guarding the fit (labels can come from other players and from AI models, and a fit is only as good as its labels):
 // - Trust root: the user's own labels (the reference labeler). Anyone else's labels count only once they have labeled
@@ -28,7 +31,7 @@
 //   by a person; there is no way to load a proposal into the app, so a crafted proposal file has nowhere to go.
 // - Bounded work: rows, games and iterations are capped, so a huge import can't hang the page.
 import { analyzeSaved, deckReadiness, logHealth } from './health';
-import { LABEL_GAPS, labelFor, LOOK, W, type LookParts, type TurnReview, type Terms } from './policy';
+import { ADDED, LABEL_GAPS, labelFor, LOOK, W, type AddedTerm, type LookParts, type Raw, type TurnReview, type Terms } from './policy';
 import { ORDINAL, ordinalAgreement, raterPairs } from './agreement';
 import { planText } from './aiLabels';
 import { isAiLabeler, type GameRecord, type LabelRecord } from '../library';
@@ -36,6 +39,11 @@ import { isAiLabeler, type GameRecord, type LabelRecord } from '../library';
 /** The weights the fit can change: W's entries, one multiplier each. */
 export const TERM_KEYS = ['prizes', 'win', 'exposure', 'readyNext', 'pressure', 'evolution', 'bench', 'energy'] as const satisfies readonly (keyof typeof W)[];
 export type TermKey = (typeof TERM_KEYS)[number];
+
+/** A term fitted additively (policy.ts ADDED): its key and definition. */
+export type AddedSpec = AddedTerm & { key: string };
+/** The terms the fit adds on by default: every entry of policy.ts ADDED. */
+export const ADD_TERMS: AddedSpec[] = Object.entries(ADDED).map(([key, t]) => ({ key, ...t }));
 
 export const TUNE = {
   /** Logistic scale, in points of score: how sharply a label's odds change around a threshold. */
@@ -65,6 +73,7 @@ export interface TuneRow {
   weight: number;
   /** The engine's label for the turn today. */
   engine: (typeof ORDINAL)[number];
+  /** Each line's features: one per TERM_KEYS entry, then one per added term (features()). */
   played: number[];
   /** The engine's lines: its best, then its alternatives. */
   lines: number[][];
@@ -92,17 +101,22 @@ export interface Dataset {
  * A line's score split by the W entry it comes from, in points (the parts sum to its score). Prizes and Winning take
  * their look-ahead parts: reply = -(W.prizes·replyPrizes + W.win·replyWin), followUp = LOOK.follow·(W.prizes·
  * followPrizes + W.win·followWin). Exposure is already all W.exposure.
+ * Then one feature per added term: its raw value times its unit, so the fit's parameter for it is its weight in units
+ * (a = unit · v). With today's weights the features still sum to the line's score.
  */
-export function features(t: Terms, look: LookParts): number[] {
-  return TERM_KEYS.map(k => {
-    if (k === 'prizes') return t.prizes - W.prizes * look.replyPrizes + LOOK.follow * W.prizes * look.followPrizes;
-    if (k === 'win') return t.win - W.win * look.replyWin + LOOK.follow * W.win * look.followWin;
-    return t[k] ?? 0;
-  });
+export function features(t: Terms, look: LookParts, raw: Raw = {}, added: AddedSpec[] = ADD_TERMS): number[] {
+  return [
+    ...TERM_KEYS.map(k => {
+      if (k === 'prizes') return t.prizes - W.prizes * look.replyPrizes + LOOK.follow * W.prizes * look.followPrizes;
+      if (k === 'win') return t.win - W.win * look.replyWin + LOOK.follow * W.win * look.followWin;
+      return t[k] ?? 0;
+    }),
+    ...added.map(a => a.unit * (raw[a.key] ?? 0)),
+  ];
 }
 /** The sum of a line's terms: its score. */
 export const scoreOf = (t: Terms) => (Object.values(t) as number[]).reduce((a, x) => a + x, 0);
-const dot = (m: number[], t: number[]) => t.reduce((a, x, i) => a + m[i] * x, 0);
+const dot = (m: number[], t: number[]) => m.reduce((a, x, i) => a + x * (t[i] ?? 0), 0);
 const countUp = (o: Record<string, number>, k: string, n = 1) => { o[k] = (o[k] ?? 0) + n; };
 
 /** FNV-1a of a string, for deterministic folds and the dataset fingerprint. */
@@ -166,12 +180,12 @@ export function buildDataset(games: GameRecord[], labels: LabelRecord[], referen
     if (r.label === 'Unrated') { countUp(excluded, 'turns the engine leaves Unrated'); continue; }
     // A label a rule set (a missed Knock Out's floor, the cap on turns it can't simulate) isn't the weights' doing.
     if (labelFor(Math.max(0, scoreOf(r.engineTerms) - scoreOf(r.actualTerms))) !== r.label) { countUp(excluded, 'turns a rule labeled, not the weights'); continue; }
-    const lines = [features(r.engineTerms, r.engineLook), ...r.alternatives.map(x => features(x.terms, x.look))];
+    const lines = [features(r.engineTerms, r.engineLook, r.engineRaw), ...r.alternatives.map(x => features(x.terms, x.look, x.raw))];
     const alt = namedLine(l.betterLine, r.alternatives.map(planText));
     rows.push({
       gameId: g.id, seq: l.seq, turn: l.turn, deck: g.userDeck || '–', labeler: l.labeler, reference: who.kind === 'reference',
       y: ORDINAL.indexOf(l.label as (typeof ORDINAL)[number]), weight: TUNE.confidence[l.confidence - 1] * who.weight,
-      engine: r.label as (typeof ORDINAL)[number], played: features(r.actualTerms, r.actualLook), lines, prefer: alt >= 0 ? alt + 1 : undefined,
+      engine: r.label as (typeof ORDINAL)[number], played: features(r.actualTerms, r.actualLook, r.actualRaw), lines, prefer: alt >= 0 ? alt + 1 : undefined,
     });
   }
 
@@ -225,13 +239,28 @@ export function namedLine(betterLine: string | undefined, lines: string[]): numb
   return best;
 }
 
-/** Fitted parameters: a multiplier per term, and the three label thresholds (points of gap). */
-export interface Params { m: number[]; theta: [number, number, number] }
-export const CURRENT: Params = { m: TERM_KEYS.map(() => 1), theta: [LABEL_GAPS.best, LABEL_GAPS.good, LABEL_GAPS.inaccuracy] };
+/**
+ * Fitted parameters: a multiplier per term, the added terms' weights in units (a = unit · v; absent: today's), and the
+ * three label thresholds (points of gap).
+ */
+export interface Params { m: number[]; v?: number[]; theta: [number, number, number] }
+/** Today's added weights, in units. */
+const vNow = (added: AddedSpec[]) => added.map(a => a.w / a.unit);
+/** Today's parameters: every multiplier 1, the added terms at their weights, today's label gaps. */
+export const currentParams = (added: AddedSpec[] = ADD_TERMS): Params =>
+  ({ m: TERM_KEYS.map(() => 1), v: vNow(added), theta: [LABEL_GAPS.best, LABEL_GAPS.good, LABEL_GAPS.inaccuracy] });
+export const CURRENT: Params = currentParams();
+/** The range an added term's weight (in units) may take: its sign, at most maxFactor units. */
+export function addedBounds(a: AddedSpec): [number, number] {
+  const f = TUNE.maxFactor;
+  return a.sign > 0 ? [0, f] : a.sign < 0 ? [-f, 0] : [-f, f];
+}
+/** All the score weights as one vector: the multipliers, then the added terms' weights in units. */
+const weightsOf = (p: Params) => [...p.m, ...(p.v ?? vNow(ADD_TERMS))];
 
 const sig = (x: number) => 1 / (1 + Math.exp(-x));
 
-/** The gap under these multipliers, and the line it comes from (-1: the played line is best). */
+/** The gap under these weights (multipliers then added weights), and the line it comes from (-1: the played line is best). */
 function gapOf(row: TuneRow, m: number[]): { z: number; best: number } {
   const a = dot(m, row.played);
   let best = -1; let top = a;
@@ -242,56 +271,66 @@ function gapOf(row: TuneRow, m: number[]): { z: number; best: number } {
 /** The label (0 Best .. 3 Mistake) a gap gets: the same rule as policy.ts labelFor, with these thresholds. */
 export const labelAt = (z: number, theta: readonly number[]) => (z <= theta[0] ? 0 : z <= theta[1] ? 1 : z <= theta[2] ? 2 : 3);
 
-/** Fits multipliers and thresholds to the rows: deterministic gradient ascent (Adam) on the penalised likelihood. */
-export function fit(rows: TuneRow[], iterations = TUNE.iterations): Params {
-  const K = TERM_KEYS.length; const S = TUNE.scale;
+/**
+ * Fits multipliers, added weights and thresholds to the rows: deterministic gradient ascent (Adam) on the penalised
+ * likelihood. `added` names the rows' added-term columns (after the TERM_KEYS ones).
+ */
+export function fit(rows: TuneRow[], iterations = TUNE.iterations, added: AddedSpec[] = ADD_TERMS): Params {
+  const K = TERM_KEYS.length; const A = added.length; const S = TUNE.scale;
   const u = new Array(K).fill(0); // log multipliers
+  const v0 = vNow(added); const v = [...v0]; // added weights, in units
+  const box = added.map(addedBounds);
   const th = [...CURRENT.theta];
-  const P = K + 3;
+  const N = K + A; const P = N + 3;
   const mom = new Array(P).fill(0); const vel = new Array(P).fill(0);
   const lr = 0.03; const b1 = 0.9; const b2 = 0.999; const lim = Math.log(TUNE.maxFactor);
   const wsum = rows.reduce((a, r) => a + r.weight, 0) || 1;
   for (let it = 1; it <= iterations; it++) {
     const m = u.map(Math.exp);
+    const wts = [...m, ...v];
+    // d(score)/d(parameter) per unit of feature: m_k for a log multiplier, 1 for an added weight.
+    const dw = [...m, ...v.map(() => 1)];
     const g = new Array(P).fill(0);
     for (const r of rows) {
       if (!r.weight) continue;
-      const { z, best } = gapOf(r, m);
+      const { z, best } = gapOf(r, wts);
       // Ordinal term.
       const F = (k: number) => (k < 0 ? 0 : k > 2 ? 1 : sig((th[k] - z) / S));
       const f = (k: number) => { const x = F(k); return k < 0 || k > 2 ? 0 : x * (1 - x); };
       const p = Math.max(1e-9, F(r.y) - F(r.y - 1));
       const dz = (-f(r.y) + f(r.y - 1)) / (S * p);
-      if (r.y <= 2) g[K + r.y] += r.weight * f(r.y) / (S * p);
-      if (r.y >= 1) g[K + r.y - 1] -= r.weight * f(r.y - 1) / (S * p);
-      if (best >= 0 && z > 0) for (let k = 0; k < K; k++) g[k] += r.weight * dz * m[k] * (r.lines[best][k] - r.played[k]);
+      if (r.y <= 2) g[N + r.y] += r.weight * f(r.y) / (S * p);
+      if (r.y >= 1) g[N + r.y - 1] -= r.weight * f(r.y - 1) / (S * p);
+      if (best >= 0 && z > 0) for (let k = 0; k < N; k++) g[k] += r.weight * dz * dw[k] * ((r.lines[best][k] ?? 0) - (r.played[k] ?? 0));
       // Pairwise term: the named line beats the played one.
       if (r.prefer !== undefined) {
         const t = r.lines[r.prefer];
-        const d = dot(m, t) - dot(m, r.played);
+        const d = dot(wts, t) - dot(wts, r.played);
         const s = (1 - sig(d / S)) / S;
-        for (let k = 0; k < K; k++) g[k] += r.weight * s * m[k] * (t[k] - r.played[k]);
+        for (let k = 0; k < N; k++) g[k] += r.weight * s * dw[k] * ((t[k] ?? 0) - (r.played[k] ?? 0));
       }
     }
     // Scale the data term to a mean, then the prior toward today's weights (in rows' worth of evidence).
     for (let k = 0; k < P; k++) g[k] /= wsum;
     for (let k = 0; k < K; k++) g[k] -= (TUNE.prior / wsum) * u[k];
-    for (let k = 0; k < 3; k++) g[K + k] -= (TUNE.prior / wsum) * ((th[k] - CURRENT.theta[k]) / 50) / 50;
+    for (let j = 0; j < A; j++) g[K + j] -= (TUNE.prior / wsum) * (v[j] - v0[j]);
+    for (let k = 0; k < 3; k++) g[N + k] -= (TUNE.prior / wsum) * ((th[k] - CURRENT.theta[k]) / 50) / 50;
     // Adam step; thresholds move in points, so they get a larger step.
     for (let k = 0; k < P; k++) {
       mom[k] = b1 * mom[k] + (1 - b1) * g[k];
       vel[k] = b2 * vel[k] + (1 - b2) * g[k] * g[k];
       const step = (lr * (mom[k] / (1 - b1 ** it))) / (Math.sqrt(vel[k] / (1 - b2 ** it)) + 1e-8);
       if (k < K) u[k] = Math.max(-lim, Math.min(lim, u[k] + step));
-      else th[k - K] += step * 10;
+      else if (k < N) { const [lo, hi] = box[k - K]; v[k - K] = Math.max(lo, Math.min(hi, v[k - K] + step)); }
+      else th[k - N] += step * 10;
     }
     // Thresholds stay ordered and non-negative.
     th[0] = Math.max(0, th[0]); th[1] = Math.max(th[0] + 5, th[1]); th[2] = Math.max(th[1] + 5, th[2]);
   }
-  return { m: u.map(Math.exp), theta: [th[0], th[1], th[2]] };
+  return { m: u.map(Math.exp), v, theta: [th[0], th[1], th[2]] };
 }
 
-export const predict = (row: TuneRow, p: Params) => labelAt(gapOf(row, p.m).z, p.theta);
+export const predict = (row: TuneRow, p: Params) => labelAt(gapOf(row, weightsOf(p)).z, p.theta);
 
 export interface Score { n: number; exact: number | null; withinOne: number | null; kappa: number | null }
 const score = (rows: TuneRow[], pred: (r: TuneRow) => number): Score =>
@@ -306,6 +345,8 @@ export interface Proposal {
     multipliers: Record<TermKey, number>;
     /** Proposed W: today's W times the multipliers (the look-ahead's Prize and win parts follow W.prizes and W.win). */
     W: Record<keyof typeof W, number>;
+    /** Proposed weights of the added terms (policy.ts ADDED), in points per unit of each term's raw value. */
+    added: Record<string, number>;
     labelGaps: { best: number; good: number; inaccuracy: number };
   };
   validation: {
@@ -360,6 +401,7 @@ export function propose(ds: Dataset, reference: string, engineVersion: number, n
 
   const mult = Object.fromEntries(TERM_KEYS.map((k, i) => [k, round(full.m[i], 3)])) as Record<TermKey, number>;
   const newW = Object.fromEntries(TERM_KEYS.map(k => [k, round(W[k] * mult[k], 1)])) as Record<keyof typeof W, number>;
+  const newAdded = Object.fromEntries(ADD_TERMS.map((a, j) => [a.key, round(a.unit * (full.v?.[j] ?? 0), 1)]));
   const changes = rows.map(r => ({ r, to: predict(r, full) })).filter(x => ORDINAL[x.to] !== x.r.engine)
     .sort((a, b) => +b.r.reference - +a.r.reference)
     .filter((x, i, xs) => xs.findIndex(y => y.r.gameId === x.r.gameId && y.r.seq === x.r.seq) === i)
@@ -374,7 +416,7 @@ export function propose(ds: Dataset, reference: string, engineVersion: number, n
     },
     labelers: ds.labelers,
     fit: {
-      multipliers: mult, W: newW,
+      multipliers: mult, W: newW, added: newAdded,
       labelGaps: { best: round(full.theta[0], 1), good: round(full.theta[1], 1), inaccuracy: round(full.theta[2], 1) },
     },
     validation: { current, fitted, decks, reproduces },

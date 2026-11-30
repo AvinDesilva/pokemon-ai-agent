@@ -1,6 +1,7 @@
 // Per-game summary: who was likely to win over the game, how lucky the user got, and the turns that mattered most.
-// The win estimate is a hand-set logistic, NOT calibrated: its weights are placeholders until enough saved games exist
-// to fit them (the same data Phase 5 uses). Luck covers only what a log shows (the opponent's draws are hidden).
+// The win estimate is a hand-set logistic. winfit.ts fits its weights to saved games' results and checks the fit on later
+// games; the result is a proposal adopted here by hand, as with tuning.ts. Luck covers only what a log shows (the
+// opponent's draws are hidden).
 import type { Analysis } from './analyze';
 import type { Side, Snapshot } from './game';
 import { allMons, isSupporter } from './game';
@@ -10,8 +11,13 @@ import type { TurnReview } from './policy';
 
 // ---------- Win estimate ----------
 
-/** Weights of the uncalibrated win estimate (log-odds per unit). */
-export const WIN_WEIGHTS = { prizeLead: 0.55, activeReady: 0.35, energyLead: 0.05, nextToAct: 0.1 };
+/**
+ * Weights of the win estimate (log-odds per unit of each feature in winFeatures). intercept, wentFirst and phase were
+ * added in Phase B (docs/engine-evaluation-roadmap.md) at 0, so today's estimate is unchanged until a fit is adopted.
+ */
+export const WIN_WEIGHTS = { intercept: 0, prizeLead: 0.55, activeReady: 0.35, energyLead: 0.05, nextToAct: 0.1, wentFirst: 0, phase: 0 };
+export type WinKey = keyof typeof WIN_WEIGHTS;
+export const WIN_KEYS = Object.keys(WIN_WEIGHTS) as WinKey[];
 
 export interface WinPoint {
   /** Snapshot index this point reads (a.snaps[i]). */
@@ -38,40 +44,76 @@ function activeReady(s: Side): boolean {
   return card.at.some(x => canPay(x.c, a.energy));
 }
 
-/** Chance the user wins from this board, with `next` about to take a turn. */
-export function winChance(snap: Snapshot, user: string, opp: string, next?: string): number {
-  if (snap.winner) return snap.winner === user ? 1 : 0;
+/**
+ * The win estimate's inputs from this board, from the user's side: `next` is about to take a turn, `first` took the
+ * game's first turn (unknown: 0). Null when the game is over or a side is missing. Only this board is read, so a point
+ * never uses a later part of the log.
+ */
+export function winFeatures(snap: Snapshot, user: string, opp: string, next?: string, first?: string): Record<WinKey, number> | null {
+  if (snap.winner) return null;
   const u = snap.sides[user]; const o = snap.sides[opp];
-  if (!u || !o) return 0.5;
-  const w = WIN_WEIGHTS;
-  const lead = Math.max(-8, Math.min(8, energyIn(u) - energyIn(o)));
-  const logit = w.prizeLead * (o.prizesLeft - u.prizesLeft)
-    + w.activeReady * (+activeReady(u) - +activeReady(o))
-    + w.energyLead * lead
-    + (next ? w.nextToAct * (next === user ? 1 : -1) : 0);
-  return 1 / (1 + Math.exp(-logit));
+  if (!u || !o) return null;
+  const prizeLead = o.prizesLeft - u.prizesLeft;
+  return {
+    intercept: 1,
+    prizeLead,
+    activeReady: +activeReady(u) - +activeReady(o),
+    energyLead: Math.max(-8, Math.min(8, energyIn(u) - energyIn(o))),
+    nextToAct: next ? (next === user ? 1 : -1) : 0,
+    wentFirst: first ? (first === user ? 1 : -1) : 0,
+    // A Prize lead counts for more the closer the game is to its end: lead / the fewest Prize cards either side has left.
+    phase: prizeLead / Math.max(1, Math.min(u.prizesLeft, o.prizesLeft)),
+  };
+}
+
+/** The win estimate's log-odds for some features under some weights. */
+export const winLogit = (f: Record<WinKey, number>, w: Record<WinKey, number> = WIN_WEIGHTS) =>
+  WIN_KEYS.reduce((a, k) => a + w[k] * f[k], 0);
+
+/** Chance the user wins from this board, with `next` about to take a turn and `first` having gone first. */
+export function winChance(snap: Snapshot, user: string, opp: string, next?: string, first?: string): number {
+  if (snap.winner) return snap.winner === user ? 1 : 0;
+  const f = winFeatures(snap, user, opp, next, first);
+  return f ? 1 / (1 + Math.exp(-winLogit(f))) : 0.5;
+}
+
+/** A board the win curve reads: the snapshot index, the half-turn that just ended, and who moves next. */
+interface CurveBoard { snap: number; seq: number; next?: string; player?: string; turn?: number }
+
+/** One board after setup, one at the end of each half-turn (after Pokemon Checkup), the last being the final result. */
+function curveBoards(a: Analysis): { first?: string; boards: CurveBoard[] } {
+  const heads = a.parsed.events.filter(e => e.kind === 'turn');
+  if (!heads.length) return { boards: [] };
+  const boards: CurveBoard[] = [{ snap: heads[0].idx, seq: 0, next: heads[0].player }]; // snaps[i] is the board before event i
+  heads.forEach((h, i) => {
+    const nextH = heads[i + 1];
+    boards.push({ snap: nextH ? nextH.idx : a.snaps.length - 1, seq: h.seq, next: nextH?.player, player: h.player, turn: h.count });
+  });
+  return { first: a.firstPlayer ?? heads[0].player, boards };
 }
 
 /** One point after setup, one at the end of each half-turn (after Pokemon Checkup), and the final result. */
 export function winCurve(a: Analysis): WinPoint[] {
   return withCardIds(a.parsed.cardIds, () => {
-    const evs = a.parsed.events;
-    const heads = evs.filter(e => e.kind === 'turn');
-    const pts: WinPoint[] = [];
-    const point = (snap: number, seq: number, next?: string, player?: string, turn?: number) => {
+    const { first, boards } = curveBoards(a);
+    return boards.map(({ snap, seq, next, player, turn }) => {
       const s = a.snaps[snap];
-      pts.push({
-        snap, seq, player, turn, p: winChance(s, a.user, a.opponent, next),
+      return {
+        snap, seq, player, turn, p: winChance(s, a.user, a.opponent, next, first),
         userPrizes: s.sides[a.user]?.prizesLeft ?? 6, oppPrizes: s.sides[a.opponent]?.prizesLeft ?? 6,
-      });
-    };
-    if (!heads.length) return pts;
-    point(heads[0].idx, 0, heads[0].player); // snaps[i] is the board before event i
-    heads.forEach((h, i) => {
-      const nextH = heads[i + 1];
-      point(nextH ? nextH.idx : a.snaps.length - 1, h.seq, nextH?.player, h.player, h.count);
+      };
     });
-    return pts;
+  });
+}
+
+/** The win estimate's inputs at every board of the curve where the game isn't over yet (what winfit.ts fits). */
+export function winCurveFeatures(a: Analysis): { seq: number; f: Record<WinKey, number> }[] {
+  return withCardIds(a.parsed.cardIds, () => {
+    const { first, boards } = curveBoards(a);
+    return boards.flatMap(({ snap, seq, next }) => {
+      const f = winFeatures(a.snaps[snap], a.user, a.opponent, next, first);
+      return f ? [{ seq, f }] : [];
+    });
   });
 }
 

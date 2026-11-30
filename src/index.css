@@ -715,3 +715,13 @@ a { padding-block: 13px; }
 .glossary div { padding: 10px 0; border-bottom: 2px solid var(--line); }
 .glossary dt { color: var(--cyan); }
 .glossary dd { margin: 2px 0 0; font-size: 13.5px; }
+/* Win-chart fit: reliability plot (today's curve vs the fit; colors checked against the chart surface). */
+.reliability .diag { stroke: var(--line); stroke-width: 2; stroke-dasharray: 6 4; }
+.reliability .today { fill: none; stroke: #6281f9; stroke-width: 2; }
+.reliability .fitted { fill: #e0782c; stroke: var(--surface); stroke-width: 2; }
+.reliability .fitted-line { fill: none; stroke: #e0782c; stroke-width: 2; }
+.reliability .today-line { fill: none; stroke: #6281f9; stroke-width: 2; stroke-dasharray: 4 3; }
+.legend { display: flex; gap: 16px; flex-wrap: wrap; font-size: 13.5px; color: var(--muted); margin-top: 6px; }
+.legend .key { display: inline-block; width: 12px; height: 12px; margin-right: 6px; vertical-align: -1px; }
+.legend .key.today { border: 2px solid #6281f9; }
+.legend .key.fitted { background: #e0782c; border-radius: 50%; }

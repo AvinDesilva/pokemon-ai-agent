@@ -180,6 +180,13 @@ function GapScale() {
 }
 
 /** Diagram 6: the S-shaped curve that turns a lead into a chance of winning. */
+/** The win chart's newer inputs that have a weight, for the About text (empty while they're all 0). */
+const lateTerms = [
+  WIN_WEIGHTS.intercept ? `starting lean ${WIN_WEIGHTS.intercept}` : '',
+  WIN_WEIGHTS.wentFirst ? `went first ×${WIN_WEIGHTS.wentFirst}` : '',
+  WIN_WEIGHTS.phase ? `late Prize lead ×${WIN_WEIGHTS.phase}` : '',
+].filter(Boolean).join(', ');
+
 function WinCurveDiagram() {
   const w = 320; const h = 150; const pad = 26;
   const xs = Array.from({ length: 61 }, (_, i) => -6 + i / 5); // Prize lead, -6..6
@@ -297,9 +304,11 @@ export function AboutPage({ footer, sampleHref }: { footer: ReactNode; sampleHre
         </p>
         <WinCurveDiagram />
         <p>
-          Those weights are a first guess, so the chart says it isn't <b className="term">calibrated</b> yet. Once enough
-          saved games show who actually won from each position, the weights can be fitted to them. That fitting is the
-          simplest kind of <b className="term">machine learning</b>, and it's planned, not done.
+          Those weights are a first guess, so the chart says it isn't <b className="term">calibrated</b> yet. The Stats
+          page can now fit them to who actually won your saved games, the simplest kind of <b className="term">machine
+          learning</b>. It also tries three more inputs: a starting lean, who went first, and a Prize lead that counts for
+          more near the end of the game{lateTerms ? ` (now ${lateTerms})` : ', all at 0 for now'}. The fit is checked on
+          your latest games, which it never sees, and only a change made by hand puts it into the chart.
         </p>
 
         <h2 className="section-title">Luck</h2>

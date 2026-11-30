@@ -75,6 +75,11 @@ Goal: fix the places where the engine uses hindsight or ignores the rules, stop 
 
 **Done when:** the fitted curve beats today's on held-out log loss, and a test shows a zero-weight term can be fitted.
 
+**Status:** built on branch `engine-phase-b` (`ENGINE_VERSION` 12, no label changes: the label diff shows 0 of 56 turns changed).
+- `src/engine/winfit.ts` fits `WIN_WEIGHTS` (now with `intercept`, `wentFirst` and `phase`, all at 0) by Newton's method with a ridge prior toward today's weights. Each game counts once. The latest 25% of games by date are held out. It reports log loss, Brier score, a flat-guess baseline and a reliability table. Games that ended on time are left out; concessions are left out unless the user includes them. Run it from Stats → "Fit the win chart", or with `npx tsx scripts/win-fit.ts <export.json>`.
+- `tuning.ts` fits `policy.ts` `ADDED` terms additively. Each term declares a weight (0 to start), a unit and a sign. The prior pulls toward today's weight, and the sign limits hold. The registry is empty until Phases C–E add terms. Each line's unweighted values travel in `raw`, and `Terms.added` is their weighted sum.
+- Still open: the done-when check on real data. The fit has to beat today's curve on the user's own saved games, and that needs at least 60 games with a result (15 held out). The synthetic test shows that it can.
+
 ## Phase C: opponent card counts and revealed hands
 
 1. **Opponent card counts (#2):**
