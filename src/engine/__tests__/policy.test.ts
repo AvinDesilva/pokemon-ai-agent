@@ -1,7 +1,12 @@
-import { it, expect } from 'vitest';
+import { it, expect, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { analyze } from '../analyze';
 import { SAMPLE_LOG, SAMPLE_DECKLIST } from '../../sample/sampleLog';
+
+// These tests review real games: up to ~9 s each on a fast machine and ~21 s on the Amplify
+// build box (measured 2026-11-30), past Vitest's 5 s default. A test that needs longer still
+// says so itself.
+vi.setConfig({ testTimeout: 30_000 });
 
 function dump(name: string, log: string, deck = '') {
   const a = analyze(log, deck);

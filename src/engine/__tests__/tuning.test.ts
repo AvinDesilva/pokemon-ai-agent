@@ -1,10 +1,15 @@
-import { it, expect, afterEach } from 'vitest';
+import { it, expect, afterEach, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { analyze } from '../analyze';
 import { buildDataset, CURRENT, features, fit, labelAt, namedLine, predict, propose, scoreOf, TERM_KEYS, TUNE, type Dataset, type TuneRow } from '../tuning';
 import { W } from '../policy';
 import { ORDINAL } from '../agreement';
 import { hashLog, normalizeGame, type GameRecord, type HumanLabel, type LabelRecord } from '../../library';
+
+// These tests review real games: up to ~9 s each on a fast machine and ~21 s on the Amplify
+// build box (measured 2026-11-30), past Vitest's 5 s default. A test that needs longer still
+// says so itself.
+vi.setConfig({ testTimeout: 30_000 });
 
 const K = TERM_KEYS.length;
 const BENCH = TERM_KEYS.indexOf('bench');

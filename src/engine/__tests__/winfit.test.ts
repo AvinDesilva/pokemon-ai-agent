@@ -1,4 +1,4 @@
-import { it, expect } from 'vitest';
+import { it, expect, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { analyze } from '../analyze';
 import { WIN_KEYS, WIN_WEIGHTS, winCurve, winCurveFeatures, winLogit, type WinKey } from '../summary';
@@ -6,6 +6,11 @@ import {
   buildWinDataset, byWeights, endingOf, fitWin, proposeWin, reliability, scoreWin, splitByDate, WINFIT, type WinDataset, type WinGame,
 } from '../winfit';
 import { hashLog, normalizeGame, type GameRecord } from '../../library';
+
+// These tests review real games: up to ~9 s each on a fast machine and ~21 s on the Amplify
+// build box (measured 2026-11-30), past Vitest's 5 s default. A test that needs longer still
+// says so itself.
+vi.setConfig({ testTimeout: 30_000 });
 
 const real = (n: number) => readFileSync(new URL(`../../sample/realLog${n}.txt`, import.meta.url), 'utf8');
 const ok = <T,>(a: T | { error: string }) => { if (a && typeof a === 'object' && 'error' in a) throw new Error(a.error); return a as T; };
@@ -52,7 +57,7 @@ it('tells how a game ended', () => {
   expect(endingOf(ok(analyze(real(2), '')))).toBe('conceded'); // "You conceded. PlayerOpp wins." is a win line
   const timedOut = real(1).replace('Opponent took all of their Prize cards. PlayerOpp wins.', "Your time ran out. PlayerOpp wins.");
   expect(endingOf(ok(analyze(timedOut, '')))).toBe('timeout');
-}, 30_000); // reviews three real games: about 3 s alone, over 5 s while the whole suite runs at once
+});
 
 it('leaves out concessions (unless asked), timeouts and games without a result', () => {
   const rec = (log: string, addedAt: string): GameRecord => {
@@ -72,7 +77,7 @@ it('leaves out concessions (unless asked), timeouts and games without a result',
     expect(g.won).toBe(0); // the user lost both
     expect(g.points.length).toBeGreaterThan(2);
   }
-}, 60_000); // reviews four real games
+}, 60_000); // reviews four real games: ~9 s on a fast machine, ~21 s on the Amplify build box
 
 it('holds out the latest games by date', () => {
   const g = games(40, WIN_WEIGHTS, 1);
@@ -133,7 +138,7 @@ it('keeps the latest games when the library is over the cap', () => {
     expect(d.games.map(g => g.id)).toEqual(['new']);
     expect(d.excluded['older games past the latest 1']).toBe(1);
   } finally { WINFIT.maxGames = saved; }
-}, 30_000);
+});
 
 it('is not ready when the gain is only the user\'s win rate (the intercept)', () => {
   const p = proposeWin(ds(games(800, { ...WIN_WEIGHTS, intercept: 0.8 }, 6)), 12, { now: 't' });

@@ -1,11 +1,16 @@
 // Rules the engine relies on, checked against the Pokémon TCG rulebook (Mega Evolution—Delta Reign edition, 2026).
 // Page numbers are PDF pages; see docs/rules-checklist.md.
-import { it, expect } from 'vitest';
+import { it, expect, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { analyze } from '../analyze';
 import { __test } from '../policy';
 import { bestAttack, prizeValue, isBasicPokemon, type Knowledge } from '../knowledge';
 import type { Mon, Side, Snapshot } from '../game';
+
+// These tests review real games: up to ~9 s each on a fast machine and ~21 s on the Amplify
+// build box (measured 2026-11-30), past Vitest's 5 s default. A test that needs longer still
+// says so itself.
+vi.setConfig({ testTimeout: 30_000 });
 
 const k: Knowledge = { mons: {} };
 let uid = 1;

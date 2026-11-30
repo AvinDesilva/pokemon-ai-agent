@@ -1,8 +1,13 @@
-import { it, expect } from 'vitest';
+import { it, expect, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { analyze, type Analysis } from '../analyze';
 import { hashLog, type LabelRecord } from '../../library';
 import { POOL_LIMITS, POOL_ME, POOL_OPP, logKey, poolModel, prepareShare, shareKey } from '../../share';
+
+// These tests review real games: up to ~9 s each on a fast machine and ~21 s on the Amplify
+// build box (measured 2026-11-30), past Vitest's 5 s default. A test that needs longer still
+// says so itself.
+vi.setConfig({ testTimeout: 30_000 });
 
 // A real game whose players are already PlayerMe / PlayerOpp, given real-looking names. Sharing it must give back the
 // original text exactly: nothing but the two names changes.
@@ -75,7 +80,7 @@ it('refuses what the database would refuse', () => {
   const s = prepareShare(a, { log: named, deck: '' }, [label(r.seq, 'me', { betterLine: 'é'.repeat(900) })], 'me', []);
   if ('error' in s) throw new Error(s.error);
   expect(s.labels[0].better_line).toHaveLength(POOL_LIMITS.betterLineChars);
-}, 15_000); // prepareShare analyses the game on each of its five calls (about 1 s each since ENGINE_VERSION 10)
+});
 
 it('refuses a log in which a third name acts', () => {
   const extra = named.replace(/\nMew drew a card\./, '\nGary drew a card.');
