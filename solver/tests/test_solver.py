@@ -10,6 +10,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / "serve"), str(ROOT / "train")]
 
 import handler  # noqa: E402
+import device  # noqa: E402
 import league as lg  # noqa: E402
 
 MODEL = handler.load_model({})
@@ -102,6 +103,24 @@ class LeagueTest(unittest.TestCase):
         L.reset("mx", "ckpt/init")
         self.assertEqual(L.players["mx"].games, 0)
         self.assertEqual(L.win_rate("mx", "main-a"), 0.5)
+
+
+class DeviceTest(unittest.TestCase):
+    def fake(self, cuda: bool, mps: bool):
+        class T:
+            class cuda:  # noqa: N801
+                is_available = staticmethod(lambda: cuda)
+
+            class backends:  # noqa: N801
+                class mps:  # noqa: N801
+                    is_available = staticmethod(lambda: mps)
+        return T
+
+    def test_prefers_cuda_then_mps_then_cpu(self):
+        self.assertEqual(device.pick({}, self.fake(True, True)), "cuda")
+        self.assertEqual(device.pick({}, self.fake(False, True)), "mps")
+        self.assertEqual(device.pick({}, self.fake(False, False)), "cpu")
+        self.assertEqual(device.pick({"SOLVER_DEVICE": "cpu"}, self.fake(False, True)), "cpu")
 
 
 class FitTest(unittest.TestCase):

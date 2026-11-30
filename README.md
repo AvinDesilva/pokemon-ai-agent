@@ -22,7 +22,7 @@ setting it up, along with the domain, Supabase, Google and email.
 - `src/engine/policy.ts`: the move policy (whole-turn evaluator + attack planner + gust-probability threat).
 - `src/engine/prizes.ts`: deck list parsing, prize odds, deck-search moments.
 - `docs/`: brief and round-1 notes from the agent debate on the policy.
-- `docs/solver-aws.md`, `solver/`, `infra/`, `src/solver/`: the learned solver (AlphaStar-style plan, the inference Lambda, training scaffolding and its AWS CDK stack). Off unless `VITE_SOLVER_URL` is set.
+- `docs/solver-aws.md`, `solver/`, `infra/`, `src/solver/`: the learned solver (AlphaStar-style plan, training on a Mac, the inference Lambda and its AWS CDK stack). Off unless `VITE_SOLVER_URL` is set.
 - `docs/rules-checklist.md`: the rulebook rules the engine relies on, with page numbers and test status.
 - `src/library.ts`, `src/components/Library.tsx`, `src/components/Stats.tsx`: game library, blind turn labeling and human-vs-engine agreement stats (stored in the browser; JSON export/import).
 - `src/engine/tuning.ts`, `src/components/Tuning.tsx`: the weight fit (Phase 5), its validation and review gate.

@@ -1,18 +1,14 @@
 """The environment interface self-play needs (docs/solver-aws.md, stages 2-3), kept apart from any one simulator.
 
 Battle Review's own engine replays logs and plans one turn; it can't play whole games, so self-play runs on a
-simulator behind this interface. The first candidate is CABT, the engine of the Kaggle Pokémon TCG AI Battle Challenge
-(a Python package `cg` over a closed C++ library). Its licence for use outside the competition must be confirmed
-before using it here; nothing from it is vendored in this repository.
+simulator behind this interface. The plan (docs/solver-aws.md) is our own TypeScript simulator built on src/engine/,
+run as Node workers on the training machine's CPU cores. A Python adapter talks to a worker over stdin/stdout JSON
+lines (one request, one reply), so the learner and league stay in Python.
 
-A CABT adapter would map:
-- `reset(deck_a, deck_b)`  -> cg.game.battle_start with two 60-card deck lists (card ids from the competition's CSV)
-- `observe(player)`        -> cg.api.to_observation_class(obs_dict): obs.current (board, hands, discard, prize counts)
-                              and obs.select (context, options, minCount, maxCount)
-- `legal(player)`          -> obs.select.option; an action is a list of option indices, minCount..maxCount long
-- `step(action)`           -> cg.game.battle_select
-- `result()`               -> cg.game.battle_finish
-`encode` then turns an observation into the network's input. Keep it shared with the app's request encoding
+CABT, the Kaggle competition's engine, is not an option: its licence allows use only for competition entries while
+the competition ran, and asks for copies to be deleted afterwards.
+
+`encode` turns an observation into the network's input. Keep it shared with the app's request encoding
 (src/solver/encode.ts) where the two overlap, so a value fitted in self-play can also score Battle Review's lines.
 """
 from __future__ import annotations

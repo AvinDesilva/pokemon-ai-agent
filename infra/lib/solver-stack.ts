@@ -1,8 +1,9 @@
 // The learned solver's AWS resources (docs/solver-aws.md):
 // - an S3 bucket for models, datasets, checkpoints and replays;
 // - the inference Lambda (solver/serve/handler.py) behind a Function URL, CORS limited to the site, concurrency capped;
-// - with -c training=true, AWS Batch on Spot for stages 2-3: a CPU queue for self-play actors and a GPU queue for the
-//   learner, both scaling to 0 vCPUs (no cost) when idle, and an ECR repository for the training image;
+// - optional, with -c training=true: AWS Batch on Spot for stages 2-3, for when the Mac they normally train on isn't
+//   enough. A CPU queue for self-play workers and a GPU queue for the learner, both scaling to 0 vCPUs (no cost) when
+//   idle, and an ECR repository for the training image;
 // - with -c budgetEmail=..., a monthly AWS Budget that emails at 80 % (forecast) and 100 % (actual).
 import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -76,7 +77,7 @@ export class SolverStack extends Stack {
     new CfnOutput(this, 'SolverUrl', { value: url.url, description: 'VITE_SOLVER_URL for Amplify and .env.local' });
     new CfnOutput(this, 'SolverBucket', { value: bucket.bucketName });
 
-    // ---- Training (stages 2-3), off until asked for ----
+    // ---- Training on AWS (optional; stages 2-3 normally train on a Mac), off until asked for ----
     if (props.training) this.training(bucket, props);
 
     // ---- Budget ----

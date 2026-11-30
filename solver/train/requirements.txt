@@ -1,0 +1,4 @@
+# Training (docs/solver-aws.md). torch ships native Apple Silicon wheels with MPS; on Linux pip picks CUDA or CPU wheels.
+numpy>=2
+torch>=2.5
+onnx>=1.17
