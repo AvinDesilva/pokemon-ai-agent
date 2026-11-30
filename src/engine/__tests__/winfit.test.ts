@@ -113,3 +113,41 @@ it('is not ready on a small library, or when today\'s weights already fit', () =
   // Same games, same proposal.
   expect(proposeWin(ds(games(30, WIN_WEIGHTS, 4)), 12, { now: 't' })).toEqual(small);
 });
+
+// Review fixes.
+it('reads the ending without the players\' names (a player called "Time Lord" still wins on Prize cards)', () => {
+  const renamed = real(1).replaceAll('PlayerOpp', 'Time Lord');
+  const a = ok(analyze(renamed, ''));
+  expect([a.user, a.opponent]).toContain('Time Lord');
+  expect(endingOf(a)).toBe('prizes');
+});
+
+it('keeps the latest games when the library is over the cap', () => {
+  const saved = WINFIT.maxGames;
+  try {
+    WINFIT.maxGames = 1;
+    const log = real(1);
+    const a = ok(analyze(log, ''));
+    const rec = (id: string, addedAt: string): GameRecord => normalizeGame({ id, log, deck: '', swap: false, source: 'manual', addedAt, playedOn: addedAt.slice(0, 10), user: a.user, opponent: a.opponent, userDeck: a.userDeck, oppDeck: a.oppDeck, turns: a.reviews.length });
+    const d = buildWinDataset([rec('old', '2026-01-01T00:00:00Z'), rec('new', '2026-11-01T00:00:00Z')]);
+    expect(d.games.map(g => g.id)).toEqual(['new']);
+    expect(d.excluded['older games past the latest 1']).toBe(1);
+  } finally { WINFIT.maxGames = saved; }
+}, 30_000);
+
+it('is not ready when the gain is only the user\'s win rate (the intercept)', () => {
+  const p = proposeWin(ds(games(800, { ...WIN_WEIGHTS, intercept: 0.8 }, 6)), 12, { now: 't' });
+  expect(p.validation.fitted.logLoss!).toBeLessThan(p.validation.current.logLoss! - WINFIT.gate.minGain); // beats today...
+  expect(p.gate.ready).toBe(false); // ...but only through the lean
+  expect(p.gate.reasons.some(r => r.includes('win rate, not the board'))).toBe(true);
+  // Fitting only the intercept leaves the other weights at today's.
+  const lean = fitWin(games(200, WIN_WEIGHTS, 7), WIN_WEIGHTS, WINFIT.prior, WINFIT.iterations, ['intercept']);
+  for (const k of WIN_KEYS) if (k !== 'intercept') expect(lean[k]).toBe(WIN_WEIGHTS[k]);
+});
+
+it('labels the flat guess with the older games\' win rate it predicts', () => {
+  const g = games(100, WIN_WEIGHTS, 8);
+  const p = proposeWin(ds(g), 12, { now: 't' });
+  const { train } = splitByDate(g);
+  expect(p.dataset.trainWinRate).toBeCloseTo(train.reduce((a, x) => a + x.won, 0) / train.length, 9);
+});

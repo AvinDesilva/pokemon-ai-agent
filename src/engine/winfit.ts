@@ -10,7 +10,9 @@
 // - Prior: the weights are pulled toward today's (ridge), measured in games' worth of evidence per unit of log-odds at a
 //   typical value of each feature, so a few games can only nudge them.
 // - Held out by date: the last games played are kept out of the fit and used to compare it with today's weights (log
-//   loss, Brier score, and a reliability table). A proposal is ready for review only when it beats today's there.
+//   loss, Brier score, and a reliability table). A proposal is ready for review only when it beats today's there, and
+//   also beats today's weights with only the intercept fitted: the intercept is the user's own win rate showing through
+//   (it is read from the user's side), so a gain from it alone says nothing about how the board is weighed.
 // - Endings: a concession or a timeout says little about the board, so those games are left out (concessions can be
 //   included as an option) and counted.
 // - Output only: adopting a proposal is a code change to WIN_WEIGHTS, made by a person.
@@ -38,15 +40,20 @@ export const ENDING_LABEL: Record<Ending, string> = {
   conceded: 'conceded', timeout: 'ran out of time',
 };
 
+const escape = (x: string) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
 /**
  * How the game ended, from the log's last lines. "You conceded. X wins." is a win line, so concessions are found by
  * wording, not by event kind. The timeout wording hasn't been seen in a log yet; any end line about time counts.
+ * The players' names are taken out first, so a player called "Time Lord" doesn't make a Prize win a timeout.
  */
 export function endingOf(a: Analysis): Ending {
   const evs = a.parsed.events;
-  if (evs.some(e => e.kind === 'concede' || /\bconceded\b/i.test(e.raw))) return 'conceded';
+  const names = [a.user, a.opponent].filter(Boolean).sort((x, y) => y.length - x.length).map(escape);
+  const words = (raw: string) => (names.length ? raw.replace(new RegExp(names.join('|'), 'g'), ' ') : raw);
+  if (evs.some(e => e.kind === 'concede' || /\bconceded\b/i.test(words(e.raw)))) return 'conceded';
   const end = evs.filter(e => e.kind === 'win').at(-1);
-  if (end && /\b(time|timer|timed out)\b/i.test(end.raw)) return 'timeout';
+  if (end && /\b(time|timer|timed out)\b/i.test(words(end.raw))) return 'timeout';
   if (end && /took all of their Prize cards/i.test(end.raw)) return 'prizes';
   const last = a.snaps[a.snaps.length - 1];
   const w = a.winner ? last?.sides[a.winner] : undefined;
@@ -73,8 +80,12 @@ const countUp = (o: Record<string, number>, k: string, n = 1) => { o[k] = (o[k] 
 export function buildWinDataset(games: GameRecord[], opts: { includeConceded?: boolean } = {}): WinDataset {
   const excluded: Record<string, number> = {};
   const endings: Record<Ending, number> = { prizes: 0, board: 0, conceded: 0, timeout: 0 };
-  const lib = games.slice(0, WINFIT.maxGames);
-  if (games.length > lib.length) countUp(excluded, `games past the first ${WINFIT.maxGames}`, games.length - lib.length);
+  // Past the cap, the latest games are kept: they are the ones the fit is checked on.
+  const played = (g: GameRecord) => g.playedOn ?? g.addedAt.slice(0, 10);
+  const lib = games.length > WINFIT.maxGames
+    ? [...games].sort((x, y) => played(y).localeCompare(played(x)) || y.addedAt.localeCompare(x.addedAt) || y.id.localeCompare(x.id)).slice(0, WINFIT.maxGames)
+    : games;
+  if (games.length > lib.length) countUp(excluded, `older games past the latest ${WINFIT.maxGames}`, games.length - lib.length);
   const out: WinGame[] = [];
   for (const g of lib) {
     const a = analyzeSaved(g);
@@ -127,10 +138,11 @@ function solve(A: number[][], b: number[]): number[] {
 
 /**
  * Fits the weights: Newton's method on the logistic likelihood (each game's points share a weight of 1) plus a ridge
- * prior toward `center` (today's weights). Deterministic.
+ * prior toward `center` (today's weights). Only the `free` weights move; the rest stay at `center`. Deterministic.
  */
-export function fitWin(games: WinGame[], center: Weights = WIN_WEIGHTS, prior = WINFIT.prior, iterations = WINFIT.iterations): Weights {
+export function fitWin(games: WinGame[], center: Weights = WIN_WEIGHTS, prior = WINFIT.prior, iterations = WINFIT.iterations, free: readonly WinKey[] = WIN_KEYS): Weights {
   const K = WIN_KEYS.length;
+  const fixed = WIN_KEYS.map(k => !free.includes(k));
   const c = WIN_KEYS.map(k => center[k]);
   const s2 = WIN_KEYS.map(k => WINFIT.scale[k] ** 2);
   const beta = [...c];
@@ -149,6 +161,8 @@ export function fitWin(games: WinGame[], center: Weights = WIN_WEIGHTS, prior = 
         }
       }
     }
+    // A fixed weight gets no gradient and a unit row, so its step is 0.
+    for (let i = 0; i < K; i++) if (fixed[i]) { g[i] = 0; for (let j = 0; j < K; j++) { H[i][j] = i === j ? 1 : 0; H[j][i] = i === j ? 1 : 0; } }
     const step = solve(H, g);
     let move = 0;
     for (let k = 0; k < K; k++) { beta[k] += step[k]; move = Math.max(move, Math.abs(step[k])); }
@@ -200,7 +214,9 @@ export interface WinProposal {
     fingerprint: string; games: number; points: number; train: number; test: number;
     /** Dates the held-out games start and end on. */
     testFrom?: string; testTo?: string;
-    includeConceded: boolean; excluded: Record<string, number>; endings: Record<Ending, number>; winRate: number | null;
+    includeConceded: boolean; excluded: Record<string, number>; endings: Record<Ending, number>;
+    /** The user's win rate over all the games, and over the older games the fit sees (the flat guess predicts the latter). */
+    winRate: number | null; trainWinRate: number | null;
   };
   weights: {
     current: Weights;
@@ -210,8 +226,11 @@ export interface WinProposal {
     heldOutFit: Weights;
   };
   validation: {
-    /** On the held-out (latest) games: today's weights, the fit, and a flat guess at the older games' win rate. */
-    current: WinScore; fitted: WinScore; base: WinScore;
+    /**
+     * On the held-out (latest) games: today's weights, the fit, a flat guess at the older games' win rate, and today's
+     * weights with only the intercept fitted (the lean: the user's win rate showing through).
+     */
+    current: WinScore; fitted: WinScore; base: WinScore; leanOnly: WinScore;
     reliability: { current: Bin[]; fitted: Bin[] };
   };
   gate: { ready: boolean; reasons: string[] };
@@ -231,10 +250,11 @@ export function proposeWin(ds: WinDataset, engineVersion: number, opts: { includ
   const { train, test } = splitByDate(ds.games);
   const heldOutFit = fitWin(train);
   const proposed = fitWin(ds.games);
-  const rate = train.length ? train.reduce((a, g) => a + g.won, 0) / train.length : 0.5;
+  const trainRate = train.length ? train.reduce((a, g) => a + g.won, 0) / train.length : null;
   const current = scoreWin(test, byWeights(WIN_WEIGHTS));
   const fitted = scoreWin(test, byWeights(heldOutFit));
-  const base = scoreWin(test, () => rate);
+  const base = scoreWin(test, () => trainRate ?? 0.5);
+  const leanOnly = scoreWin(test, byWeights(fitWin(train, WIN_WEIGHTS, WINFIT.prior, WINFIT.iterations, ['intercept'])));
 
   const g = WINFIT.gate; const reasons: string[] = [];
   if (ds.games.length < g.minGames) reasons.push(`${ds.games.length} games with a result count; needs ${g.minGames}.`);
@@ -242,6 +262,8 @@ export function proposeWin(ds: WinDataset, engineVersion: number, opts: { includ
   if (current.logLoss === null || fitted.logLoss === null) reasons.push('The fit could not be checked on held-out games yet.');
   else if (current.logLoss - fitted.logLoss < g.minGain) {
     reasons.push(`On the latest games, the fit's log loss is ${fitted.logLoss.toFixed(3)} against today's ${current.logLoss.toFixed(3)}; it needs to be ${g.minGain} lower.`);
+  } else if (leanOnly.logLoss !== null && leanOnly.logLoss - fitted.logLoss < g.minGain) {
+    reasons.push(`Most of the gain is your win rate, not the board: fitting only the starting lean gives ${leanOnly.logLoss.toFixed(3)} against the fit's ${fitted.logLoss.toFixed(3)}; the board weights need to add ${g.minGain}.`);
   }
 
   const sorted = [...test].sort(byDate);
@@ -253,11 +275,11 @@ export function proposeWin(ds: WinDataset, engineVersion: number, opts: { includ
       games: all, points: ds.games.reduce((a, x) => a + x.points.length, 0), train: train.length, test: test.length,
       testFrom: sorted[0]?.date, testTo: sorted.at(-1)?.date,
       includeConceded: !!opts.includeConceded, excluded: ds.excluded, endings: ds.endings,
-      winRate: all ? ds.games.reduce((a, x) => a + x.won, 0) / all : null,
+      winRate: all ? ds.games.reduce((a, x) => a + x.won, 0) / all : null, trainWinRate: trainRate,
     },
     weights: { current: { ...WIN_WEIGHTS }, proposed: roundW(proposed), heldOutFit: roundW(heldOutFit) },
     validation: {
-      current, fitted, base,
+      current, fitted, base, leanOnly,
       reliability: { current: reliability(test, byWeights(WIN_WEIGHTS)), fitted: reliability(test, byWeights(heldOutFit)) },
     },
     gate: { ready: !reasons.length, reasons },

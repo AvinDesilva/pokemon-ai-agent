@@ -179,7 +179,6 @@ function GapScale() {
   );
 }
 
-/** Diagram 6: the S-shaped curve that turns a lead into a chance of winning. */
 /** The win chart's newer inputs that have a weight, for the About text (empty while they're all 0). */
 const lateTerms = [
   WIN_WEIGHTS.intercept ? `starting lean ${WIN_WEIGHTS.intercept}` : '',
@@ -187,17 +186,25 @@ const lateTerms = [
   WIN_WEIGHTS.phase ? `late Prize lead ×${WIN_WEIGHTS.phase}` : '',
 ].filter(Boolean).join(', ');
 
+/**
+ * Diagram 6: the S-shaped curve that turns a lead into a chance of winning. It draws the Prize-lead terms (with the
+ * starting lean): the phase term needs the Prize cards left, so the curve is drawn for a game where the side behind
+ * hasn't taken a Prize card yet (the leader has 6 − lead left).
+ */
 function WinCurveDiagram() {
   const w = 320; const h = 150; const pad = 26;
   const xs = Array.from({ length: 61 }, (_, i) => -6 + i / 5); // Prize lead, -6..6
-  const p = (lead: number) => 1 / (1 + Math.exp(-WIN_WEIGHTS.prizeLead * lead));
+  const p = (lead: number) => {
+    const phase = lead / Math.max(1, 6 - Math.abs(lead));
+    return 1 / (1 + Math.exp(-(WIN_WEIGHTS.intercept + WIN_WEIGHTS.prizeLead * lead + WIN_WEIGHTS.phase * phase)));
+  };
   const X = (lead: number) => pad + ((lead + 6) / 12) * (w - 2 * pad);
   const Y = (q: number) => h - pad - q * (h - 2 * pad);
   const d = xs.map((x, i) => `${i ? 'L' : 'M'}${X(x).toFixed(1)},${Y(p(x)).toFixed(1)}`).join(' ');
   return (
     <figure className="diagram">
       <div className="chart-wrap">
-        <svg viewBox={`0 0 ${w} ${h}`} role="img" aria-label={`Chance of winning against Prize lead: 50% when level, ${Math.round(100 * p(2))}% two Prize cards ahead, ${Math.round(100 * p(-2))}% two behind.`}>
+        <svg viewBox={`0 0 ${w} ${h}`} role="img" aria-label={`Chance of winning against Prize lead: ${Math.round(100 * p(0))}% when level, ${Math.round(100 * p(2))}% two Prize cards ahead, ${Math.round(100 * p(-2))}% two behind.`}>
           <line className="grid" x1={pad} x2={w - pad} y1={Y(0.5)} y2={Y(0.5)} />
           <line className="grid" x1={X(0)} x2={X(0)} y1={pad / 2} y2={h - pad} />
           <path className="win-line" d={d} />
@@ -212,7 +219,8 @@ function WinCurveDiagram() {
       <p className="axis-caption">Your Prize lead (Prize cards they have left minus yours)</p>
       <figcaption>
         Two Prize cards ahead (the dot) reads as {Math.round(100 * p(2))}%. Whose Active Pokémon can attack, the Energy in play
-        and who moves next nudge the curve left or right.
+        and who moves next{WIN_WEIGHTS.wentFirst ? ', and who went first,' : ''} nudge the curve left or right.
+        {WIN_WEIGHTS.phase ? ' A lead counts for more late in the game; this curve is drawn for a game where the side behind hasn\'t taken a Prize card yet.' : ''}
       </figcaption>
     </figure>
   );

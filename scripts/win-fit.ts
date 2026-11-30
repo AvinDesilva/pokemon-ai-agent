@@ -27,6 +27,7 @@ console.log(`Held out     log loss   Brier`);
 console.log(`  today      ${f(v.current.logLoss)}     ${f(v.current.brier)}`);
 console.log(`  fit        ${f(v.fitted.logLoss)}     ${f(v.fitted.brier)}`);
 console.log(`  flat guess ${f(v.base.logLoss)}     ${f(v.base.brier)}`);
+console.log(`  lean only  ${f(v.leanOnly.logLoss)}     ${f(v.leanOnly.brier)}`);
 console.log('Weight        today   proposed');
 for (const k of WIN_KEYS) console.log(`  ${k.padEnd(12)}${String(p.weights.current[k]).padStart(6)}   ${p.weights.proposed[k]}`);
 console.log(p.gate.ready ? 'Ready for review.' : `Not ready: ${p.gate.reasons.join(' ')}`);

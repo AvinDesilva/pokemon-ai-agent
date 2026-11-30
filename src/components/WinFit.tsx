@@ -72,10 +72,11 @@ function WinProposalView({ p, onDownload }: { p: WinProposal; onDownload: (name:
         <div><b>{p.dataset.games}</b><span>games ({p.dataset.test} held out)</span></div>
         <div><b>{num(v.current.logLoss)}</b><span>today, log loss on held out</span></div>
         <div><b>{num(v.fitted.logLoss)}</b><span>fit, log loss on held out</span></div>
-        <div><b>{num(v.base.logLoss)}</b><span>flat guess ({pct(p.dataset.winRate)} wins)</span></div>
+        <div><b>{num(v.base.logLoss)}</b><span>flat guess ({pct(p.dataset.trainWinRate)} wins, as in the older games)</span></div>
       </div>
       <p className="muted small">
         Lower is better. Log loss punishes a confident wrong call; the Brier score is {num(v.current.brier)} today and {num(v.fitted.brier)} for the fit.
+        Fitting only the starting lean gives a log loss of {num(v.leanOnly.logLoss)}: the fit has to beat that too, so its gain comes from the board, not your win rate.
         {p.dataset.testFrom && <> The held-out games were played from {p.dataset.testFrom} to {p.dataset.testTo}.</>}
       </p>
 
@@ -91,6 +92,12 @@ function WinProposalView({ p, onDownload }: { p: WinProposal; onDownload: (name:
           ))}
         </tbody>
       </table>
+      {Math.abs(p.weights.proposed.intercept) >= 0.1 && (
+        <p className="callout small">
+          The starting lean ({p.weights.proposed.intercept}) is your own win rate ({pct(p.dataset.winRate)}) showing through. Adopting it
+          moves an even board off 50% on your games; you may prefer to adopt the other weights and keep the lean at 0.
+        </p>
+      )}
 
       {p.dataset.test > 0 && <ReliabilityPlot today={v.reliability.current} fitted={v.reliability.fitted} />}
 
