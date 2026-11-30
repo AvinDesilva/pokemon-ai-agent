@@ -10,8 +10,13 @@ const bytes = (s: string) => new TextEncoder().encode(s).length;
 /** Characters as the database counts them (char_length: code points, so an emoji is one, not two). */
 const chars = (s: string) => [...s].length;
 
-/** Whether two deck names are the same deck: the same apart from capitals (accents still count). */
-export const sameName = (a: string, b: string) => a.localeCompare(b, undefined, { sensitivity: 'accent' }) === 0;
+/** Whether two deck names are the same deck: the same apart from capitals (accents still count). Not locale-aware, so
+ * it answers the same in every browser. */
+export const sameName = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
+
+/** The saved deck a name refers to: the one with exactly that name, else one that differs only in capitals. (Decks
+ * saved before names were matched this way can differ only in capitals; the exact one wins.) */
+export const deckNamed = (decks: SavedDeck[], name: string) => decks.find(d => d.name === name) ?? decks.find(d => sameName(d.name, name));
 
 /** The same list, give or take whitespace at the ends (pasting often adds a trailing newline). */
 export const sameList = (a: string, b: string) => a.trim() === b.trim();
@@ -38,7 +43,7 @@ export function deckSaveError(decks: SavedDeck[], name: string, list: string): s
   if (chars(n) > DECK_LIMITS.nameChars) return `Deck names can be at most ${DECK_LIMITS.nameChars} characters.`;
   if (!list.trim()) return 'Paste a deck list to save.';
   if (bytes(list.trim()) > DECK_LIMITS.listBytes) return 'That deck list is too long to save.';
-  if (!decks.some(d => sameName(d.name, n)) && decks.length >= DECK_LIMITS.count) return `You can save at most ${DECK_LIMITS.count} decks. Delete one to save another.`;
+  if (!deckNamed(decks, n) && decks.length >= DECK_LIMITS.count) return `You can save at most ${DECK_LIMITS.count} decks. Delete one to save another.`;
   return undefined;
 }
 

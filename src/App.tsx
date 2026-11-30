@@ -40,16 +40,19 @@ const LS = { log: 'tcgr.log', deck: 'tcgr.deck' };
  * would be lost. Kept until the home page shows it again.
  */
 const DRAFT = 'tcgr.draft';
+const DRAFT_MS = 60 * 60 * 1000;
 type Boxes = { log: string; deck: string };
 let draft: Boxes | undefined = (() => {
   try {
     const d = JSON.parse(localStorage.getItem(DRAFT) ?? 'null');
-    return d && typeof d.log === 'string' && typeof d.deck === 'string' ? { log: d.log, deck: d.deck } : undefined;
+    // A draft from a sign-in given up on long ago is stale: the boxes go back to the last game reviewed.
+    const fresh = typeof d?.at === 'number' && Date.now() - d.at < DRAFT_MS;
+    return fresh && typeof d.log === 'string' && typeof d.deck === 'string' ? { log: d.log, deck: d.deck } : undefined;
   } catch { return undefined; }
 })();
 function keepDraft(d: Boxes) {
   draft = d;
-  try { localStorage.setItem(DRAFT, JSON.stringify(d)); } catch { /* storage full or blocked: kept in this page only */ }
+  try { localStorage.setItem(DRAFT, JSON.stringify({ ...d, at: Date.now() })); } catch { /* storage full or blocked: kept in this page only */ }
 }
 function dropDraft() {
   draft = undefined;
@@ -299,10 +302,18 @@ export default function App() {
   }
   // Signed in (say, by a link opened in another tab), or with no accounts set up, the sign-in page gives way to the home page.
   useEffect(() => { if (route.name === 'signin' && (!cloud || userId)) navigate(PATHS.home, { replace: true }); }, [route.name, userId]);
+  // Loading another game (from the battle logs, a link, a review) drops the draft: the boxes should show that game.
+  const loadedRef = useRef(`${log}\0${deck}`);
+  useEffect(() => {
+    const k = `${log}\0${deck}`;
+    if (k === loadedRef.current) return;
+    loadedRef.current = k;
+    dropDraft();
+  }, [log, deck]);
   /** Goes to sign in, keeping what's in the home page's boxes, if it's showing, for when the player comes back. */
   const goSignIn = () => {
     const d = boxesRef.current;
-    if (d && (d.log.trim() || d.deck.trim())) keepDraft(d);
+    if (d) keepDraft(d); // empty boxes too: a player who cleared them gets them back empty
     navigate(PATHS.signin);
   };
   useEffect(() => {
