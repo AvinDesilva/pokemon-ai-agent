@@ -1,11 +1,13 @@
 // The saved-decks row under the deck list on the home page: pick a deck saved to the account, or save the list in the
 // box under a name (saving under an existing name updates that deck; a quite different list asks first).
 import { useState } from 'react';
-import { DECK_LIMITS, deckSaveError, sameList, similarLists, type SavedDeck } from '../decks';
+import { DECK_LIMITS, deckSaveError, sameList, sameName, similarLists, type SavedDeck } from '../decks';
 
-export function DeckPicker({ decks, list, onPick, onSave, onDelete, onSignIn, onRetry }: {
+export function DeckPicker({ decks, user, list, onPick, onSave, onDelete, onSignIn, onRetry }: {
   /** The account's decks; 'loading' while they load; why they didn't load; or 'signed-out' to offer signing in. */
   decks: SavedDeck[] | 'loading' | 'signed-out' | { error: string };
+  /** The signed-in account's id: switching accounts clears what was typed and said for the one before. */
+  user?: string;
   /** The deck list in the box. */
   list: string;
   /** Puts a saved deck's list in the box. */
@@ -24,6 +26,8 @@ export function DeckPicker({ decks, list, onPick, onSave, onDelete, onSignIn, on
   const [base, setBase] = useState<string>();
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState<{ text: string; error?: boolean }>();
+  const [owner, setOwner] = useState(user);
+  if (owner !== user) { setOwner(user); setTyped(undefined); setBase(undefined); setStatus(undefined); }
 
   const saved = Array.isArray(decks) ? decks : [];
   // The saved deck whose list is in the box, if any: the menu shows it as chosen.
@@ -52,7 +56,8 @@ export function DeckPicker({ decks, list, onPick, onSave, onDelete, onSignIn, on
   const editing = baseDeck && similarLists(baseDeck.list, list) ? baseDeck : undefined;
   const name = typed ?? editing?.name ?? '';
   const n = name.trim();
-  const existing = saved.find(d => d.name === n);
+  // A name that differs only in capitals is the same deck: saving updates it, under the name it was saved as.
+  const existing = saved.find(d => sameName(d.name, n));
   const unchanged = !!existing && sameList(existing.list, list);
   // One check for the button and for Enter in the name field. Until the decks load, the names taken aren't known.
   const canSave = !busy && decks !== 'loading' && !!n && !!list.trim() && !unchanged;
@@ -60,8 +65,9 @@ export function DeckPicker({ decks, list, onPick, onSave, onDelete, onSignIn, on
   /** Runs a save or delete, shows how it went, and returns its error (null when it worked). */
   const run = async (work: () => Promise<string | null>, done: string) => {
     setBusy(true);
-    const err = await work();
-    setBusy(false);
+    let err: string | null;
+    try { err = await work(); } catch (e) { err = e instanceof Error && e.message ? e.message : 'That didn’t work. Try again.'; }
+    finally { setBusy(false); }
     setStatus(err ? { text: err, error: true } : { text: done });
     return err;
   };
@@ -72,15 +78,16 @@ export function DeckPicker({ decks, list, onPick, onSave, onDelete, onSignIn, on
     // An edit of the saved list (a card or two changed) updates it; a different list asks first, so the sample game or
     // another deck pasted into the box can't quietly replace a saved deck.
     if (existing && !similarLists(existing.list, list) && !confirm(`Replace the saved list of “${n}” with the different list in the box?`)) return;
-    run(() => onSave(n, list.trim()), existing ? `Updated “${n}”.` : `Saved “${n}”.`)
-      .then(e => { if (!e) { setBase(n); setTyped(undefined); } });
+    const as = existing?.name ?? n;
+    run(() => onSave(as, list.trim()), existing ? `Updated “${as}”.` : `Saved “${as}”.`)
+      .then(e => { if (!e) { setBase(as); setTyped(undefined); } });
   };
   const remove = () => {
     if (!shown || !confirm(`Delete the saved deck “${shown.name}”? The list stays in the box.`)) return;
     const gone = shown.name;
     run(() => onDelete(gone), `Deleted “${gone}”.`).then(e => {
       if (e) return;
-      if (n === gone) setTyped(undefined);
+      if (sameName(n, gone)) setTyped(undefined);
       if (base === gone) setBase(undefined);
     });
   };
@@ -101,8 +108,9 @@ export function DeckPicker({ decks, list, onPick, onSave, onDelete, onSignIn, on
         {shown && <button className="btn ghost" disabled={busy} onClick={remove}>Delete</button>}
       </div>
       <div className="row gap">
+        {/* maxLength counts UTF-16 units, so an emoji takes two; the limit in characters is checked on Save. */}
         <input
-          className="text-input deck-name" value={name} maxLength={DECK_LIMITS.nameChars} placeholder="Deck name"
+          className="text-input deck-name" value={name} maxLength={DECK_LIMITS.nameChars * 2} placeholder="Deck name"
           aria-label="Name to save this deck under" onChange={e => { setTyped(e.target.value); setStatus(undefined); }}
           onKeyDown={e => { if (e.key === 'Enter') save(); }}
         />

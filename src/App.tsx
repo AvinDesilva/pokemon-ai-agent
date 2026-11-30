@@ -34,6 +34,27 @@ import {
 } from './library';
 
 const LS = { log: 'tcgr.log', deck: 'tcgr.deck' };
+/**
+ * What was in the home page's boxes when the player left to sign in. Signing in can reload the page (Google comes back
+ * to a new page load), and the boxes otherwise hold only the last game reviewed, so the deck list they wanted to save
+ * would be lost. Kept until the home page shows it again.
+ */
+const DRAFT = 'tcgr.draft';
+type Boxes = { log: string; deck: string };
+let draft: Boxes | undefined = (() => {
+  try {
+    const d = JSON.parse(localStorage.getItem(DRAFT) ?? 'null');
+    return d && typeof d.log === 'string' && typeof d.deck === 'string' ? { log: d.log, deck: d.deck } : undefined;
+  } catch { return undefined; }
+})();
+function keepDraft(d: Boxes) {
+  draft = d;
+  try { localStorage.setItem(DRAFT, JSON.stringify(d)); } catch { /* storage full or blocked: kept in this page only */ }
+}
+function dropDraft() {
+  draft = undefined;
+  try { localStorage.removeItem(DRAFT); } catch { /* storage blocked */ }
+}
 
 /** The library shown while an account's games load (one object, so screens don't redo work on every render). */
 const NO_GAMES: { games: GameRecord[]; labels: LabelRecord[] } = { games: [], labels: [] };
@@ -82,7 +103,7 @@ function rememberReviewed(log: string, deck: string) {
   }
 }
 
-function PasteScreen({ onAnalyze, onSave, libraryCount, initialLog, initialDeck, error, openDeck, savedDate, account, notice, decks, footer }: {
+function PasteScreen({ onAnalyze, onSave, libraryCount, initialLog, initialDeck, error, openDeck, savedDate, account, notice, decks, boxesRef, footer }: {
   /** playedOn is the date the user picked, or undefined when they left it alone (or cleared it). */
   onAnalyze: (log: string, deck: string, playedOn?: string) => void;
   onSave: (log: string, deck: string, source: Source, playedOn?: string) => void;
@@ -98,11 +119,20 @@ function PasteScreen({ onAnalyze, onSave, libraryCount, initialLog, initialDeck,
   notice?: string;
   /** The saved-decks row's data and actions, when the app is set up for accounts. */
   decks?: Omit<React.ComponentProps<typeof DeckPicker>, 'list' | 'onPick'>;
+  /** Kept up to date with what's in the boxes, so leaving to sign in can keep it (DRAFT). */
+  boxesRef?: React.RefObject<Boxes | undefined>;
   footer: React.ReactNode;
 }) {
   const logBox = useRef<HTMLTextAreaElement>(null);
-  const [log, setLog] = useState(initialLog);
-  const [deck, setDeck] = useState(initialDeck);
+  // Back from signing in, the boxes hold what they held when the player left (DRAFT), not the last game reviewed.
+  const [log, setLog] = useState(() => draft?.log ?? initialLog);
+  const [deck, setDeck] = useState(() => draft?.deck ?? initialDeck);
+  useEffect(() => { if (draft) dropDraft(); }, []);
+  useEffect(() => {
+    if (!boxesRef) return;
+    boxesRef.current = { log, deck };
+    return () => { boxesRef.current = undefined; };
+  }, [boxesRef, log, deck]);
   const [source, setSource] = useState<Source>('manual');
   // A date picked for one log doesn't carry over to another pasted log.
   const [picked, setPicked] = useState<{ log: string; date: string }>();
@@ -197,6 +227,8 @@ function download(name: string, text: string) {
 export default function App() {
   const [log, setLog] = useState(() => store.getItem(LS.log) ?? '');
   const [deck, setDeck] = useState(() => store.getItem(LS.deck) ?? '');
+  // What's in the home page's boxes while it shows, so leaving to sign in can keep it (DRAFT).
+  const boxesRef = useRef<Boxes>(undefined);
   const [swap, setSwap] = useState(false);
   // The page comes from the address bar (see router.ts).
   const route = useRoute();
@@ -267,6 +299,12 @@ export default function App() {
   }
   // Signed in (say, by a link opened in another tab), or with no accounts set up, the sign-in page gives way to the home page.
   useEffect(() => { if (route.name === 'signin' && (!cloud || userId)) navigate(PATHS.home, { replace: true }); }, [route.name, userId]);
+  /** Goes to sign in, keeping what's in the home page's boxes, if it's showing, for when the player comes back. */
+  const goSignIn = () => {
+    const d = boxesRef.current;
+    if (d && (d.log.trim() || d.deck.trim())) keepDraft(d);
+    navigate(PATHS.signin);
+  };
   useEffect(() => {
     const names: Record<string, string> = { battlelogs: 'Battle logs', stats: 'Stats', reviewer: 'Reviewer', game: 'Review', about: 'About', signin: 'Sign in', calibrate: 'Calibrate', admin: 'Admin', pool: 'Shared games', notfound: 'Not found' };
     if (typeof document !== 'undefined') document.title = names[route.name] ? `${names[route.name]} · Battle Review` : 'Battle Review';
@@ -346,7 +384,7 @@ export default function App() {
     setMessage(undefined);
   };
   const accountBar = cloud ? (
-    <AccountBar email={session?.user.email} loading={account === 'loading'} unsaved={unsaved} onRetry={() => { saver.retry(); }} onSignIn={() => navigate(PATHS.signin)} onSignOut={signOut} />
+    <AccountBar email={session?.user.email} loading={account === 'loading'} unsaved={unsaved} onRetry={() => { saver.retry(); }} onSignIn={goSignIn} onSignOut={signOut} />
   ) : undefined;
   /** Re-save a library game after it's reviewed differently (Swap, or an edited deck list). */
   const resync = (l: string, d: string, sw: boolean, playedOn?: string) => {
@@ -394,7 +432,8 @@ export default function App() {
     setDecksOf(p => (p && p.uid === userId && 'decks' in p ? { uid: p.uid, decks: f(p.decks) } : p));
   const deckActions: React.ComponentProps<typeof PasteScreen>['decks'] = cloud ? {
     decks: !userId ? 'signed-out' : savedDecks ?? 'loading',
-    onSignIn: () => navigate(PATHS.signin),
+    user: userId,
+    onSignIn: goSignIn,
     // Back to loading, then load again.
     onRetry: () => { setDecksOf(undefined); setDeckTries(t => t + 1); },
     onSave: async (name, list) => {
@@ -593,7 +632,7 @@ export default function App() {
     }
     return (
       <PasteScreen
-        initialLog={log} initialDeck={deck} openDeck={openDeck} libraryCount={games.length} account={accountBar} notice={message}
+        initialLog={log} initialDeck={deck} boxesRef={boxesRef} openDeck={openDeck} libraryCount={games.length} account={accountBar} notice={message}
         decks={deckActions}
         savedDate={l => { const id = hashLog(l); return games.find(g => g.id === id)?.playedOn; }}
         error={pasteError}
