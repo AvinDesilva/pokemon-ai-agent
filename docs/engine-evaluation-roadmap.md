@@ -37,7 +37,7 @@ Goal: fix the places where the engine uses hindsight or ignores the rules, stop 
 1. **Hindsight leaks and exact own odds (#4)**
    - **HP learned later in the game:** `buildKnowledge` (`knowledge.ts:260`) is built once from the whole log, in `analyze.ts:39`. HP limits learned from a later Knock Out can therefore affect earlier turns. Fix it by building HP knowledge up to the turn being judged, or by recording the event index each limit came from and ignoring later ones in `koChance`/`hpEstimate`. This only matters for cards missing from the card data.
    - **Own gust draw:** replace `LOOK.gustDraw = 0.15` (`policy.ts:373`, used at `:421`) with the real chance of drawing a gust from the user's own unseen cards (`deckPool`, `:1213`).
-   - **Prize knowledge from deck searches:** after the user's first full deck search (`deckSearchEvents`, `prizes.ts:64`), the cards left over are known Prizes. Remove them from the cards the user can draw from that turn on. *Open question:* the engine may not know the user's full decklist; `prizeCandidates` gets one from the UI. If it doesn't, do this only when a decklist is saved, and skip it otherwise.
+   - **Prize knowledge from deck searches:** after the user's first full deck search (`deckSearchEvents`, `prizes.ts:64`), the cards left over are known Prizes. Remove them from the cards the user can draw from that turn on. *Answered:* the engine has the decklist only when the user saved one. Elimination doesn't need it: the engine can't see the deck, but it learns which cards were Prizes from the ones the user takes later (`prizeCardsSeen`), and uses that only for turns after the search.
    - **Last-copy note:** add a note when the user discards the last copy they could still get of a card that one of their attacks or Abilities needs. Count a copy as "prized" only if a deck search had already shown it.
 2. **Rule check on the opponent's reply (#8):** add a new `format.ts` holding the one-Supporter-per-turn limit and the list of gust cards (move `isGust` (`policy.ts:136`) into it). Make `bestReply` assume at most one Supporter-based gust per turn. Today this is a safeguard, because the reply is a single KO. It becomes essential once later phases add chained replies.
 3. **Missed-KO rule, first half (#5):** keep the "you had a KO available" minimum label (`policy.ts:1425-1429`) in these cases only:
@@ -49,7 +49,7 @@ Goal: fix the places where the engine uses hindsight or ignores the rules, stop 
 4. **Comeback-card notes (#9, notes only):** after a KO line, add a note when the KO makes one of the opponent's seen or typical comeback cards playable:
    - Unfair Stamp, after any KO;
    - Special Red Card, when the user would be on 3 or fewer Prizes;
-   - Briar, when the opponent is on exactly 2 Prizes;
+   - Briar, when the user would be on exactly 2 Prizes (its text counts the Briar player's opponent);
    - Counter Catcher, when the opponent is behind.
 
    Iono is rotated out. These are notes only, with no score change.
@@ -60,6 +60,8 @@ Goal: fix the places where the engine uses hindsight or ignores the rules, stop 
    - Phase A should make the six tcg "lone Dragapult" test and the missed-KO tests pass.
 
 **Done when:** all tests pass. A recorded before/after label diff on the saved fixture games shows only the changes intended. `ENGINE_VERSION` is 11.
+
+**Status:** done on branch `engine-phase-a` (`ENGINE_VERSION` 11). The label diff is recorded with `scripts/label-diff.ts`.
 
 ## Phase B: fit the win curve; let the tuner learn new terms
 

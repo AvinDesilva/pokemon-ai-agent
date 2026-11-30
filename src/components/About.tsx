@@ -284,7 +284,7 @@ export function AboutPage({ footer, sampleHref }: { footer: ReactNode; sampleHre
         <p>Your turn's label comes from the gap between the best line's score and your line's score.</p>
         <GapScale />
         <ul className="plain-list">
-          <li><span className="badge small mistake">!</span> <span><b>Missed Knock Outs</b> are never Best: you had a Knock Out and didn't take it means at least Inaccuracy, and a missed winning Knock Out is a Mistake.</span></li>
+          <li><span className="badge small mistake">!</span> <span><b>Missed Knock Outs</b> that mattered are never Best. A missed winning Knock Out is a Mistake. A missed Knock Out on their only Pokémon ready to attack is at least an Inaccuracy. Otherwise a setup turn that scores about as well as the Knock Out keeps its label, because strong players skip Knock Outs for good reasons.</span></li>
           <li><span className="badge small unrated">?</span> <span><b>Unrated</b> means you used a card effect the engine can't simulate yet, and it found nothing better. Rather than claim your turn was Best, it says it can't tell.</span></li>
         </ul>
 

@@ -16,6 +16,8 @@ export interface MonInfo {
   candyFrom?: string;
   isBasic: boolean;
   retreatFree?: boolean;
+  /** Where each HP limit came from (the event index), so a turn can be judged on what was known before it. */
+  hpFacts?: { at: number; lower?: number; upper?: number }[];
 }
 
 export interface Knowledge {
@@ -295,7 +297,11 @@ export function buildKnowledge(parsed: ParsedLog, snaps: Snapshot[]): Knowledge 
         const koed = next?.kind === 'ko' && next.card === e.target;
         if (!koed && e.target && e.targetOwner) {
           const tgt = after?.sides[e.targetOwner]?.active;
-          if (tgt?.name === e.target) get(e.target).hpLower = Math.max(get(e.target).hpLower, tgt.damage);
+          if (tgt?.name === e.target) {
+            const m = get(e.target);
+            m.hpLower = Math.max(m.hpLower, tgt.damage);
+            (m.hpFacts ??= []).push({ at: i, lower: tgt.damage });
+          }
         }
         break;
       }
@@ -306,12 +312,29 @@ export function buildKnowledge(parsed: ParsedLog, snaps: Snapshot[]): Knowledge 
         if (mon && mon.damage > 0) {
           const m = get(e.card);
           m.hpUpper = m.hpUpper === undefined ? mon.damage : Math.min(m.hpUpper, mon.damage);
+          (m.hpFacts ??= []).push({ at: i, upper: mon.damage });
         }
         break;
       }
     }
   });
   return { mons, ids: parsed.cardIds };
+}
+
+/**
+ * The knowledge as of event `before`: HP limits learned at or after it (a later attack or Knock Out) are left out, so a
+ * turn is judged only on what was known when it started. Only cards missing from the card data have such limits.
+ */
+export function knowledgeBefore(k: Knowledge, before: number): Knowledge {
+  let mons: Record<string, MonInfo> | undefined;
+  for (const [n, m] of Object.entries(k.mons)) {
+    if (!m.hpFacts?.some(f => f.at >= before)) continue;
+    mons ??= { ...k.mons };
+    const facts = m.hpFacts.filter(f => f.at < before);
+    const uppers = facts.flatMap(f => (f.upper === undefined ? [] : [f.upper]));
+    mons[n] = { ...m, hpFacts: facts, hpLower: Math.max(0, ...facts.map(f => f.lower ?? 0)), hpUpper: uppers.length ? Math.min(...uppers) : undefined };
+  }
+  return mons ? { ...k, mons } : k;
 }
 
 /** Name a deck by its main attackers: most damage dealt, then the biggest Pokemon seen. */

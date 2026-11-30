@@ -50,16 +50,26 @@
  *    weighs attacks by damage; a winning line scores only the win; a no-attack switch into a bigger, unready Prize is
  *    dropped; listed alternatives that skip Prizes the best line takes are left out; the look-ahead shortlist is 12
  *    distinct plans. A disruption Item shuffled away by the user's own Lillie's Determination is noted.
+ * 11: fairness fixes (docs/engine-evaluation-roadmap.md, Phase A). A turn is judged only on HP limits the log showed
+ *    before it. The look-ahead's chance of drawing a gust for next turn is the turn's one draw from the user's unseen
+ *    cards (their deck list, else the cards seen with at least 3 gusts assumed), not a flat 15%. After a deck search,
+ *    the Prize cards it showed (named when taken later) leave the cards the user can search for or draw. The missed-KO
+ *    minimum label holds only when the Knock Out wins, removes their only Pokemon ready to attack, or beats the user's
+ *    line by more than a Good gap; a line that trails the best only on Prize cards is still listed. The opponent's reply
+ *    gusts at most once (format.ts holds the format's rules and card lists). New notes: a Knock Out that turns on their
+ *    Unfair Stamp, Special Red Card, Briar or Counter Catcher, where the user's line and the engine's differ; and, with
+ *    a saved deck list, a discard of the last copy the user could still get of a card their game needs.
  */
-export const ENGINE_VERSION = 10;
+export const ENGINE_VERSION = 11;
 import { type ParsedLog, type LogEvent, isUnread } from './parser';
 import { type Snapshot, type Side, type Mon, attachSource, attackText, inferHiddenHand, visibleCounts } from './game';
-import type { DeckEntry } from './prizes';
+import { type DeckEntry, deckSearchEvents } from './prizes';
 import { trainer, pokemon, energyType, canPay, evolutionCost, type TypeLetter } from './cards';
 import {
   type Knowledge, type AttackCtx, prizeValue, koChance, bestAttack, attackCost, hpEstimate, maxHp,
-  isBasicPokemon, evolvesFrom, basicOf, retreatFor, locked, type PlannedAttack,
+  isBasicPokemon, evolvesFrom, basicOf, retreatFor, locked, knowledgeBefore, type PlannedAttack,
 } from './knowledge';
+import { isGust, gustBasicOnly, isSupporter, replyGusts, comebacksTurnedOn, type Comeback, type PrizeState } from './format';
 import {
   type Stadium, type Disruption, type DamageBoost, abilitiesOn, accelAbility, deckAttach, expectedDeckAttach, moveEnergy, freeRetreat, boostedTypes,
   counterMove, exactCounterKO, abilitySwitch, healItem, handDisruption, attackDiscardsFromHand, energyUnits,
@@ -133,8 +143,6 @@ export const accuracyFor = (gap: number) => Math.round(100 * Math.exp(-gap / ACC
 export const labelFor = (gap: number): Label => (gap <= LABEL_GAPS.best ? 'Best' : gap <= LABEL_GAPS.good ? 'Good' : gap <= LABEL_GAPS.inaccuracy ? 'Inaccuracy' : 'Mistake');
 
 const gustText = (c: string) => trainer(c)?.t ?? '';
-const isGust = (c: string) => /switch in 1 of your opponent's benched/i.test(gustText(c)) || ["Boss's Orders", 'Counter Catcher', 'Prime Catcher'].includes(c);
-const gustBasicOnly = (c: string) => /opponent's benched basic/i.test(gustText(c));
 const isSwitch = (c: string) => /switch your active pok[eé]mon with 1 of your benched/i.test(trainer(c)?.t ?? '') || ['Switch', 'Switch Cart', 'Escape Rope'].includes(c);
 
 interface SimSide { active: Mon | null; bench: Mon[]; prizesLeft: number }
@@ -370,7 +378,19 @@ function evalBoard(b: SimBoard, c: EvalCtx): { total: number; terms: Terms; thre
 //   2. your follow-up: your best attack after that (one more Energy, a gust if you still hold one);
 //   3. the risk after that: how open your follow-up attacker is to their next reply.
 // ---------------------------------------------------------------------------------------------------------
-export const LOOK = { top: 12, follow: 0.8, later: 0.7, gustDraw: 0.15 };
+export const LOOK = { top: 12, follow: 0.8, later: 0.7 };
+
+/**
+ * Odds the user draws a gust for next turn: `gusts` gust cards among the `unknown` cards they can't see (deck and
+ * Prize cards not yet known). Only the turn's one draw counts: drawing more takes a Supporter, and Boss's Orders needs
+ * the turn's Supporter itself.
+ */
+export function ownGustOdds(gusts: number, unknown: number): number {
+  return unknown > 0 ? Math.max(0, Math.min(1, gusts / unknown)) : 0;
+}
+
+/** Gust cards a deck is assumed to hold when no deck list was saved (as for the opponent: see gustOdds). */
+export const OWN_GUST_PRIOR = 3;
 
 interface Reply { q: number; prizes: number; pWin: number; a0?: Mon; attacker?: Mon; target?: Mon; dmg: number }
 
@@ -385,7 +405,11 @@ function bestReply(me: SimSide, opp: SimSide, c: EvalCtx): Reply {
     for (const t of mons(me)) {
       if (shielded(t, c.seq === undefined ? undefined : c.seq + 1)) continue;
       const ctx = { ...atkCtx(opp, me, t, oppBoost, myBoost), twice: attacksTwice(a0.name, c.stadium), when: 'next' as const };
-      for (const [m, pe] of [[a0, 1], [powered, c.pAttach]] as const) for (const { atk, reach } of attackOptions(c.k, m, ctx, me.active?.uid === t.uid, c.pGust)) {
+      const onActive = me.active?.uid === t.uid;
+      for (const [m, pe] of [[a0, 1], [powered, c.pAttach]] as const) for (const { atk, reach } of attackOptions(c.k, m, ctx, onActive, c.pGust)) {
+        // The reply is one attack, so it gusts at most once: within the format's limit (one Supporter gust a turn). A
+        // reply that took Prize cards from two gusted Pokemon would need two gusts, and isn't considered.
+        if ((onActive || atk.snipe ? 0 : 1) > replyGusts()) continue;
         const q = act * pe * reach * koChance(c.k, t, atk.damage);
         const pv = prizeValue(t.name);
         const wins = pv >= opp.prizesLeft;
@@ -399,8 +423,9 @@ function bestReply(me: SimSide, opp: SimSide, c: EvalCtx): Reply {
 
 interface FollowUp { prizes: number; pWin: number; loss3: number; by?: string; target?: string; value: number }
 
-/** Your best attack on the turn after their reply, and how open it leaves the attacker. */
-function bestFollowUp(me: SimSide, opp: SimSide, c: EvalCtx, gustNext: boolean): FollowUp {
+/** Your best attack on the turn after their reply, and how open it leaves the attacker. `gustNext`: odds you can gust
+ *  then (1 when you hold a gust; else the odds you draw one, ownGustOdds). */
+function bestFollowUp(me: SimSide, opp: SimSide, c: EvalCtx, gustNext: number): FollowUp {
   const myBoost = boostedTypes(mons(me), c.stadium);
   const oppBoost = boostedTypes(mons(opp), c.stadium);
   const canMove = (m: Mon) => {
@@ -418,7 +443,7 @@ function bestFollowUp(me: SimSide, opp: SimSide, c: EvalCtx, gustNext: boolean):
       for (const t of mons(opp)) {
         const onActive = !opp.active || opp.active.uid === t.uid;
         const ctx = { ...atkCtx(me, opp, t, myBoost, oppBoost), twice: attacksTwice(m.name, c.stadium), when: 'next' as const };
-        for (const { atk, reach } of attackOptions(c.k, pm, ctx, onActive, gustNext ? 1 : LOOK.gustDraw)) {
+        for (const { atk, reach } of attackOptions(c.k, pm, ctx, onActive, gustNext)) {
           const koP = koChance(c.k, t, atk.damage);
           const w = wm * reach;
           const pv = Math.min(prizeValue(t.name), me.prizesLeft);
@@ -461,7 +486,7 @@ function bestFollowUp(me: SimSide, opp: SimSide, c: EvalCtx, gustNext: boolean):
 export interface LookDetail { reply: Reply; follow: FollowUp }
 
 /** Two more turns played out from the end of this one. Replaces the one-turn "exposure" estimate. */
-function lookAhead(b: SimBoard, c: EvalCtx, gustNext: boolean): { reply: number; followUp: number; exposure: number; detail?: LookDetail } {
+function lookAhead(b: SimBoard, c: EvalCtx, gustNext: number): { reply: number; followUp: number; exposure: number; detail?: LookDetail } {
   if (b.me.prizesLeft <= 0.01) return { reply: 0, followUp: 0, exposure: 0 };
   const r = bestReply(b.me, b.opp, c);
   // Their board after their turn: the attacker in front with its new Energy.
@@ -500,7 +525,7 @@ function lookAhead(b: SimBoard, c: EvalCtx, gustNext: boolean): { reply: number;
 }
 
 /** Full score: the one-turn terms, with exposure replaced by the look-ahead. */
-function evalDeep(b: SimBoard, c: EvalCtx, gustNext: boolean): { total: number; terms: Terms; detail?: LookDetail } {
+function evalDeep(b: SimBoard, c: EvalCtx, gustNext: number): { total: number; terms: Terms; detail?: LookDetail } {
   const one = evalBoard(b, c);
   const la = lookAhead(b, c, gustNext);
   const terms: Terms = { ...one.terms, reply: la.reply, followUp: la.followUp, exposure: la.exposure };
@@ -1091,8 +1116,6 @@ function generate({ start, user, opp, res, k, seq, ownTurn, canAttack, canSuppor
   return out;
 }
 
-const isSupporter = (c: string) => trainer(c)?.k === 'Supporter';
-
 function without(cards: string[], remove: string[]): string[] {
   const r = countOf(remove);
   return cards.filter(c => (r[c] ?? 0) > 0 ? (r[c]--, false) : true);
@@ -1207,13 +1230,13 @@ function withDisruption(c: Candidate, d: Disruption, opp: Side, before: number, 
 /**
  * Cards that may still be in the user's deck at the start of a turn: their deck list (or, without one, every card of
  * theirs the game showed: a player knows their own list) less what they can see outside the deck then, and less the
- * cards that reach their hand later in the turn (`gotLater`). Prize cards can't be told apart from the deck, so a card
- * here may be prized.
+ * cards that reach their hand later in the turn (`gotLater`). Prize cards the user knows (`prized`, see knownPrizes)
+ * come off too; any other card here may still be prized.
  */
-function deckPool(deck: DeckEntry[], seenEnd: Record<string, number>, start: Side, stadium: Snapshot['stadium'], hiddenStart: string[], gotLater: string[]): Record<string, number> {
+function deckPool(deck: DeckEntry[], seenEnd: Record<string, number>, start: Side, stadium: Snapshot['stadium'], hiddenStart: string[], gotLater: string[], prized: string[] = []): Record<string, number> {
   const total: Record<string, number> = deck.length ? Object.fromEntries(deck.map(d => [d.name, d.count])) : { ...seenEnd };
   const vis = visibleCounts(start, stadium);
-  for (const c of [...hiddenStart, ...gotLater]) vis[c] = (vis[c] ?? 0) + 1;
+  for (const c of [...hiddenStart, ...gotLater, ...prized]) vis[c] = (vis[c] ?? 0) + 1;
   const out: Record<string, number> = {};
   for (const [c, n] of Object.entries(total)) if (n - (vis[c] ?? 0) > 0) out[c] = n - (vis[c] ?? 0);
   return out;
@@ -1258,13 +1281,89 @@ function searchVariants(res: string[], pool: Record<string, number>, found: Map<
     .filter(v => !seen.has(v.target) && !!seen.add(v.target)).slice(0, max);
 }
 
-export function reviewGame(parsed: ParsedLog, snaps: Snapshot[], k: Knowledge, user: string, opp: string, deck: DeckEntry[] = []): TurnReview[] {
+/**
+ * The user's Prize cards they know of before event `before`: once they have searched their deck (and so seen every
+ * card in it), the cards still missing are their Prize cards. The engine can't see the deck, so it learns which cards
+ * those were from the Prize cards the user takes later (prizeCardsSeen). Before any search, none are known.
+ */
+function knownPrizes(snaps: Snapshot[], user: string, searches: number[], before: number): string[] {
+  if (!searches.some(i => i < before)) return [];
+  return without(snaps[snaps.length - 1].sides[user].prizeCardsSeen, snaps[Math.min(before, snaps.length - 1)].sides[user].prizeCardsSeen);
+}
+
+/**
+ * The missed-Knock-Out rule: the least label a turn gets when the engine's best line Knocks Out and the user took no
+ * Prize card. It holds only when the Knock Out mattered: it wins the game (Mistake), it removes the opponent's only
+ * Pokemon ready to attack next turn, or the engine prefers the Knock Out line by more than a Good gap (Inaccuracy).
+ * Otherwise a setup turn that scores about as well isn't marked down (pros skip Knock Outs for good reasons).
+ */
+function missedKoFloor(a: { koP: number; prizesTaken: number; wins: boolean; onlyAttacker: boolean; gap: number }): Label | null {
+  if (a.koP < 0.9 || a.prizesTaken > 0) return null;
+  if (a.wins) return 'Mistake';
+  return a.onlyAttacker || a.gap > LABEL_GAPS.good ? 'Inaccuracy' : null;
+}
+
+/** Could this Pokemon attack next turn, after one more Energy (and the Energy Abilities on its board)? */
+function canAttackNext(k: Knowledge, m: Mon, side: SimSide, stadium: Stadium): boolean {
+  const p = withAttach(m, mons(side), stadium, side.active?.uid !== m.uid);
+  const card = pokemon(m.name);
+  if (!card) {
+    const cost = attackCost(k, m.name);
+    return cost !== null && p.energy.length >= cost;
+  }
+  const boost = boostedTypes(mons(side), stadium);
+  return card.at.some(a => ((parseInt(a.d, 10) || 0) > 0 || !!exactCounterKO(a.t) || !!snipeAttack(a.t)) && canPay(a.c, p.energy, boost) && !locked(m, a.n, 'next'));
+}
+
+/** The opponent's only Pokemon that could attack next turn, if exactly one could. */
+function onlyAttacker(k: Knowledge, opp: SimSide, stadium: Stadium): Mon | undefined {
+  const ready = mons(opp).filter(m => canAttackNext(k, m, opp, stadium));
+  return ready.length === 1 ? ready[0] : undefined;
+}
+
+/**
+ * A card the user's game still needs, for the last-copy note: a Pokemon with an Ability, or a Basic Energy of a type an
+ * attack or Ability of one of their Pokemon in play needs. Returns what needs it.
+ */
+function neededBy(card: string, side: Side): string | undefined {
+  if (pokemon(card)?.ab?.length) return `its ${pokemon(card)!.ab![0].n}`;
+  if (!/^basic \w+ energy$/i.test(card)) return undefined;
+  const t = energyType(card);
+  for (const m of [side.active, ...side.bench]) {
+    if (!m) continue;
+    const a = pokemon(m.name)?.at.find(x => x.c.includes(t));
+    if (a) return `${m.name}'s ${a.n}`;
+    if (counterMove(m.name)?.needType === t) return `${m.name}'s ${counterMove(m.name)!.ability}`;
+  }
+  return undefined;
+}
+
+/**
+ * Copies of `card` the user could still get after a discard: their deck list's count less the copies in play, in the
+ * discard pile, and known to be Prize cards. Copies in hand or in the deck count.
+ */
+function copiesLeft(card: string, deck: DeckEntry[], side: Side, prized: string[]): number {
+  const total = deck.find(d => d.name === card)?.count ?? 0;
+  let out = total - side.discard.filter(c => c === card).length - prized.filter(c => c === card).length;
+  for (const m of [side.active, ...side.bench]) if (m) out -= [...m.line, ...m.energy, ...m.tools].filter(c => c === card).length;
+  return out;
+}
+
+/** A comeback card a Knock Out turns on for the opponent, as a note (`who`: "Your" or "The engine's"). */
+function comebackNote(who: string, c: Comeback, p: PrizeState): string {
+  return `${who} Knock Out turns on their ${c.card}${c.typical ? '' : ' (they have shown one this game)'}: ${c.why(p)}.`;
+}
+
+export function reviewGame(parsed: ParsedLog, snaps: Snapshot[], k0: Knowledge, user: string, opp: string, deck: DeckEntry[] = []): TurnReview[] {
   const evs = parsed.events;
   const out: TurnReview[] = [];
   const headers = evs.filter(e => e.kind === 'turn');
   const hidden = inferHiddenHand(parsed, snaps, user);
+  const searches = deckSearchEvents(parsed, user);
   headers.forEach((h, hi) => {
     if (h.player !== user) return;
+    // What the log taught about cards (HP limits) only up to this turn: nothing learned later may judge it.
+    const k = knowledgeBefore(k0, h.idx);
     const nextH = headers[hi + 1];
     // The turn ends before Pokemon Checkup: the review applies Checkup itself, to the actual board and the engine's.
     const nextIdx = nextH ? nextH.idx : evs.length;
@@ -1358,7 +1457,7 @@ export function reviewGame(parsed: ParsedLog, snaps: Snapshot[], k: Knowledge, u
     // use, then use it. Only lines that do use what they found are kept.
     if (res.some(c => tutor(c))) {
       const startHand = [...start.sides[user].handKnown, ...(hidden[startEvent + 1] ?? [])];
-      const pool = deckPool(deck, snaps[snaps.length - 1].sides[user].seen, start.sides[user], start.stadium, hidden[startEvent + 1] ?? [], without(res, startHand));
+      const pool = deckPool(deck, snaps[snaps.length - 1].sides[user].seen, start.sides[user], start.stadium, hidden[startEvent + 1] ?? [], without(res, startHand), knownPrizes(snaps, user, searches, startEvent + 1));
       const oppBench = start.sides[opp].bench.length > 0;
       const wanted = (c: string) => {
         if (isGust(c)) return !first && oppBench ? 6 : 0;
@@ -1387,11 +1486,19 @@ export function reviewGame(parsed: ParsedLog, snaps: Snapshot[], k: Knowledge, u
     }
 
     const prizesTaken = start.sides[user].prizesLeft - end.sides[user].prizesLeft;
-    const holdsGust = (cards: string[]) => cards.some(isGust);
+    // Odds of a gust next turn: 1 when the line keeps one in hand, else the odds of drawing one from the cards the user
+    // can't see at the end of the turn (their deck and the Prize cards they don't know).
+    const meEnd = end.sides[user];
+    const prizedEnd = knownPrizes(snaps, user, searches, endEvent + 1);
+    const poolEnd = deckPool(deck, snaps[snaps.length - 1].sides[user].seen, meEnd, end.stadium, inferredEnd, [], prizedEnd);
+    const gustsSeen = Object.entries(visibleCounts(meEnd, end.stadium)).reduce((n, [c, v]) => n + (isGust(c) ? v : 0), 0) + inferredEnd.filter(isGust).length;
+    const gustsLeft = Object.entries(poolEnd).reduce((n, [c, v]) => n + (isGust(c) ? v : 0), 0);
+    const pDrawGust = ownGustOdds(deck.length ? gustsLeft : Math.max(gustsLeft, OWN_GUST_PRIOR - gustsSeen), meEnd.deck + meEnd.prizesLeft - prizedEnd.length);
+    const gustNext = (cards: string[]) => (cards.some(isGust) ? 1 : pDrawGust);
     const actualBoard: SimBoard = { me: cloneSide(end.sides[user]), opp: cloneSide(end.sides[opp]), prizesTaken };
     checkup(actualBoard.me); checkup(actualBoard.opp);
     const actualDis = used.map(handDisruption).filter((d): d is Disruption => !!d);
-    const actual = evalDeep(actualBoard, ctxFor(actualDis, actualClaw), holdsGust([...end.sides[user].handKnown, ...inferredEnd]));
+    const actual = evalDeep(actualBoard, ctxFor(actualDis, actualClaw), gustNext([...end.sides[user].handKnown, ...inferredEnd]));
 
     // Shortlist by the one-turn score, then re-rank the shortlist with the look-ahead, trying each disruption card the
     // line could still play on top of it.
@@ -1412,7 +1519,7 @@ export function reviewGame(parsed: ParsedLog, snaps: Snapshot[], k: Knowledge, u
         || (!first && !c.uses.some(isSupporter) && (!!c.supporterFree || playedSupporters.includes(d.card))));
       for (const d of [null, ...disruptors.filter(canPlay)]) {
         const cx = ctxFor(d ? [d] : [], !!c.claw);
-        const e = evalDeep(c.board, cx, d?.selfShuffle ? false : holdsGust(d ? without(left, [d.card]) : left));
+        const e = evalDeep(c.board, cx, d?.selfShuffle ? pDrawGust : gustNext(d ? without(left, [d.card]) : left));
         const line = d ? withDisruption(c, d, oppStart, ctx0.pGust, cx.pGust) : c;
         scored.push({ c: line, total: e.total, terms: e.terms, look: lookParts(e.detail) });
         if (e.total > best.e.total) best = { c: line, e };
@@ -1422,10 +1529,14 @@ export function reviewGame(parsed: ParsedLog, snaps: Snapshot[], k: Knowledge, u
     let label: Label = labelFor(gap);
     const rank = (l: Label) => ['Best', 'Good', 'Inaccuracy', 'Mistake'].indexOf(l);
     const wins = !!best.c && best.c.board.me.prizesLeft <= 0;
+    const lone = best.c ? onlyAttacker(k, cloneSide(start.sides[opp]), stadium) : undefined;
+    const removesLone = !!lone && !!best.c && !mons(best.c.board.opp).some(m => m.uid === lone.uid);
     if (best.c && best.c.koP >= 0.9 && prizesTaken === 0) {
-      const floor: Label = wins ? 'Mistake' : 'Inaccuracy';
-      if (rank(label) < rank(floor)) label = floor;
-      notes.unshift(wins ? 'You had a KO that would have won the game.' : 'You had a KO available.');
+      const floor = missedKoFloor({ koP: best.c.koP, prizesTaken, wins, onlyAttacker: removesLone, gap });
+      if (floor && rank(label) < rank(floor)) label = floor;
+      notes.unshift(wins ? 'You had a KO that would have won the game.'
+        : removesLone ? `You had a KO available on ${lone!.name}, their only Pokémon ready to attack next turn.`
+        : 'You had a KO available.');
     }
     const blind = notes.some(n => /simulate|database/.test(n));
     if (blind && label === 'Mistake' && !wins) label = 'Inaccuracy';
@@ -1457,6 +1568,36 @@ export function reviewGame(parsed: ParsedLog, snaps: Snapshot[], k: Knowledge, u
       if (shuffledAway.has(c)) continue;
       notes.push(`You had ${c} available. The engine doesn't score hand disruption, so weigh it yourself.`);
     }
+    // Comeback cards a Knock Out turns on for the opponent (notes only, judged on the cards they had shown before this
+    // turn). Only where the user's line and the engine's differ: a card both lines turn on doesn't tell them apart.
+    if (best.c) {
+      const handEnd = meEnd.handKnown.length + meEnd.handUnknown;
+      const meBefore = start.sides[user].prizesLeft;
+      const mine: PrizeState = { meBefore, meAfter: meEnd.prizesLeft, oppLeft: end.sides[opp].prizesLeft, myHand: handEnd };
+      // The engine's line ends with about as many cards in hand as the user's, give or take the cards each plays.
+      const theirs: PrizeState = { meBefore, meAfter: best.c.board.me.prizesLeft, oppLeft: best.c.board.opp.prizesLeft, myHand: Math.max(0, handEnd + used.length - best.c.uses.length) };
+      const a = comebacksTurnedOn(mine, oppStart.seen); const b = comebacksTurnedOn(theirs, oppStart.seen);
+      for (const c of a) if (!b.includes(c)) notes.push(comebackNote('Your', c, mine));
+      for (const c of b) if (!a.includes(c)) notes.push(comebackNote("The engine's", c, theirs));
+    }
+    // The last copy the user could still get of a card their game needs, discarded (only with a saved deck list). A copy
+    // counts as a Prize card only once a deck search before the discard had shown it was missing from the deck.
+    if (deck.length) {
+      let cause: LogEvent | undefined;
+      for (const e of evs.slice(startEvent + 1, endEvent + 1)) {
+        if (!e.sub) cause = e;
+        if (e.kind !== 'discard' || e.player !== user || !e.cards || cause?.player !== user) continue;
+        const after = snaps[e.idx + 1].sides[user];
+        const prized = knownPrizes(snaps, user, searches, cause.idx);
+        for (const c of new Set(e.cards)) {
+          const need = neededBy(c, snaps[e.idx].sides[user]);
+          if (!need || copiesLeft(c, deck, after, prized) > 0) continue;
+          const inPrizes = prized.filter(x => x === c).length;
+          const n = `${cause.card ? `${cause.card} discarded` : 'You discarded'} your last ${c} you could still get${inPrizes ? ` (${inPrizes === 1 ? 'the other copy is a Prize card' : `${inPrizes} more are Prize cards`}, as your deck search had shown)` : ''}. You need it for ${need}.`;
+          if (!notes.includes(n)) notes.push(n);
+        }
+      }
+    }
     const unrated = label === 'Unrated';
     // The best few distinct lines, scored against the best of them (or the user's line, when it beat them all).
     const top = Math.max(best.e.total, actual.total);
@@ -1466,11 +1607,16 @@ export function reviewGame(parsed: ParsedLog, snaps: Snapshot[], k: Knowledge, u
     const actualKey = boardKey(actualBoard.me, actualBoard.opp, prizesTaken);
     // A line that takes fewer Prize cards than the best one and trails it by more than an Inaccuracy isn't worth showing
     // (skipping a 3-Prize Knock Out isn't a real choice).
+    // The exception matches the missed-KO rule: unless the best line wins or removes their only ready attacker, a line
+    // that trails it only on Prize cards (it scores at least as well on everything else) is still shown.
     const bestPrizes = best.c ? best.c.board.prizesTaken : prizesTaken;
+    const rest = (t: Terms, total: number) => total - t.prizes - t.win;
+    const bestRest = rest(best.e.terms, best.e.total);
+    const prizesOnly = (x: { terms: Terms; total: number }) => !wins && !removesLone && rest(x.terms, x.total) >= bestRest;
     for (const x of scored.sort((p, q) => q.total - p.total)) {
       const key = x.c.plan.map(p => p.text).join('|');
       if (seenPlans.has(key) || alternatives.length >= 3) continue;
-      if (x.c.board.prizesTaken < bestPrizes && top - x.total > LABEL_GAPS.inaccuracy) continue;
+      if (x.c.board.prizesTaken < bestPrizes && top - x.total > LABEL_GAPS.inaccuracy && !prizesOnly(x)) continue;
       if (Math.abs(x.total - actual.total) < 1 && boardKey(x.c.board.me, x.c.board.opp, x.c.board.prizesTaken) === actualKey) continue;
       seenPlans.add(key);
       const g = Math.max(0, top - x.total);
@@ -1496,4 +1642,7 @@ export function reviewGame(parsed: ParsedLog, snaps: Snapshot[], k: Knowledge, u
 }
 
 /** Internals exposed for scenario tests. */
-export const __test = { generate, evalDeep, evalBoard, gustOdds, energyOdds, oppCtx, counterVariants, checkup };
+export const __test = {
+  generate, evalDeep, evalBoard, gustOdds, energyOdds, oppCtx, counterVariants, checkup, bestReply, missedKoFloor, onlyAttacker,
+  knownPrizes, neededBy, copiesLeft,
+};
