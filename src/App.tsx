@@ -378,32 +378,36 @@ export default function App() {
     });
     return () => { live = false; };
   }, [userId]);
-  // Saved deck lists, for the account they belong to. Loaded on signing in; a failure is only a note, as for the pool.
-  const [decksOf, setDecksOf] = useState<{ uid: string; decks: SavedDeck[] }>();
-  const savedDecks = decksOf && decksOf.uid === userId ? decksOf.decks : undefined;
+  // Saved deck lists, for the account they belong to, or why they didn't load (shown in the deck row, with a retry,
+  // rather than as the page's note: that belongs to the games, whose errors matter more).
+  const [decksOf, setDecksOf] = useState<{ uid: string; decks: SavedDeck[] } | { uid: string; error: string }>();
+  const [deckTries, setDeckTries] = useState(0);
+  const savedDecks = decksOf && decksOf.uid === userId ? ('error' in decksOf ? { error: decksOf.error } : decksOf.decks) : undefined;
   useEffect(() => {
     if (!cloud || !userId) return;
     let live = true;
-    loadDecks(cloud).then(r => {
-      if (!live) return;
-      if ('error' in r) setNote({ text: r.error, path: '*' }); else setDecksOf({ uid: userId, decks: r });
-    });
+    loadDecks(cloud).then(r => { if (live) setDecksOf('error' in r ? { uid: userId, error: r.error } : { uid: userId, decks: r }); });
     return () => { live = false; };
-  }, [userId]);
+  }, [userId, deckTries]);
+  /** The account's decks after a save or delete, if they're the ones loaded. */
+  const changeDecks = (f: (d: SavedDeck[]) => SavedDeck[]) =>
+    setDecksOf(p => (p && p.uid === userId && 'decks' in p ? { uid: p.uid, decks: f(p.decks) } : p));
   const deckActions: React.ComponentProps<typeof PasteScreen>['decks'] = cloud ? {
     decks: !userId ? 'signed-out' : savedDecks ?? 'loading',
     onSignIn: () => navigate(PATHS.signin),
+    // Back to loading, then load again.
+    onRetry: () => { setDecksOf(undefined); setDeckTries(t => t + 1); },
     onSave: async (name, list) => {
       if (!cloud || !userId) return 'Sign in to save decks.';
       const d = { name, list, updatedAt: new Date().toISOString() };
       const err = await saveDeck(cloud, userId, d);
-      if (!err) setDecksOf(p => (p && p.uid === userId ? { uid: userId, decks: upsertDeck(p.decks, d) } : p));
+      if (!err) changeDecks(x => upsertDeck(x, d));
       return err;
     },
     onDelete: async name => {
       if (!cloud || !userId) return 'Sign in to delete decks.';
       const err = await deleteDeck(cloud, userId, name);
-      if (!err) setDecksOf(p => (p && p.uid === userId ? { uid: userId, decks: p.decks.filter(d => d.name !== name) } : p));
+      if (!err) changeDecks(x => x.filter(d => d.name !== name));
       return err;
     },
   } : undefined;

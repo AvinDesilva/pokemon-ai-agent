@@ -11,6 +11,21 @@ const bytes = (s: string) => new TextEncoder().encode(s).length;
 /** The same list, give or take whitespace at the ends (pasting often adds a trailing newline). */
 export const sameList = (a: string, b: string) => a.trim() === b.trim();
 
+/**
+ * Whether `b` reads as an edit of `a` rather than another list: at least half of the longer list's lines are in both
+ * (lines compared trimmed, blank ones skipped). Changing a card or two keeps a list similar; the sample game's list
+ * or a different deck pasted over it doesn't.
+ */
+export function similarLists(a: string, b: string): boolean {
+  const lines = (s: string) => new Set(s.split('\n').map(x => x.trim()).filter(Boolean));
+  const x = lines(a), y = lines(b);
+  const most = Math.max(x.size, y.size);
+  if (!most) return true;
+  let shared = 0;
+  for (const l of x) if (y.has(l)) shared++;
+  return shared * 2 >= most;
+}
+
 /** Why `list` can't be saved as `name`, or undefined when it can. */
 export function deckSaveError(decks: SavedDeck[], name: string, list: string): string | undefined {
   const n = name.trim();

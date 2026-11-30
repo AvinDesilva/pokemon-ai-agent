@@ -24,6 +24,15 @@ begin
   if not coalesce(ok, false) then raise exception 'FAILED: %', what; end if;
 end $$;
 
+-- The error code a statement fails with, or null if it succeeds (its effects then kept).
+create function rls_test.sqlstate(q text) returns text language plpgsql as $$
+begin
+  execute q;
+  return null;
+exception when others then
+  return sqlstate;
+end $$;
+
 create function rls_test.n(q text) returns bigint language plpgsql as $$
 declare c bigint;
 begin
@@ -78,6 +87,17 @@ select rls_test.check(not rls_test.fails($q$insert into public.decks (name, list
 delete from public.decks where name = 'Deck 1';
 select rls_test.check(not rls_test.fails($q$insert into public.decks (name, list) values ('Deck 101', 'list')$q$), 'deleting a deck frees a place');
 select rls_test.check(rls_test.fails('select public.decks_before_insert()'), 'players cannot call the trigger function');
+reset role;
+
+-- Bob is at the limit with no deck named Lugia. Alice saving one as Bob is refused by row-level security, the same as
+-- for a name he has, so the error can't tell her which names he has or how many decks.
+delete from public.decks where user_id = '00000000-0000-0000-0000-00000000000b' and name = 'Deck 101';
+insert into public.decks (user_id, name, list) values ('00000000-0000-0000-0000-00000000000b', 'Deck 101', 'list');
+select rls_test.act('00000000-0000-0000-0000-00000000000a');
+select rls_test.check(rls_test.sqlstate($q$insert into public.decks (user_id, name, list) values ('00000000-0000-0000-0000-00000000000b', 'Lugia', 'x')$q$) = '42501',
+  'saving as another player at their limit is refused by row-level security, not the limit');
+select rls_test.check(rls_test.sqlstate($q$insert into public.decks (user_id, name, list) values ('00000000-0000-0000-0000-00000000000b', 'Deck 7', 'x')$q$) = '42501',
+  'saving as another player under a name they have is refused the same way');
 reset role;
 
 -- Deleting an account deletes its decks.

@@ -1,11 +1,13 @@
 import { it, expect } from 'vitest';
 import { renderToString } from 'react-dom/server';
-import { DECK_LIMITS, deckSaveError, sameList, upsertDeck, type SavedDeck } from '../../decks';
+import { DECK_LIMITS, deckSaveError, sameList, similarLists, upsertDeck, type SavedDeck } from '../../decks';
+import { DEMO_DECKLIST } from '../../sample/demoGame';
+import { SAMPLE_DECKLIST } from '../../sample/sampleLog';
 import { DeckPicker } from '../../components/Decks';
 
 const d = (name: string, list = '4 Ralts SVI 84'): SavedDeck => ({ name, list, updatedAt: '2026-11-30T00:00:00Z' });
 const noop = () => {};
-const ok = async () => null;
+const all = { onPick: noop, onSave: async () => null, onDelete: async () => null, onSignIn: noop, onRetry: noop };
 
 it('says why a deck cannot be saved', () => {
   expect(deckSaveError([], '  ', 'x')).toMatch(/name/);
@@ -30,7 +32,7 @@ it('replaces a deck of the same name and keeps them sorted by name', () => {
 
 it('shows the saved deck in the box as chosen, and offers to sign in when signed out', () => {
   const html = renderToString(
-    <DeckPicker decks={[d('Charizard', '4 Charmander'), d('Gardevoir')]} list={'4 Ralts SVI 84\n'} onPick={noop} onSave={ok} onDelete={ok} onSignIn={noop} />,
+    <DeckPicker decks={[d('Charizard', '4 Charmander'), d('Gardevoir')]} list={'4 Ralts SVI 84\n'} {...all} />,
   ).replace(/<!-- -->/g, '');
   expect(html).toContain('Saved decks (2)');
   expect(html).toMatch(/<option value="Gardevoir" selected="">/);
@@ -39,11 +41,34 @@ it('shows the saved deck in the box as chosen, and offers to sign in when signed
   expect(html).toMatch(/disabled="">Saved<\/button>/);
   expect(html).toContain('Delete');
 
-  const out = renderToString(<DeckPicker decks="signed-out" list="" onPick={noop} onSave={ok} onDelete={ok} onSignIn={noop} />);
+  const out = renderToString(<DeckPicker decks="signed-out" list="" {...all} />);
   expect(out).toContain('Sign in');
   expect(out).not.toContain('<select');
 
-  const empty = renderToString(<DeckPicker decks={[]} list="4 Ralts" onPick={noop} onSave={ok} onDelete={ok} onSignIn={noop} />);
+  const empty = renderToString(<DeckPicker decks={[]} list="4 Ralts" {...all} />);
   expect(empty).toContain('No saved decks yet');
   expect(empty).not.toContain('Delete');
+});
+
+it('tells an edited deck list from a different one', () => {
+  // One card changed: still the same deck, so its name is kept and saving updates it without asking.
+  const edited = SAMPLE_DECKLIST.replace(/^4 /m, '3 ');
+  expect(edited).not.toBe(SAMPLE_DECKLIST);
+  expect(similarLists(SAMPLE_DECKLIST, edited)).toBe(true);
+  // Another deck in the box (the sample game's, say) is not an edit of it.
+  expect(similarLists(SAMPLE_DECKLIST, DEMO_DECKLIST)).toBe(false);
+  expect(similarLists(SAMPLE_DECKLIST, '')).toBe(false);
+});
+
+it('says why the decks did not load and offers to try again, instead of loading for ever', () => {
+  const html = renderToString(<DeckPicker decks={{ error: "Couldn't load your saved decks: offline" }} list="" {...all} />);
+  expect(html).toContain('load your saved decks: offline');
+  expect(html).toContain('Try again');
+  expect(html).not.toContain('Loading your decks');
+});
+
+it('does not offer to save while the decks load', () => {
+  const html = renderToString(<DeckPicker decks="loading" list="4 Ralts" {...all} />).replace(/<!-- -->/g, '');
+  expect(html).toContain('Loading your decks');
+  expect(html).toMatch(/disabled="">Save deck<\/button>/);
 });

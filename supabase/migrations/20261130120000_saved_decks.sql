@@ -12,6 +12,8 @@ create table public.decks (
 
 -- At most 100 decks per player. Saving over an existing deck is always allowed: an upsert runs this trigger before it
 -- finds the conflict, so a player at the limit could otherwise never update a deck.
+-- The trigger runs before row-level security checks the row, so it only ever looks at the caller's own decks: a row
+-- for anyone else goes straight on to be refused by the policy, and its errors can't hint at what another player has.
 create function public.decks_before_insert()
 returns trigger
 language plpgsql
@@ -19,6 +21,9 @@ security definer
 set search_path = ''
 as $$
 begin
+  if new.user_id is distinct from auth.uid() then
+    return new;
+  end if;
   perform pg_advisory_xact_lock(hashtextextended('decks ' || new.user_id::text, 0));
   if not exists (select 1 from public.decks where user_id = new.user_id and name = new.name)
      and (select count(*) from public.decks where user_id = new.user_id) >= 100 then
