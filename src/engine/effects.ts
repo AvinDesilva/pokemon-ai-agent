@@ -235,6 +235,8 @@ export interface Disruption {
   random: boolean;
   /** The user's own hand is shuffled away too. */
   selfShuffle: boolean;
+  /** With selfShuffle: the cards the user draws afterwards ('prizes': one per Prize card they have left). */
+  selfDraw?: number | 'prizes';
   maxOppPrizes?: number;
   needKoLastTurn?: boolean;
 }
@@ -252,14 +254,14 @@ export function handDisruption(card: string): Disruption | null {
   m = t.match(/Your opponent shuffles their hand (?:and puts it on the bottom of their deck|into their deck)\..*?they draw (\d+) cards/i);
   if (m) return { card, to: +m[1], random: true, selfShuffle: false, ...cond };
   m = t.match(/Each player shuffles their hand into their deck and draws (\d+) cards/i);
-  if (m) return { card, to: +m[1], random: true, selfShuffle: true, ...cond };
-  m = t.match(/Each player shuffles their hand into their deck\. Then, you draw \d+ cards, and your opponent draws (\d+) cards/i);
-  if (m) return { card, to: +m[1], random: true, selfShuffle: true, ...cond };
+  if (m) return { card, to: +m[1], random: true, selfShuffle: true, selfDraw: +m[1], ...cond };
+  m = t.match(/Each player shuffles their hand into their deck\. Then, you draw (\d+) cards, and your opponent draws (\d+) cards/i);
+  if (m) return { card, to: +m[2], random: true, selfShuffle: true, selfDraw: +m[1], ...cond };
   if (/Each player shuffles their hand and puts it on the bottom of their deck.*draws a card for each of their remaining Prize cards/i.test(t)) {
-    return { card, to: 'prizes', random: true, selfShuffle: true, ...cond };
+    return { card, to: 'prizes', random: true, selfShuffle: true, selfDraw: 'prizes', ...cond };
   }
   m = t.match(/Each player shuffles their hand and puts it on the bottom of their deck.*If heads, that player draws (\d+) cards\. If tails, they draw (\d+) cards/i);
-  if (m) return { card, to: Math.floor((+m[1] + +m[2]) / 2), random: true, selfShuffle: true, ...cond };
+  if (m) { const n = Math.floor((+m[1] + +m[2]) / 2); return { card, to: n, random: true, selfShuffle: true, selfDraw: n, ...cond }; }
   return null;
 }
 

@@ -377,13 +377,14 @@ export function TurnPage({ a, t, review, labelMode, mine, onSaveLabel, onNextUnl
   const blind = labelMode && t.mine && !!review && (!mine || editing);
   const they = a.opponent;
 
-  // Said from the turn's rating, which a missed Knock Out lowers even when the scores are close.
+  // Said from the turn's rating, which a missed Knock Out that mattered lowers even when the scores are close.
   let say = '';
   let mood: Mood = 'standard';
   if (review) {
     const ko = review.notes.find(n => n.startsWith('You had a KO'));
     if (review.label === 'Unrated') { say = "The engine can't rate this turn: it used an effect the engine can't simulate."; mood = 'dizzy'; }
     else if (ko && /won the game/.test(ko)) { say = 'You missed a Knock Out that would have won the game.'; mood = 'stunned'; }
+    else if (ko && (review.label === 'Best' || review.label === 'Good')) { say = 'You skipped a Knock Out, but your line scores about as well.'; mood = 'grin'; }
     else if (ko) { say = 'You missed a Knock Out the engine found.'; mood = 'surprised'; }
     else if (review.label === 'Best') { say = 'You played the best line the engine found.'; mood = 'joyous'; }
     else if (review.label === 'Good') { say = 'Close: the engine found a slightly better line.'; mood = 'grin'; }

@@ -287,7 +287,7 @@ export function keyTurnList(a: Analysis, curve: WinPoint[]): KeyTurnItem[] {
     ...k.improve.map(t => {
       const n = t.review.notes;
       const phrase = n.includes('You had a KO that would have won the game.') ? 'Missed a winning Knock Out'
-        : n.includes('You had a KO available.') ? 'Missed a Knock Out'
+        : n.some(x => x.startsWith('You had a KO available')) ? 'Missed a Knock Out'
         : t.review.label === 'Mistake' ? 'A chance to learn' : 'A small improvement';
       return { review: t.review, phrase, tone: 'learn' as const };
     }),

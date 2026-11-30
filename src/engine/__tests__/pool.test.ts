@@ -140,7 +140,7 @@ describe('deciding a game', () => {
     expect(r.turns.size).toBe(4);
     expect(readPoolGame('not a log')).toMatchObject({ engineFault: false });
     expect(readPoolGame(log.replace(/PlayerOpp/g, 'Mew'))).toMatchObject({ engineFault: false });
-  });
+  }, 20_000); // three full reviews of a real game: about 3 s alone, over 5 s while the whole suite runs at once
 });
 
 describe('a run', () => {
