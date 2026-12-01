@@ -125,7 +125,10 @@ Why these pieces:
   tier. A small value net (thousands of weights) runs in milliseconds in plain Python. When the network grows (stage
   2), switch the function to a container image with ONNX Runtime; it still runs on CPU.
 - **Function URL, not API Gateway.** One endpoint, CORS limited to the site's origins, no extra service. Reserved
-  concurrency caps how many copies run at once, so abuse cannot run up a bill. Add Supabase JWT checks if it is ever
+  concurrency (`-c maxConcurrency=5`) caps how many copies run at once, so abuse cannot run up a bill. It is off by
+  default: AWS only allows a reservation that leaves 100 executions unreserved, and new accounts often have a limit of
+  10, so turn it on after asking AWS to raise the Lambda concurrency quota. Until then the small account limit and the
+  budget alarm cap the cost. Add Supabase JWT checks if it is ever
   abused (the app already has the user's session).
 - **The engine stays in the browser.** The server never sees logs or player names, only numeric features of candidate
   lines.
@@ -170,7 +173,8 @@ npx cdk bootstrap                       # once per account and region
 npx cdk deploy -c budgetEmail=you@example.com -c monthlyBudgetUsd=20
 ```
 
-The output `SolverUrl` goes into Amplify → Hosting → Environment variables as `VITE_SOLVER_URL` (and `.env.local` for
+Until a model is uploaded, the function serves the stub bundled with it (`solver/serve/model.json`). The output
+`SolverUrl` goes into Amplify → Hosting → Environment variables as `VITE_SOLVER_URL` (and `.env.local` for
 local development), then redeploy the site. Without it the app behaves exactly as before.
 
 To ship a stage 1 model:

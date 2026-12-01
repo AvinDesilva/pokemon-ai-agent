@@ -13,6 +13,7 @@ models/value/CURRENT) when the bucket is set, otherwise the stub model.json bund
 from __future__ import annotations
 
 import base64
+import binascii
 import json
 import math
 import os
@@ -30,16 +31,31 @@ def _read_s3(bucket: str, key: str) -> bytes:
     return boto3.client("s3").get_object(Bucket=bucket, Key=key)["Body"].read()
 
 
+def _missing(e: Exception) -> bool:
+    """True when S3 says the object isn't there. Without s3:ListBucket (the function may only read models/*), S3
+    answers a missing key with AccessDenied rather than NoSuchKey."""
+    code = getattr(e, "response", {}).get("Error", {}).get("Code")
+    return code in ("NoSuchKey", "404", "AccessDenied") or type(e).__name__ == "NoSuchKey"
+
+
 def load_model(env: dict[str, str] | None = None, read_s3=_read_s3) -> dict[str, Any]:
     env = dict(os.environ) if env is None else env
     bucket = env.get("SOLVER_BUCKET")
+    model = None
     if bucket:
         key = env.get("SOLVER_MODEL_KEY")
         if not key:
-            version = read_s3(bucket, "models/value/CURRENT").decode().strip()
-            key = f"models/value/{version}/model.json"
-        model = json.loads(read_s3(bucket, key))
-    else:
+            try:
+                version = read_s3(bucket, "models/value/CURRENT").decode().strip()
+                key = f"models/value/{version}/model.json"
+            except Exception as e:
+                # Stage 0: no model has been uploaded yet, so serve the bundled stub until CURRENT exists.
+                if not _missing(e):
+                    raise
+                print("models/value/CURRENT not found; serving the bundled stub model")
+        if key:
+            model = json.loads(read_s3(bucket, key))
+    if model is None:
         model = json.loads((Path(__file__).parent / "model.json").read_text())
     check_model(model)
     return model
@@ -115,13 +131,15 @@ def handler(event: dict[str, Any], _context: Any = None) -> dict[str, Any]:
     if method != "POST":
         return _reply(405, {"error": "use POST"})
     body = event.get("body") or ""
-    if event.get("isBase64Encoded"):
-        body = base64.b64decode(body).decode()
-    if len(body) > MAX_BODY:
+    # Base64 grows a body by a third, so the raw limit allows for it; the decoded size is checked again below.
+    if len(body) > (MAX_BODY * 4 // 3 + 4 if event.get("isBase64Encoded") else MAX_BODY):
         return _reply(413, {"error": "request too large"})
     try:
-        req = json.loads(body)
-    except ValueError:
+        raw = base64.b64decode(body, validate=True) if event.get("isBase64Encoded") else body.encode()
+        if len(raw) > MAX_BODY:
+            return _reply(413, {"error": "request too large"})
+        req = json.loads(raw.decode())
+    except (ValueError, binascii.Error):  # bad base64, bad UTF-8 (UnicodeDecodeError is a ValueError) or bad JSON
         return _reply(400, {"error": "send JSON"})
     _model = _model or load_model()
     try:

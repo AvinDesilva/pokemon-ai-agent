@@ -85,6 +85,12 @@ const RULES: Rule[] = [
   // Seen (2026-11-28) under Special Red Card: "- Opp shuffled their hand." then "- Opp put 13 cards on the bottom of their
   // deck." (for the user's own hand, a bullet list of the cards follows). The second line carries the count, so it does the work.
   { re: /^(.+?) shuffled their hand\.?$/i, make: m => ({ kind: 'info', player: m[1] }) },
+  // Seen (2026-11-30) under Mega Rayquaza ex's Ruler's Roar: "- Opp shuffled their cards." (it names the other player; the
+  // cards go to the bottom of the deck, which the replay doesn't track).
+  { re: /^(.+?) shuffled their cards\.?$/i, make: m => ({ kind: 'info', player: m[1] }) },
+  // trainingcourt.app adds a Prize count under each turn header: "Opp: 6 → 3 prizes" and "Me: 6 prizes". Nothing to
+  // apply (the replay counts Prize cards itself); count is the number after the turn.
+  { re: /^(.+?): (\d+)(?: (?:→|->) (\d+))? prizes?\.?$/i, make: m => ({ kind: 'info', player: m[1], count: +(m[3] ?? m[2]) }) },
   // target 'bottom': the replay takes these from the hand only under a card that moves the hand (Special Red Card).
   { re: /^(.+?) put (a|\d+) cards? on the bottom of their deck\.?$/i, make: m => ({ kind: 'shuffleN', player: m[1], count: m[2] === 'a' ? 1 : +m[2], target: 'bottom' }) },
   { re: /^(\d+) cards? (?:was|were) discarded from (.+?)'s (.+?)\.?$/i, make: m => ({ kind: 'discardedFromMon', count: +m[1], targetOwner: m[2], target: m[3] }) },
@@ -230,6 +236,17 @@ export function parseLog(text: string): ParsedLog {
   if (players.length < 2) {
     for (const e of events) if (e.player && !players.includes(e.player) && players.length < 2) players.push(e.player);
   }
+  // "X's Y" patterns read a card name with its own "'s" (Ethan's Ho-Oh ex, N's Zoroark ex) as an owner when the line
+  // names no owner ("Opp attached Fire Energy to Ethan's Ho-Oh ex on the Bench"). An owner that isn't a player is part of
+  // the card's name.
+  if (players.length === 2) {
+    for (const e of events) {
+      for (const [o, c] of [['owner', 'card'], ['targetOwner', 'target']] as const) {
+        const who = e[o];
+        if (who && !players.includes(who) && e[c]) { e[c] = `${who}'s ${e[c]}`; delete e[o]; }
+      }
+    }
+  }
   return { events, players, unknownCount: events.filter(e => e.kind === 'unknown').length, cardIds, cardIdsSeen };
 }
 
@@ -237,6 +254,16 @@ export function parseLog(text: string): ParsedLog {
  * Lines the replay can't apply: unrecognised ones, and a "moved X's N cards to their hand" line with no card list
  * under it (the replay can't tell which cards moved). The log check counts these as unread.
  */
+/**
+ * The player's turn-start draw for the turn header at headerIdx, if the log shows it. It is the first line after the header,
+ * past any info lines (trainingcourt.app puts its Prize count lines between the header and the draw).
+ */
+export function turnDraw(events: LogEvent[], headerIdx: number, player: string): LogEvent | undefined {
+  let i = headerIdx + 1;
+  while (events[i]?.kind === 'info' && !events[i].sub) i++;
+  const d = events[i];
+  return d && !d.sub && d.player === player && (d.kind === 'draw' || d.kind === 'drawHidden') ? d : undefined;
+}
 export const isUnread = (e: LogEvent) => e.kind === 'unknown' || (e.kind === 'moveTo' && !e.card && !e.cards?.length);
 
 /** Who took the first turn: the first turn header, or the setup line where a player chose to go first or second. */

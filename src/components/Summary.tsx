@@ -9,6 +9,7 @@ import type { LabelRecord } from '../library';
 import { HandView, LabelCard, CompareCard, type LabelInput, type LabelOpts } from './Panels';
 import { Mat } from './Mat';
 import { useBarHeight } from '../useBarHeight';
+import { scrollToElement } from '../viewport';
 import { RotomSays, type Mood } from './Rotom';
 import { PixelIcon } from './PixelIcon';
 import { useSolver } from '../solver/useSolver';
@@ -396,13 +397,14 @@ export function TurnPage({ a, t, review, labelMode, mine, onSaveLabel, onNextUnl
   }
 
   // Showing a line on the board brings the board into view when it's off-screen (below the lines on a narrow screen).
-  // It runs after the page has updated, once the line's steps have opened above the board and moved it down.
+  // It runs after the page has updated, once the line's steps have opened above the board and moved it down. It scrolls
+  // the window, not scrollIntoView, which on iOS can leave the bars stuck partway up the screen (viewport.ts).
   const [toBoard, setToBoard] = useState(0);
   useEffect(() => {
     const el = board.current;
     if (!toBoard || !el) return;
     const r = el.getBoundingClientRect();
-    if (r.top > window.innerHeight * 0.5 || r.bottom < 80) el.scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+    if (r.top > window.innerHeight * 0.5 || r.bottom < 80) scrollToElement(el, !matchMedia('(prefers-reduced-motion: reduce)').matches);
   }, [toBoard]);
 
   const head = (

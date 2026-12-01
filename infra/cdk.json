@@ -3,7 +3,7 @@
   "context": {
     "siteOrigins": ["https://rotomreview.app", "https://www.rotomreview.app", "http://localhost:5173"],
     "monthlyBudgetUsd": 20,
-    "maxConcurrency": 5,
+    "maxConcurrency": 0,
     "trainingMaxCpuVcpus": 64,
     "trainingMaxGpuVcpus": 8
   }

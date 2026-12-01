@@ -8,6 +8,7 @@ import { CONSENT_VERSION, type PoolShare, type PoolStatus, type Shareable } from
 import type { AdminGoldGame, CalibrationAnswer, GoldGame, GoldLabel, TierRow } from './calibration';
 import type { Tier } from './engine/pool';
 import type { QueueDetail, QueueGame, QueueLabel } from './queue';
+import { byName, type SavedDeck } from './decks';
 
 export { changes, isEmpty } from './sync';
 
@@ -72,6 +73,34 @@ export async function saveChanges(c: SupabaseClient, userId: string, ch: Changes
     if (error) return fail('a deletion', error.message);
   }
   return null;
+}
+
+// ---------- Saved deck lists (decks.ts) ----------
+
+type DeckRow = { name: string; list: string; updated_at: string };
+
+/** The signed-in player's saved decks, sorted by name. */
+export async function loadDecks(c: SupabaseClient): Promise<SavedDeck[] | { error: string }> {
+  try {
+    const rows = await all<DeckRow>(c, 'decks', ['name'], 'name,list,updated_at');
+    return rows.map(r => ({ name: r.name, list: r.list, updatedAt: r.updated_at })).sort(byName);
+  } catch (e) {
+    return { error: `Couldn't load your saved decks: ${e instanceof Error ? e.message : String(e)}` };
+  }
+}
+
+/** Saves a deck, replacing the player's deck of the same name. Returns an error message, or null. */
+export async function saveDeck(c: SupabaseClient, userId: string, d: SavedDeck): Promise<string | null> {
+  const { error } = await c.from('decks').upsert({ user_id: userId, name: d.name, list: d.list, updated_at: d.updatedAt }, { onConflict: 'user_id,name' });
+  if (!error) return null;
+  // The database's own refusal (the deck limit) is written for players.
+  return error.code === 'P0001' ? error.message : `Couldn't save the deck to your account: ${error.message}`;
+}
+
+/** Deletes one of the player's saved decks. Returns an error message, or null. */
+export async function deleteDeck(c: SupabaseClient, userId: string, name: string): Promise<string | null> {
+  const { error } = await c.from('decks').delete().match({ user_id: userId, name });
+  return error ? `Couldn't delete the deck: ${error.message}` : null;
 }
 
 // ---------- The training pool (docs/training-pool-plan.md) ----------

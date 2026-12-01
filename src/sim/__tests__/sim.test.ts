@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { DRAGAPULT, ZOROARK, newGame, observe, playGame, randomAgent, scriptedAgent, step, unsupported, type GameState } from '../index';
-import { newMon, run } from '../engine';
+import { newMon, run, switchIn } from '../engine';
 import type { Mon, PlayerId } from '../types';
 
 const cardsOfPlayer = (s: GameState, p: PlayerId) => {
@@ -170,6 +170,16 @@ describe('rules', () => {
     // Player 0's Checkup doesn't touch player 1's Paralysis: it lasts through player 1's turn, so no retreat.
     expect(s.p[1].active!.cond.paralyzed).toBe(2);
     expect(labels(s)).not.toContain('Retreat');
+  });
+
+  it('a Pokémon sent to the Bench loses the effects of attacks on it', () => {
+    const s = board({ a: ['sv09-97'], b: ['sv06-95'], benchB: ['me02.5-16'] });
+    const m = s.p[1].active!;
+    Object.assign(m, { shieldTurn: s.turn + 1, noAttackTurn: s.turn + 1, noRetreatTurn: s.turn + 1 });
+    m.cond.poisoned = true;
+    switchIn(s, 1, 0);
+    expect(s.p[1].bench[0]).toBe(m);
+    expect([m.shieldTurn, m.noAttackTurn, m.noRetreatTurn, m.cond.poisoned]).toEqual([undefined, undefined, undefined, undefined]);
   });
 
   it('Adrena-Brain moves damage counters and can Knock Out', () => {
