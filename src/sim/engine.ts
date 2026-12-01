@@ -207,12 +207,23 @@ export function putOnBench(s: GameState, p: PlayerId, uid: number, fromHand: boo
   }
 }
 
-/** Switches the Active Pokémon with a Benched one. The one that goes to the Bench loses its Special Conditions. */
+/** Ends Special Conditions and the effects of attacks on a Pokémon: on moving to the Bench, and on evolving. */
+export function clearEffects(m: Mon) {
+  m.cond = {};
+  delete m.shieldTurn;
+  delete m.noAttackTurn;
+  delete m.noRetreatTurn;
+  delete m.guardTurn;
+  delete m.lockAttack;
+}
+
+/** Switches the Active Pokémon with a Benched one. The one that goes to the Bench loses its Special Conditions and
+ *  the effects of attacks on it. */
 export function switchIn(s: GameState, p: PlayerId, benchIdx: number) {
   const pl = s.p[p];
   const b = pl.bench[benchIdx];
   if (pl.active) {
-    pl.active.cond = {};
+    clearEffects(pl.active);
     pl.bench[benchIdx] = pl.active;
   } else pl.bench.splice(benchIdx, 1);
   pl.active = b;
@@ -616,7 +627,7 @@ export function mainOptions(s: GameState): Option[] {
   }
   for (const ref of refsOf(pl)) {
     const m = monAt(pl, ref)!;
-    for (const ab of monCard(s, m).ab ?? []) if (abilityReady(s, p, ref, ab.n)) add(`Use ${ab.n} (${monLabel(s, pl, ref)})`, [A.ABILITY, ref, 0], `ab${ref}${ab.n}`);
+    (monCard(s, m).ab ?? []).forEach((ab, i) => { if (abilityReady(s, p, ref, ab.n)) add(`Use ${ab.n} (${monLabel(s, pl, ref)})`, [A.ABILITY, ref, i], `ab${ref}${ab.n}`); });
   }
   if (retreatAllowed(s, p)) add('Retreat', [A.RETREAT], 'r');
   if (pl.active) monCard(s, pl.active).at.forEach((atk, i) => { if (attackAllowed(s, p, i)) add(`Attack: ${atk.n}`, [A.ATTACK, i], `atk${i}`); });
@@ -657,7 +668,7 @@ defineCont('main', (s, _d, picks) => {
     case A.ABILITY: {
       const ref = v[1];
       const m = monAt(pl, ref)!;
-      const ab = (monCard(s, m).ab ?? []).find(a => abilityReady(s, p, ref, a.n))!;
+      const ab = (monCard(s, m).ab ?? [])[v[2]]; // the Ability chosen, by its place on the card
       markUsed(s, p, m, ab.n);
       log(s, `uses ${ab.n}`);
       ABILITIES[ab.n].use!(s, p, ref);
@@ -673,7 +684,7 @@ export function evolve(s: GameState, p: PlayerId, ref: number, uid: number) {
   const m = monAt(pl, ref)!;
   removeFromHand(pl, uid);
   m.stack.push(uid);
-  m.cond = {};
+  clearEffects(m);
   m.evolvedTurn = s.turn;
   log(s, `evolves into ${nameOf(s, uid)}`);
   if (abilitiesWork(s, m)) for (const ab of (card(s, uid) as PokemonCard).ab ?? []) ABILITIES[ab.n]?.onEvolve?.(s, p, ref);

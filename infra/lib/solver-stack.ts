@@ -57,8 +57,10 @@ export class SolverStack extends Stack {
       code: lambda.Code.fromAsset(path.join(here, '../../solver/serve')),
       memorySize: 256,
       timeout: Duration.seconds(5),
-      // A hard cap on copies running at once, so a flood of requests can't run up the bill.
-      reservedConcurrentExecutions: props.maxConcurrency,
+      // A hard cap on copies running at once, so a flood of requests can't run up the bill. AWS only allows a
+      // reservation that leaves 100 unreserved, and new accounts often have a limit of 10 in all, so it is off (0)
+      // by default: until the quota is raised, the account's own small limit and the budget alarm cap the cost.
+      reservedConcurrentExecutions: props.maxConcurrency > 0 ? props.maxConcurrency : undefined,
       environment: { SOLVER_BUCKET: bucket.bucketName },
       logGroup: new logs.LogGroup(this, 'InferenceLogs', { retention: logs.RetentionDays.ONE_MONTH, removalPolicy: RemovalPolicy.DESTROY }),
     });

@@ -119,7 +119,7 @@ function SideMenu({ open, onClose, current, signedIn, admin }: { open: boolean; 
             </li>
           ))}
         </ul>
-        <a className="side-legal small" {...linkProps(LEGAL_PATH, onClose)}>Privacy and licences</a>
+        <a className="side-legal small" {...linkProps(LEGAL_PATH, onClose)}>{LEGAL_TITLE}</a>
       </nav>
     </dialog>
   );
@@ -136,17 +136,30 @@ export function SiteFooter({ note, signedIn }: { note?: ReactNode; signedIn: boo
       <p>
         {signedIn ? 'Games you review are saved to your account, where only you can see them.' : 'Everything runs in your browser. Nothing is uploaded.'}
         {' '}<a href={`${import.meta.env.BASE_URL}privacy.html`}>Privacy policy</a>
-        {' · '}<a {...linkProps(LEGAL_PATH)}>Licences</a>
+        {' · '}<a {...linkProps(LEGAL_PATH)}>Legal and licences</a>
       </p>
+      <p>{NOT_AFFILIATED}</p>
     </footer>
   );
 }
 
-/** The About page's last section: the privacy policy, and the licences the card data and the font ship with. */
+/** The unofficial-fan-tool notice, in full on the About page and as one line in every footer. */
+export const NOT_AFFILIATED = 'Unofficial fan tool. Not affiliated with, endorsed or sponsored by Nintendo, The Pokémon Company, Creatures or GAME FREAK.';
+export const LEGAL_TITLE = 'Legal, privacy and licences';
+
+/**
+ * The About page's last section: the unofficial-fan-tool notice, the privacy policy, and the licences the card data and
+ * the font ship with.
+ */
 export function LegalSection() {
   return (
     <section id="legal" className="legal">
-      <h2 className="section-title">Privacy and licences</h2>
+      <h2 className="section-title">{LEGAL_TITLE}</h2>
+      <p>
+        This is an unofficial fan tool. It isn't affiliated with, endorsed, sponsored or approved by Nintendo, The Pokémon
+        Company, Creatures or GAME FREAK. Pokémon, Pokémon TCG Live, and the names of Pokémon and cards are trademarks of
+        their owners, used here only to name what appears in your own battle logs. It shows no card images.
+      </p>
       <p>
         Signed out, everything runs in your browser and nothing is uploaded. Signed in, the games you review are saved to
         your account, where only you can see them. The <a href={`${import.meta.env.BASE_URL}privacy.html`}>privacy policy</a> has the details.
