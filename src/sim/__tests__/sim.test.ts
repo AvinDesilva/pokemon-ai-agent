@@ -197,7 +197,7 @@ describe('observe', () => {
     expect(o.them.handCount).toBe(s.p[1].hand.length);
     const text = JSON.stringify(o.them);
     expect(text).not.toContain('"deck"');
-    expect(Object.keys(o.them).sort()).toEqual(['active', 'bench', 'deckCount', 'discard', 'handCount', 'prizeCount']);
+    expect(Object.keys(o.them).sort()).toEqual(['active', 'bench', 'deckCount', 'discard', 'handCount', 'prizeCount', 'shown']);
     if (s.pending!.player === 1) expect(o.choice).toBeNull();
   });
 });

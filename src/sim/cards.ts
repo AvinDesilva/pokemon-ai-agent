@@ -6,7 +6,7 @@ import { cardByKey, type Card, type PokemonCard } from '../engine/cards';
 import {
   ABILITIES, ATTACKS, K, TRAINERS, ask, card, defineCont, draw, flip, hit, inPlay, isBasicEnergy, isBasicPokemon, isN,
   later, leavePlay, log, monAt, monCard, monLabel, monName, nameOf, opp, pickMon, putCounters, putOnBench, refsOf,
-  removeFromDeck, removeFromHand, searchDeck, shuffle, shuffleHandIntoDeck, switchIn, top, doAttack, where, yesNo,
+  lookAtDeck, removeFromDeck, removeFromHand, searchDeck, toHandShown, shuffle, shuffleHandIntoDeck, switchIn, top, doAttack, where, yesNo,
 } from './engine';
 import type { GameState, Mon, Option, PlayerId } from './types';
 
@@ -46,6 +46,7 @@ defineCont('recon2', (s, p: PlayerId, picks) => {
   const keep = picks![0][0];
   pl.hand.push(keep);
   pl.deck.push(keep === a ? b : a);
+  pl.bottom.push(keep === a ? b : a);
 });
 
 ABILITIES['Adrena-Brain'] = { // Munkidori
@@ -142,7 +143,7 @@ ATTACKS['Mind Bend'] = { after: (s, p) => { const d = s.p[opp(p)].active; if (d)
 ATTACKS['Itchy Pollen'] = { always: true, after: (s, p) => { s.itemLock[opp(p)] = s.turn + 1; } }; // Budew
 ATTACKS['Tuck Tail'] = { // Meowth ex: back to the hand with everything attached
   always: true,
-  after: (s, p) => { const m = s.p[p].active; if (m) s.p[p].hand.push(...leavePlay(s, p, m)); },
+  after: (s, p) => { const m = s.p[p].active; if (m) toHandShown(s.p[p], leavePlay(s, p, m)); },
 };
 ATTACKS['Cruel Arrow'] = { // Fezandipiti ex: 100 to any 1 of their Pokémon
   run: (s, p) => pickMon(s, p, opp(p), allRefs(s, opp(p)), 'Cruel Arrow: 100 damage to which Pokémon?', { fn: 'arrow2', d: p }),
@@ -250,27 +251,27 @@ defineCont('stretcher2', (s, p: PlayerId, picks) => {
   const pl = s.p[p];
   const u = picks![0][0];
   pl.discard.splice(pl.discard.indexOf(u), 1);
-  pl.hand.push(u);
+  toHandShown(pl, [u]);
 });
 
 TRAINERS['Crispin'] = {
   can: (s, p) => s.p[p].deck.some(u => isBasicEnergy(card(s, u))),
-  play: (s, p) => ask(s, {
+  play: (s, p) => (lookAtDeck(s, p), ask(s, {
     player: p, kind: 'search', prompt: 'Crispin: search for up to 2 Basic Energy of different types',
     options: distinct(s, s.p[p].deck.filter(u => isBasicEnergy(card(s, u)))), min: 0, max: 2, cont: { fn: 'crispin2', d: p },
-  }),
+  })),
 };
 defineCont('crispin2', (s, p: PlayerId, picks) => {
   const pl = s.p[p];
   const got = picks!.map(x => x[0]);
   for (const u of got) removeFromDeck(pl, u);
   shuffle(s, pl.deck);
-  if (got.length < 2) { pl.hand.push(...got); return; }
+  if (got.length < 2) { toHandShown(pl, got); return; }
   ask(s, { player: p, kind: 'crispinHand', prompt: 'Put which one into your hand? (The other is attached.)', options: got.map(u => ({ label: nameOf(s, u), v: [u, got.find(x => x !== u)!] })), cont: { fn: 'crispin3', d: p } });
 });
 defineCont('crispin3', (s, p: PlayerId, picks) => {
   const [keep, other] = picks![0];
-  s.p[p].hand.push(keep);
+  toHandShown(s.p[p], [keep]);
   pickMon(s, p, p, refsOf(s.p[p]), `Attach ${nameOf(s, other)} to which Pokémon?`, { fn: 'attachFrom', d: [p, [other]] });
 });
 /** Attaches Energy cards already taken out of their zone to the picked Pokémon. */
@@ -313,6 +314,7 @@ TRAINERS["Janine's Secret Art"] = {
 };
 defineCont('janine2', (s, p: PlayerId, picks) => {
   const pl = s.p[p];
+  lookAtDeck(s, p);
   for (const [r] of picks!) {
     const u = pl.deck.find(x => nameOf(s, x) === D_ENERGY);
     if (u === undefined) break;

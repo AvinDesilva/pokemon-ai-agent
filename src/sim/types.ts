@@ -42,6 +42,15 @@ export interface Player {
   /** Game turn one of this player's Pokémon was last Knocked Out on (-1 if never). */
   koTurn: number;
   mulligans: number;
+  /**
+   * What the other player knows about this one's hidden cards (the sampler, src/sim/sampler.ts, keeps these fixed):
+   * cards in this hand the opponent has seen go in (searched and revealed, taken back from the discard pile or play).
+   */
+  shown: number[];
+  /** This player has looked through their deck since the Prize cards were set, so knows which cards are prized. */
+  prizesSeen: boolean;
+  /** Cards this player put on the bottom of their deck since it was last shuffled, in order (the last is the bottom). */
+  bottom: number[];
 }
 
 export interface Option {

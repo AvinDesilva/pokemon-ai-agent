@@ -50,6 +50,7 @@ export function rand(s: GameState): number {
 }
 export const flip = (s: GameState) => rand(s) < 0.5;
 export function shuffle(s: GameState, a: number[]) {
+  for (const pl of s.p) if (pl.deck === a) pl.bottom = [];
   for (let i = a.length - 1; i > 0; i--) {
     const j = Math.floor(rand(s) * (i + 1));
     [a[i], a[j]] = [a[j], a[i]];
@@ -122,6 +123,17 @@ export function removeFromHand(pl: Player, uid: number) {
   const i = pl.hand.indexOf(uid);
   if (i < 0) throw new Error(`Card ${uid} isn't in the hand`);
   pl.hand.splice(i, 1);
+  const j = pl.shown.indexOf(uid);
+  if (j >= 0) pl.shown.splice(j, 1);
+}
+/** Puts cards into a player's hand where the opponent sees them (revealed by a search, or from the discard pile or play). */
+export function toHandShown(pl: Player, uids: number[]) {
+  pl.hand.push(...uids);
+  pl.shown.push(...uids);
+}
+/** The player looks through their deck: from then on they know which cards are prized. */
+export function lookAtDeck(s: GameState, p: PlayerId) {
+  if (s.phase !== 'setup') s.p[p].prizesSeen = true;
 }
 export function removeFromDeck(pl: Player, uid: number) {
   const i = pl.deck.indexOf(uid);
@@ -132,6 +144,7 @@ export function shuffleHandIntoDeck(s: GameState, p: PlayerId) {
   const pl = s.p[p];
   pl.deck.push(...pl.hand);
   pl.hand = [];
+  pl.shown = [];
   shuffle(s, pl.deck);
 }
 /** Every card of a Pokémon in play (its stack, Energy and Tool). */
@@ -316,7 +329,7 @@ export interface NewGame { deckA: string[]; deckB: string[]; seed: number; maxTu
 export function newGame(o: NewGame): GameState {
   const keys: string[] = [];
   const mk = (list: string[]) => list.map(k => keys.push(k) - 1);
-  const player = (deck: number[]): Player => ({ deck, hand: [], discard: [], prizes: [], active: null, bench: [], koTurn: -1, mulligans: 0 });
+  const player = (deck: number[]): Player => ({ deck, hand: [], discard: [], prizes: [], active: null, bench: [], koTurn: -1, mulligans: 0, shown: [], prizesSeen: false, bottom: [] });
   const s: GameState = {
     keys, p: [player(mk(o.deckA)), player(mk(o.deckB))], turn: 0, cur: 0, first: 0, phase: 'setup', stadium: null,
     rng: o.seed | 0, flags: freshFlags(), itemLock: [-1, -1], pending: null, stack: [], result: null,
@@ -631,6 +644,7 @@ defineCont('afterAttack', s => endTurn(s));
  */
 export function searchDeck(s: GameState, p: PlayerId, prompt: string, ok: (c: Card) => boolean, max: number, cont: Cont, min = 0) {
   const pl = s.p[p];
+  lookAtDeck(s, p);
   const count = new Map<string, number>();
   const options: Option[] = [];
   for (const u of pl.deck) {
@@ -647,7 +661,7 @@ export function searchDeck(s: GameState, p: PlayerId, prompt: string, ok: (c: Ca
 }
 defineCont('searchToHand', (s, p: PlayerId, picks) => {
   const pl = s.p[p];
-  for (const [u] of picks!) { removeFromDeck(pl, u); pl.hand.push(u); }
+  for (const [u] of picks!) { removeFromDeck(pl, u); toHandShown(pl, [u]); }
   shuffle(s, pl.deck);
 });
 
@@ -666,20 +680,42 @@ defineCont('promote', (s, p: PlayerId, picks) => {
 // ---------- What a player may know ----------
 
 export interface MonView { cards: string[]; energy: string[]; tool: string | null; dmg: number; cond: Mon['cond'] }
-export interface PlayerView { active: MonView | null; bench: MonView[]; discard: string[]; handCount: number; deckCount: number; prizeCount: number }
-export interface Observation { turn: number; you: PlayerId; toAct: PlayerId; stadium: string | null; hand: string[]; me: PlayerView; them: PlayerView; choice: Choice | null }
+export interface PlayerView {
+  active: MonView | null; bench: MonView[]; discard: string[]; handCount: number; deckCount: number; prizeCount: number;
+  /** Cards in this player's hand that the other player has seen (revealed by a search, taken back from the discard...). */
+  shown: string[];
+}
+export interface Observation {
+  turn: number; you: PlayerId; toAct: PlayerId; stadium: string | null; hand: string[]; me: PlayerView; them: PlayerView;
+  /** Your own Prize cards, once you have looked through your deck (then they are the cards it doesn't hold); else null. */
+  prizes: string[] | null;
+  /** The cards you put on the bottom of your deck since it was last shuffled, still there (the last is the bottom). */
+  bottom: string[];
+  choice: Choice | null;
+}
+
+/** The cards of `bottom` still at the end of `deck`, in order (draws come off the top, so they stay until drawn). */
+export function knownBottom(pl: Player): number[] {
+  const out: number[] = [];
+  for (let i = pl.bottom.length - 1, j = pl.deck.length - 1; i >= 0 && j >= 0 && pl.bottom[i] === pl.deck[j]; i--, j--) out.unshift(pl.bottom[i]);
+  return out;
+}
 
 /**
- * The game as player `p` sees it: their own hand, both boards and discard piles, and only the counts of hidden cards
- * (decks, Prize cards, the opponent's hand). What agents and the network read; the full state is for the simulator.
- * Pending choices are shown only to the player making them (a search lists deck cards the searcher may see).
+ * The game as player `p` sees it: their own hand, both boards and discard piles, the cards in the opponent's hand they
+ * have seen, and only the counts of other hidden cards (decks, Prize cards, the rest of the opponent's hand). What agents
+ * and the network read; the full state is for the simulator. Pending choices are shown only to the player making them
+ * (a search lists deck cards the searcher may see). `determinise` (sampler.ts) re-deals every card this doesn't show.
  */
 export function observe(s: GameState, p: PlayerId): Observation {
   const names = (uids: number[]) => uids.map(u => nameOf(s, u));
   const mv = (m: Mon | null): MonView | null => m && { cards: names(m.stack), energy: names(m.energy), tool: m.tool === null ? null : nameOf(s, m.tool), dmg: m.dmg, cond: { ...m.cond } };
-  const pv = (pl: Player): PlayerView => ({ active: mv(pl.active), bench: pl.bench.map(m => mv(m)!), discard: names(pl.discard), handCount: pl.hand.length, deckCount: pl.deck.length, prizeCount: pl.prizes.length });
+  const pv = (pl: Player): PlayerView => ({ active: mv(pl.active), bench: pl.bench.map(m => mv(m)!), discard: names(pl.discard), handCount: pl.hand.length, deckCount: pl.deck.length, prizeCount: pl.prizes.length, shown: names(pl.shown).sort() });
+  const me = s.p[p];
   return {
     turn: s.turn, you: p, toAct: s.pending?.player ?? s.cur, stadium: s.stadium ? nameOf(s, s.stadium.uid) : null,
-    hand: names(s.p[p].hand), me: pv(s.p[p]), them: pv(s.p[opp(p)]), choice: s.pending?.player === p ? s.pending : null,
+    hand: names(me.hand), me: pv(me), them: pv(s.p[opp(p)]),
+    prizes: me.prizesSeen ? names(me.prizes).sort() : null, bottom: names(knownBottom(me)),
+    choice: s.pending?.player === p ? s.pending : null,
   };
 }
