@@ -254,6 +254,16 @@ export function parseLog(text: string): ParsedLog {
  * Lines the replay can't apply: unrecognised ones, and a "moved X's N cards to their hand" line with no card list
  * under it (the replay can't tell which cards moved). The log check counts these as unread.
  */
+/**
+ * The player's turn-start draw for the turn header at headerIdx, if the log shows it. It is the first line after the header,
+ * past any info lines (trainingcourt.app puts its Prize count lines between the header and the draw).
+ */
+export function turnDraw(events: LogEvent[], headerIdx: number, player: string): LogEvent | undefined {
+  let i = headerIdx + 1;
+  while (events[i]?.kind === 'info' && !events[i].sub) i++;
+  const d = events[i];
+  return d && !d.sub && d.player === player && (d.kind === 'draw' || d.kind === 'drawHidden') ? d : undefined;
+}
 export const isUnread = (e: LogEvent) => e.kind === 'unknown' || (e.kind === 'moveTo' && !e.card && !e.cards?.length);
 
 /** Who took the first turn: the first turn header, or the setup line where a player chose to go first or second. */

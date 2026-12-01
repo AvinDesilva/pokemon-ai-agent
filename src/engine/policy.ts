@@ -78,10 +78,10 @@
  *    and their Prize cards no longer count as shown. A revealed hand is the whole hand.
  * 14: the replay reads a card whose name has its own "'s" (Ethan's Ho-Oh ex) as that card when the line names no
  *    owner (Golden Flame's Energy was lost before), Ruler's Roar's "shuffled their cards", and trainingcourt.app's Prize
- *    count lines.
+ *    count lines (the turn's draw is found past them, so the review starts after it).
  */
 export const ENGINE_VERSION = 14;
-import { type ParsedLog, type LogEvent, isUnread } from './parser';
+import { type ParsedLog, type LogEvent, isUnread, turnDraw } from './parser';
 import { type Snapshot, type Side, type Mon, attachSource, attackText, inferHiddenHand, visibleCounts } from './game';
 import { type DeckEntry, deckSearchEvents } from './prizes';
 import { trainer, pokemon, energyType, canPay, evolutionCost, type TypeLetter } from './cards';
@@ -1535,8 +1535,8 @@ export function reviewGame(parsed: ParsedLog, snaps: Snapshot[], k0: Knowledge, 
     const checkupAt = evs.slice(h.idx + 1, nextIdx).find(e => e.kind === 'checkup');
     const endEvent = (checkupAt ? checkupAt.idx : nextIdx) - 1;
     let startEvent = h.idx;
-    const d = evs[h.idx + 1];
-    if (d && !d.sub && d.player === user && (d.kind === 'draw' || d.kind === 'drawHidden')) startEvent = d.idx;
+    const d = turnDraw(evs, h.idx, user);
+    if (d) startEvent = d.idx;
     const start = snaps[startEvent + 1];
     const end = snaps[endEvent + 1];
     const used: string[] = [];

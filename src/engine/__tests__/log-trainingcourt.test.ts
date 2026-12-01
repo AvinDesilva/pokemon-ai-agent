@@ -39,3 +39,15 @@ it("puts Golden Flame's Fire Energy on Ethan's Ho-Oh ex, and the AI export leave
   expect(hooh?.energy).toEqual(['Basic Fire Energy']);
   expect(exportForAi(a, hashLog(log))).not.toContain('could not check');
 });
+
+it("finds the turn's draw past trainingcourt's Prize count lines", () => {
+  // The same game without the Prize lines is a plain TCG Live log; the turns should start from the same board.
+  const plain = log.split('\n').filter(l => !/ prizes?$/.test(l)).join('\n');
+  const a = analyze(log, '') as Analysis;
+  const b = analyze(plain, '') as Analysis;
+  if ('error' in a || 'error' in b) throw new Error('analyze failed');
+  const hands = (x: Analysis) => exportForAi(x, 'g').split('\n').filter(l => /hand at the start|Prizes left/.test(l));
+  expect(hands(a)).toEqual(hands(b));
+  expect(hands(a).some(l => /hand at the start: .*2x Pokégear 3\.0/.test(l))).toBe(true);
+  expect(a.reviews.map(r => [r.label, r.engineScore, r.actualScore])).toEqual(b.reviews.map(r => [r.label, r.engineScore, r.actualScore]));
+});
