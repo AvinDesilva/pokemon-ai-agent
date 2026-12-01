@@ -5,7 +5,7 @@
 import type { Analysis } from './analyze';
 import { counterMoveTargetOwner, damageCountersOwner, type Mon, type Side, type Snapshot } from './game';
 import type { Alternative, TurnReview } from './policy';
-import { isUnread, RULE_WORDS, type LogEvent } from './parser';
+import { isUnread, RULE_WORDS, turnDraw, type LogEvent } from './parser';
 import { isMoveName, lookup, withCardIds } from './cards';
 import { HUMAN_LABELS, type HumanLabel, type LabelInput } from '../library';
 
@@ -240,9 +240,8 @@ export function exportForAi(a: Analysis, gameId: string): string {
     const out: string[] = [prompt, '', `Game: ${gameId}`, `${ME}: ${anon(a.userDeck) || 'deck unknown'}`, `${OPP}: ${anon(a.oppDeck) || 'deck unknown'}`, '', '--- BATTLE LOG ---'];
     const block = (r: TurnReview) => {
       // The board after the turn's own draw, where the engine's review starts (reviewGame); startEvent is the header.
-      const d = a.parsed.events[r.startEvent + 1];
-      const drew = !!d && !d.sub && d.player === a.user && (d.kind === 'draw' || d.kind === 'drawHidden');
-      const i = r.startEvent + (drew ? 2 : 1);
+      const d = turnDraw(a.parsed.events, r.startEvent, a.user);
+      const i = (d ? d.idx : r.startEvent) + 1;
       const snap = a.snaps[i];
       const mine = snap?.sides[a.user];
       const inferred = (a.hidden[i] ?? []).slice(0, mine?.handUnknown ?? 0);

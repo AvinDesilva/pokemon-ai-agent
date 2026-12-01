@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Session } from '@supabase/supabase-js';
-import { cloud, isAdmin, loadAccount, loadCalibration, loadPoolShares, saveChanges, sendSignInLink, sharePoolGame, signInWithGoogle, signInMethods, withdrawPoolGame } from './cloud';
+import { cloud, deleteDeck, isAdmin, loadAccount, loadDecks, saveDeck, loadCalibration, loadPoolShares, saveChanges, sendSignInLink, sharePoolGame, signInWithGoogle, signInMethods, withdrawPoolGame } from './cloud';
 import { prepareShare, shareKey, type PoolShare } from './share';
 import { answersBy, offerRecheck, progress, readGold } from './calibration';
 import { RECHECK_ODDS } from './engine/pool';
@@ -10,6 +10,8 @@ import { PoolQueuePage } from './components/PoolQueue';
 import { ShareCard } from './components/Share';
 import { fitForAccount, createSaver } from './sync';
 import { AccountBar, SignIn } from './components/Account';
+import { DeckPicker } from './components/Decks';
+import { upsertDeck, type SavedDeck } from './decks';
 import { tryAnalyze, type Analysis } from './engine/analyze';
 import { parseDecklist } from './engine/prizes';
 import { ENGINE_VERSION, type TurnReview } from './engine/policy';
@@ -32,6 +34,30 @@ import {
 } from './library';
 
 const LS = { log: 'tcgr.log', deck: 'tcgr.deck' };
+/**
+ * What was in the home page's boxes when the player left to sign in. Signing in can reload the page (Google comes back
+ * to a new page load), and the boxes otherwise hold only the last game reviewed, so the deck list they wanted to save
+ * would be lost. Kept until the home page shows it again.
+ */
+const DRAFT = 'tcgr.draft';
+const DRAFT_MS = 60 * 60 * 1000;
+type Boxes = { log: string; deck: string };
+let draft: Boxes | undefined = (() => {
+  try {
+    const d = JSON.parse(localStorage.getItem(DRAFT) ?? 'null');
+    // A draft from a sign-in given up on long ago is stale: the boxes go back to the last game reviewed.
+    const fresh = typeof d?.at === 'number' && Date.now() - d.at < DRAFT_MS;
+    return fresh && typeof d.log === 'string' && typeof d.deck === 'string' ? { log: d.log, deck: d.deck } : undefined;
+  } catch { return undefined; }
+})();
+function keepDraft(d: Boxes) {
+  draft = d;
+  try { localStorage.setItem(DRAFT, JSON.stringify({ ...d, at: Date.now() })); } catch { /* storage full or blocked: kept in this page only */ }
+}
+function dropDraft() {
+  draft = undefined;
+  try { localStorage.removeItem(DRAFT); } catch { /* storage blocked */ }
+}
 
 /** The library shown while an account's games load (one object, so screens don't redo work on every render). */
 const NO_GAMES: { games: GameRecord[]; labels: LabelRecord[] } = { games: [], labels: [] };
@@ -80,7 +106,7 @@ function rememberReviewed(log: string, deck: string) {
   }
 }
 
-function PasteScreen({ onAnalyze, onSave, libraryCount, initialLog, initialDeck, error, openDeck, savedDate, account, notice, footer }: {
+function PasteScreen({ onAnalyze, onSave, libraryCount, initialLog, initialDeck, error, openDeck, savedDate, account, notice, decks, boxesRef, footer }: {
   /** playedOn is the date the user picked, or undefined when they left it alone (or cleared it). */
   onAnalyze: (log: string, deck: string, playedOn?: string) => void;
   onSave: (log: string, deck: string, source: Source, playedOn?: string) => void;
@@ -94,10 +120,22 @@ function PasteScreen({ onAnalyze, onSave, libraryCount, initialLog, initialDeck,
   account?: React.ReactNode;
   /** A note about saving to the account. */
   notice?: string;
+  /** The saved-decks row's data and actions, when the app is set up for accounts. */
+  decks?: Omit<React.ComponentProps<typeof DeckPicker>, 'list' | 'onPick'>;
+  /** Kept up to date with what's in the boxes, so leaving to sign in can keep it (DRAFT). */
+  boxesRef?: React.RefObject<Boxes | undefined>;
   footer: React.ReactNode;
 }) {
-  const [log, setLog] = useState(initialLog);
-  const [deck, setDeck] = useState(initialDeck);
+  const logBox = useRef<HTMLTextAreaElement>(null);
+  // Back from signing in, the boxes hold what they held when the player left (DRAFT), not the last game reviewed.
+  const [log, setLog] = useState(() => draft?.log ?? initialLog);
+  const [deck, setDeck] = useState(() => draft?.deck ?? initialDeck);
+  useEffect(() => { if (draft) dropDraft(); }, []);
+  useEffect(() => {
+    if (!boxesRef) return;
+    boxesRef.current = { log, deck };
+    return () => { boxesRef.current = undefined; };
+  }, [boxesRef, log, deck]);
   const [source, setSource] = useState<Source>('manual');
   // A date picked for one log doesn't carry over to another pasted log.
   const [picked, setPicked] = useState<{ log: string; date: string }>();
@@ -141,16 +179,19 @@ function PasteScreen({ onAnalyze, onSave, libraryCount, initialLog, initialDeck,
       )}
       <label className="field">
         <span>Battle log</span>
-        <textarea value={log} onChange={e => setLog(e.target.value)} placeholder={'In TCG Live: after a match, open Battle Log and tap the export button. Then paste here.\n\nTurn # 1 - YourName\'s Turn\nYourName drew Nest Ball.\n...'} rows={9} spellCheck={false} />
+        <textarea ref={logBox} value={log} onChange={e => setLog(e.target.value)} placeholder={'In TCG Live: after a match, open Battle Log and tap the export button. Then paste here.\n\nTurn # 1 - YourName\'s Turn\nYourName drew Nest Ball.\n...'} rows={9} spellCheck={false} />
       </label>
       <div className="row gap wrap">
         <button className="btn ghost" onClick={paste}>Paste from clipboard</button>
+        {/* The box keeps the last log reviewed; this empties it for the next game (and leaves the deck list). */}
+        <button className="btn ghost" disabled={!log} onClick={() => { setLog(''); logBox.current?.focus(); }}>Clear</button>
         <button className="btn ghost" onClick={() => { setLog(DEMO_LOG); setDeck(DEMO_DECKLIST); }}>Load sample game</button>
       </div>
       <label className="field">
         <span>Your deck list</span>
         <textarea value={deck} onChange={e => setDeck(e.target.value)} autoFocus={openDeck} required aria-invalid={!!deck.trim() && !deckOk} placeholder={'Export from TCG Live deck builder, e.g.\nPokémon: 16\n4 Ralts SVI 84\n...'} rows={6} spellCheck={false} />
       </label>
+      {decks && <DeckPicker {...decks} list={deck} onPick={setDeck} />}
       {deck.trim() && !deckOk && <p className="error">I can't read any cards in that deck list. Copy it with the export button in TCG Live's deck builder.</p>}
       {/* Also by the buttons, so the error shows where the user tapped even when Rotom's box is scrolled away. */}
       {failed && <p className="error">{failed}</p>}
@@ -189,6 +230,8 @@ function download(name: string, text: string) {
 export default function App() {
   const [log, setLog] = useState(() => store.getItem(LS.log) ?? '');
   const [deck, setDeck] = useState(() => store.getItem(LS.deck) ?? '');
+  // What's in the home page's boxes while it shows, so leaving to sign in can keep it (DRAFT).
+  const boxesRef = useRef<Boxes>(undefined);
   const [swap, setSwap] = useState(false);
   // The page comes from the address bar (see router.ts).
   const route = useRoute();
@@ -259,6 +302,20 @@ export default function App() {
   }
   // Signed in (say, by a link opened in another tab), or with no accounts set up, the sign-in page gives way to the home page.
   useEffect(() => { if (route.name === 'signin' && (!cloud || userId)) navigate(PATHS.home, { replace: true }); }, [route.name, userId]);
+  // Loading another game (from the battle logs, a link, a review) drops the draft: the boxes should show that game.
+  const loadedRef = useRef(`${log}\0${deck}`);
+  useEffect(() => {
+    const k = `${log}\0${deck}`;
+    if (k === loadedRef.current) return;
+    loadedRef.current = k;
+    dropDraft();
+  }, [log, deck]);
+  /** Goes to sign in, keeping what's in the home page's boxes, if it's showing, for when the player comes back. */
+  const goSignIn = () => {
+    const d = boxesRef.current;
+    if (d) keepDraft(d); // empty boxes too: a player who cleared them gets them back empty
+    navigate(PATHS.signin);
+  };
   useEffect(() => {
     const names: Record<string, string> = { battlelogs: 'Battle logs', stats: 'Stats', reviewer: 'Reviewer', game: 'Review', about: 'About', signin: 'Sign in', calibrate: 'Calibrate', admin: 'Admin', pool: 'Shared games', notfound: 'Not found' };
     if (typeof document !== 'undefined') document.title = names[route.name] ? `${names[route.name]} · Battle Review` : 'Battle Review';
@@ -338,7 +395,7 @@ export default function App() {
     setMessage(undefined);
   };
   const accountBar = cloud ? (
-    <AccountBar email={session?.user.email} loading={account === 'loading'} unsaved={unsaved} onRetry={() => { saver.retry(); }} onSignIn={() => navigate(PATHS.signin)} onSignOut={signOut} />
+    <AccountBar email={session?.user.email} loading={account === 'loading'} unsaved={unsaved} onRetry={() => { saver.retry(); }} onSignIn={goSignIn} onSignOut={signOut} />
   ) : undefined;
   /** Re-save a library game after it's reviewed differently (Swap, or an edited deck list). */
   const resync = (l: string, d: string, sw: boolean, playedOn?: string) => {
@@ -370,6 +427,41 @@ export default function App() {
     });
     return () => { live = false; };
   }, [userId]);
+  // Saved deck lists, for the account they belong to, or why they didn't load (shown in the deck row, with a retry,
+  // rather than as the page's note: that belongs to the games, whose errors matter more).
+  const [decksOf, setDecksOf] = useState<{ uid: string; decks: SavedDeck[] } | { uid: string; error: string }>();
+  const [deckTries, setDeckTries] = useState(0);
+  const savedDecks = decksOf && decksOf.uid === userId ? ('error' in decksOf ? { error: decksOf.error } : decksOf.decks) : undefined;
+  useEffect(() => {
+    if (!cloud || !userId) return;
+    let live = true;
+    loadDecks(cloud).then(r => { if (live) setDecksOf('error' in r ? { uid: userId, error: r.error } : { uid: userId, decks: r }); });
+    return () => { live = false; };
+  }, [userId, deckTries]);
+  /** The account's decks after a save or delete, if they're the ones loaded. */
+  const changeDecks = (f: (d: SavedDeck[]) => SavedDeck[]) =>
+    setDecksOf(p => (p && p.uid === userId && 'decks' in p ? { uid: p.uid, decks: f(p.decks) } : p));
+  const deckActions: React.ComponentProps<typeof PasteScreen>['decks'] = cloud ? {
+    decks: !userId ? 'signed-out' : savedDecks ?? 'loading',
+    user: userId,
+    onSignIn: goSignIn,
+    // Back to loading, then load again.
+    onRetry: () => { setDecksOf(undefined); setDeckTries(t => t + 1); },
+    onSave: async (name, list) => {
+      if (!cloud || !userId) return 'Sign in to save decks.';
+      const d = { name, list, updatedAt: new Date().toISOString() };
+      const err = await saveDeck(cloud, userId, d);
+      if (!err) changeDecks(x => upsertDeck(x, d));
+      return err;
+    },
+    onDelete: async name => {
+      if (!cloud || !userId) return 'Sign in to delete decks.';
+      const err = await deleteDeck(cloud, userId, name);
+      if (!err) changeDecks(x => x.filter(d => d.name !== name));
+      return err;
+    },
+  } : undefined;
+
   const [currentKey, setCurrentKey] = useState<{ log: string; key?: string }>();
   useEffect(() => {
     if (!userId || !result || 'error' in result) return;
@@ -551,7 +643,8 @@ export default function App() {
     }
     return (
       <PasteScreen
-        initialLog={log} initialDeck={deck} openDeck={openDeck} libraryCount={games.length} account={accountBar} notice={message}
+        initialLog={log} initialDeck={deck} boxesRef={boxesRef} openDeck={openDeck} libraryCount={games.length} account={accountBar} notice={message}
+        decks={deckActions}
         savedDate={l => { const id = hashLog(l); return games.find(g => g.id === id)?.playedOn; }}
         error={pasteError}
         onAnalyze={(l, d, playedOn) => {
