@@ -6,9 +6,9 @@ import { analyze } from '../engine/analyze';
 import { ACCURACY_SCALE, ENGINE_VERSION, LABEL_GAPS, LOOK, READY_FULL_DAMAGE, READY_MAX, TERM_LABEL, W, accuracyFor, labelFor, type Label } from '../engine/policy';
 import { WIN_WEIGHTS } from '../engine/summary';
 import { DEMO_LOG, DEMO_DECKLIST } from '../sample/demoGame';
-import { linkProps } from '../router';
+import { PATHS, linkProps } from '../router';
 import { RotomSays } from './Rotom';
-import { LegalSection, SiteBar } from './SiteNav';
+import { LEGAL_TITLE, LegalSection, SiteBar } from './SiteNav';
 
 const LABEL_CLASS: Record<Label, string> = { Best: 'best', Good: 'good', Inaccuracy: 'inaccuracy', Mistake: 'mistake', Unrated: 'unrated' };
 
@@ -124,16 +124,50 @@ function Weights() {
   );
 }
 
-/** Diagram 4: the look-ahead, three turns deep. */
-function LookAhead() {
+/** One box of the look-ahead's branches: a short title, with an optional line under it. */
+function Step({ title, sub, top }: { title: string; sub?: string; top?: boolean }) {
+  return <div className={`b-step ${top ? 'top' : ''}`}>{title}{sub && <small>{sub}</small>}</div>;
+}
+
+/**
+ * Diagram 2: how one turn is reviewed, from the board at its start to the label: list the lines, keep the best few by
+ * the one-turn score, play those out two more turns (their reply split into Knock Out and not), then compare with yours.
+ */
+function MovePicker() {
   return (
     <figure className="diagram">
-      <ol className="ahead" aria-label="The look-ahead, in three steps">
-        <li><Box title="Their reply">Their best attack against the board you left, weighted by the odds they can pull it off. Counts against you.</Box></li>
-        <li><Box title="Your follow-up">Your best attack the turn after, with one more Energy. Counts for you, at ×{LOOK.follow} (it's further away, so less certain).</Box></li>
-        <li><Box title="Risk after that">How open your attacker is to their next reply. Counts against you, at ×{LOOK.later}.</Box></li>
+      <ol className="flow" aria-label="How the engine picks a move, in four steps">
+        <li><Box title="Start of your turn">The replayed board, plus the cards you're known to have held. Cards still hidden count by their odds.</Box></li>
+        <li><Box title="1 · List every line">Every whole turn you could have played: Pokémon to play and evolve, Energy to attach, switches, gusts, search cards, and every attack on every target.</Box></li>
+        <li><Box title={`2 · Keep the best ${LOOK.top}`}>Each line is scored on the board it leaves at the end of the turn. The {LOOK.top} best different lines go on to the next step.</Box></li>
+        <li>
+          <div className="d-box hot">
+            <b>3 · Look two turns ahead</b>
+            <span>Each of the {LOOK.top}, and your own line, is played out further:</span>
+            <div className="branch">
+              <Step top title="Their best attack" sub="by the odds they have the gust and Energy" />
+              <div className="b-split">
+                <div className="b-col">
+                  <Step title="They Knock Out" />
+                  <Step title="Your best attack" sub={`counts ×${LOOK.follow}`} />
+                  <Step title="Their next threat" sub={`counts ×${LOOK.later}`} />
+                </div>
+                <div className="b-col">
+                  <Step title="No Knock Out" />
+                  <Step title="Your best attack" sub={`counts ×${LOOK.follow}`} />
+                  <Step title="Their next threat" sub={`counts ×${LOOK.later}`} />
+                </div>
+              </div>
+            </div>
+            <span className="muted">Both branches are weighted by how likely they are, and added up.</span>
+          </div>
+        </li>
+        <li><Box title="4 · Compare and label">The best line's score against your line's. The gap in points sets your turn's label.</Box></li>
       </ol>
-      <figcaption>The best {LOOK.top} lines from the first scoring get this closer look, and so does yours.</figcaption>
+      <figcaption>
+        Your later moves count for less because they're further away, so less certain. Steps 2 and 3 have limits, listed
+        under <a {...linkProps(`${PATHS.about}#limits`)}>What it can't do yet</a>.
+      </figcaption>
     </figure>
   );
 }
@@ -239,6 +273,37 @@ const GLOSSARY: [string, string][] = [
   ['Validation', 'Testing a program\'s answers against trusted answers (here, experienced players\' labels) to see how often it agrees.'],
 ];
 
+/** The page's sections, in order, for the contents at the top: each heading's id (its address, /about#id) and title. */
+const SECTIONS = [
+  ['not-a-chatbot', 'Not a chatbot'],
+  ['log-to-review', 'From log to review'],
+  ['picking-a-move', 'How it picks a move'],
+  ['other-turns', 'Imagining other turns'],
+  ['scoring', 'Scoring a board'],
+  ['looking-ahead', 'Looking ahead'],
+  ['labels', 'From scores to labels'],
+  ['control', 'Who was in control'],
+  ['luck', 'Luck'],
+  ['limits', "What it can't do yet"],
+  ['glossary', 'Glossary'],
+  ['legal', LEGAL_TITLE],
+] as const;
+type SectionId = (typeof SECTIONS)[number][0];
+const TITLE = Object.fromEntries(SECTIONS) as Record<SectionId, string>;
+
+/** A section's heading, with the id the contents link to. */
+const Heading = ({ id }: { id: SectionId }) => <h2 id={id} className="section-title">{TITLE[id]}</h2>;
+
+/** The contents: a link to each section, so a reader can jump to the part they want. */
+function Contents() {
+  return (
+    <nav className="toc" aria-labelledby="toc-title">
+      <b id="toc-title">On this page</b>
+      <ol>{SECTIONS.map(([id, title]) => <li key={id}><a {...linkProps(`${PATHS.about}#${id}`)}>{title}</a></li>)}</ol>
+    </nav>
+  );
+}
+
 export function AboutPage({ footer, sampleHref }: { footer: ReactNode; sampleHref: string }) {
   return (
     <main className="review-screen about">
@@ -249,7 +314,9 @@ export function AboutPage({ footer, sampleHref }: { footer: ReactNode; sampleHre
           <p>Here's each step, with no jargon needed. Words in <b>blue</b> are in the glossary at the bottom.</p>
         </RotomSays>
 
-        <h2 className="section-title">Not a chatbot</h2>
+        <Contents />
+
+        <Heading id="not-a-chatbot" />
         <p>
           Many “AI” tools today are large language models: programs trained on huge amounts of text to predict the next word.
           The reviewer works differently. It's an <b className="term">engine</b>, like the ones that play chess: a set of
@@ -258,10 +325,17 @@ export function AboutPage({ footer, sampleHref }: { footer: ReactNode; sampleHre
         </p>
         <p>That makes its reasons easy to show: every label comes with the line it preferred and the score of each part of the board.</p>
 
-        <h2 className="section-title">From log to review</h2>
+        <Heading id="log-to-review" />
         <Pipeline />
 
-        <h2 className="section-title">Imagining other turns</h2>
+        <Heading id="picking-a-move" />
+        <p>
+          Step 4 in more detail. The engine reviews a finished game one of your turns at a time, the way a chess engine
+          reviews a game after it's over. For each turn it does four things:
+        </p>
+        <MovePicker />
+
+        <Heading id="other-turns" />
         <p>
           At the start of each of your turns, the engine lists what you could do with the cards it knows you had: which
           Pokémon to play and evolve, where to attach Energy, whether to switch or drag up one of their Pokémon, and which
@@ -273,7 +347,7 @@ export function AboutPage({ footer, sampleHref }: { footer: ReactNode; sampleHre
           that only show up later (if you played it on turn 5 and never drew it, you had it on turn 4).
         </p>
 
-        <h2 className="section-title">Scoring a board</h2>
+        <Heading id="scoring" />
         <p>
           To compare lines, the engine gives each board a score, an <b className="term">evaluation</b>. It adds up points
           for the things that win games. The points are a <b className="term">heuristic</b>: a person chose them, and they
@@ -281,12 +355,12 @@ export function AboutPage({ footer, sampleHref }: { footer: ReactNode; sampleHre
         </p>
         <Weights />
 
-        <h2 className="section-title">Looking ahead</h2>
+        <Heading id="looking-ahead" />
         <p>
-          A board can look great and still lose next turn. So the best lines get a <b className="term">look-ahead</b>: the
-          engine plays out the next two turns in its head.
+          A board can look great and still lose next turn. That's why the best lines get a <b className="term">look-ahead</b>
+          (step 3 of <a {...linkProps(`${PATHS.about}#picking-a-move`)}>How it picks a move</a>): the engine plays out the
+          next two turns in its head.
         </p>
-        <LookAhead />
         <p>
           Their hand is hidden, so the engine reasons with <b className="term">probability</b>. Take Boss's Orders and other
           cards that drag a Benched Pokémon into the Active Spot. Once their Pokémon show which deck they play, the engine
@@ -298,7 +372,7 @@ export function AboutPage({ footer, sampleHref }: { footer: ReactNode; sampleHre
           chances like this gives an <b className="term">expected value</b>.
         </p>
 
-        <h2 className="section-title">From scores to labels</h2>
+        <Heading id="labels" />
         <p>Your turn's label comes from the gap between the best line's score and your line's score.</p>
         <GapScale />
         <ul className="plain-list">
@@ -306,7 +380,7 @@ export function AboutPage({ footer, sampleHref }: { footer: ReactNode; sampleHre
           <li><span className="badge small unrated">?</span> <span><b>Unrated</b> means you used a card effect the engine can't simulate yet, and it found nothing better. Rather than claim your turn was Best, it says it can't tell.</span></li>
         </ul>
 
-        <h2 className="section-title">Who was in control</h2>
+        <Heading id="control" />
         <p>
           The summary's chart shows your chance of winning after every turn. It comes from a short formula, not from
           machine learning: it adds up your Prize lead (×{WIN_WEIGHTS.prizeLead}), whether your Active Pokémon can attack
@@ -322,7 +396,7 @@ export function AboutPage({ footer, sampleHref }: { footer: ReactNode; sampleHre
           your latest games, which it never sees, and only a change made by hand puts it into the chart.
         </p>
 
-        <h2 className="section-title">Luck</h2>
+        <Heading id="luck" />
         <p>
           Luck compares what happened with the odds: your coin flips against half heads, your mulligans against your deck
           list's chance of a hand with no Basic Pokémon, and how many of your draws and Prize cards were Supporters against
@@ -331,15 +405,18 @@ export function AboutPage({ footer, sampleHref }: { footer: ReactNode; sampleHre
           luck with cards can't be counted.
         </p>
 
-        <h2 className="section-title">What it can't do yet</h2>
+        <Heading id="limits" />
         <ul className="plain-list">
           <li><span className="dot learn" /> <span>Some card effects aren't simulated yet, and those turns are Unrated. Each engine version adds more.</span></li>
+          <li><span className="dot learn" /> <span>Only the best {LOOK.top} lines by the one-turn score get the look-ahead. A setup turn that looks weak at the end of the turn but pays off the turn after can be cut before the engine sees its payoff.</span></li>
+          <li><span className="dot learn" /> <span>Hidden cards are counted one at a time. The engine knows the odds they hold a gust card, or the Energy they need, but not a chain like “draw with a Supporter, then find Boss's Orders, then attack”.</span></li>
+          <li><span className="dot learn" /> <span>It expects your opponent's next turn to be their best attack. It doesn't consider them setting up, healing or retreating instead.</span></li>
           <li><span className="dot learn" /> <span>Your opponent's turns aren't rated: the log shows too little of their hand to judge them.</span></li>
           <li><span className="dot learn" /> <span>It hasn't been <b className="term">validated</b> yet. The next step is comparing its labels with experienced players' labels, turn by turn, to measure how often they agree. Until then, read its labels as a second opinion.</span></li>
         </ul>
         <p className="muted small">Engine version {ENGINE_VERSION}. Labels you save record the version they were made with, so they can be compared when it changes.</p>
 
-        <h2 className="section-title">Glossary</h2>
+        <Heading id="glossary" />
         <dl className="glossary">
           {GLOSSARY.map(([t, d]) => <div key={t}><dt>{t}</dt><dd>{d}</dd></div>)}
         </dl>

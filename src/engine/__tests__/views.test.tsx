@@ -104,6 +104,17 @@ it('ships the TCGdex licence notice with the app, on the About page the footer l
   expect(html).toContain('Copyright (c) 2021 TCGdex');
 });
 
+it('gives the About page a contents that links to every section, and says the site is unofficial on it and in the footer', async () => {
+  const { default: App } = await import('../../App');
+  const { AboutPage } = await import('../../components/About');
+  const html = renderToString(<AboutPage footer={null} sampleHref="/reviewer/sample" />);
+  const links = [...html.matchAll(/class="toc"[\s\S]*?<\/nav>/g)][0][0].match(/href="\/about#([\w-]+)"/g)!.map(m => m.slice(13, -1));
+  expect(links.length).toBeGreaterThan(10);
+  for (const id of links) expect(html).toContain(`id="${id}"`);
+  expect(html).toContain('endorsed, sponsored or approved by Nintendo, The Pokémon Company, Creatures or GAME FREAK');
+  expect(renderToString(<App />)).toContain('Unofficial fan tool. Not affiliated with');
+});
+
 it('renders the summary, key turns and a turn page, hiding the engine while labeling', async () => {
   const { SummaryPage, KeyTurnsPage, TurnPage } = await import('../../components/Summary');
   const { analyze } = await import('../analyze');
