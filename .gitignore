@@ -26,3 +26,7 @@ dist-single
 
 # Card import responses
 scripts/.cache
+
+# Python
+__pycache__/
+*.pyc

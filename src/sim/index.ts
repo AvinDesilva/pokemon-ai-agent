@@ -1,0 +1,22 @@
+// The game simulator (docs/simulator.md). Importing it registers every card's effects.
+import './cards';
+import { newGame, step, type NewGame } from './engine';
+import type { Agent } from './agents';
+import type { GameState } from './types';
+
+export { newGame, step, mainOptions, observe, type Observation } from './engine';
+export { unsupported } from './cards';
+export { DECKS, DRAGAPULT, ZOROARK } from './decks';
+export { randomAgent, scriptedAgent, type Agent } from './agents';
+export type { GameState, Choice, Option } from './types';
+
+/** Plays one game to the end. Returns the final state (result: 1 if player 0 won, 0 if player 1 won, 0.5 a draw). */
+export function playGame(o: NewGame, agents: [Agent, Agent], maxDecisions = 50_000): GameState & { decisions: number } {
+  const s = newGame(o);
+  let decisions = 0;
+  while (s.result === null && s.pending) {
+    if (++decisions > maxDecisions) throw new Error('Too many decisions in one game');
+    step(s, agents[s.pending.player](s, s.pending));
+  }
+  return Object.assign(s, { decisions });
+}

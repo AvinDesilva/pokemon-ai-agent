@@ -195,3 +195,9 @@ export function effectText(name: string, effect?: string): string {
 }
 
 export const dbInfo = { cards: DB.cards.length };
+
+/** The card stored under a TCGdex key ("sv06-130", "mee-15"): one exact printing, for the simulator's deck lists. */
+export function cardByKey(key: string): Card | undefined {
+  const i = DB.ids[key];
+  return i === undefined ? undefined : DB.cards[i];
+}

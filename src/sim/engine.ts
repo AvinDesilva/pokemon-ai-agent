@@ -1,0 +1,694 @@
+// The game simulator's rules core (docs/simulator.md). It plays whole games for self-play: setup, turns, Energy,
+// attacks, Weakness and Resistance, Special Conditions, Pokémon Checkup, Knock Outs, Prize cards and the ways to win.
+// Card effects live in cards.ts and plug in through the registries below.
+//
+// The game runs until a player must decide something; then `state.pending` holds the Choice. `step(state, picks)`
+// answers it and runs on to the next decision. Continuations are data ({ fn, d }) on `state.stack`, never closures,
+// so a game copies with structuredClone at any decision (what search needs).
+import { canPay, cardByKey, type Attack, type Card, type PokemonCard, type TrainerCard } from '../engine/cards';
+import type { Choice, Cont, GameState, Mon, Option, Player, PlayerId } from './types';
+
+// ---------- Cards ----------
+
+const cardCache = new Map<string, Card>();
+export function card(s: GameState, uid: number): Card {
+  const key = s.keys[uid];
+  let c = cardCache.get(key);
+  if (!c) {
+    c = cardByKey(key);
+    if (!c) throw new Error(`No card ${key} in the card data`);
+    cardCache.set(key, c);
+  }
+  return c;
+}
+export const nameOf = (s: GameState, uid: number) => card(s, uid).n;
+export const top = (m: Mon) => m.stack[m.stack.length - 1];
+export const monCard = (s: GameState, m: Mon) => card(s, top(m)) as PokemonCard;
+export const monName = (s: GameState, m: Mon) => monCard(s, m).n;
+export const isEx = (s: GameState, m: Mon) => / ex$/.test(monName(s, m));
+export const isN = (name: string) => name.startsWith("N's ");
+export const hpOf = (s: GameState, m: Mon) => monCard(s, m).hp;
+export const isBasicPokemon = (c: Card): c is PokemonCard => c.s === 'P' && c.st === 0;
+export const isBasicEnergy = (c: Card) => c.s === 'E' && c.k === 'Basic';
+export const energyNames = (s: GameState, m: Mon) => m.energy.map(u => nameOf(s, u));
+export const opp = (p: PlayerId): PlayerId => (1 - p) as PlayerId;
+export const inPlay = (pl: Player): Mon[] => (pl.active ? [pl.active, ...pl.bench] : [...pl.bench]);
+/** A Pokémon's place: -1 for the Active Spot, else its Bench index. */
+export const monAt = (pl: Player, ref: number): Mon | undefined => (ref < 0 ? pl.active ?? undefined : pl.bench[ref]);
+export const where = (ref: number) => (ref < 0 ? 'Active' : `Bench ${ref + 1}`);
+export const refsOf = (pl: Player): number[] => [...(pl.active ? [-1] : []), ...pl.bench.map((_, i) => i)];
+export const monLabel = (s: GameState, pl: Player, ref: number) => `${monName(s, monAt(pl, ref)!)} (${where(ref)})`;
+
+// ---------- Randomness (seeded, stored in the state so a copied game replays the same) ----------
+
+export function rand(s: GameState): number {
+  s.rng = (s.rng + 0x6d2b79f5) | 0;
+  let t = s.rng;
+  t = Math.imul(t ^ (t >>> 15), t | 1);
+  t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+  return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+}
+export const flip = (s: GameState) => rand(s) < 0.5;
+export function shuffle(s: GameState, a: number[]) {
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(rand(s) * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+}
+
+// ---------- Logging (off unless state.log is an array) ----------
+
+export const log = (s: GameState, text: string) => { s.log?.push(`T${s.turn} P${s.cur}: ${text}`); };
+
+// ---------- Registries (cards.ts fills them) ----------
+
+export type Handler = (s: GameState, d: any, picks?: number[][]) => void; // eslint-disable-line @typescript-eslint/no-explicit-any
+export const K: Record<string, Handler> = {};
+export function defineCont(name: string, fn: Handler) {
+  if (K[name]) throw new Error(`Continuation ${name} defined twice`);
+  K[name] = fn;
+}
+
+export interface TrainerImpl {
+  /** Whether the card can be played now (beyond the rules every card of its kind follows). */
+  can?: (s: GameState, p: PlayerId, uid: number) => boolean;
+  play: (s: GameState, p: PlayerId, uid: number) => void;
+}
+export interface AttackImpl {
+  canUse?: (s: GameState, p: PlayerId) => boolean;
+  /** The attack's damage to the Defending Pokémon before modifiers (default: the printed number). */
+  base?: (s: GameState, p: PlayerId, atk: Attack) => number;
+  /** Effects after damage. Runs only if the Defending Pokémon isn't shielded, unless `always`. */
+  after?: (s: GameState, p: PlayerId, atk: Attack) => void;
+  always?: boolean;
+  /** The whole attack, for attacks that don't hit the Defending Pokémon the usual way. */
+  run?: (s: GameState, p: PlayerId, atk: Attack) => void;
+  /** Ignore effects on the opponent's Active Pokémon (Shred). */
+  ignoreEffects?: boolean;
+}
+export interface AbilityImpl {
+  /** For "once during your turn" Abilities: whether it can be used now. Triggered Abilities leave this out. */
+  can?: (s: GameState, p: PlayerId, ref: number) => boolean;
+  use?: (s: GameState, p: PlayerId, ref: number) => void;
+  /** "You can't use more than 1 <name> Ability each turn": the name every copy shares. */
+  onePerPlayer?: string;
+  /** Triggered when this Pokémon is played from the hand onto the Bench. */
+  onBench?: (s: GameState, p: PlayerId, ref: number) => void;
+}
+export const TRAINERS: Record<string, TrainerImpl> = {};
+export const ATTACKS: Record<string, AttackImpl> = {};
+export const ABILITIES: Record<string, AbilityImpl> = {};
+
+// ---------- Choices ----------
+
+export function ask(s: GameState, c: Omit<Choice, 'min' | 'max'> & { min?: number; max?: number }) {
+  if (s.pending) throw new Error(`Asked "${c.prompt}" while "${s.pending.prompt}" waits`);
+  s.pending = { min: 1, max: 1, ...c };
+}
+/** Runs a continuation after whatever is running now (and anything it asks) finishes. */
+export const later = (s: GameState, fn: string, d?: unknown) => { s.stack.push({ fn, d }); };
+export const yesNo = (s: GameState, p: PlayerId, prompt: string, cont: Cont) =>
+  ask(s, { player: p, kind: 'yesno', prompt, options: [{ label: 'Yes', v: [1] }, { label: 'No', v: [0] }], cont });
+
+// ---------- Moving cards ----------
+
+export function draw(s: GameState, p: PlayerId, n: number): number {
+  const pl = s.p[p];
+  const got = pl.deck.splice(0, n);
+  pl.hand.push(...got);
+  return got.length;
+}
+export function removeFromHand(pl: Player, uid: number) {
+  const i = pl.hand.indexOf(uid);
+  if (i < 0) throw new Error(`Card ${uid} isn't in the hand`);
+  pl.hand.splice(i, 1);
+}
+export function removeFromDeck(pl: Player, uid: number) {
+  const i = pl.deck.indexOf(uid);
+  if (i < 0) throw new Error(`Card ${uid} isn't in the deck`);
+  pl.deck.splice(i, 1);
+}
+export function shuffleHandIntoDeck(s: GameState, p: PlayerId) {
+  const pl = s.p[p];
+  pl.deck.push(...pl.hand);
+  pl.hand = [];
+  shuffle(s, pl.deck);
+}
+/** Every card of a Pokémon in play (its stack, Energy and Tool). */
+export const cardsOf = (m: Mon) => [...m.stack, ...m.energy, ...(m.tool === null ? [] : [m.tool])];
+
+export function newMon(s: GameState, uid: number): Mon {
+  return { stack: [uid], energy: [], tool: null, dmg: 0, cond: {}, playedTurn: s.turn, evolvedTurn: -1 };
+}
+
+/** Takes a Pokémon out of play (it isn't Knocked Out: no Prize cards). Returns its cards. */
+export function leavePlay(s: GameState, p: PlayerId, m: Mon): number[] {
+  const pl = s.p[p];
+  if (pl.active === m) pl.active = null;
+  else pl.bench.splice(pl.bench.indexOf(m), 1);
+  return cardsOf(m);
+}
+
+/** Puts a Basic Pokémon onto the Bench (from the hand, the deck...). Risky Ruins and on-Bench Abilities apply. */
+export function putOnBench(s: GameState, p: PlayerId, uid: number, fromHand: boolean) {
+  const pl = s.p[p];
+  if (pl.bench.length >= 5) throw new Error('The Bench is full');
+  const m = newMon(s, uid);
+  pl.bench.push(m);
+  const c = card(s, uid) as PokemonCard;
+  log(s, `benches ${c.n}`);
+  if (s.stadium && nameOf(s, s.stadium.uid) === 'Risky Ruins' && s.phase === 'main' && s.cur === p && c.ty !== 'D') m.dmg += 20;
+  if (fromHand && abilitiesWork(s, m)) {
+    for (const ab of c.ab ?? []) ABILITIES[ab.n]?.onBench?.(s, p, pl.bench.length - 1);
+  }
+}
+
+/** Ends Special Conditions and the effects of attacks on a Pokémon: on moving to the Bench, and on evolving. */
+export function clearEffects(m: Mon) {
+  m.cond = {};
+  delete m.shieldTurn;
+  delete m.noAttackTurn;
+  delete m.noRetreatTurn;
+}
+
+/** Switches the Active Pokémon with a Benched one. The one that goes to the Bench loses its Special Conditions and
+ *  the effects of attacks on it. */
+export function switchIn(s: GameState, p: PlayerId, benchIdx: number) {
+  const pl = s.p[p];
+  const b = pl.bench[benchIdx];
+  if (pl.active) {
+    clearEffects(pl.active);
+    pl.bench[benchIdx] = pl.active;
+  } else pl.bench.splice(benchIdx, 1);
+  pl.active = b;
+}
+
+// ---------- Rules checks ----------
+
+export function abilitiesWork(s: GameState, m: Mon): boolean {
+  // Team Rocket's Watchtower: Colorless Pokémon in play have no Abilities.
+  if (s.stadium && nameOf(s, s.stadium.uid) === "Team Rocket's Watchtower" && monCard(s, m).ty === 'C') return false;
+  return true;
+}
+export const stadiumIs = (s: GameState, name: string) => !!s.stadium && nameOf(s, s.stadium.uid) === name;
+
+export function retreatCost(s: GameState, m: Mon): number {
+  const c = monCard(s, m);
+  if (stadiumIs(s, "N's Castle") && isN(c.n)) return 0;
+  return c.rc;
+}
+
+export const canPayAttack = (s: GameState, m: Mon, atk: Attack) => canPay(atk.c, energyNames(s, m));
+
+/** The player's turn number counts from 1 for each player; the first player's first turn is game turn 1. */
+export const isFirstTurnOf = (s: GameState, p: PlayerId) => s.turn === (p === s.first ? 1 : 2);
+
+// ---------- Damage ----------
+
+export interface HitOpts { ignoreEffects?: boolean; noWeakness?: boolean }
+
+/** An attack's damage to one of the opponent's Pokémon, with modifiers. Weakness and Resistance only for the Active. */
+export function hit(s: GameState, p: PlayerId, target: Mon, amount: number, o: HitOpts = {}) {
+  const atk = s.p[p].active;
+  const def = s.p[opp(p)];
+  if (!atk || amount <= 0) return;
+  if (target.shieldTurn === s.turn && !o.ignoreEffects) { log(s, `${monName(s, target)} is shielded`); return; }
+  let dmg = amount;
+  if (target === def.active) {
+    if (atk.tool !== null && nameOf(s, atk.tool) === 'Binding Mochi' && atk.cond.poisoned) dmg += 40;
+    if (s.flags.exBoost && isEx(s, target)) dmg += s.flags.exBoost;
+    if (!o.noWeakness) {
+      const t = monCard(s, target);
+      const aty = monCard(s, atk).ty;
+      if (t.w && t.w === aty) dmg *= 2;
+      if (t.r && t.r[0] === aty) dmg = Math.max(0, dmg + t.r[1]);
+    }
+  }
+  target.dmg += dmg;
+  log(s, `${monName(s, atk)} does ${dmg} to ${monName(s, target)}`);
+}
+
+/** Damage counters put on by an effect: no Weakness, Resistance or modifiers, but a shield stops them. */
+export function putCounters(s: GameState, target: Mon, n: number, fromAttack = true) {
+  if (fromAttack && target.shieldTurn === s.turn) return;
+  target.dmg += 10 * n;
+}
+
+// ---------- Knock Outs, promotion, winning ----------
+
+function endGame(s: GameState, result: number, reason: string) {
+  s.result = result;
+  s.reason = reason;
+  s.phase = 'over';
+  s.pending = null;
+  log(s, `game over: ${reason}`);
+}
+const winFor = (p: PlayerId) => (p === 0 ? 1 : 0);
+
+function knockOut(s: GameState, owner: PlayerId, m: Mon) {
+  const pl = s.p[owner];
+  const taker = s.p[opp(owner)];
+  const prizes = monCard(s, m).pv;
+  log(s, `${monName(s, m)} is Knocked Out`);
+  pl.discard.push(...leavePlay(s, owner, m));
+  pl.koTurn = s.turn;
+  // Prize cards are face down, so which ones a player takes doesn't matter: the top ones.
+  taker.hand.push(...taker.prizes.splice(0, prizes));
+}
+
+/**
+ * The checks the rules make whenever nothing else is running: Knock Outs, the game's end, and a player with no Active
+ * Pokémon promoting one. Returns true if it changed something or asked a question.
+ */
+function forced(s: GameState): boolean {
+  let changed = false;
+  for (const p of [s.cur, opp(s.cur)] as PlayerId[]) {
+    for (const m of inPlay(s.p[p])) if (m.dmg >= hpOf(s, m)) { knockOut(s, p, m); changed = true; }
+  }
+  const won = [0, 1].map(p => s.p[p].prizes.length === 0);
+  const lost = [0, 1].map(p => !s.p[p].active && !s.p[p].bench.length);
+  const w0 = won[0] || lost[1];
+  const w1 = won[1] || lost[0];
+  if (s.phase !== 'setup' && (w0 || w1)) {
+    endGame(s, w0 && w1 ? 0.5 : w0 ? 1 : 0, w0 && w1 ? 'both players met a win condition' : won[w0 ? 0 : 1] ? 'took every Prize card' : 'opponent has no Pokémon in play');
+    return true;
+  }
+  if (s.phase === 'setup') return changed;
+  for (const p of [s.cur, opp(s.cur)] as PlayerId[]) {
+    const pl = s.p[p];
+    if (!pl.active && pl.bench.length) {
+      ask(s, {
+        player: p, kind: 'promote', prompt: 'Choose your new Active Pokémon',
+        options: pl.bench.map((m, i) => ({ label: `${monName(s, m)} (${where(i)})`, v: [i] })),
+        cont: { fn: 'promote', d: p },
+      });
+      return true;
+    }
+  }
+  return changed;
+}
+
+// ---------- The loop ----------
+
+export function run(s: GameState) {
+  for (let guard = 0; guard < 100_000; guard++) {
+    if (s.pending || s.result !== null) return;
+    if (!busy(s) && forced(s)) continue;
+    const c = s.stack.pop();
+    if (c) { K[c.fn](s, c.d); continue; }
+    if (s.phase === 'main') { mainMenu(s); continue; }
+    return;
+  }
+  throw new Error('The game loop ran away');
+}
+/** During an attack, Knock Outs and promotion wait until it has finished. */
+const busy = (s: GameState) => s.stack.some(c => c.fn === 'afterAttack');
+
+/** Answers the pending choice with option indices, then runs to the next decision. */
+export function step(s: GameState, picks: number[]) {
+  const ch = s.pending;
+  if (!ch) throw new Error('No choice is pending');
+  const uniq = new Set(picks);
+  if (uniq.size !== picks.length || picks.length < ch.min || picks.length > ch.max || picks.some(i => !(i >= 0 && i < ch.options.length))) {
+    throw new Error(`Bad picks ${JSON.stringify(picks)} for "${ch.prompt}" (${ch.min}-${ch.max} of ${ch.options.length})`);
+  }
+  s.pending = null;
+  K[ch.cont.fn](s, ch.cont.d, picks.map(i => ch.options[i].v));
+  run(s);
+}
+
+// ---------- Setup ----------
+
+export interface NewGame { deckA: string[]; deckB: string[]; seed: number; maxTurns?: number; log?: boolean }
+
+/** A new game: both decks shuffled, opening hands drawn (with mulligans), and the first question asked. */
+export function newGame(o: NewGame): GameState {
+  const keys: string[] = [];
+  const mk = (list: string[]) => list.map(k => keys.push(k) - 1);
+  const player = (deck: number[]): Player => ({ deck, hand: [], discard: [], prizes: [], active: null, bench: [], koTurn: -1, mulligans: 0 });
+  const s: GameState = {
+    keys, p: [player(mk(o.deckA)), player(mk(o.deckB))], turn: 0, cur: 0, first: 0, phase: 'setup', stadium: null,
+    rng: o.seed | 0, flags: freshFlags(), itemLock: [-1, -1], pending: null, stack: [], result: null,
+    maxTurns: o.maxTurns ?? 120, ...(o.log ? { log: [] } : {}),
+  };
+  for (const pl of s.p) if (pl.deck.length !== 60) throw new Error(`A deck has ${pl.deck.length} cards, not 60`);
+  for (const p of [0, 1] as PlayerId[]) {
+    const pl = s.p[p];
+    for (;;) {
+      shuffle(s, pl.deck);
+      draw(s, p, 7);
+      if (pl.hand.some(u => isBasicPokemon(card(s, u)))) break;
+      pl.mulligans++;
+      pl.deck.push(...pl.hand);
+      pl.hand = [];
+    }
+  }
+  // Each extra mulligan the opponent took lets a player draw a card (the rules say "up to"; drawing them all is the
+  // usual play).
+  const extra = [s.p[1].mulligans - s.p[0].mulligans, s.p[0].mulligans - s.p[1].mulligans];
+  for (const p of [0, 1] as PlayerId[]) if (extra[p] > 0) draw(s, p, extra[p]);
+  // The coin flip's winner decides who goes first.
+  const winner: PlayerId = flip(s) ? 0 : 1;
+  s.cur = winner;
+  ask(s, {
+    player: winner, kind: 'first', prompt: 'You won the coin flip. Go first or second?',
+    options: [{ label: 'Go first', v: [1] }, { label: 'Go second', v: [0] }], cont: { fn: 'chooseFirst', d: winner },
+  });
+  return s;
+}
+
+function freshFlags() {
+  return { energyAttached: false, supporterPlayed: false, retreated: false, stadiumPlayed: false, used: [] as string[], exBoost: 0 };
+}
+
+defineCont('chooseFirst', (s, winner: PlayerId, picks) => {
+  s.first = picks![0][0] ? winner : opp(winner);
+  later(s, 'setupDone');
+  later(s, 'setupActive', opp(s.first));
+  later(s, 'setupActive', s.first);
+});
+defineCont('setupActive', (s, p: PlayerId) => {
+  const pl = s.p[p];
+  const basics = [...new Set(pl.hand.filter(u => isBasicPokemon(card(s, u))).map(u => s.keys[u]))];
+  ask(s, {
+    player: p, kind: 'setupActive', prompt: 'Choose your Active Pokémon',
+    options: basics.map(k => ({ label: cardByKey(k)!.n, v: [pl.hand.find(u => s.keys[u] === k)!] })),
+    cont: { fn: 'setupActive2', d: p },
+  });
+});
+defineCont('setupActive2', (s, p: PlayerId, picks) => {
+  const pl = s.p[p];
+  const uid = picks![0][0];
+  removeFromHand(pl, uid);
+  pl.active = newMon(s, uid);
+  const basics = pl.hand.filter(u => isBasicPokemon(card(s, u)));
+  if (!basics.length) return;
+  ask(s, {
+    player: p, kind: 'setupBench', prompt: 'Put up to 5 Basic Pokémon onto your Bench',
+    options: basics.map(u => ({ label: nameOf(s, u), v: [u] })), min: 0, max: Math.min(5, basics.length),
+    cont: { fn: 'setupBench', d: p },
+  });
+});
+defineCont('setupBench', (s, p: PlayerId, picks) => {
+  for (const [uid] of picks!) { removeFromHand(s.p[p], uid); putOnBench(s, p, uid, false); }
+});
+defineCont('setupDone', s => {
+  for (const pl of s.p) pl.prizes = pl.deck.splice(0, 6);
+  startTurn(s);
+});
+
+// ---------- Turns ----------
+
+function startTurn(s: GameState) {
+  s.turn++;
+  s.phase = 'main';
+  s.cur = (s.turn % 2 === 1 ? s.first : opp(s.first)) as PlayerId;
+  s.flags = freshFlags();
+  if (s.turn > s.maxTurns) { endGame(s, 0.5, `turn limit (${s.maxTurns})`); return; }
+  if (!draw(s, s.cur, 1)) { endGame(s, winFor(opp(s.cur)), 'no card to draw'); return; }
+}
+defineCont('startTurn', s => startTurn(s));
+
+function endTurn(s: GameState) {
+  log(s, 'ends the turn');
+  s.phase = 'between'; // no main menu until the next turn starts
+  later(s, 'startTurn');
+  // Pokémon Checkup, both Active Pokémon. Knock Outs from it are found before the next turn starts.
+  for (const p of [s.cur, opp(s.cur)] as PlayerId[]) {
+    const m = s.p[p].active;
+    if (!m) continue;
+    if (m.cond.poisoned) m.dmg += 10;
+    if (m.cond.burned) { m.dmg += 20; if (flip(s)) m.cond.burned = false; }
+    if (m.cond.asleep && flip(s)) m.cond.asleep = false;
+    if (p === s.cur && m.cond.paralyzed !== undefined && m.cond.paralyzed < s.turn) delete m.cond.paralyzed;
+  }
+}
+defineCont('endTurn', s => endTurn(s));
+
+// ---------- The main menu ----------
+
+const A = { END: 0, BENCH: 1, EVOLVE: 2, ATTACH: 3, PLAY: 4, RETREAT: 5, ABILITY: 6, ATTACK: 7 } as const;
+
+export function trainerCan(s: GameState, p: PlayerId, uid: number): boolean {
+  const c = card(s, uid) as TrainerCard;
+  const pl = s.p[p];
+  const impl = TRAINERS[c.n];
+  if (!impl) return false;
+  if (c.k === 'Item' && s.itemLock[p] === s.turn) return false;
+  if (c.k === 'Supporter' && (s.flags.supporterPlayed || isFirstTurnOf(s, p) && p === s.first)) return false;
+  if (c.k === 'Stadium' && (s.flags.stadiumPlayed || (s.stadium && nameOf(s, s.stadium.uid) === c.n))) return false;
+  if (c.k === 'Pokémon Tool' && !inPlay(pl).some(m => m.tool === null)) return false;
+  return impl.can ? impl.can(s, p, uid) : true;
+}
+
+function attackAllowed(s: GameState, p: PlayerId, i: number): boolean {
+  const m = s.p[p].active;
+  if (!m || s.turn === 1) return false;
+  if (m.cond.asleep || m.cond.paralyzed !== undefined) return false;
+  if (m.noAttackTurn === s.turn) return false;
+  const atk = monCard(s, m).at[i];
+  if (!canPayAttack(s, m, atk)) return false;
+  return ATTACKS[atk.n]?.canUse?.(s, p) ?? true;
+}
+
+export function retreatAllowed(s: GameState, p: PlayerId): boolean {
+  const pl = s.p[p];
+  const m = pl.active;
+  if (!m || !pl.bench.length || s.flags.retreated) return false;
+  if (m.cond.asleep || m.cond.paralyzed !== undefined || m.noRetreatTurn === s.turn) return false;
+  return m.energy.length >= retreatCost(s, m);
+}
+
+function abilityReady(s: GameState, p: PlayerId, ref: number, abName: string): boolean {
+  const m = monAt(s.p[p], ref)!;
+  const impl = ABILITIES[abName];
+  if (!impl?.can || !abilitiesWork(s, m)) return false;
+  if (s.flags.used.includes(`${top(m)}:${abName}`)) return false;
+  if (impl.onePerPlayer && s.flags.used.includes(`p${p}:${impl.onePerPlayer}`)) return false;
+  return impl.can(s, p, ref);
+}
+export function markUsed(s: GameState, p: PlayerId, m: Mon, abName: string) {
+  s.flags.used.push(`${top(m)}:${abName}`);
+  const one = ABILITIES[abName]?.onePerPlayer;
+  if (one) s.flags.used.push(`p${p}:${one}`);
+}
+
+export function mainOptions(s: GameState): Option[] {
+  const p = s.cur;
+  const pl = s.p[p];
+  const opts: Option[] = [];
+  const seen = new Set<string>();
+  const add = (label: string, v: number[], key: string) => { if (!seen.has(key)) { seen.add(key); opts.push({ label, v }); } };
+  for (const uid of pl.hand) {
+    const c = card(s, uid);
+    const k = s.keys[uid];
+    if (c.s === 'P' && c.st === 0 && pl.bench.length < 5) add(`Bench ${c.n}`, [A.BENCH, uid], `b${k}`);
+    if (c.s === 'P' && c.st > 0 && !isFirstTurnOf(s, p)) {
+      for (const ref of refsOf(pl)) {
+        const m = monAt(pl, ref)!;
+        if (monName(s, m) === c.ef && m.playedTurn < s.turn && m.evolvedTurn < s.turn) add(`Evolve ${monLabel(s, pl, ref)} into ${c.n}`, [A.EVOLVE, uid, ref], `e${k}${ref}`);
+      }
+    }
+    if (c.s === 'E' && !s.flags.energyAttached) {
+      for (const ref of refsOf(pl)) add(`Attach ${c.n} to ${monLabel(s, pl, ref)}`, [A.ATTACH, uid, ref], `a${k}${ref}`);
+    }
+    if (c.s === 'T' && trainerCan(s, p, uid)) add(`Play ${c.n}`, [A.PLAY, uid], `t${k}`);
+  }
+  for (const ref of refsOf(pl)) {
+    const m = monAt(pl, ref)!;
+    (monCard(s, m).ab ?? []).forEach((ab, i) => { if (abilityReady(s, p, ref, ab.n)) add(`Use ${ab.n} (${monLabel(s, pl, ref)})`, [A.ABILITY, ref, i], `ab${ref}${ab.n}`); });
+  }
+  if (retreatAllowed(s, p)) add('Retreat', [A.RETREAT], 'r');
+  if (pl.active) monCard(s, pl.active).at.forEach((atk, i) => { if (attackAllowed(s, p, i)) add(`Attack: ${atk.n}`, [A.ATTACK, i], `atk${i}`); });
+  add('End turn', [A.END], 'end');
+  return opts;
+}
+
+function mainMenu(s: GameState) {
+  ask(s, { player: s.cur, kind: 'main', prompt: 'Your move', options: mainOptions(s), cont: { fn: 'main' } });
+}
+
+defineCont('main', (s, _d, picks) => {
+  const v = picks![0];
+  const p = s.cur;
+  const pl = s.p[p];
+  switch (v[0]) {
+    case A.END: endTurn(s); return;
+    case A.BENCH: removeFromHand(pl, v[1]); putOnBench(s, p, v[1], true); return;
+    case A.EVOLVE: {
+      const m = monAt(pl, v[2])!;
+      removeFromHand(pl, v[1]);
+      m.stack.push(v[1]);
+      clearEffects(m);
+      m.evolvedTurn = s.turn;
+      log(s, `evolves into ${nameOf(s, v[1])}`);
+      return;
+    }
+    case A.ATTACH: {
+      removeFromHand(pl, v[1]);
+      monAt(pl, v[2])!.energy.push(v[1]);
+      s.flags.energyAttached = true;
+      log(s, `attaches ${nameOf(s, v[1])} to ${monName(s, monAt(pl, v[2])!)}`);
+      return;
+    }
+    case A.PLAY: playTrainer(s, p, v[1]); return;
+    case A.RETREAT: retreat(s, p); return;
+    case A.ABILITY: {
+      const ref = v[1];
+      const m = monAt(pl, ref)!;
+      const ab = (monCard(s, m).ab ?? [])[v[2]]; // the Ability chosen, by its place on the card
+      markUsed(s, p, m, ab.n);
+      log(s, `uses ${ab.n}`);
+      ABILITIES[ab.n].use!(s, p, ref);
+      return;
+    }
+    case A.ATTACK: attack(s, p, v[1]); return;
+  }
+});
+
+// ---------- Trainers ----------
+
+function playTrainer(s: GameState, p: PlayerId, uid: number) {
+  const pl = s.p[p];
+  const c = card(s, uid) as TrainerCard;
+  removeFromHand(pl, uid);
+  log(s, `plays ${c.n}`);
+  if (c.k === 'Supporter') s.flags.supporterPlayed = true;
+  if (c.k === 'Stadium') {
+    s.flags.stadiumPlayed = true;
+    if (s.stadium) s.p[s.stadium.owner].discard.push(s.stadium.uid);
+    s.stadium = { uid, owner: p };
+    TRAINERS[c.n].play(s, p, uid);
+    return;
+  }
+  if (c.k === 'Pokémon Tool') {
+    const refs = refsOf(pl).filter(r => monAt(pl, r)!.tool === null);
+    ask(s, {
+      player: p, kind: 'tool', prompt: `Attach ${c.n} to which Pokémon?`,
+      options: refs.map(r => ({ label: monLabel(s, pl, r), v: [r] })), cont: { fn: 'attachTool', d: uid },
+    });
+    return;
+  }
+  pl.discard.push(uid);
+  TRAINERS[c.n].play(s, p, uid);
+}
+defineCont('attachTool', (s, uid: number, picks) => { monAt(s.p[s.cur], picks![0][0])!.tool = uid; });
+
+// ---------- Retreat ----------
+
+function retreat(s: GameState, p: PlayerId) {
+  const pl = s.p[p];
+  ask(s, {
+    player: p, kind: 'retreatTo', prompt: 'Retreat: choose the Pokémon to switch in',
+    options: pl.bench.map((m, i) => ({ label: `${monName(s, m)} (${where(i)})`, v: [i] })), cont: { fn: 'retreat2', d: p },
+  });
+}
+defineCont('retreat2', (s, p: PlayerId, picks) => {
+  const pl = s.p[p];
+  const m = pl.active!;
+  const cost = retreatCost(s, m);
+  const benchIdx = picks![0][0];
+  if (cost > 0 && m.energy.length > cost) {
+    ask(s, {
+      player: p, kind: 'retreatEnergy', prompt: `Discard ${cost} Energy to retreat`,
+      options: m.energy.map(u => ({ label: nameOf(s, u), v: [u] })), min: cost, max: cost,
+      cont: { fn: 'retreat3', d: [p, benchIdx] },
+    });
+    return;
+  }
+  K.retreat3(s, [p, benchIdx], m.energy.slice(0, cost).map(u => [u]));
+});
+defineCont('retreat3', (s, [p, benchIdx]: [PlayerId, number], picks) => {
+  const pl = s.p[p];
+  const m = pl.active!;
+  for (const [u] of picks!) { m.energy.splice(m.energy.indexOf(u), 1); pl.discard.push(u); }
+  s.flags.retreated = true;
+  switchIn(s, p, benchIdx);
+  log(s, `retreats into ${monName(s, pl.active!)}`);
+});
+
+// ---------- Attacks ----------
+
+function attack(s: GameState, p: PlayerId, i: number) {
+  const m = s.p[p].active!;
+  const atk = monCard(s, m).at[i];
+  log(s, `attacks with ${atk.n}`);
+  later(s, 'afterAttack');
+  if (m.cond.confused && !flip(s)) { m.dmg += 30; log(s, 'is Confused: tails, the attack fails'); return; }
+  doAttack(s, p, atk);
+}
+
+/** Resolves an attack as `p`'s Active Pokémon's (Night Joker uses another Pokémon's attack this way). */
+export function doAttack(s: GameState, p: PlayerId, atk: Attack) {
+  const impl = ATTACKS[atk.n] ?? {};
+  if (impl.run) { impl.run(s, p, atk); return; }
+  const def = s.p[opp(p)].active;
+  const base = impl.base ? impl.base(s, p, atk) : parseInt(atk.d, 10) || 0;
+  const shielded = !!def && def.shieldTurn === s.turn && !impl.ignoreEffects;
+  if (def && base > 0) hit(s, p, def, base, { ignoreEffects: impl.ignoreEffects });
+  if (impl.after && (!shielded || impl.always)) impl.after(s, p, atk);
+}
+
+defineCont('afterAttack', s => endTurn(s));
+
+// ---------- Searching ----------
+
+/**
+ * Asks the player to take up to `max` cards matching `ok` from their deck (they may take fewer: a search can fail).
+ * Options list each card once per copy that could be taken, so identical cards don't multiply the choices.
+ * The continuation gets the picked uids; the deck is shuffled afterwards by `then` (see 'searchToHand').
+ */
+export function searchDeck(s: GameState, p: PlayerId, prompt: string, ok: (c: Card) => boolean, max: number, cont: Cont, min = 0) {
+  const pl = s.p[p];
+  const count = new Map<string, number>();
+  const options: Option[] = [];
+  for (const u of pl.deck) {
+    const c = card(s, u);
+    if (!ok(c)) continue;
+    const k = s.keys[u];
+    const n = count.get(k) ?? 0;
+    if (n >= max) continue;
+    count.set(k, n + 1);
+    options.push({ label: c.n, v: [u] });
+  }
+  if (!options.length) { shuffle(s, pl.deck); K[cont.fn](s, cont.d, []); return; }
+  ask(s, { player: p, kind: 'search', prompt, options, min: Math.min(min, options.length), max: Math.min(max, options.length), cont });
+}
+defineCont('searchToHand', (s, p: PlayerId, picks) => {
+  const pl = s.p[p];
+  for (const [u] of picks!) { removeFromDeck(pl, u); pl.hand.push(u); }
+  shuffle(s, pl.deck);
+});
+
+/** Asks which of `p`'s Pokémon (refs) to target; the continuation gets [ref]. */
+export function pickMon(s: GameState, chooser: PlayerId, owner: PlayerId, refs: number[], prompt: string, cont: Cont, min = 1) {
+  const pl = s.p[owner];
+  if (!refs.length) { K[cont.fn](s, cont.d, []); return; }
+  ask(s, { player: chooser, kind: 'target', prompt, options: refs.map(r => ({ label: monLabel(s, pl, r), v: [r] })), min, max: 1, cont });
+}
+
+defineCont('promote', (s, p: PlayerId, picks) => {
+  switchIn(s, p, picks![0][0]);
+  log(s, `promotes ${monName(s, s.p[p].active!)}`);
+});
+
+// ---------- What a player may know ----------
+
+export interface MonView { cards: string[]; energy: string[]; tool: string | null; dmg: number; cond: Mon['cond'] }
+export interface PlayerView { active: MonView | null; bench: MonView[]; discard: string[]; handCount: number; deckCount: number; prizeCount: number }
+export interface Observation { turn: number; you: PlayerId; toAct: PlayerId; stadium: string | null; hand: string[]; me: PlayerView; them: PlayerView; choice: Choice | null }
+
+/**
+ * The game as player `p` sees it: their own hand, both boards and discard piles, and only the counts of hidden cards
+ * (decks, Prize cards, the opponent's hand). What agents and the network read; the full state is for the simulator.
+ * Pending choices are shown only to the player making them (a search lists deck cards the searcher may see).
+ */
+export function observe(s: GameState, p: PlayerId): Observation {
+  const names = (uids: number[]) => uids.map(u => nameOf(s, u));
+  const mv = (m: Mon | null): MonView | null => m && { cards: names(m.stack), energy: names(m.energy), tool: m.tool === null ? null : nameOf(s, m.tool), dmg: m.dmg, cond: { ...m.cond } };
+  const pv = (pl: Player): PlayerView => ({ active: mv(pl.active), bench: pl.bench.map(m => mv(m)!), discard: names(pl.discard), handCount: pl.hand.length, deckCount: pl.deck.length, prizeCount: pl.prizes.length });
+  return {
+    turn: s.turn, you: p, toAct: s.pending?.player ?? s.cur, stadium: s.stadium ? nameOf(s, s.stadium.uid) : null,
+    hand: names(s.p[p].hand), me: pv(s.p[p]), them: pv(s.p[opp(p)]), choice: s.pending?.player === p ? s.pending : null,
+  };
+}

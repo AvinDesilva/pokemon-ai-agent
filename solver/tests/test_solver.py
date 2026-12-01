@@ -1,0 +1,194 @@
+"""python3 -m unittest discover -s solver/tests  (no dependencies; numpy only for the fit test, skipped without it)"""
+import json
+import random
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path[:0] = [str(ROOT / "serve"), str(ROOT / "train")]
+
+import handler  # noqa: E402
+import device  # noqa: E402
+import league as lg  # noqa: E402
+
+MODEL = handler.load_model({})
+WIDTH = len(MODEL["features"])
+
+
+def event(body, method="POST"):
+    return {"requestContext": {"http": {"method": method}}, "body": json.dumps(body)}
+
+
+def req(lines):
+    return {"schema": MODEL["schema"], "engineVersion": 13, "features": MODEL["features"], "lines": lines}
+
+
+class HandlerTest(unittest.TestCase):
+    def test_stub_scores_lines(self):
+        r = handler.handler(event(req([{"key": "you", "x": [0.0] * WIDTH}, {"key": "e0", "x": [2.0] + [0.0] * (WIDTH - 1)}])))
+        self.assertEqual(r["statusCode"], 200)
+        body = json.loads(r["body"])
+        self.assertEqual(body["model"], "stub-0")
+        p = {v["key"]: v["pWin"] for v in body["values"]}
+        self.assertEqual(p["you"], 0.5)
+        self.assertGreater(p["e0"], 0.5)  # two Prize cards ahead
+
+    def test_bad_requests(self):
+        bad = [
+            "not json",
+            json.dumps({"schema": 99, "features": MODEL["features"], "lines": [{"key": "a", "x": [0] * WIDTH}]}),
+            json.dumps(req([])),
+            json.dumps(req([{"key": "a", "x": [0] * (WIDTH - 1)}])),
+            json.dumps(req([{"key": "a", "x": [True] * WIDTH}])),
+            json.dumps(req([{"key": "a" * 40, "x": [0] * WIDTH}])),
+        ]
+        for b in bad:
+            r = handler.handler({"requestContext": {"http": {"method": "POST"}}, "body": b})
+            self.assertEqual(r["statusCode"], 400, b[:60])
+        self.assertEqual(handler.handler(event({}, "PUT"))["statusCode"], 405)
+        self.assertEqual(handler.handler({"body": "x" * (handler.MAX_BODY + 1)})["statusCode"], 413)
+
+    def test_get_describes_model(self):
+        body = json.loads(handler.handler(event(None, "GET"))["body"])
+        self.assertEqual(body["features"], MODEL["features"])
+
+    def test_s3_model_follows_current(self):
+        store = {"models/value/CURRENT": b"v7\n", "models/value/v7/model.json": json.dumps({**MODEL, "version": "v7"}).encode()}
+        m = handler.load_model({"SOLVER_BUCKET": "b"}, read_s3=lambda _b, k: store[k])
+        self.assertEqual(m["version"], "v7")
+
+    def test_stub_until_a_model_is_uploaded(self):
+        class NoKey(Exception):
+            response = {"Error": {"Code": "AccessDenied"}}  # what S3 says for a missing key without ListBucket
+
+        def read(_b, _k):
+            raise NoKey()
+
+        self.assertEqual(handler.load_model({"SOLVER_BUCKET": "b"}, read_s3=read)["version"], MODEL["version"])
+
+        def broken(_b, _k):
+            raise RuntimeError("network down")
+
+        with self.assertRaises(RuntimeError):
+            handler.load_model({"SOLVER_BUCKET": "b"}, read_s3=broken)
+
+    def test_bad_base64_is_a_400(self):
+        for body in ("%%%", "//8="):  # not base64; base64 of bytes that aren't UTF-8
+            r = handler.handler({"requestContext": {"http": {"method": "POST"}}, "body": body, "isBase64Encoded": True})
+            self.assertEqual(r["statusCode"], 400, body)
+
+    def test_rejects_broken_model(self):
+        broken = {**MODEL, "layers": [{"W": [[0.0]], "b": [0.0], "act": "sigmoid"}]}
+        with self.assertRaises(ValueError):
+            handler.check_model(broken)
+
+
+class LeagueTest(unittest.TestCase):
+    def make(self):
+        L = lg.League(snapshot_every=10, rng=random.Random(1))
+        L.add(lg.Player("main-a", lg.MAIN, "dragapult", "ckpt/a0"))
+        L.add(lg.Player("main-b", lg.MAIN, "absol", "ckpt/b0"))
+        L.add(lg.Player("mx", lg.MAIN_EXPLOITER, "dragapult", "ckpt/init"))
+        L.add(lg.Player("lx", lg.LEAGUE_EXPLOITER, "absol", "ckpt/init"))
+        L.snapshot("main-a", "ckpt/a0")
+        L.snapshot("main-b", "ckpt/b0")
+        return L
+
+    def test_pfsp_prefers_opponents_we_lose_to(self):
+        L = self.make()
+        for _ in range(50):
+            L.record("main-a", "main-b@0", 0)  # main-a loses to main-b's snapshot
+            L.record("main-a", "main-a@0", 1)
+        L.self_play_share = 0
+        picks = [L.match("main-a").id for _ in range(400)]
+        self.assertGreater(picks.count("main-b@0"), picks.count("main-a@0") * 5)
+
+    def test_exploiters_pick_their_targets(self):
+        L = self.make()
+        for _ in range(20):
+            self.assertIn(L.match("mx").kind, (lg.MAIN, lg.FROZEN))
+            self.assertEqual(L.match("lx").kind, lg.FROZEN)
+        with self.assertRaises(ValueError):
+            L.match("main-a@0")
+
+    def test_snapshot_and_reset(self):
+        L = self.make()
+        for _ in range(10):
+            L.record("mx", "main-a", 1)
+            L.record("mx", "main-b", 1)
+        self.assertTrue(L.due_snapshot("main-a"))
+        self.assertTrue(L.should_reset("mx"))
+        L.reset("mx", "ckpt/init")
+        self.assertEqual(L.players["mx"].games, 0)
+        self.assertEqual(L.win_rate("mx", "main-a"), 0.5)
+
+
+    def test_self_play_counts_once_and_snapshots_stay_due(self):
+        L = self.make()
+        L.players["main-a"].games = 9
+        L.record("main-a", "main-a", 1)
+        self.assertEqual(L.players["main-a"].games, 10)
+        L.players["main-a"].games = 11  # stepped past the multiple between checks
+        self.assertTrue(L.due_snapshot("main-a"))
+        L.snapshot("main-a", "ckpt/a1")
+        self.assertFalse(L.due_snapshot("main-a"))
+
+    def test_snapshot_ids_never_repeat(self):
+        L = self.make()
+        L.players["mx"].games = 10
+        first = L.snapshot("mx", "ckpt/mx1")
+        L.reset("mx", "ckpt/init")
+        L.players["mx"].games = 10
+        second = L.snapshot("mx", "ckpt/mx2")
+        self.assertNotEqual(first.id, second.id)
+        self.assertEqual(L.players[first.id].checkpoint, "ckpt/mx1")
+
+
+class DeviceTest(unittest.TestCase):
+    def fake(self, cuda: bool, mps: bool):
+        class T:
+            class cuda:  # noqa: N801
+                is_available = staticmethod(lambda: cuda)
+
+            class backends:  # noqa: N801
+                class mps:  # noqa: N801
+                    is_available = staticmethod(lambda: mps)
+        return T
+
+    def test_prefers_cuda_then_mps_then_cpu(self):
+        self.assertEqual(device.pick({}, self.fake(True, True)), "cuda")
+        self.assertEqual(device.pick({}, self.fake(False, True)), "mps")
+        self.assertEqual(device.pick({}, self.fake(False, False)), "cpu")
+        self.assertEqual(device.pick({"SOLVER_DEVICE": "cpu"}, self.fake(False, True)), "cpu")
+
+
+class FitTest(unittest.TestCase):
+    def test_fit_writes_a_model_the_handler_serves(self):
+        try:
+            import numpy  # noqa: F401
+        except ImportError:
+            self.skipTest("numpy not installed")
+        import fit_value
+
+        rng = random.Random(0)
+        with tempfile.TemporaryDirectory() as d:
+            data, out = Path(d) / "v.jsonl", Path(d) / "m.json"
+            with open(data, "w") as f:
+                for g in range(120):
+                    lead = rng.choice([-2, -1, 0, 1, 2])
+                    won = int(rng.random() < 1 / (1 + 2.718 ** (-1.2 * lead)))
+                    for _ in range(4):
+                        x = [float(lead)] + [rng.gauss(0, 1) for _ in range(WIDTH - 1)]
+                        f.write(json.dumps({"game": f"g{g}", "date": f"2026-11-{1 + g % 28:02d}", "schema": MODEL["schema"], "features": MODEL["features"], "x": x, "won": won}) + "\n")
+            fit_value.main([str(data), "--out", str(out), "--steps", "800"])
+            m = json.loads(out.read_text())
+            handler.check_model(m)
+            hi = handler.predict(m, [2.0] + [0.0] * (WIDTH - 1))
+            lo = handler.predict(m, [-2.0] + [0.0] * (WIDTH - 1))
+            self.assertGreater(hi, lo)
+
+
+if __name__ == "__main__":
+    unittest.main()
