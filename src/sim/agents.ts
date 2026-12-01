@@ -54,6 +54,7 @@ export const scriptedAgent = (seed: number): Agent => {
         return 50 + (atk.n === 'Night Joker' ? 120 : parseInt(atk.d, 10) || 30) / 10;
       }
       if (a === 2) return 100; // evolve
+      if (a === 8) return 85; // an Ability used from the hand (Excited Dive)
       if (a === 6) return lowDeck && /Trade|Run Away Draw|Recon/.test(label) ? -1 : 90;
       if (a === 1) return pl.bench.length >= 4 ? -1 : 80;
       if (a === 3) return o.v[2] < 0 ? 75 : 70; // Energy: the Active first

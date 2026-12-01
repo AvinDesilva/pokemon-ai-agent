@@ -4,7 +4,7 @@
 // tests require none for the decks in decks.ts.
 import { cardByKey, type Card, type PokemonCard } from '../engine/cards';
 import {
-  ABILITIES, ATTACKS, K, TRAINERS, ask, card, defineCont, draw, flip, hit, inPlay, isBasicEnergy, isBasicPokemon, isN,
+  ABILITIES, ATTACKS, ENERGY_ON_ATTACH, K, TRAINERS, benchMax, effectsBlocked, inflict, stadiumIs, ask, card, defineCont, draw, flip, hit, inPlay, isBasicEnergy, isBasicPokemon, isN,
   later, leavePlay, log, monAt, monCard, monLabel, monName, nameOf, opp, pickMon, putCounters, putOnBench, refsOf,
   lookAtDeck, removeFromDeck, removeFromHand, searchDeck, toHandShown, shuffle, shuffleHandIntoDeck, switchIn, top, doAttack, where, yesNo,
 } from './engine';
@@ -14,7 +14,7 @@ const hasEx = (n: string) => / ex$/.test(n);
 const D_ENERGY = 'Basic Darkness Energy';
 
 /** One option per card in `uids`, at most `cap` per distinct card (identical cards are the same choice). */
-function distinct(s: GameState, uids: number[], cap = 1): Option[] {
+export function distinct(s: GameState, uids: number[], cap = 1): Option[] {
   const n = new Map<string, number>();
   const out: Option[] = [];
   for (const u of uids) {
@@ -26,8 +26,8 @@ function distinct(s: GameState, uids: number[], cap = 1): Option[] {
   }
   return out;
 }
-const benchRefs = (s: GameState, p: PlayerId, ok: (m: Mon) => boolean = () => true) => s.p[p].bench.flatMap((m, i) => (ok(m) ? [i] : []));
-const allRefs = (s: GameState, p: PlayerId, ok: (m: Mon) => boolean = () => true) => refsOf(s.p[p]).filter(r => ok(monAt(s.p[p], r)!));
+export const benchRefs = (s: GameState, p: PlayerId, ok: (m: Mon) => boolean = () => true) => s.p[p].bench.flatMap((m, i) => (ok(m) ? [i] : []));
+export const allRefs = (s: GameState, p: PlayerId, ok: (m: Mon) => boolean = () => true) => refsOf(s.p[p]).filter(r => ok(monAt(s.p[p], r)!));
 
 // ================= Abilities =================
 
@@ -65,6 +65,8 @@ defineCont('adrena4', (s, [p, ref, n]: [PlayerId, number, number], picks) => {
   const from = monAt(s.p[p], ref)!;
   const to = monAt(s.p[opp(p)], picks![0][0])!;
   from.dmg -= 10 * n;
+  // Battle Cage stops counters being put on the opponent's Bench (they stay where they were).
+  if (stadiumIs(s, 'Battle Cage') && to !== s.p[opp(p)].active) { from.dmg += 10 * n; return; }
   to.dmg += 10 * n;
   log(s, `moves ${n} damage counters from ${monName(s, from)} to ${monName(s, to)}`);
 });
@@ -139,7 +141,7 @@ defineCont('dive', (s, [p, left]: [PlayerId, number], picks) => {
   });
 });
 
-ATTACKS['Mind Bend'] = { after: (s, p) => { const d = s.p[opp(p)].active; if (d) d.cond.confused = true; } }; // Munkidori
+ATTACKS['Mind Bend'] = { after: (s, p) => inflict(s, p, 'confused') }; // Munkidori
 ATTACKS['Itchy Pollen'] = { always: true, after: (s, p) => { s.itemLock[opp(p)] = s.turn + 1; } }; // Budew
 ATTACKS['Tuck Tail'] = { // Meowth ex: back to the hand with everything attached
   always: true,
@@ -157,7 +159,7 @@ ATTACKS['Shred'] = { ignoreEffects: true }; // N's Zekrom
 ATTACKS['Rampaging Thunder'] = { always: true, after: (s, p) => { const m = s.p[p].active; if (m) m.noAttackTurn = s.turn + 2; } };
 ATTACKS['Irritated Outburst'] = { base: (s, p) => 60 * (6 - s.p[opp(p)].prizes.length) }; // Pecharunt ex
 ATTACKS['Powerful Rage'] = { base: (s, p) => 20 * ((s.p[p].active?.dmg ?? 0) / 10) }; // N's Reshiram
-ATTACKS['Clutch'] = { after: (s, p) => { const d = s.p[opp(p)].active; if (d) d.noRetreatTurn = s.turn + 1; } }; // Yveltal
+ATTACKS['Clutch'] = { after: (s, p) => { const d = s.p[opp(p)].active; if (d && !effectsBlocked(s, p, d)) d.noRetreatTurn = s.turn + 1; } }; // Yveltal
 
 // N's Zoroark ex: use one of your Benched N's Pokémon's attacks as this attack.
 // Another Zoroark's Night Joker is left out: copying a copying attack would only loop.
@@ -192,8 +194,8 @@ TRAINERS['Unfair Stamp'] = {
 TRAINERS["Black Belt's Training"] = { play: s => { s.flags.exBoost += 40; } };
 
 TRAINERS['Buddy-Buddy Poffin'] = {
-  can: (s, p) => s.p[p].bench.length < 5,
-  play: (s, p) => searchDeck(s, p, 'Put up to 2 Basic Pokémon with 70 HP or less onto your Bench', c => isBasicPokemon(c) && c.hp <= 70, Math.min(2, 5 - s.p[p].bench.length), { fn: 'toBench', d: p }),
+  can: (s, p) => s.p[p].bench.length < benchMax(s, p),
+  play: (s, p) => searchDeck(s, p, 'Put up to 2 Basic Pokémon with 70 HP or less onto your Bench', c => isBasicPokemon(c) && c.hp <= 70, Math.min(2, benchMax(s, p) - s.p[p].bench.length), { fn: 'toBench', d: p }),
 };
 defineCont('toBench', (s, p: PlayerId, picks) => {
   for (const [u] of picks!) { removeFromDeck(s.p[p], u); putOnBench(s, p, u, false); }
@@ -334,7 +336,7 @@ export function unsupported(keys: string[]): string[] {
     const c: Card | undefined = cardByKey(k);
     if (!c) { out.add(`${k}: not in the card data`); continue; }
     if (c.s === 'T' && !TRAINERS[c.n]) out.add(`${c.n} (${k})`);
-    if (c.s === 'E' && c.k !== 'Basic') out.add(`${c.n} (${k}): Special Energy`);
+    if (c.s === 'E' && c.k !== 'Basic' && !(c.n in ENERGY_ON_ATTACH)) out.add(`${c.n} (${k}): Special Energy`);
     if (c.s === 'P') {
       const pc = c as PokemonCard;
       for (const ab of pc.ab ?? []) if (!ABILITIES[ab.n]) out.add(`${c.n}: Ability ${ab.n}`);

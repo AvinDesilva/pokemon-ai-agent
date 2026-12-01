@@ -1,5 +1,6 @@
 // The game simulator (docs/simulator.md). Importing it registers every card's effects.
 import './cards';
+import './cards2';
 import { newGame, step, type NewGame } from './engine';
 import type { Agent } from './agents';
 import type { GameState } from './types';
