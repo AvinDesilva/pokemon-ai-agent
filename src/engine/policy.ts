@@ -79,8 +79,13 @@
  * 14: the replay reads a card whose name has its own "'s" (Ethan's Ho-Oh ex) as that card when the line names no
  *    owner (Golden Flame's Energy was lost before), Ruler's Roar's "shuffled their cards", and trainingcourt.app's Prize
  *    count lines (the turn's draw is found past them, so the review starts after it).
+ * 15: Phantom Dive's "put 6 damage counters on your opponent's Benched Pokémon in any way you like" (and Hollow Hands,
+ *    Hex Hurl) is planned: one line per placement (each set of Pokemon the counters Knock Out together, all on one of the
+ *    three where they weigh most, an even split between two). The look-ahead's follow-up counts the damage counters the
+ *    user's Adrena-Brain can move next turn (Munkidori that already has its Darkness Energy), on the attack's target or
+ *    alone. No label changed on the saved sample games, none of which plays Dragapult ex.
  */
-export const ENGINE_VERSION = 14;
+export const ENGINE_VERSION = 15;
 import { type ParsedLog, type LogEvent, isUnread, turnDraw } from './parser';
 import { type Snapshot, type Side, type Mon, attachSource, attackText, inferHiddenHand, visibleCounts } from './game';
 import { type DeckEntry, deckSearchEvents } from './prizes';
@@ -97,7 +102,7 @@ import {
   type Stadium, type Disruption, type DamageBoost, abilitiesOn, accelAbility, deckAttach, expectedDeckAttach, moveEnergy, freeRetreat, boostedTypes,
   counterMove, exactCounterKO, abilitySwitch, healItem, handDisruption, attackDiscardsFromHand, energyUnits,
   isRetreatTool, toolHelps, turnBoost, boostDamage, energySearchSupporter, returnsToHand, attacksTwice,
-  accelFits, onEvolveAttach, attackLock, attackShield, snipeAttack, tutor,
+  accelFits, onEvolveAttach, attackLock, attackShield, snipeAttack, tutor, spreadCounters,
 } from './effects';
 
 export type Label = 'Best' | 'Good' | 'Inaccuracy' | 'Mistake' | 'Unrated';
@@ -500,6 +505,22 @@ function bestReply(me: SimSide, opp: SimSide, c: EvalCtx): Reply {
   return best;
 }
 
+/**
+ * Damage the user's Adrena-Brain moves can add next turn (10 a counter): each Pokemon with the Ability that already has
+ * the Energy it needs (the turn's attachment goes to the attacker), up to the counters on the user's own Pokemon.
+ * Counters, not damage: no Weakness or boosts.
+ */
+function followUpCounters(me: SimSide, c: EvalCtx): number {
+  const own = mons(me).reduce((n, m) => n + m.damage / 10, 0);
+  if (own <= 0) return 0;
+  let reach = 0;
+  for (const m of mons(me)) {
+    const cm = counterMove(m.name);
+    if (cm && abilitiesOn(m.name, c.stadium) && (!cm.needType || m.energy.some(e => energyType(e) === cm.needType))) reach += cm.count;
+  }
+  return Math.min(own, reach) * 10;
+}
+
 interface FollowUp { prizes: number; pWin: number; loss3: number; by?: string; target?: string; value: number }
 
 /** Your best attack on the turn after their reply, and how open it leaves the attacker. `gustNext`: odds you can gust
@@ -515,6 +536,8 @@ function bestFollowUp(me: SimSide, opp: SimSide, c: EvalCtx, gustNext: number): 
   const kinds = c.myEnergy.length ? c.myEnergy.slice(0, 3) : ['Colorless Energy'];
   type Opt = { m: Mon; pm: Mon; t: Mon; koP: number; w: number; dmg: number; quick: number };
   const opts: Opt[] = [];
+  // Damage counters moved before that attack (Adrena-Brain): they add to the attack's target, or finish a Pokemon alone.
+  const moved = followUpCounters(me, c);
   for (const m of mons(me)) {
     const wm = canMove(m);
     for (const e of kinds) {
@@ -523,12 +546,21 @@ function bestFollowUp(me: SimSide, opp: SimSide, c: EvalCtx, gustNext: number): 
         const onActive = !opp.active || opp.active.uid === t.uid;
         const ctx = { ...atkCtx(me, opp, t, myBoost, oppBoost), twice: attacksTwice(m.name, c.stadium), when: 'next' as const };
         for (const { atk, reach } of attackOptions(c.k, pm, ctx, onActive, gustNext)) {
-          const koP = koChance(c.k, t, atk.damage);
+          const dmg = atk.ko === 'exact' ? atk.damage : atk.damage + moved;
+          const koP = koChance(c.k, t, dmg);
           const w = wm * reach;
           const pv = Math.min(prizeValue(t.name), me.prizesLeft);
-          opts.push({ m, pm, t, koP, w, dmg: atk.damage, quick: w * koP * (pv >= me.prizesLeft ? W.win / W.prizes : pv) });
+          opts.push({ m, pm, t, koP, w, dmg, quick: w * koP * (pv >= me.prizesLeft ? W.win / W.prizes : pv) });
         }
       }
+    }
+  }
+  // The counters alone, with the Active staying where it is (and not attacking).
+  if (moved > 0 && me.active) {
+    for (const t of mons(opp)) {
+      const koP = koChance(c.k, t, moved);
+      const pv = Math.min(prizeValue(t.name), me.prizesLeft);
+      if (koP > 0) opts.push({ m: me.active, pm: me.active, t, koP, w: 1, dmg: moved, quick: koP * (pv >= me.prizesLeft ? W.win / W.prizes : pv) });
     }
   }
   opts.sort((x, y) => y.quick - x.quick);
@@ -808,7 +840,7 @@ function prizeChains(cv: CounterVariant, prizeCards: string[], k: Knowledge, sta
 }
 
 /** One attack in a line: the best attack the Active can pay for, with this turn's boosts. Mutates `op`. */
-interface Strike { koP: number; taken: number; claw: boolean; text: string; target: string; atkText?: string }
+interface Strike { koP: number; taken: number; claw: boolean; text: string; target: string; atkText?: string; atkName?: string }
 function strike(k: Knowledge, me: SimSide, op: SimSide, stadium: Stadium, turn: DamageBoost[], takenSoFar: number, seq?: number): Strike | null {
   if (!me.active || !op.active) return null;
   const myB = boostedTypes(mons(me), stadium); const opB = boostedTypes(mons(op), stadium);
@@ -846,7 +878,76 @@ function strike(k: Knowledge, me: SimSide, op: SimSide, stadium: Stadium, turn: 
   if (lock) me.active.lock = { ...lock, pending: true };
   const shield = attackShield(atk.text);
   if (shield && seq !== undefined) me.active.shield = { seq, ...shield };
-  return { koP, taken, claw: attackDiscardsFromHand(atk.text), text: `${me.active.name} uses ${what}`, target: tgt.name, atkText: atk.text };
+  return { koP, taken, claw: attackDiscardsFromHand(atk.text), text: `${me.active.name} uses ${what}`, target: tgt.name, atkText: atk.text, atkName: atk.name };
+}
+
+/** Most spreads tried for one attack (after removing ones that leave the same board). */
+const SPREAD_MAX = 8;
+
+/** Fewest of `n` damage counters that Knock Out `m` (by koChance's 0.9 bar), or null if `n` can't. */
+function countersToKO(k: Knowledge, m: Mon, n: number): number | null {
+  for (let c = 1; c <= n; c++) if (koChance(k, m, c * 10) >= 0.9) return c;
+  return null;
+}
+
+interface Spread { op: SimSide; taken: number; text: string; target?: string }
+
+/**
+ * Ways to place an attack's "N damage counters on your opponent's (Benched) Pokemon in any way you like" (Phantom Dive),
+ * after its damage: every set of Pokemon the counters can Knock Out together (the rest on the Pokemon where they weigh
+ * most), all N on each of the three Pokemon where they weigh most, and an even split between the top two. "Weigh":
+ * Prize value times the share of its HP that would be gone, as for Adrena-Brain's targets. `left`: Prize cards the user
+ * still needs. Returns copies; with no target the counters go nowhere.
+ */
+function spreadVariants(k: Knowledge, op: SimSide, sp: { n: number; benchOnly: boolean }, left: number, atkName = 'The attack'): Spread[] {
+  const targets = [...op.bench, ...(!sp.benchOnly && op.active ? [op.active] : [])];
+  if (!targets.length) return [{ op: cloneSide(op), taken: 0, text: `${atkName}: no Benched Pokémon to put damage counters on` }];
+  const weight = (m: Mon) => prizeValue(m.name) * Math.min(1, (m.damage + sp.n * 10) / maxHp(k, m));
+  const byWeight = [...targets].sort((a, b) => weight(b) - weight(a));
+  const plans: Map<number, number>[] = [];
+  // Knock Outs: every set of Pokemon (of the five cheapest to finish) the counters can finish together.
+  const koable = targets.map(m => ({ m, c: countersToKO(k, m, sp.n) })).filter((x): x is { m: Mon; c: number } => x.c !== null)
+    .sort((a, b) => a.c - b.c).slice(0, 5);
+  const fits = (mask: number) => koable.reduce((n, x, i) => n + (mask & (1 << i) ? x.c : 0), 0) <= sp.n;
+  const masks: number[] = [];
+  for (let mask = 1; mask < 1 << koable.length; mask++) if (fits(mask)) masks.push(mask);
+  // Only the largest sets: a smaller one leaves counters over that the larger one turns into a Knock Out.
+  for (const mask of masks.filter(a => !masks.some(b => b !== a && (a & b) === a))) {
+    const set = koable.filter((_, i) => mask & (1 << i));
+    const used = set.reduce((n, x) => n + x.c, 0);
+    const plan = new Map(set.map(x => [x.m.uid, x.c]));
+    const rest = byWeight.find(m => !plan.has(m.uid));
+    if (sp.n > used) { const u = rest?.uid ?? set[0].m.uid; plan.set(u, (plan.get(u) ?? 0) + sp.n - used); }
+    plans.push(plan);
+  }
+  for (const m of byWeight.slice(0, 3)) plans.push(new Map([[m.uid, sp.n]]));
+  if (byWeight.length >= 2) plans.push(new Map([[byWeight[0].uid, Math.ceil(sp.n / 2)], [byWeight[1].uid, Math.floor(sp.n / 2)]]));
+  const out: Spread[] = [];
+  const seen = new Set<string>();
+  for (const plan of plans) {
+    const key = [...plan].sort((a, b) => a[0] - b[0]).map(([u, c]) => `${u}:${c}`).join(',');
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const o = cloneSide(op);
+    let taken = 0; let target: string | undefined;
+    const parts: string[] = [];
+    for (const [u, c] of plan) {
+      const t = mons(o).find(x => x.uid === u)!;
+      const p = koChance(k, t, c * 10);
+      t.damage += c * 10;
+      let part = `${c} on ${t.name}`;
+      if (p >= 0.5) {
+        taken += p * Math.min(prizeValue(t.name), Math.max(0, left - taken));
+        if (o.active?.uid === u) o.active = null; else o.bench = o.bench.filter(x => x.uid !== u);
+        part += p >= 0.9 ? ' (Knocked Out)' : ' (likely Knocked Out)';
+        target = t.name;
+      }
+      parts.push(part);
+    }
+    out.push({ op: o, taken, target, text: `${atkName}: ${sp.n} damage counters, ${parts.join(', ')}` });
+    if (out.length >= SPREAD_MAX) break;
+  }
+  return out;
 }
 
 /** After a Knock Out, the opponent promotes the Benched Pokemon that gives up least to our next attack (Festival Lead's second one). */
@@ -1169,6 +1270,14 @@ function generate({ start, user, opp, res, k, seq, ownTurn, canAttack, canSuppor
                 push(me5, cloneSide(op4), [...plan4, { text: `${back.name} goes back to your hand${n ? ` with ${n} attached card${n > 1 ? 's' : ''}` : ''}; ${nb.name} moves up` }], hl4, koP, taken, uses4, claw);
               }
               if (ret === 'must') continue;
+            }
+            // "Put N damage counters on their Benched Pokemon in any way you like" (Phantom Dive): one line per placement.
+            const sp = first ? spreadCounters(first.atkText) : null;
+            if (sp && first) {
+              for (const v of spreadVariants(k, op4, sp, me4.prizesLeft - taken, first.atkName)) {
+                push(cloneSide(me4), v.op, [...plan4, { text: v.text }], { ...hl4 }, koP, taken + v.taken, uses4, claw);
+              }
+              continue;
             }
             push(me4, op4, plan4, hl4, koP, taken, uses4, claw);
           }
@@ -1851,6 +1960,6 @@ export function reviewGame(parsed: ParsedLog, snaps: Snapshot[], k0: Knowledge, 
 
 /** Internals exposed for scenario tests. */
 export const __test = {
-  generate, evalDeep, evalBoard, gustOdds, energyOdds, oppCtx, counterVariants, checkup, bestReply, missedKoFloor, onlyAttacker,
+  generate, evalDeep, evalBoard, spreadVariants, gustOdds, energyOdds, oppCtx, counterVariants, checkup, bestReply, missedKoFloor, onlyAttacker,
   knownPrizes, neededBy, copiesLeft, prizesAfter, withAttach, lossFrom, clawTakes, bestTake, publicView,
 };

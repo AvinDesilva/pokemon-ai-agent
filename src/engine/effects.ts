@@ -180,6 +180,15 @@ export function boostedTypes(board: Mon[], stadium: Stadium): TypeLetter[] {
   return out;
 }
 
+/**
+ * "Put N damage counters on your opponent's (Benched) Pokemon in any way you like" as part of a damaging attack
+ * (Phantom Dive: 6 on the Bench; Hollow Hands, Hex Hurl). Counters aren't damage: no Weakness, Resistance or boosts.
+ */
+export function spreadCounters(text: string | undefined): { n: number; benchOnly: boolean } | null {
+  const m = text?.match(/put (\d+) damage counters on your opponent's (Benched )?Pok[eé]mon in any way you like/i);
+  return m ? { n: +m[1], benchOnly: !!m[2] } : null;
+}
+
 /** "If this Pokemon has any X Energy attached, you may move up to N damage counters from 1 of your Pokemon to 1 of
  *  your opponent's Pokemon" (Munkidori's Adrena-Brain). */
 export function counterMove(name: string): { count: number; needType?: TypeLetter; ability: string } | null {
