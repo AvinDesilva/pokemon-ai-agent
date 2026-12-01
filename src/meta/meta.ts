@@ -71,6 +71,8 @@ export function buildMeta(all: MetaList[], o: MetaOptions): MetaModel {
   const dropped: MetaModel['dropped'] = [];
   for (const list of all) {
     if (list.date > o.date) { dropped.push({ list, why: 'after the date' }); continue; }
+    // The sampler deals from exactly 60 cards.
+    if (list.cards.length !== 60) { dropped.push({ list, why: `${list.cards.length} cards, not 60` }); continue; }
     const bad = illegalCards(list.cards, o.date, platform);
     if (bad.length) { dropped.push({ list, why: `not legal on ${o.date}: ${bad.join(', ')}` }); continue; }
     lists.push({ list, w: (list.weight ?? 1) * 0.5 ** (days(list.date, o.date) / half) });

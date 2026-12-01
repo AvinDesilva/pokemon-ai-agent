@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { cardByKey, printings } from '../../engine/cards';
 import { DECKS, DRAGAPULT, ZOROARK } from '../../sim/decks';
-import { illegalCards, isLegal, legalSince, markOf, rotatingOut, rotationOn } from '../legality';
+import { illegalCards, isLegal, legalSince, markOf, printingLegalFrom, rotatingOut, rotationOn } from '../legality';
 import { buildMeta, canonical, type MetaList } from '../meta';
 import { guessOppLists, patch, pickGuess } from '../guess';
 
@@ -49,6 +49,22 @@ describe('legality', () => {
     expect(isLegal(j, '2026-03-06', 'tournament')).toBe(true);
   });
 
+  it('goes by the set mark for a new card TCGdex has no mark for yet, and reads marks in upper case', () => {
+    expect(markOf('me06-133')).toBe('-'); // Growing Grass Energy, Delta Reign
+    expect(isLegal('me06-133', '2026-12-01')).toBe(true);
+    expect(markOf('mep-51')).toBe('J');   // "j" in the data
+  });
+
+  it("dates a promo no earlier than the first set with its mark or a lower-numbered promo", () => {
+    expect(printingLegalFrom('svp-1')).toBe('2023-03-31');
+    // svp-210 has the I mark, first printed in Journey Together (2025-03-28).
+    expect(markOf('svp-210')).toBe('I');
+    expect(printingLegalFrom('svp-210')).toBe('2025-03-28');
+    expect(isLegal('svp-210', '2023-06-01')).toBe(false);
+    const order = ['mep-1', 'mep-50', 'mep-100'].map(k => printingLegalFrom(k)!);
+    expect([...order].sort()).toEqual(order);
+  });
+
   it('always allows Basic Energy and never classic reprints', () => {
     expect(cardByKey(DARK)?.s).toBe('E');
     expect(isLegal(DARK, '2026-12-01')).toBe(true);
@@ -83,6 +99,7 @@ describe('meta weighting', () => {
     expect(m.decks.a).toBeCloseTo(2 / 3);
     expect(m.decks.b).toBeCloseTo(1 / 3);
     expect(m.dropped.map(d => d.why)).toEqual(['after the date']);
+    expect(buildMeta([listOf('2026-12-01', DRAGAPULT.slice(1))], { date: '2026-12-01' }).dropped[0].why).toBe('59 cards, not 60');
   });
 
   it('drops lists holding cards rotated out by the date', () => {
@@ -135,6 +152,13 @@ describe('opponent deck guessing', () => {
       expect(g.list).toContain(HERACROSS);
       expect(g.missing).toBe(1);
     }
+    // A seen card in another printing is never the one cut, even when it's the least-played card.
+    const balls = [ULTRA_BALL, ULTRA_BALL, ...Array(58).fill(DARK)];
+    const rare = buildMeta([listOf('2026-12-01', balls), ...Array.from({ length: 5 }, () => listOf('2026-12-01', Array(60).fill(DARK)))], { date: '2026-12-01' });
+    const q = patch(balls, ['me01-131', HERACROSS], rare);
+    expect(q).toContain('me01-131');
+    expect(q).toContain(HERACROSS);
+    expect(q).toHaveLength(60);
     // The patch cuts the list's least-played card, not one the seen cards need.
     const p = patch(DRAGAPULT, [HERACROSS], meta);
     expect(p.filter(k => canonical(k) === canonical(ULTRA_BALL))).toHaveLength(3);

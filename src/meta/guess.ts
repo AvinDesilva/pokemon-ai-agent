@@ -36,12 +36,14 @@ const tally = (keys: string[]) => {
 export function guessOppLists(seen: string[], meta: MetaModel, o: GuessOptions = {}): OppGuess[] {
   const miss = o.miss ?? 0.05;
   const want = tally(seen);
+  // Weigh every list first, then patch only the ones kept.
   const guesses = meta.lists.map(({ list, w }) => {
     const have = tally(list.cards);
     let missing = 0;
     for (const [c, n] of want) missing += Math.max(0, n - (have.get(c) ?? 0));
-    return { list: patch(list.cards, seen, meta), w: w * miss ** missing, deck: list.deck, missing };
-  }).filter(g => g.w > 0).sort((a, b) => b.w - a.w).slice(0, o.top ?? 8);
+    return { list, w: w * miss ** missing, missing };
+  }).filter(g => g.w > 0).sort((a, b) => b.w - a.w).slice(0, o.top ?? 8)
+    .map(g => ({ list: patch(g.list.cards, seen, meta), w: g.w, deck: g.list.deck, missing: g.missing }));
   const total = guesses.reduce((n, g) => n + g.w, 0);
   return guesses.map(g => ({ ...g, w: g.w / total }));
 }
@@ -57,25 +59,28 @@ export function patch(list: string[], seen: string[], meta: MetaModel): string[]
   const byCard = new Map<string, string[]>();
   for (const k of seen) byCard.set(canonical(k), [...(byCard.get(canonical(k)) ?? []), k]);
   const used = new Map<string, number>();
+  // Slots holding a seen card: never cut, or the list would lose a card the sampler must find.
+  const kept = new Set<number>();
   for (let i = 0; i < out.length; i++) {
     const c = canonical(out[i]);
     const keys = byCard.get(c);
     const u = used.get(c) ?? 0;
-    if (keys && u < keys.length) { out[i] = keys[u]; used.set(c, u + 1); }
+    if (keys && u < keys.length) { out[i] = keys[u]; used.set(c, u + 1); kept.add(i); }
   }
   for (const [c, keys] of byCard) {
     for (let u = used.get(c) ?? 0; u < keys.length; u++) {
-      const kept = tally(out);
+      const counts = tally(out);
       // Cut the least-played card of which the list holds more than the seen cards need.
       let cut = -1; let worst = Infinity;
       out.forEach((k, i) => {
         const kc = canonical(k);
-        if ((kept.get(kc) ?? 0) <= (need.get(kc) ?? 0)) return;
+        if (kept.has(i) || (counts.get(kc) ?? 0) <= (need.get(kc) ?? 0)) return;
         const share = meta.card(k).share;
         if (share < worst) { worst = share; cut = i; }
       });
       if (cut < 0) throw new Error('Seen cards fill more than the list');
       out[cut] = keys[u];
+      kept.add(cut);
     }
   }
   return out;

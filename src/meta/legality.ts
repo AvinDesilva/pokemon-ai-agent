@@ -12,7 +12,7 @@
 // At each rotation, add a line to ROTATIONS (announced each January). At each new set, re-run
 // scripts/build-legality.mjs after the card re-import.
 import data from '../data/legality.json';
-import { cardByKey, printings } from '../engine/cards';
+import { allKeys, cardByKey, printings } from '../engine/cards';
 
 export type Platform = 'live' | 'tournament';
 
@@ -78,6 +78,54 @@ export function markOf(key: string): string | undefined {
   return s.mark;
 }
 
+/**
+ * The mark legality goes by: the printed one, or the set's own mark for a card TCGdex hasn't entered one for yet (it
+ * fills a new set in over weeks; Delta Reign's Growing Grass Energy has none). A set with no mark of its own (30th
+ * Classic Collection, the Energy sets) keeps '-'.
+ */
+function legalMark(key: string): string | undefined {
+  const mark = markOf(key);
+  return mark === '-' ? SETS[setOf(key)].mark : mark;
+}
+
+/**
+ * Promo sets come out a card at a time over years, but the data has one date per set (its first promo). A promo can't
+ * predate the first set carrying its mark, nor a lower-numbered promo (numbers are given in order), so its date is the
+ * latest of those. An estimate, never later than the real one.
+ */
+const PROMO_SETS = ['svp', 'mep'];
+const firstMark = new Map<string, string>();
+for (const [id, s] of Object.entries(SETS)) {
+  if (PROMO_SETS.includes(id) || !s.released) continue;
+  for (const m of [s.mark, ...Object.keys(s.marks ?? {})]) {
+    if (m !== '-' && (!firstMark.has(m) || s.released < firstMark.get(m)!)) firstMark.set(m, s.released);
+  }
+}
+const promoDates = new Map<string, string>();
+for (const id of PROMO_SETS) {
+  const s = SETS[id];
+  if (!s?.released) continue;
+  // Every number the card data has for the set, in order.
+  const all = printingNumbers(id).sort((a, b) => a.localeCompare(b, 'en', { numeric: true }));
+  let floor = s.released;
+  for (const n of all) {
+    const m = legalMark(`${id}-${n}`);
+    const d = m && firstMark.get(m);
+    if (d && d > floor) floor = d;
+    promoDates.set(`${id}-${n}`, floor);
+  }
+}
+function printingNumbers(set: string): string[] {
+  return allKeys().filter(k => setOf(k) === set).map(numOf);
+}
+
+/** The day this printing became legal, or undefined when the legality data doesn't have its set. */
+export function printingLegalFrom(key: string, platform: Platform = 'live'): string | undefined {
+  const promo = promoDates.get(key);
+  if (!promo) return setLegalFrom(setOf(key), platform);
+  return platform === 'live' ? promo : addDays(promo, 14);
+}
+
 const isBasicEnergy = (key: string) => {
   const c = cardByKey(key);
   return c?.s === 'E' && c.k === 'Basic';
@@ -85,19 +133,28 @@ const isBasicEnergy = (key: string) => {
 
 /** Whether this exact printing was legal on `date`: its set was out and its mark not rotated (`oldest` overrides). */
 export function printingLegal(key: string, date: string, platform: Platform = 'live', oldest = rotationOn(date, platform)?.oldest): boolean {
-  const from = setLegalFrom(setOf(key), platform);
+  const from = printingLegalFrom(key, platform);
   if (!from || from > date) return false;
   if (isBasicEnergy(key)) return true;
-  const mark = markOf(key);
+  const mark = legalMark(key);
   if (!mark || mark === '-') return false;
   return !oldest || mark >= oldest;
 }
 
-// The days legality can change: a set becoming legal, a rotation.
-const changes = (platform: Platform) => [...new Set([
-  ...Object.keys(SETS).map(s => setLegalFrom(s, platform)!).filter(Boolean),
-  ...ROTATIONS.map(r => r[platform]),
-])].sort().reverse();
+// The days legality can change: a set or promo becoming legal, a rotation.
+const changeDays = new Map<Platform, string[]>();
+const changes = (platform: Platform) => {
+  let days = changeDays.get(platform);
+  if (!days) {
+    days = [...new Set([
+      ...Object.keys(SETS).map(s => setLegalFrom(s, platform)!).filter(Boolean),
+      ...[...promoDates.keys()].map(k => printingLegalFrom(k, platform)!),
+      ...ROTATIONS.map(r => r[platform]),
+    ])].sort().reverse();
+    changeDays.set(platform, days);
+  }
+  return days;
+};
 
 /**
  * The day this card's current run of legality began: legal on every day from then to `date` (Ultra Ball has been legal
@@ -109,7 +166,7 @@ export function legalSince(key: string, date: string, platform: Platform = 'live
     if (day > date) continue;
     if (!isLegal(key, addDays(day, -1), platform)) return day;
   }
-  return printings(key).map(k => setLegalFrom(setOf(k), platform)).filter((d): d is string => !!d).sort()[0];
+  return printings(key).map(k => printingLegalFrom(k, platform)).filter((d): d is string => !!d).sort()[0];
 }
 
 /** Whether a deck could play this card on `date`: one of its printings (same name and text) was legal then. */

@@ -39,14 +39,17 @@ with an honest belief about the opponent's deck is the main lever; the belief is
   (Ascended Heroes: 2026-03-06).
 - A card is legal when **any printing** (same name and text) is: Ultra Ball's G printing rotated but its I reprint
   keeps it legal, and its legality has been unbroken since 2023 (`legalSince`).
-- Basic Energy is always legal; unmarked non-Energy cards (30th Classic Collection reprints) never are.
+- Basic Energy is always legal; cards in sets with no mark (30th Classic Collection reprints) never are. A new card
+  TCGdex hasn't given a mark yet takes its set's mark.
+- Promo sets have one date for years of cards, so a promo's date is estimated: no earlier than the first set carrying
+  its mark, nor than a lower-numbered promo. It can still be early for a recent promo; per-card dates would fix that.
 - `rotatingOut(cards, date)` lists what the next announced rotation takes out: the answer to "what can be rotated out".
 
 ## Meta weighting: which cards matter now (built)
 
 `src/meta/meta.ts`, `buildMeta(lists, { date })`.
 
-- Input: dated 60-card lists (tournament results, the user's own lists), each with a deck name and optional weight.
+- Input: dated 60-card lists (other sizes are dropped) (tournament results, the user's own lists), each with a deck name and optional weight.
 - A list's weight **halves every 30 days** (`halfLifeDays`). Lists dated after the game are ignored (no peeking at the
   future), and lists holding any card not legal on the game's date are dropped (pre-rotation lists can't exist now).
 - **Deck shares**: each deck's share of the weight.

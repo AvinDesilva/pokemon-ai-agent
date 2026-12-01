@@ -39,7 +39,8 @@ for (const series of SERIES) {
     const cardsDir = path.join(dir, f.slice(0, -3));
     const byMark = {};
     for (const c of fs.readdirSync(cardsDir).filter(c => c.endsWith('.ts'))) {
-      const mark = field(fs.readFileSync(path.join(cardsDir, c), 'utf8'), 'regulationMark') ?? '-';
+      // Upper case: the data has a few lower-case marks (mep-51 "j"), and legality compares marks as letters.
+      const mark = field(fs.readFileSync(path.join(cardsDir, c), 'utf8'), 'regulationMark')?.toUpperCase() ?? '-';
       const num = cardKey(id, c.slice(0, -3)).slice(id.length + 1);
       (byMark[mark] ??= []).push(num);
     }

@@ -18,8 +18,13 @@ export function oppGuesses(s: GameState, p: PlayerId, meta: MetaModel, o?: Guess
   return guessOppLists(oppSeen(s, p), meta, o);
 }
 
-// Mixes the seed so world i's list pick doesn't follow the re-deal's own stream.
-const unit = (seed: number) => ((Math.imul(seed ^ 0x5bd1e995, 0x27d4eb2d) >>> 0) % 1_000_003) / 1_000_003;
+/** A uniform number in [0, 1) from a seed (murmur3's finaliser), so nearby seeds pick lists independently. */
+function unit(seed: number): number {
+  let h = (seed ^ 0x5bd1e995) | 0;
+  h = Math.imul(h ^ (h >>> 16), 0x85ebca6b);
+  h = Math.imul(h ^ (h >>> 13), 0xc2b2ae35);
+  return ((h ^ (h >>> 16)) >>> 0) / 2 ** 32;
+}
 
 /**
  * `n` worlds for search, each with the opponent's hidden cards drawn from a list guessed from the meta. With no lists

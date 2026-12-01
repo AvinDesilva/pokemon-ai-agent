@@ -216,3 +216,6 @@ export function printings(key: string): string[] {
   }
   return printingsOf.get(i)!;
 }
+
+/** Every TCGdex key in the card data. */
+export const allKeys = () => Object.keys(DB.ids);
