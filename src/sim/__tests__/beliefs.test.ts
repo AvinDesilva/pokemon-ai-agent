@@ -1,0 +1,84 @@
+import { describe, expect, it } from 'vitest';
+import { DRAGAPULT, ZOROARK, newGame, observe, randomAgent, scriptedAgent, step, type GameState } from '../index';
+import { metaWorlds, oppGuesses, oppSeen, simMeta, SIM_META_LISTS } from '../beliefs';
+import { buildMeta } from '../../meta/meta';
+import type { PlayerId } from '../types';
+
+/** A game of Dragapult (player 0) against Zoroark, played up to the `k`th main-menu decision. */
+function at(seed: number, k: number): GameState {
+  const s = newGame({ deckA: DRAGAPULT, deckB: ZOROARK, seed });
+  const a = [scriptedAgent(seed), scriptedAgent(seed + 50)];
+  let n = 0;
+  while (s.result === null) {
+    if (s.pending!.kind === 'main' && ++n >= k) return s;
+    step(s, a[s.pending!.player](s, s.pending!));
+  }
+  throw new Error('game ended first');
+}
+const hiddenKeys = (s: GameState, q: PlayerId) => [...s.p[q].deck, ...s.p[q].prizes, ...s.p[q].hand.filter(u => !s.p[q].shown.includes(u))].map(u => s.keys[u]);
+
+describe('meta-guessed worlds', () => {
+  it('builds legal meta lists from the simulator decks', () => {
+    const m = simMeta('2026-12-01');
+    expect(m.lists).toHaveLength(SIM_META_LISTS.length);
+    expect(m.dropped).toEqual([]);
+    // Before Perfect Order (2026-03-27), lists playing its cards couldn't exist.
+    expect(simMeta('2026-03-01').lists).toHaveLength(0);
+  });
+
+  it('names the opponent from what they showed, never from their hidden cards', () => {
+    const s = at(3, 6);
+    const p = s.pending!.player;
+    const q = (1 - p) as PlayerId;
+    const meta = simMeta('2026-12-01');
+    const g = oppGuesses(s, p, meta);
+    expect(g[0].deck).toBe(q === 0 ? 'dragapult' : 'zoroark');
+    // Rewrite every hidden card of theirs: the guesses can't change.
+    const t = structuredClone(s);
+    for (const u of [...t.p[q].deck, ...t.p[q].prizes]) t.keys[u] = 'mee-15';
+    expect(oppSeen(t, p)).toEqual(oppSeen(s, p));
+    expect(oppGuesses(t, p, meta)).toEqual(g);
+  });
+
+  it('spreads worlds over the lists that fit, keeping what the player sees', () => {
+    const s = at(5, 4);
+    const p = s.pending!.player;
+    const q = (1 - p) as PlayerId;
+    const theirs = q === 0 ? DRAGAPULT : ZOROARK;
+    // Two lists of their deck, one with a Judge swapped for an Unfair Stamp; nothing seen tells them apart.
+    const seen = new Set(oppSeen(s, p));
+    const judge = 'me03-76';
+    expect(seen.has(judge)).toBe(false);
+    const variant = [...theirs];
+    variant.splice(variant.indexOf(judge), 1, 'sv06-165');
+    const meta = buildMeta([
+      { date: '2026-12-01', cards: theirs, deck: 'a' },
+      { date: '2026-12-01', cards: variant, deck: 'b' },
+    ], { date: '2026-12-01' });
+    let withStamp = 0;
+    const worlds = metaWorlds(s, p, 40, 7, meta);
+    for (const d of worlds) {
+      const { choice: c1, ...o1 } = observe(s, p);
+      const { choice: c2, ...o2 } = observe(d, p);
+      expect(o2).toEqual(o1);
+      if (c1) expect(c2!.options.map(x => x.label)).toEqual(c1.options.map(x => x.label));
+      const stamps = hiddenKeys(d, q).filter(k => k === 'sv06-165').length - hiddenKeys(s, q).filter(k => k === 'sv06-165').length;
+      if (stamps > 0) withStamp++;
+    }
+    expect(withStamp).toBeGreaterThan(8);
+    expect(withStamp).toBeLessThan(32);
+    // Every world plays on to the end.
+    const d = worlds[0];
+    const a = [randomAgent(1), randomAgent(2)];
+    while (d.result === null) step(d, a[d.pending!.player](d, d.pending!));
+    expect([0, 0.5, 1]).toContain(d.result);
+  });
+
+  it('falls back to their real list with no usable lists', () => {
+    const s = at(2, 3);
+    const p = s.pending!.player;
+    const q = (1 - p) as PlayerId;
+    const [d] = metaWorlds(s, p, 1, 1, simMeta('2026-03-01'));
+    expect(hiddenKeys(d, q).sort()).toEqual(hiddenKeys(s, q).sort());
+  });
+});

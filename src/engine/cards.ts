@@ -201,3 +201,18 @@ export function cardByKey(key: string): Card | undefined {
   const i = DB.ids[key];
   return i === undefined ? undefined : DB.cards[i];
 }
+
+let printingsOf: Map<number, string[]> | undefined;
+/**
+ * Every key that holds the same card as this one (its reprints, same name and text), first-listed first. A reprint is
+ * the same card for deck building, so a card is Standard-legal when any of its printings is (src/meta/legality.ts).
+ */
+export function printings(key: string): string[] {
+  const i = DB.ids[key];
+  if (i === undefined) return [];
+  if (!printingsOf) {
+    printingsOf = new Map();
+    for (const [k, j] of Object.entries(DB.ids)) printingsOf.set(j, [...(printingsOf.get(j) ?? []), k]);
+  }
+  return printingsOf.get(i)!;
+}

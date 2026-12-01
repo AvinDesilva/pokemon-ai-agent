@@ -1,0 +1,45 @@
+// Opponent deck beliefs for search (docs/format-rotation.md): sampled worlds that spread over the decks the opponent
+// could be on, given the meta on the game's date, instead of assuming their real list. Each world draws one guessed list
+// (src/meta/guess.ts) by its weight and re-deals the opponent's hidden cards from it (determinise's oppList).
+import { guessOppLists, pickGuess, type GuessOptions, type OppGuess } from '../meta/guess';
+import { buildMeta, type MetaList, type MetaModel } from '../meta/meta';
+import { DECKS } from './decks';
+import { opp } from './engine';
+import { determinise, publicCards } from './sampler';
+import type { GameState, PlayerId } from './types';
+
+/** The opponent's cards player `p` has seen (TCGdex keys), the input to deck guessing. */
+export function oppSeen(s: GameState, p: PlayerId): string[] {
+  return publicCards(s, opp(p)).map(u => s.keys[u]);
+}
+
+/** Guessed lists for the opponent of `p`, from what `p` has seen. */
+export function oppGuesses(s: GameState, p: PlayerId, meta: MetaModel, o?: GuessOptions): OppGuess[] {
+  return guessOppLists(oppSeen(s, p), meta, o);
+}
+
+// Mixes the seed so world i's list pick doesn't follow the re-deal's own stream.
+const unit = (seed: number) => ((Math.imul(seed ^ 0x5bd1e995, 0x27d4eb2d) >>> 0) % 1_000_003) / 1_000_003;
+
+/**
+ * `n` worlds for search, each with the opponent's hidden cards drawn from a list guessed from the meta. With no lists
+ * that can be used, it falls back to the opponent's real list (determinise's default), as before.
+ */
+export function metaWorlds(s: GameState, p: PlayerId, n: number, seed: number, meta: MetaModel, o?: GuessOptions): GameState[] {
+  const guesses = s.result === null ? oppGuesses(s, p, meta, o) : [];
+  return Array.from({ length: n }, (_, i) => {
+    const g = pickGuess(guesses, unit(seed + i));
+    return determinise(s, p, seed + i, g ? { oppList: g.list } : {});
+  });
+}
+
+/**
+ * The simulator's decks as meta lists: Avin's averaged lists of 2026-11-30 (Dragapult, Zoroark) and 2026-12-01 (the
+ * rest). A stand-in until tournament lists are imported.
+ */
+export const SIM_META_LISTS: MetaList[] = Object.entries(DECKS).map(([deck, cards]) => ({
+  deck, cards, date: deck === 'dragapult' || deck === 'zoroark' ? '2026-11-30' : '2026-12-01', source: "Avin's lists",
+}));
+
+/** A meta model from the simulator's decks, for a game on `date`. */
+export const simMeta = (date: string) => buildMeta(SIM_META_LISTS, { date });

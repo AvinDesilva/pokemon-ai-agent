@@ -26,7 +26,7 @@ export interface DeterminiseOptions {
 }
 
 /** Every card of a player's that the other player can see: in play, in the discard pile, a Stadium, revealed in the hand. */
-function publicCards(s: GameState, owner: PlayerId): number[] {
+export function publicCards(s: GameState, owner: PlayerId): number[] {
   const pl = s.p[owner];
   return [
     ...(pl.active ? cardsOf(pl.active) : []), ...pl.bench.flatMap(cardsOf), ...pl.discard, ...pl.shown,
