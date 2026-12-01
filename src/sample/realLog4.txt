@@ -1,0 +1,197 @@
+Setup
+Setup
+PlayerOpp chose heads for the opening coin flip.
+PlayerOpp won the coin toss.
+PlayerOpp decided to go first.
+PlayerOpp drew 7 cards for the opening hand.
+- 7 drawn cards.
+PlayerMe drew 7 cards for the opening hand.
+- 7 drawn cards.
+• (me1_114) Boss's Orders, (mee_5) Basic Psychic Energy, (sv6_95) Munkidori, (me1_115) Energy Switch, (me1_86) Mega Absol ex, (me1_115) Energy Switch, (sv1_186) Pokégear 3.0
+PlayerOpp played (me1_182) Mega Kangaskhan ex to the Active Spot.
+PlayerMe played (me1_86) Mega Absol ex to the Active Spot.
+PlayerMe played (sv6_95) Munkidori to the Bench.
+PlayerOpp's Turn
+PlayerOpp: 6 → 6 prizes
+PlayerMe: 6 prizes
+PlayerOpp drew a card.
+PlayerOpp played (sv8_239) Latias ex to the Bench.
+PlayerOpp's (me1_182) Mega Kangaskhan ex used Run Errand.
+- PlayerOpp drew 2 cards.
+PlayerOpp played (me3_62) Meowth ex to the Bench.
+PlayerOpp's (me3_62) Meowth ex used Last-Ditch Catch.
+- PlayerOpp drew (sv8_170) Cyrano.
+PlayerOpp ended their turn.
+PlayerMe's Turn
+PlayerOpp: 6 prizes
+PlayerMe: 6 → 6 prizes
+PlayerMe drew (sv1_186) Pokégear 3.0.
+PlayerMe played (sv1_186) Pokégear 3.0.
+- PlayerMe drew (sv8_170) Cyrano.
+PlayerMe played (sv1_186) Pokégear 3.0.
+- PlayerMe drew (me1_119) Lillie's Determination.
+PlayerMe played (sv8_170) Cyrano.
+- PlayerMe drew 3 cards.
+• (sv8_239) Latias ex, (me2-5_172) Mega Audino ex, (me3_62) Meowth ex
+PlayerMe played (sv8_239) Latias ex to the Bench.
+PlayerMe played (me2-5_172) Mega Audino ex to the Bench.
+PlayerMe attached (mee_5) Basic Psychic Energy to (me2-5_172) Mega Audino ex on the Bench.
+PlayerMe retreated (me1_86) Mega Absol ex to the Bench.
+PlayerMe's (me2-5_172) Mega Audino ex is now in the Active Spot.
+PlayerMe's (me2-5_172) Mega Audino ex used Kaleidowaltz.
+- PlayerMe flipped 3 coins, and 3 landed on heads.
+- PlayerMe attached (mee_7) Basic Darkness Energy to (me2-5_172) Mega Audino ex in the Active Spot.
+- PlayerMe attached (mee_7) Basic Darkness Energy to (me1_86) Mega Absol ex on the Bench.
+- PlayerMe attached (mee_7) Basic Darkness Energy to (me1_86) Mega Absol ex on the Bench.
+- PlayerMe attached (mee_7) Basic Darkness Energy to (sv6_95) Munkidori on the Bench.
+- PlayerMe attached (mee_5) Basic Psychic Energy to (me2-5_172) Mega Audino ex in the Active Spot.
+- PlayerMe attached (mee_7) Basic Darkness Energy to (me1_86) Mega Absol ex on the Bench.
+PlayerOpp's Turn
+PlayerOpp: 6 → 6 prizes
+PlayerMe: 6 prizes
+PlayerOpp drew a card.
+PlayerOpp played (sv8_175) Dusk Ball.
+- PlayerOpp drew (me6_84) Mega Rayquaza ex.
+PlayerOpp played (me6_84) Mega Rayquaza ex to the Bench.
+PlayerOpp's (me6_84) Mega Rayquaza ex used Ruler's Roar.
+- PlayerOpp attached (mee_4) Basic Lightning Energy to (me6_84) Mega Rayquaza ex on the Bench.
+- PlayerMe shuffled their cards.
+PlayerOpp played (sv8_170) Cyrano.
+- PlayerOpp drew 2 cards.
+• (sv10_39) Ethan's Ho-Oh ex, (sv7_128) Terapagos ex
+PlayerOpp's (me1_182) Mega Kangaskhan ex used Run Errand.
+- PlayerOpp drew 2 cards.
+PlayerOpp played (sv10_39) Ethan's Ho-Oh ex to the Bench.
+PlayerOpp played (sv7_128) Terapagos ex to the Bench.
+PlayerOpp attached (mee_4) Basic Lightning Energy to (me6_84) Mega Rayquaza ex on the Bench.
+PlayerOpp's (sv10_39) Ethan's Ho-Oh ex used Golden Flame.
+- PlayerOpp attached (mee_2) Basic Fire Energy to (sv10_39) Ethan's Ho-Oh ex on the Bench.
+PlayerOpp ended their turn.
+PlayerMe's Turn
+PlayerOpp: 6 prizes
+PlayerMe: 6 → 6 prizes
+PlayerMe drew (sv1_186) Pokégear 3.0.
+PlayerMe played (sv1_186) Pokégear 3.0.
+- PlayerMe drew (me1_114) Boss's Orders.
+PlayerMe played (me1_114) Boss's Orders.
+- PlayerOpp's (me6_84) Mega Rayquaza ex was switched with PlayerOpp's (me1_182) Mega Kangaskhan ex to become the Active Pokémon.
+PlayerOpp's (me6_84) Mega Rayquaza ex is now in the Active Spot.
+PlayerMe played (me3_62) Meowth ex to the Bench.
+PlayerMe's (me3_62) Meowth ex used Last-Ditch Catch.
+- PlayerMe drew (sv8_179) Lisia's Appeal.
+PlayerMe's (me2-5_172) Mega Audino ex used Ear Force on PlayerOpp’s (me6_84) Mega Rayquaza ex for 180 damage.
+- Damage breakdown:
+• Base damage: 20 damage
+• 2 attached Energy: 160 damage
+• Total damage: 180 damage
+PlayerOpp's Turn
+PlayerOpp: 6 → 6 prizes
+PlayerMe: 6 prizes
+PlayerOpp drew a card.
+PlayerOpp played (sv7_131) Area Zero Underdepths to the Stadium spot.
+PlayerOpp played (sv5_145) Ciphermaniac's Codebreaking.
+PlayerOpp retreated (me6_84) Mega Rayquaza ex to the Bench.
+PlayerOpp's (me1_182) Mega Kangaskhan ex is now in the Active Spot.
+PlayerOpp's (me1_182) Mega Kangaskhan ex used Run Errand.
+- PlayerOpp drew 2 cards.
+PlayerOpp played (me6_138) Mega Rayquaza ex to the Bench.
+PlayerOpp's (me6_138) Mega Rayquaza ex used Ruler's Roar.
+- PlayerMe shuffled their cards.
+PlayerOpp played (sv6-5_38) Fezandipiti ex to the Bench.
+PlayerOpp ended their turn.
+PlayerMe's Turn
+PlayerOpp: 6 prizes
+PlayerMe: 6 → 3 prizes
+PlayerMe drew (sv6_95) Munkidori.
+PlayerMe played (me1_114) Boss's Orders.
+- PlayerOpp's (me6_84) Mega Rayquaza ex was switched with PlayerOpp's (me1_182) Mega Kangaskhan ex to become the Active Pokémon.
+PlayerOpp's (me6_84) Mega Rayquaza ex is now in the Active Spot.
+PlayerMe's (me2-5_172) Mega Audino ex used Ear Force on PlayerOpp’s (me6_84) Mega Rayquaza ex for 180 damage.
+- Damage breakdown:
+• Base damage: 20 damage
+• 2 attached Energy: 160 damage
+• Total damage: 180 damage
+PlayerOpp's (me6_84) Mega Rayquaza ex was Knocked Out!
+- 2 cards were discarded from PlayerOpp's (me6_84) Mega Rayquaza ex.
+• (mee_4) Basic Lightning Energy, (mee_4) Basic Lightning Energy
+PlayerMe took 3 Prize cards.
+(me4_82) Special Red Card was added to PlayerMe's hand.
+(me2-5_172) Mega Audino ex was added to PlayerMe's hand.
+(mee_7) Basic Darkness Energy was added to PlayerMe's hand.
+PlayerOpp's (me1_182) Mega Kangaskhan ex is now in the Active Spot.
+PlayerOpp's Turn
+PlayerOpp: 6 → 3 prizes
+PlayerMe: 3 prizes
+PlayerOpp drew a card.
+PlayerOpp played (sv7_133) Crispin.
+- PlayerOpp drew (mee_2) Basic Fire Energy.
+- PlayerOpp attached (mee_4) Basic Lightning Energy to (me6_138) Mega Rayquaza ex on the Bench.
+PlayerOpp's (sv6-5_38) Fezandipiti ex used Flip the Script.
+- PlayerOpp drew 3 cards.
+PlayerOpp played (sv8_175) Dusk Ball.
+- PlayerOpp drew (me3_62) Meowth ex.
+PlayerOpp's (me1_182) Mega Kangaskhan ex used Run Errand.
+- PlayerOpp drew 2 cards.
+PlayerOpp played (me6_138) Mega Rayquaza ex to the Bench.
+PlayerOpp's (me6_138) Mega Rayquaza ex used Ruler's Roar.
+- PlayerOpp attached (mee_4) Basic Lightning Energy to (me6_138) Mega Rayquaza ex on the Bench.
+- PlayerMe shuffled their cards.
+PlayerOpp played (sv7_135) Glass Trumpet.
+- PlayerOpp attached (mee_4) Basic Lightning Energy to (me6_138) Mega Rayquaza ex on the Bench.
+- PlayerOpp attached (mee_4) Basic Lightning Energy to (me6_138) Mega Rayquaza ex on the Bench.
+PlayerOpp attached (mee_2) Basic Fire Energy to (me6_138) Mega Rayquaza ex on the Bench.
+PlayerOpp retreated (me1_182) Mega Kangaskhan ex to the Bench.
+PlayerOpp's (me6_138) Mega Rayquaza ex is now in the Active Spot.
+PlayerOpp's (me6_138) Mega Rayquaza ex used Storm Emerald on PlayerMe’s (me2-5_172) Mega Audino ex for 300 damage.
+- Damage breakdown:
+• 6 attached Energy: 300 damage
+PlayerMe's (me2-5_172) Mega Audino ex was Knocked Out!
+- 3 cards were discarded from PlayerMe's (me2-5_172) Mega Audino ex.
+• (mee_5) Basic Psychic Energy, (mee_7) Basic Darkness Energy, (mee_5) Basic Psychic Energy
+PlayerOpp took 3 Prize cards.
+A card was added to PlayerOpp's hand.
+A card was added to PlayerOpp's hand.
+A card was added to PlayerOpp's hand.
+PlayerMe's (me1_86) Mega Absol ex is now in the Active Spot.
+PlayerMe's Turn
+PlayerOpp: 3 prizes
+PlayerMe: 3 → 3 prizes
+PlayerMe drew (sv6_95) Munkidori.
+PlayerMe played (sv8_179) Lisia's Appeal.
+- PlayerOpp's (me6_138) Mega Rayquaza ex was switched with PlayerOpp's (me6_138) Mega Rayquaza ex to become the Active Pokémon.
+- PlayerOpp's (me6_138) Mega Rayquaza ex is now Confused.
+PlayerOpp's (me6_138) Mega Rayquaza ex is now in the Active Spot.
+PlayerMe played (me4_82) Special Red Card.
+- PlayerOpp shuffled their hand.
+- PlayerOpp put 12 cards on the bottom of their deck.
+- PlayerOpp drew 3 cards.
+PlayerMe played (sv6_95) Munkidori to the Bench.
+PlayerMe attached (mee_7) Basic Darkness Energy to (sv6_95) Munkidori on the Bench.
+PlayerMe's (me1_86) Mega Absol ex used Claw of Darkness on PlayerOpp’s (me6_138) Mega Rayquaza ex for 200 damage.
+- PlayerOpp discarded (me1_131) Ultra Ball.
+PlayerOpp's Turn
+PlayerOpp: 3 → 0 prizes
+PlayerMe: 3 prizes
+PlayerOpp drew a card.
+PlayerOpp played (sv8_175) Dusk Ball.
+- PlayerOpp drew (me3_62) Meowth ex.
+PlayerOpp played (me3_62) Meowth ex to the Bench.
+PlayerOpp's (me3_62) Meowth ex used Last-Ditch Catch.
+- PlayerOpp drew (sv7_133) Crispin.
+PlayerOpp played (sv7_133) Crispin.
+- PlayerOpp drew (mee_4) Basic Lightning Energy.
+- PlayerOpp attached (mee_2) Basic Fire Energy to (sv7_128) Terapagos ex on the Bench.
+PlayerOpp retreated (me6_138) Mega Rayquaza ex to the Bench.
+PlayerOpp's (me6_138) Mega Rayquaza ex is now in the Active Spot.
+PlayerOpp attached (mee_4) Basic Lightning Energy to (sv7_128) Terapagos ex on the Bench.
+PlayerOpp's (me6_138) Mega Rayquaza ex used Storm Emerald on PlayerMe’s (me1_86) Mega Absol ex for 400 damage.
+- Damage breakdown:
+• 8 attached Energy: 400 damage
+PlayerMe's (me1_86) Mega Absol ex was Knocked Out!
+- 3 cards were discarded from PlayerMe's (me1_86) Mega Absol ex.
+• (mee_7) Basic Darkness Energy, (mee_7) Basic Darkness Energy, (mee_7) Basic Darkness Energy
+PlayerOpp took 3 Prize cards.
+A card was added to PlayerOpp's hand.
+A card was added to PlayerOpp's hand.
+A card was added to PlayerOpp's hand.
+Opponent took all of their Prize cards. PlayerOpp wins.

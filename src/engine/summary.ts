@@ -8,6 +8,7 @@ import { allMons, isSupporter } from './game';
 import { canPay, pokemon, trainer, withCardIds } from './cards';
 import { parseDecklist, type DeckEntry } from './prizes';
 import type { TurnReview } from './policy';
+import { turnDraw } from './parser';
 
 // ---------- Win estimate ----------
 
@@ -213,8 +214,8 @@ export function luck(a: Analysis, deckText = ''): Luck {
       const opening = mu === 0 ? evs.find(e => e.kind === 'openingHand' && e.player === a.user)?.cards ?? [] : [];
       const draws: string[] = [];
       for (const r of a.reviews) {
-        const d = evs[r.startEvent + 1]; // startEvent is the turn header; the turn's draw follows it
-        if (d?.kind === 'draw' && d.player === a.user && d.card) draws.push(d.card);
+        const d = turnDraw(evs, r.startEvent, a.user); // startEvent is the turn header; the turn's draw follows it
+        if (d?.kind === 'draw' && d.card) draws.push(d.card);
       }
       const prizes = a.snaps[a.snaps.length - 1].sides[a.user]?.prizeCardsSeen ?? [];
       const got = [...opening, ...draws, ...prizes];
