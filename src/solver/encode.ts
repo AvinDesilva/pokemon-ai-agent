@@ -25,7 +25,9 @@ export interface SolverResponse { model: string; values: SolverValue[] }
 export function boardAt(a: Analysis, r: TurnReview): number[] {
   return withCardIds(a.parsed.cardIds, () => {
     const snap = a.snaps[Math.min(r.startEvent, a.snaps.length - 1)];
-    const f = snap ? winFeatures(snap, a.user, a.opponent, a.user, a.firstPlayer) : null;
+    // Who went first, with the win curve's own fallback (the first turn's player), so the inputs match it.
+    const first = a.firstPlayer ?? a.parsed.events.find(e => e.kind === 'turn')?.player;
+    const f = snap ? winFeatures(snap, a.user, a.opponent, a.user, first) : null;
     return BOARD.map(k => f?.[k] ?? 0);
   });
 }

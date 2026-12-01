@@ -59,6 +59,26 @@ class HandlerTest(unittest.TestCase):
         m = handler.load_model({"SOLVER_BUCKET": "b"}, read_s3=lambda _b, k: store[k])
         self.assertEqual(m["version"], "v7")
 
+    def test_stub_until_a_model_is_uploaded(self):
+        class NoKey(Exception):
+            response = {"Error": {"Code": "AccessDenied"}}  # what S3 says for a missing key without ListBucket
+
+        def read(_b, _k):
+            raise NoKey()
+
+        self.assertEqual(handler.load_model({"SOLVER_BUCKET": "b"}, read_s3=read)["version"], MODEL["version"])
+
+        def broken(_b, _k):
+            raise RuntimeError("network down")
+
+        with self.assertRaises(RuntimeError):
+            handler.load_model({"SOLVER_BUCKET": "b"}, read_s3=broken)
+
+    def test_bad_base64_is_a_400(self):
+        for body in ("%%%", "//8="):  # not base64; base64 of bytes that aren't UTF-8
+            r = handler.handler({"requestContext": {"http": {"method": "POST"}}, "body": body, "isBase64Encoded": True})
+            self.assertEqual(r["statusCode"], 400, body)
+
     def test_rejects_broken_model(self):
         broken = {**MODEL, "layers": [{"W": [[0.0]], "b": [0.0], "act": "sigmoid"}]}
         with self.assertRaises(ValueError):
@@ -103,6 +123,27 @@ class LeagueTest(unittest.TestCase):
         L.reset("mx", "ckpt/init")
         self.assertEqual(L.players["mx"].games, 0)
         self.assertEqual(L.win_rate("mx", "main-a"), 0.5)
+
+
+    def test_self_play_counts_once_and_snapshots_stay_due(self):
+        L = self.make()
+        L.players["main-a"].games = 9
+        L.record("main-a", "main-a", 1)
+        self.assertEqual(L.players["main-a"].games, 10)
+        L.players["main-a"].games = 11  # stepped past the multiple between checks
+        self.assertTrue(L.due_snapshot("main-a"))
+        L.snapshot("main-a", "ckpt/a1")
+        self.assertFalse(L.due_snapshot("main-a"))
+
+    def test_snapshot_ids_never_repeat(self):
+        L = self.make()
+        L.players["mx"].games = 10
+        first = L.snapshot("mx", "ckpt/mx1")
+        L.reset("mx", "ckpt/init")
+        L.players["mx"].games = 10
+        second = L.snapshot("mx", "ckpt/mx2")
+        self.assertNotEqual(first.id, second.id)
+        self.assertEqual(L.players[first.id].checkpoint, "ckpt/mx1")
 
 
 class DeviceTest(unittest.TestCase):

@@ -26,6 +26,7 @@ class Player:
     checkpoint: str
     games: int = 0
     parent: str | None = None
+    next_snapshot: int = 0  # games at which the next snapshot is due (0: after `snapshot_every` games)
 
 
 @dataclass
@@ -56,7 +57,7 @@ class League:
             w = self.results.setdefault((x, y), [0.0, 0.0])
             w[0] += r
             w[1] += 1
-        for pid in (a, b):
+        for pid in {a, b}:  # a self-play game counts once
             self.players[pid].games += 1
 
     def win_rate(self, a: str, b: str) -> float:
@@ -96,11 +97,19 @@ class League:
     # ---- snapshots and resets ----
     def due_snapshot(self, learner_id: str) -> bool:
         p = self.players[learner_id]
-        return p.kind != FROZEN and p.games > 0 and p.games % self.snapshot_every == 0
+        # A threshold, not an exact multiple: a learner's count also rises in other learners' matches, so it can step
+        # past a multiple between checks.
+        return p.kind != FROZEN and p.games >= (p.next_snapshot or self.snapshot_every)
 
     def snapshot(self, learner_id: str, checkpoint: str) -> Player:
         p = self.players[learner_id]
-        snap = Player(id=f"{p.id}@{p.games}", kind=FROZEN, deck=p.deck, checkpoint=checkpoint, parent=p.id)
+        sid, n = f"{p.id}@{p.games}", 1
+        # After a reset the count starts again, so an id can come round twice: never replace an older snapshot.
+        while sid in self.players:
+            n += 1
+            sid = f"{p.id}@{p.games}.{n}"
+        p.next_snapshot = p.games + self.snapshot_every
+        snap = Player(id=sid, kind=FROZEN, deck=p.deck, checkpoint=checkpoint, parent=p.id)
         return self.add(snap)
 
     def should_reset(self, learner_id: str) -> bool:
@@ -117,5 +126,6 @@ class League:
         p = self.players[learner_id]
         p.checkpoint = initial_checkpoint
         p.games = 0
+        p.next_snapshot = 0
         for key in [k for k in self.results if learner_id in k]:
             del self.results[key]
