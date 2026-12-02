@@ -6,7 +6,7 @@ import { allRefs, benchRefs, distinct } from './cards';
 import {
   ABILITIES, ATTACKS, ENERGY_ON_ATTACH, K, TERA, TRAINERS, abilitiesWork, ask, benchMax, card, defineCont, draw,
   effectsBlocked, energyNames, evolve, flip, heal, hasRuleBox, hit, inPlay, isBasicEnergy, isBasicPokemon, isFirstTurnOf,
-  log, lookAtDeck, monAt, monCard, monLabel, monName, nameOf, opp, pickMon, putCounters, putOnBench, refsOf,
+  log, lookAtDeck, notePublic, monAt, monCard, monLabel, monName, nameOf, opp, pickMon, putCounters, putOnBench, refsOf,
   removeFromDeck, removeFromHand, searchDeck, shuffle, switchIn, toHandShown, top, where, yesNo,
 } from './engine';
 import type { GameState, Option, PlayerId } from './types';
@@ -308,6 +308,7 @@ defineCont('mhammer', (s, p: PlayerId, picks) => {
 ATTACKS['Sonic Ripper'] = { // Mega Skarmory ex: shuffle its Energy into the deck, 220 to any 1 of their Pokémon
   run: (s, p) => {
     const m = self(s, p)!;
+    notePublic(s);
     s.p[p].deck.push(...m.energy);
     m.energy = [];
     shuffle(s, s.p[p].deck);
@@ -332,6 +333,7 @@ defineCont('pump2', (s, p: PlayerId, picks) => {
 });
 defineCont('pump3', (s, p: PlayerId, picks) => {
   const m = self(s, p)!;
+  notePublic(s);
   for (const [u] of picks!) { m.energy.splice(m.energy.indexOf(u), 1); s.p[p].deck.push(u); }
   shuffle(s, s.p[p].deck);
   pickMon(s, p, opp(p), benchRefs(s, opp(p)), 'Torrential Pump: 120 damage to which Benched Pokémon?', { fn: 'pump4', d: p });
@@ -352,6 +354,7 @@ defineCont('icicle2', (s, p: PlayerId, picks) => {
 });
 ATTACKS['Burst Roar'] = { // Raging Bolt ex: discard your hand, draw 6
   run: (s, p) => {
+    notePublic(s);
     const pl = s.p[p];
     pl.discard.push(...pl.hand);
     pl.hand = [];
@@ -427,6 +430,7 @@ function discardToDeck(name: string, ok: (c: Card) => boolean, max: number) {
 }
 defineCont('discardToDeck', (s, p: PlayerId, picks) => {
   const pl = s.p[p];
+  notePublic(s);
   for (const [u] of picks!) { pl.discard.splice(pl.discard.indexOf(u), 1); pl.deck.push(u); }
   shuffle(s, pl.deck);
 });
@@ -568,6 +572,7 @@ TRAINERS['Jumbo Ice Cream'] = {
 TRAINERS['Special Red Card'] = {
   can: (s, p) => s.p[opp(p)].prizes.length <= 3,
   play: (s, p) => {
+    notePublic(s);
     const o = s.p[opp(p)];
     const hand = o.hand;
     o.hand = [];

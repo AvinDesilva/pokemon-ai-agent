@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { DRAGAPULT, ZOROARK, determinise, newGame, observe, randomAgent, scriptedAgent, step, type GameState } from '../index';
-import { cardsOf } from '../engine';
+import { cardsOf, seenMax } from '../engine';
 import type { PlayerId } from '../types';
 
 const all = (s: GameState, p: PlayerId) => {
@@ -85,6 +85,26 @@ describe('determinise', () => {
     expect(sawShown).toBeGreaterThan(0);
     expect(sawPrizes).toBeGreaterThan(0);
     expect(sawBottom).toBeGreaterThan(0);
+  });
+
+  it("remembers the most of each card a player has seen at once, after it's hidden again", () => {
+    let remembered = 0;
+    for (let seed = 1; seed <= 12; seed++) {
+      const prev: Record<string, number>[] = [{}, {}];
+      walk(seed, s => {
+        for (const q of [0, 1] as PlayerId[]) {
+          const pl = s.p[q];
+          const now = new Map<string, number>();
+          for (const u of [...(pl.active ? cardsOf(pl.active) : []), ...pl.bench.flatMap(cardsOf), ...pl.discard, ...pl.shown, ...(s.stadium?.owner === q ? [s.stadium.uid] : [])]) now.set(s.keys[u], (now.get(s.keys[u]) ?? 0) + 1);
+          const seen = seenMax(s, q);
+          for (const [k, c] of now) expect(seen[k] ?? 0).toBeGreaterThanOrEqual(c);
+          for (const [k, c] of Object.entries(prev[q])) expect(seen[k]).toBeGreaterThanOrEqual(c);
+          remembered += Object.entries(seen).filter(([k, c]) => c > (now.get(k) ?? 0)).length;
+          prev[q] = seen;
+        }
+      }, 1);
+    }
+    expect(remembered).toBeGreaterThan(0);
   });
 
   it('plays on to the end from any sampled world', () => {

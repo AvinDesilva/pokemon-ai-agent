@@ -6,7 +6,7 @@ import { cardByKey, type Card, type PokemonCard } from '../engine/cards';
 import {
   ABILITIES, ATTACKS, ENERGY_ON_ATTACH, K, TRAINERS, benchMax, effectsBlocked, inflict, stadiumIs, ask, card, defineCont, draw, flip, hit, inPlay, isBasicEnergy, isBasicPokemon, isN,
   later, leavePlay, log, monAt, monCard, monLabel, monName, nameOf, opp, pickMon, putCounters, putOnBench, refsOf,
-  lookAtDeck, removeFromDeck, removeFromHand, searchDeck, toHandShown, shuffle, shuffleHandIntoDeck, switchIn, top, doAttack, where, yesNo,
+  lookAtDeck, notePublic, removeFromDeck, removeFromHand, searchDeck, toHandShown, shuffle, shuffleHandIntoDeck, switchIn, top, doAttack, where, yesNo,
 } from './engine';
 import type { GameState, Mon, Option, PlayerId } from './types';
 
@@ -95,6 +95,7 @@ ABILITIES['Run Away Draw'] = { // Dudunsparce
     const pl = s.p[p];
     const m = monAt(pl, ref)!;
     if (draw(s, p, 3) > 0) {
+      notePublic(s);
       pl.deck.push(...leavePlay(s, p, m));
       shuffle(s, pl.deck);
     }

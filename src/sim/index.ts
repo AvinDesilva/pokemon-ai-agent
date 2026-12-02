@@ -5,7 +5,7 @@ import { newGame, step, type NewGame } from './engine';
 import type { Agent } from './agents';
 import type { GameState } from './types';
 
-export { newGame, step, mainOptions, observe, type Observation } from './engine';
+export { newGame, step, mainOptions, observe, seenMax, type Observation } from './engine';
 export { unsupported } from './cards';
 export { determinise, sampleWorlds, type DeterminiseOptions } from './sampler';
 export { DECKS, DRAGAPULT, ZOROARK } from './decks';
