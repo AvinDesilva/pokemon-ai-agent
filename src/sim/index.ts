@@ -1,11 +1,13 @@
 // The game simulator (docs/simulator.md). Importing it registers every card's effects.
 import './cards';
+import './cards2';
 import { newGame, step, type NewGame } from './engine';
 import type { Agent } from './agents';
 import type { GameState } from './types';
 
 export { newGame, step, mainOptions, observe, type Observation } from './engine';
 export { unsupported } from './cards';
+export { determinise, sampleWorlds, type DeterminiseOptions } from './sampler';
 export { DECKS, DRAGAPULT, ZOROARK } from './decks';
 export { randomAgent, scriptedAgent, type Agent } from './agents';
 export type { GameState, Choice, Option } from './types';

@@ -29,6 +29,12 @@ export interface Mon {
   noRetreatTurn?: number;
   /** "Prevent all damage from and effects of attacks done to this Pokémon" during this game turn. */
   shieldTurn?: number;
+  /** "This Pokémon takes 30 less damage from attacks" during this game turn (Protect Charge). */
+  guardTurn?: number;
+  /** "During your next turn, this Pokémon can't use <attack>" (Impact Blow): the attack and the game turn. */
+  lockAttack?: [string, number];
+  /** The game turn it last took damage from an opponent's attack (Lillie's Pearl). */
+  hitTurn?: number;
 }
 
 export interface Player {
@@ -42,6 +48,17 @@ export interface Player {
   /** Game turn one of this player's Pokémon was last Knocked Out on (-1 if never). */
   koTurn: number;
   mulligans: number;
+  /**
+   * What the other player knows about this one's hidden cards (the sampler, src/sim/sampler.ts, keeps these fixed):
+   * cards in this hand the opponent has seen go in (searched and revealed, taken back from the discard pile or play).
+   */
+  shown: number[];
+  /** This player has looked through their deck since the Prize cards were set, so knows which cards are prized. */
+  prizesSeen: boolean;
+  /** Cards this player put on the bottom of their deck since it was last shuffled, in order (the last is the bottom). */
+  bottom: number[];
+  /** Cards this player put on top of their deck (Ciphermaniac's Codebreaking) since it was last shuffled, in order. */
+  top: number[];
 }
 
 export interface Option {
@@ -74,6 +91,8 @@ export interface TurnFlags {
   used: string[];
   /** Black Belt's Training: extra damage to the opponent's Active Pokémon ex this turn. */
   exBoost: number;
+  /** Gladion's Final Battle: extra damage to the opponent's Active Pokémon from attackers without a Rule Box. */
+  plainBoost: number;
 }
 
 export interface GameState {

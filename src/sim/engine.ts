@@ -27,10 +27,22 @@ export const monCard = (s: GameState, m: Mon) => card(s, top(m)) as PokemonCard;
 export const monName = (s: GameState, m: Mon) => monCard(s, m).n;
 export const isEx = (s: GameState, m: Mon) => / ex$/.test(monName(s, m));
 export const isN = (name: string) => name.startsWith("N's ");
-export const hpOf = (s: GameState, m: Mon) => monCard(s, m).hp;
+/** Rule Box: Pokémon ex (Mega Evolution Pokémon ex included). */
+export const hasRuleBox = (name: string) => / ex$/.test(name);
+/** HP with the effects that change it: Growing Grass Energy (+20 for a Grass Pokémon), Gravity Mountain (-30 Stage 2). */
+export function hpOf(s: GameState, m: Mon): number {
+  const c = monCard(s, m);
+  let hp = c.hp;
+  if (c.ty === 'G') hp += 20 * m.energy.filter(u => nameOf(s, u) === 'Growing Grass Energy').length;
+  if (c.st === 2 && stadiumIs(s, 'Gravity Mountain')) hp -= 30;
+  return hp;
+}
 export const isBasicPokemon = (c: Card): c is PokemonCard => c.s === 'P' && c.st === 0;
 export const isBasicEnergy = (c: Card) => c.s === 'E' && c.k === 'Basic';
-export const energyNames = (s: GameState, m: Mon) => m.energy.map(u => nameOf(s, u));
+/** What each Special Energy provides, as the name of the Basic Energy it counts as (unlisted: Colorless). */
+const PROVIDES: Record<string, string> = { 'Growing Grass Energy': 'Grass Energy', 'Telepathic Psychic Energy': 'Psychic Energy' };
+/** The attached Energy as the names `canPay` reads: Special Energy as what it provides. */
+export const energyNames = (s: GameState, m: Mon) => m.energy.map(u => { const n = nameOf(s, u); return PROVIDES[n] ?? n; });
 export const opp = (p: PlayerId): PlayerId => (1 - p) as PlayerId;
 export const inPlay = (pl: Player): Mon[] => (pl.active ? [pl.active, ...pl.bench] : [...pl.bench]);
 /** A Pokémon's place: -1 for the Active Spot, else its Bench index. */
@@ -38,6 +50,18 @@ export const monAt = (pl: Player, ref: number): Mon | undefined => (ref < 0 ? pl
 export const where = (ref: number) => (ref < 0 ? 'Active' : `Bench ${ref + 1}`);
 export const refsOf = (pl: Player): number[] => [...(pl.active ? [-1] : []), ...pl.bench.map((_, i) => i)];
 export const monLabel = (s: GameState, pl: Player, ref: number) => `${monName(s, monAt(pl, ref)!)} (${where(ref)})`;
+export const ownerOf = (s: GameState, m: Mon): PlayerId => (inPlay(s.p[0]).includes(m) ? 0 : 1);
+export const stadiumIs = (s: GameState, name: string) => !!s.stadium && nameOf(s, s.stadium.uid) === name;
+/** Whether a player has a Pokémon in play with this Ability, and it works. */
+export const abilityInPlay = (s: GameState, p: PlayerId, ability: string) =>
+  inPlay(s.p[p]).some(m => (monCard(s, m).ab ?? []).some(a => a.n === ability) && abilitiesWork(s, m));
+/** Tera Pokémon (the card data doesn't mark them; these are the ones in the simulator's decks). */
+export const TERA = new Set(['Teal Mask Ogerpon ex', 'Wellspring Mask Ogerpon ex']);
+/** Future Pokémon (Initialization spares them). */
+export const FUTURE = new Set(['Iron Thorns ex', 'Iron Leaves ex']);
+/** How many Pokémon a player's Bench holds: 8 with Area Zero Underdepths and a Tera Pokémon in play, else 5. */
+export const benchMax = (s: GameState, p: PlayerId) =>
+  stadiumIs(s, 'Area Zero Underdepths') && inPlay(s.p[p]).some(m => TERA.has(monName(s, m))) ? 8 : 5;
 
 // ---------- Randomness (seeded, stored in the state so a copied game replays the same) ----------
 
@@ -50,6 +74,7 @@ export function rand(s: GameState): number {
 }
 export const flip = (s: GameState) => rand(s) < 0.5;
 export function shuffle(s: GameState, a: number[]) {
+  for (const pl of s.p) if (pl.deck === a) { pl.bottom = []; pl.top = []; }
   for (let i = a.length - 1; i > 0; i--) {
     const j = Math.floor(rand(s) * (i + 1));
     [a[i], a[j]] = [a[j], a[i]];
@@ -94,8 +119,14 @@ export interface AbilityImpl {
   onePerPlayer?: string;
   /** Triggered when this Pokémon is played from the hand onto the Bench. */
   onBench?: (s: GameState, p: PlayerId, ref: number) => void;
+  /** Triggered when this card is played from the hand to evolve a Pokémon (Rare Candy too). */
+  onEvolve?: (s: GameState, p: PlayerId, ref: number) => void;
+  /** "Once during your turn, if this Pokémon is in your hand": offered on the main menu for the card in the hand. */
+  fromHand?: { can: (s: GameState, p: PlayerId, uid: number) => boolean; use: (s: GameState, p: PlayerId, uid: number) => void };
 }
 export const TRAINERS: Record<string, TrainerImpl> = {};
+/** Special Energy: what happens when one is attached from the hand (absent: nothing; the entry marks it simulated). */
+export const ENERGY_ON_ATTACH: Record<string, ((s: GameState, p: PlayerId, ref: number) => void) | null> = {};
 export const ATTACKS: Record<string, AttackImpl> = {};
 export const ABILITIES: Record<string, AbilityImpl> = {};
 
@@ -116,12 +147,24 @@ export function draw(s: GameState, p: PlayerId, n: number): number {
   const pl = s.p[p];
   const got = pl.deck.splice(0, n);
   pl.hand.push(...got);
+  pl.top = pl.top.filter(u => !got.includes(u));
   return got.length;
 }
 export function removeFromHand(pl: Player, uid: number) {
   const i = pl.hand.indexOf(uid);
   if (i < 0) throw new Error(`Card ${uid} isn't in the hand`);
   pl.hand.splice(i, 1);
+  const j = pl.shown.indexOf(uid);
+  if (j >= 0) pl.shown.splice(j, 1);
+}
+/** Puts cards into a player's hand where the opponent sees them (revealed by a search, or from the discard pile or play). */
+export function toHandShown(pl: Player, uids: number[]) {
+  pl.hand.push(...uids);
+  pl.shown.push(...uids);
+}
+/** The player looks through their deck: from then on they know which cards are prized. */
+export function lookAtDeck(s: GameState, p: PlayerId) {
+  if (s.phase !== 'setup') s.p[p].prizesSeen = true;
 }
 export function removeFromDeck(pl: Player, uid: number) {
   const i = pl.deck.indexOf(uid);
@@ -132,6 +175,7 @@ export function shuffleHandIntoDeck(s: GameState, p: PlayerId) {
   const pl = s.p[p];
   pl.deck.push(...pl.hand);
   pl.hand = [];
+  pl.shown = [];
   shuffle(s, pl.deck);
 }
 /** Every card of a Pokémon in play (its stack, Energy and Tool). */
@@ -152,7 +196,7 @@ export function leavePlay(s: GameState, p: PlayerId, m: Mon): number[] {
 /** Puts a Basic Pokémon onto the Bench (from the hand, the deck...). Risky Ruins and on-Bench Abilities apply. */
 export function putOnBench(s: GameState, p: PlayerId, uid: number, fromHand: boolean) {
   const pl = s.p[p];
-  if (pl.bench.length >= 5) throw new Error('The Bench is full');
+  if (pl.bench.length >= benchMax(s, p)) throw new Error('The Bench is full');
   const m = newMon(s, uid);
   pl.bench.push(m);
   const c = card(s, uid) as PokemonCard;
@@ -169,6 +213,8 @@ export function clearEffects(m: Mon) {
   delete m.shieldTurn;
   delete m.noAttackTurn;
   delete m.noRetreatTurn;
+  delete m.guardTurn;
+  delete m.lockAttack;
 }
 
 /** Switches the Active Pokémon with a Benched one. The one that goes to the Bench loses its Special Conditions and
@@ -186,16 +232,24 @@ export function switchIn(s: GameState, p: PlayerId, benchIdx: number) {
 // ---------- Rules checks ----------
 
 export function abilitiesWork(s: GameState, m: Mon): boolean {
+  const c = monCard(s, m);
   // Team Rocket's Watchtower: Colorless Pokémon in play have no Abilities.
-  if (s.stadium && nameOf(s, s.stadium.uid) === "Team Rocket's Watchtower" && monCard(s, m).ty === 'C') return false;
+  if (stadiumIs(s, "Team Rocket's Watchtower") && c.ty === 'C') return false;
+  // Legendary Pyroduct: Evolution Pokémon in play have no Abilities.
+  if (stadiumIs(s, 'Legendary Pyroduct') && c.st > 0) return false;
+  // Iron Thorns ex's Initialization, while it's an Active Pokémon: Pokémon with a Rule Box have none, bar Future ones.
+  if (hasRuleBox(c.n) && !FUTURE.has(c.n) && s.p.some(pl => pl.active && monName(s, pl.active) === 'Iron Thorns ex')) return false;
   return true;
 }
-export const stadiumIs = (s: GameState, name: string) => !!s.stadium && nameOf(s, s.stadium.uid) === name;
 
 export function retreatCost(s: GameState, m: Mon): number {
   const c = monCard(s, m);
   if (stadiumIs(s, "N's Castle") && isN(c.n)) return 0;
-  return c.rc;
+  // Latias ex's Skyliner: your Basic Pokémon in play have no Retreat Cost.
+  if (c.st === 0 && abilityInPlay(s, ownerOf(s, m), 'Skyliner')) return 0;
+  let rc = c.rc;
+  if (m.tool !== null && nameOf(s, m.tool) === 'Air Balloon') rc -= 2;
+  return Math.max(0, rc);
 }
 
 export const canPayAttack = (s: GameState, m: Mon, atk: Attack) => canPay(atk.c, energyNames(s, m));
@@ -213,26 +267,66 @@ export function hit(s: GameState, p: PlayerId, target: Mon, amount: number, o: H
   const def = s.p[opp(p)];
   if (!atk || amount <= 0) return;
   if (target.shieldTurn === s.turn && !o.ignoreEffects) { log(s, `${monName(s, target)} is shielded`); return; }
+  const benched = target !== def.active;
+  // Rabsca's Spherical Shield, and Shaymin's Flower Curtain for Pokémon without a Rule Box: no damage to the Bench.
+  if (benched && (abilityInPlay(s, opp(p), 'Spherical Shield') || (!isEx(s, target) && abilityInPlay(s, opp(p), 'Flower Curtain')))) return;
   let dmg = amount;
-  if (target === def.active) {
+  if (!benched) {
+    const plain = !isEx(s, atk);
     if (atk.tool !== null && nameOf(s, atk.tool) === 'Binding Mochi' && atk.cond.poisoned) dmg += 40;
+    if (atk.tool !== null && nameOf(s, atk.tool) === 'Brave Bangle' && plain && isEx(s, target)) dmg += 30;
     if (s.flags.exBoost && isEx(s, target)) dmg += s.flags.exBoost;
+    if (s.flags.plainBoost && plain) dmg += s.flags.plainBoost;
     if (!o.noWeakness) {
       const t = monCard(s, target);
       const aty = monCard(s, atk).ty;
-      if (t.w && t.w === aty) dmg *= 2;
+      // Lillie's Clefairy ex's Fairy Zone: the opponent's Dragon Pokémon are weak to Psychic.
+      const weak = t.ty === 'N' && abilityInPlay(s, p, 'Fairy Zone') ? 'P' : t.w;
+      if (weak && weak === aty) dmg *= 2;
       if (t.r && t.r[0] === aty) dmg = Math.max(0, dmg + t.r[1]);
     }
   }
+  if (target.guardTurn === s.turn) dmg = Math.max(0, dmg - 30);
+  if (dmg > 0) target.hitTurn = s.turn;
   target.dmg += dmg;
   log(s, `${monName(s, atk)} does ${dmg} to ${monName(s, target)}`);
 }
 
-/** Damage counters put on by an effect: no Weakness, Resistance or modifiers, but a shield stops them. */
+/**
+ * Whether the effects of an attack by `p`'s Pokémon can't touch `target` (one of the opponent's): Dig's shield, Mist
+ * Energy, or Rabsca's Spherical Shield for a Benched Pokémon.
+ */
+export function effectsBlocked(s: GameState, p: PlayerId, target: Mon): boolean {
+  const o = opp(p);
+  if (target.shieldTurn === s.turn) return true;
+  if (target.energy.some(u => nameOf(s, u) === 'Mist Energy')) return true;
+  return target !== s.p[o].active && abilityInPlay(s, o, 'Spherical Shield');
+}
+
+/**
+ * Damage counters put on by an effect: no Weakness, Resistance or modifiers. An attack's are stopped by whatever stops
+ * its effects; Battle Cage stops any placed on the Bench by the opponent's attacks and Abilities.
+ */
 export function putCounters(s: GameState, target: Mon, n: number, fromAttack = true) {
-  if (fromAttack && target.shieldTurn === s.turn) return;
+  const owner = ownerOf(s, target);
+  if (fromAttack && effectsBlocked(s, opp(owner), target)) return;
+  if (stadiumIs(s, 'Battle Cage') && target !== s.p[owner].active && owner !== s.cur) return;
   target.dmg += 10 * n;
 }
+
+/** Puts a Special Condition on the opponent's Active Pokémon unless something stops it. */
+export function inflict(s: GameState, p: PlayerId, cond: 'poisoned' | 'burned' | 'asleep' | 'confused' | 'paralyzed') {
+  const m = s.p[opp(p)].active;
+  if (!m || effectsBlocked(s, p, m) || conditionProof(s, m)) return;
+  if (cond === 'paralyzed') m.cond.paralyzed = s.turn;
+  else m.cond[cond] = true;
+  if (cond === 'asleep' || cond === 'confused' || cond === 'paralyzed') {
+    for (const x of ['asleep', 'confused', 'paralyzed'] as const) if (x !== cond) delete m.cond[x];
+  }
+}
+/** Festival Grounds: Pokémon with Energy attached can't be affected by Special Conditions. */
+export const conditionProof = (s: GameState, m: Mon) => stadiumIs(s, 'Festival Grounds') && m.energy.length > 0;
+export const heal = (m: Mon, n: number) => { m.dmg = Math.max(0, m.dmg - n); };
 
 // ---------- Knock Outs, promotion, winning ----------
 
@@ -248,7 +342,9 @@ const winFor = (p: PlayerId) => (p === 0 ? 1 : 0);
 function knockOut(s: GameState, owner: PlayerId, m: Mon) {
   const pl = s.p[owner];
   const taker = s.p[opp(owner)];
-  const prizes = monCard(s, m).pv;
+  let prizes = monCard(s, m).pv;
+  // Lillie's Pearl: 1 fewer Prize card when a Lillie's Pokémon is Knocked Out by damage from the opponent's attack.
+  if (m.tool !== null && nameOf(s, m.tool) === "Lillie's Pearl" && monName(s, m).startsWith("Lillie's ") && m.hitTurn === s.turn && owner !== s.cur) prizes -= 1;
   log(s, `${monName(s, m)} is Knocked Out`);
   pl.discard.push(...leavePlay(s, owner, m));
   pl.koTurn = s.turn;
@@ -261,10 +357,7 @@ function knockOut(s: GameState, owner: PlayerId, m: Mon) {
  * Pokémon promoting one. Returns true if it changed something or asked a question.
  */
 function forced(s: GameState): boolean {
-  let changed = false;
-  for (const p of [s.cur, opp(s.cur)] as PlayerId[]) {
-    for (const m of inPlay(s.p[p])) if (m.dmg >= hpOf(s, m)) { knockOut(s, p, m); changed = true; }
-  }
+  let changed = knockOuts(s);
   const won = [0, 1].map(p => s.p[p].prizes.length === 0);
   const lost = [0, 1].map(p => !s.p[p].active && !s.p[p].bench.length);
   const w0 = won[0] || lost[1];
@@ -274,6 +367,19 @@ function forced(s: GameState): boolean {
     return true;
   }
   if (s.phase === 'setup') return changed;
+  for (const p of [s.cur, opp(s.cur)] as PlayerId[]) {
+    for (const m of inPlay(s.p[p])) if (conditionProof(s, m) && Object.keys(m.cond).length) m.cond = {};
+    // A Bench over its size (Area Zero Underdepths left play, or the last Tera Pokémon did): discard down to it.
+    const over = s.p[p].bench.length - benchMax(s, p);
+    if (over > 0) {
+      ask(s, {
+        player: p, kind: 'benchTrim', prompt: `Discard ${over} Pokémon from your Bench`,
+        options: s.p[p].bench.map((m, i) => ({ label: `${monName(s, m)} (${where(i)})`, v: [top(m)] })), min: over, max: over,
+        cont: { fn: 'benchTrim', d: p },
+      });
+      return true;
+    }
+  }
   for (const p of [s.cur, opp(s.cur)] as PlayerId[]) {
     const pl = s.p[p];
     if (!pl.active && pl.bench.length) {
@@ -287,6 +393,19 @@ function forced(s: GameState): boolean {
   }
   return changed;
 }
+
+/** Knocks Out every Pokémon with damage at least its HP. Returns whether any was. */
+export function knockOuts(s: GameState): boolean {
+  let changed = false;
+  for (const p of [s.cur, opp(s.cur)] as PlayerId[]) {
+    for (const m of inPlay(s.p[p])) if (m.dmg >= hpOf(s, m)) { knockOut(s, p, m); changed = true; }
+  }
+  return changed;
+}
+defineCont('benchTrim', (s, p: PlayerId, picks) => {
+  const pl = s.p[p];
+  for (const [u] of picks!) { const m = pl.bench.find(x => top(x) === u)!; pl.discard.push(...leavePlay(s, p, m)); }
+});
 
 // ---------- The loop ----------
 
@@ -325,7 +444,7 @@ export interface NewGame { deckA: string[]; deckB: string[]; seed: number; maxTu
 export function newGame(o: NewGame): GameState {
   const keys: string[] = [];
   const mk = (list: string[]) => list.map(k => keys.push(k) - 1);
-  const player = (deck: number[]): Player => ({ deck, hand: [], discard: [], prizes: [], active: null, bench: [], koTurn: -1, mulligans: 0 });
+  const player = (deck: number[]): Player => ({ deck, hand: [], discard: [], prizes: [], active: null, bench: [], koTurn: -1, mulligans: 0, shown: [], prizesSeen: false, bottom: [], top: [] });
   const s: GameState = {
     keys, p: [player(mk(o.deckA)), player(mk(o.deckB))], turn: 0, cur: 0, first: 0, phase: 'setup', stadium: null,
     rng: o.seed | 0, flags: freshFlags(), itemLock: [-1, -1], pending: null, stack: [], result: null,
@@ -358,7 +477,7 @@ export function newGame(o: NewGame): GameState {
 }
 
 function freshFlags() {
-  return { energyAttached: false, supporterPlayed: false, retreated: false, stadiumPlayed: false, used: [] as string[], exBoost: 0 };
+  return { energyAttached: false, supporterPlayed: false, retreated: false, stadiumPlayed: false, used: [] as string[], exBoost: 0, plainBoost: 0 };
 }
 
 defineCont('chooseFirst', (s, winner: PlayerId, picks) => {
@@ -417,6 +536,7 @@ function endTurn(s: GameState) {
   for (const p of [s.cur, opp(s.cur)] as PlayerId[]) {
     const m = s.p[p].active;
     if (!m) continue;
+    if (conditionProof(s, m)) m.cond = {};
     if (m.cond.poisoned) m.dmg += 10;
     if (m.cond.burned) { m.dmg += 20; if (flip(s)) m.cond.burned = false; }
     if (m.cond.asleep && flip(s)) m.cond.asleep = false;
@@ -427,7 +547,7 @@ defineCont('endTurn', s => endTurn(s));
 
 // ---------- The main menu ----------
 
-const A = { END: 0, BENCH: 1, EVOLVE: 2, ATTACH: 3, PLAY: 4, RETREAT: 5, ABILITY: 6, ATTACK: 7 } as const;
+const A = { END: 0, BENCH: 1, EVOLVE: 2, ATTACH: 3, PLAY: 4, RETREAT: 5, ABILITY: 6, ATTACK: 7, HAND_ABILITY: 8 } as const;
 
 export function trainerCan(s: GameState, p: PlayerId, uid: number): boolean {
   const c = card(s, uid) as TrainerCard;
@@ -438,15 +558,18 @@ export function trainerCan(s: GameState, p: PlayerId, uid: number): boolean {
   if (c.k === 'Supporter' && (s.flags.supporterPlayed || isFirstTurnOf(s, p) && p === s.first)) return false;
   if (c.k === 'Stadium' && (s.flags.stadiumPlayed || (s.stadium && nameOf(s, s.stadium.uid) === c.n))) return false;
   if (c.k === 'Pokémon Tool' && !inPlay(pl).some(m => m.tool === null)) return false;
+  // Genesect's ACE Nullifier (with a Tool attached): the opponent can't play ACE SPEC cards.
+  if (c.ace && inPlay(s.p[opp(p)]).some(m => monName(s, m) === 'Genesect' && m.tool !== null && abilitiesWork(s, m))) return false;
   return impl.can ? impl.can(s, p, uid) : true;
 }
 
-function attackAllowed(s: GameState, p: PlayerId, i: number): boolean {
+export function attackAllowed(s: GameState, p: PlayerId, i: number): boolean {
   const m = s.p[p].active;
   if (!m || s.turn === 1) return false;
   if (m.cond.asleep || m.cond.paralyzed !== undefined) return false;
   if (m.noAttackTurn === s.turn) return false;
   const atk = monCard(s, m).at[i];
+  if (m.lockAttack && m.lockAttack[0] === atk.n && m.lockAttack[1] === s.turn) return false;
   if (!canPayAttack(s, m, atk)) return false;
   return ATTACKS[atk.n]?.canUse?.(s, p) ?? true;
 }
@@ -482,11 +605,19 @@ export function mainOptions(s: GameState): Option[] {
   for (const uid of pl.hand) {
     const c = card(s, uid);
     const k = s.keys[uid];
-    if (c.s === 'P' && c.st === 0 && pl.bench.length < 5) add(`Bench ${c.n}`, [A.BENCH, uid], `b${k}`);
+    if (c.s === 'P' && c.st === 0 && pl.bench.length < benchMax(s, p)) add(`Bench ${c.n}`, [A.BENCH, uid], `b${k}`);
     if (c.s === 'P' && c.st > 0 && !isFirstTurnOf(s, p)) {
       for (const ref of refsOf(pl)) {
         const m = monAt(pl, ref)!;
-        if (monName(s, m) === c.ef && m.playedTurn < s.turn && m.evolvedTurn < s.turn) add(`Evolve ${monLabel(s, pl, ref)} into ${c.n}`, [A.EVOLVE, uid, ref], `e${k}${ref}`);
+        // Forest of Vitality: Grass Pokémon can evolve into Grass Pokémon the turn they were played.
+        const fresh = m.playedTurn < s.turn || (stadiumIs(s, 'Forest of Vitality') && c.ty === 'G' && monCard(s, m).ty === 'G');
+        if (monName(s, m) === c.ef && fresh && m.evolvedTurn < s.turn) add(`Evolve ${monLabel(s, pl, ref)} into ${c.n}`, [A.EVOLVE, uid, ref], `e${k}${ref}`);
+      }
+    }
+    if (c.s === 'P') {
+      for (const ab of c.ab ?? []) {
+        const h = ABILITIES[ab.n]?.fromHand;
+        if (h && !s.flags.used.includes(`${uid}:${ab.n}`) && h.can(s, p, uid)) add(`Use ${ab.n} (${c.n} in your hand)`, [A.HAND_ABILITY, uid], `h${k}${ab.n}`);
       }
     }
     if (c.s === 'E' && !s.flags.energyAttached) {
@@ -515,20 +646,21 @@ defineCont('main', (s, _d, picks) => {
   switch (v[0]) {
     case A.END: endTurn(s); return;
     case A.BENCH: removeFromHand(pl, v[1]); putOnBench(s, p, v[1], true); return;
-    case A.EVOLVE: {
-      const m = monAt(pl, v[2])!;
-      removeFromHand(pl, v[1]);
-      m.stack.push(v[1]);
-      clearEffects(m);
-      m.evolvedTurn = s.turn;
-      log(s, `evolves into ${nameOf(s, v[1])}`);
-      return;
-    }
+    case A.EVOLVE: evolve(s, p, v[2], v[1]); return;
     case A.ATTACH: {
       removeFromHand(pl, v[1]);
       monAt(pl, v[2])!.energy.push(v[1]);
       s.flags.energyAttached = true;
       log(s, `attaches ${nameOf(s, v[1])} to ${monName(s, monAt(pl, v[2])!)}`);
+      ENERGY_ON_ATTACH[nameOf(s, v[1])]?.(s, p, v[2]);
+      return;
+    }
+    case A.HAND_ABILITY: {
+      const c = card(s, v[1]) as PokemonCard;
+      const ab = (c.ab ?? []).find(a => ABILITIES[a.n]?.fromHand)!;
+      s.flags.used.push(`${v[1]}:${ab.n}`);
+      log(s, `uses ${ab.n} from the hand`);
+      ABILITIES[ab.n].fromHand!.use(s, p, v[1]);
       return;
     }
     case A.PLAY: playTrainer(s, p, v[1]); return;
@@ -545,6 +677,18 @@ defineCont('main', (s, _d, picks) => {
     case A.ATTACK: attack(s, p, v[1]); return;
   }
 });
+
+/** Evolves the Pokémon at `ref` with the card `uid` from the hand, and runs its on-evolve Abilities. */
+export function evolve(s: GameState, p: PlayerId, ref: number, uid: number) {
+  const pl = s.p[p];
+  const m = monAt(pl, ref)!;
+  removeFromHand(pl, uid);
+  m.stack.push(uid);
+  clearEffects(m);
+  m.evolvedTurn = s.turn;
+  log(s, `evolves into ${nameOf(s, uid)}`);
+  if (abilitiesWork(s, m)) for (const ab of (card(s, uid) as PokemonCard).ab ?? []) ABILITIES[ab.n]?.onEvolve?.(s, p, ref);
+}
 
 // ---------- Trainers ----------
 
@@ -615,8 +759,34 @@ function attack(s: GameState, p: PlayerId, i: number) {
   log(s, `attacks with ${atk.n}`);
   later(s, 'afterAttack');
   if (m.cond.confused && !flip(s)) { m.dmg += 30; log(s, 'is Confused: tails, the attack fails'); return; }
+  // Festival Lead: with Festival Grounds in play, attack a second time once this attack is done.
+  if (stadiumIs(s, 'Festival Grounds') && (monCard(s, m).ab ?? []).some(a => a.n === 'Festival Lead') && abilitiesWork(s, m)) later(s, 'festival2', [p, top(m)]);
   doAttack(s, p, atk);
 }
+defineCont('festival2', (s, [p, uid]: [PlayerId, number]) => {
+  // Knock Outs from the first attack happen now; if the opponent must promote, the second attack waits for it.
+  knockOuts(s);
+  const o = s.p[opp(p)];
+  if (o.prizes.length === 0 || s.p[p].prizes.length === 0 || (!o.active && !o.bench.length)) return;
+  later(s, 'festival3', [p, uid]);
+  if (!o.active) {
+    ask(s, { player: opp(p), kind: 'promote', prompt: 'Choose your new Active Pokémon', options: o.bench.map((m, i) => ({ label: `${monName(s, m)} (${where(i)})`, v: [i] })), cont: { fn: 'promote', d: opp(p) } });
+  }
+});
+defineCont('festival3', (s, [p, uid]: [PlayerId, number]) => {
+  const m = s.p[p].active;
+  if (!m || top(m) !== uid || !s.p[opp(p)].active || !stadiumIs(s, 'Festival Grounds')) return;
+  const opts = monCard(s, m).at.flatMap((a, i) => (attackAllowed(s, p, i) ? [{ label: `Attack again: ${a.n}`, v: [i] }] : []));
+  if (!opts.length) return;
+  ask(s, { player: p, kind: 'attackAgain', prompt: 'Festival Lead: attack again?', options: [...opts, { label: "Don't attack again", v: [-1] }], cont: { fn: 'festival4', d: p } });
+});
+defineCont('festival4', (s, p: PlayerId, picks) => {
+  const i = picks![0][0];
+  if (i < 0) return;
+  const atk = monCard(s, s.p[p].active!).at[i];
+  log(s, `attacks again with ${atk.n}`);
+  doAttack(s, p, atk);
+});
 
 /** Resolves an attack as `p`'s Active Pokémon's (Night Joker uses another Pokémon's attack this way). */
 export function doAttack(s: GameState, p: PlayerId, atk: Attack) {
@@ -640,6 +810,7 @@ defineCont('afterAttack', s => endTurn(s));
  */
 export function searchDeck(s: GameState, p: PlayerId, prompt: string, ok: (c: Card) => boolean, max: number, cont: Cont, min = 0) {
   const pl = s.p[p];
+  lookAtDeck(s, p);
   const count = new Map<string, number>();
   const options: Option[] = [];
   for (const u of pl.deck) {
@@ -656,7 +827,7 @@ export function searchDeck(s: GameState, p: PlayerId, prompt: string, ok: (c: Ca
 }
 defineCont('searchToHand', (s, p: PlayerId, picks) => {
   const pl = s.p[p];
-  for (const [u] of picks!) { removeFromDeck(pl, u); pl.hand.push(u); }
+  for (const [u] of picks!) { removeFromDeck(pl, u); toHandShown(pl, [u]); }
   shuffle(s, pl.deck);
 });
 
@@ -675,20 +846,50 @@ defineCont('promote', (s, p: PlayerId, picks) => {
 // ---------- What a player may know ----------
 
 export interface MonView { cards: string[]; energy: string[]; tool: string | null; dmg: number; cond: Mon['cond'] }
-export interface PlayerView { active: MonView | null; bench: MonView[]; discard: string[]; handCount: number; deckCount: number; prizeCount: number }
-export interface Observation { turn: number; you: PlayerId; toAct: PlayerId; stadium: string | null; hand: string[]; me: PlayerView; them: PlayerView; choice: Choice | null }
+export interface PlayerView {
+  active: MonView | null; bench: MonView[]; discard: string[]; handCount: number; deckCount: number; prizeCount: number;
+  /** Cards in this player's hand that the other player has seen (revealed by a search, taken back from the discard...). */
+  shown: string[];
+}
+export interface Observation {
+  turn: number; you: PlayerId; toAct: PlayerId; stadium: string | null; hand: string[]; me: PlayerView; them: PlayerView;
+  /** Your own Prize cards, once you have looked through your deck (then they are the cards it doesn't hold); else null. */
+  prizes: string[] | null;
+  /** The cards you put on the bottom of your deck since it was last shuffled, still there (the last is the bottom). */
+  bottom: string[];
+  /** The cards you put on top of your deck since it was last shuffled, still there (the first is the top). */
+  top: string[];
+  choice: Choice | null;
+}
+
+/** The cards of `top` still at the start of `deck` (Ciphermaniac's Codebreaking put them there). */
+export function knownTop(pl: Player): number[] {
+  const out: number[] = [];
+  for (let i = 0; i < pl.top.length && pl.top[i] === pl.deck[i]; i++) out.push(pl.top[i]);
+  return out;
+}
+/** The cards of `bottom` still at the end of `deck`, in order (draws come off the top, so they stay until drawn). */
+export function knownBottom(pl: Player): number[] {
+  const out: number[] = [];
+  for (let i = pl.bottom.length - 1, j = pl.deck.length - 1; i >= 0 && j >= 0 && pl.bottom[i] === pl.deck[j]; i--, j--) out.unshift(pl.bottom[i]);
+  return out;
+}
 
 /**
- * The game as player `p` sees it: their own hand, both boards and discard piles, and only the counts of hidden cards
- * (decks, Prize cards, the opponent's hand). What agents and the network read; the full state is for the simulator.
- * Pending choices are shown only to the player making them (a search lists deck cards the searcher may see).
+ * The game as player `p` sees it: their own hand, both boards and discard piles, the cards in the opponent's hand they
+ * have seen, and only the counts of other hidden cards (decks, Prize cards, the rest of the opponent's hand). What agents
+ * and the network read; the full state is for the simulator. Pending choices are shown only to the player making them
+ * (a search lists deck cards the searcher may see). `determinise` (sampler.ts) re-deals every card this doesn't show.
  */
 export function observe(s: GameState, p: PlayerId): Observation {
   const names = (uids: number[]) => uids.map(u => nameOf(s, u));
   const mv = (m: Mon | null): MonView | null => m && { cards: names(m.stack), energy: names(m.energy), tool: m.tool === null ? null : nameOf(s, m.tool), dmg: m.dmg, cond: { ...m.cond } };
-  const pv = (pl: Player): PlayerView => ({ active: mv(pl.active), bench: pl.bench.map(m => mv(m)!), discard: names(pl.discard), handCount: pl.hand.length, deckCount: pl.deck.length, prizeCount: pl.prizes.length });
+  const pv = (pl: Player): PlayerView => ({ active: mv(pl.active), bench: pl.bench.map(m => mv(m)!), discard: names(pl.discard), handCount: pl.hand.length, deckCount: pl.deck.length, prizeCount: pl.prizes.length, shown: names(pl.shown).sort() });
+  const me = s.p[p];
   return {
     turn: s.turn, you: p, toAct: s.pending?.player ?? s.cur, stadium: s.stadium ? nameOf(s, s.stadium.uid) : null,
-    hand: names(s.p[p].hand), me: pv(s.p[p]), them: pv(s.p[opp(p)]), choice: s.pending?.player === p ? s.pending : null,
+    hand: names(me.hand), me: pv(me), them: pv(s.p[opp(p)]),
+    prizes: me.prizesSeen ? names(me.prizes).sort() : null, bottom: names(knownBottom(me)), top: names(knownTop(me)),
+    choice: s.pending?.player === p ? s.pending : null,
   };
 }
