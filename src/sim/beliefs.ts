@@ -26,12 +26,23 @@ function unit(seed: number): number {
   return ((h ^ (h >>> 16)) >>> 0) / 2 ** 32;
 }
 
+export interface WorldOptions extends GuessOptions {
+  /**
+   * With no usable meta lists, deal from the opponent's real list instead of throwing. Off by default: search would
+   * then know their exact 60, which inflates self-play and evaluation results without anyone noticing.
+   */
+  realListFallback?: boolean;
+}
+
 /**
  * `n` worlds for search, each with the opponent's hidden cards drawn from a list guessed from the meta. With no lists
- * that can be used, it falls back to the opponent's real list (determinise's default), as before.
+ * that can be used (a date before every list) it throws, unless `realListFallback` allows the real list.
  */
-export function metaWorlds(s: GameState, p: PlayerId, n: number, seed: number, meta: MetaModel, o?: GuessOptions): GameState[] {
+export function metaWorlds(s: GameState, p: PlayerId, n: number, seed: number, meta: MetaModel, o: WorldOptions = {}): GameState[] {
   const guesses = s.result === null ? oppGuesses(s, p, meta, o) : [];
+  if (s.result === null && !guesses.length && !o.realListFallback) {
+    throw new Error(`No meta lists usable on ${meta.date}: import lists, or pass realListFallback to deal from the real list`);
+  }
   return Array.from({ length: n }, (_, i) => {
     const g = pickGuess(guesses, unit(seed + i));
     return determinise(s, p, seed + i, g ? { oppList: g.list } : {});

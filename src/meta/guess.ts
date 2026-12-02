@@ -4,6 +4,7 @@
 // draws a list per sampled world, so worlds spread over the decks the opponent could be on rather than betting on one.
 //
 // It reads only cards the user has seen. Hidden cards never enter, so a guess can't leak them.
+import { cardByKey } from '../engine/cards';
 import { canonical, type MetaModel } from './meta';
 
 export interface OppGuess {
@@ -48,9 +49,16 @@ export function guessOppLists(seen: string[], meta: MetaModel, o: GuessOptions =
   return guesses.map(g => ({ ...g, w: g.w / total }));
 }
 
+// Deck-building rules a patch must keep: one ACE SPEC, one Radiant Pokémon, four copies of a name (Basic Energy aside).
+const isAce = (k: string) => { const c = cardByKey(k); return c?.s === 'T' && !!c.ace; };
+const isRadiant = (k: string) => /^Radiant /.test(cardByKey(k)?.n ?? '');
+const nameOf = (k: string) => cardByKey(k)?.n ?? k;
+const isBasicEnergy = (k: string) => { const c = cardByKey(k); return c?.s === 'E' && c.k === 'Basic'; };
+
 /**
- * The list with every seen card in it, in the printing seen. Each copy it lacks replaces the card the meta plays least
- * (the list's most fringe tech), never one of the seen cards.
+ * The list with every seen card in it, in the printing seen. Each copy it lacks replaces a card the list can't keep
+ * beside it (its own ACE SPEC for a seen ACE SPEC, its Radiant for a seen Radiant, a fifth copy of the name), else the
+ * card the meta plays least (the list's most fringe tech). A seen card is never cut.
  */
 export function patch(list: string[], seen: string[], meta: MetaModel): string[] {
   const out = [...list];
@@ -67,19 +75,29 @@ export function patch(list: string[], seen: string[], meta: MetaModel): string[]
     const u = used.get(c) ?? 0;
     if (keys && u < keys.length) { out[i] = keys[u]; used.set(c, u + 1); kept.add(i); }
   }
+  /** The least-played slot that `ok` allows, never a seen card's. */
+  const cheapest = (ok: (k: string, i: number) => boolean) => {
+    const counts = tally(out);
+    let cut = -1; let worst = Infinity;
+    out.forEach((k, i) => {
+      if (kept.has(i) || !ok(k, i)) return;
+      if ((counts.get(canonical(k)) ?? 0) <= (need.get(canonical(k)) ?? 0)) return;
+      const share = meta.card(k).share;
+      if (share < worst) { worst = share; cut = i; }
+    });
+    return cut;
+  };
   for (const [c, keys] of byCard) {
     for (let u = used.get(c) ?? 0; u < keys.length; u++) {
-      const counts = tally(out);
-      // Cut the least-played card of which the list holds more than the seen cards need.
-      let cut = -1; let worst = Infinity;
-      out.forEach((k, i) => {
-        const kc = canonical(k);
-        if (kept.has(i) || (counts.get(kc) ?? 0) <= (need.get(kc) ?? 0)) return;
-        const share = meta.card(k).share;
-        if (share < worst) { worst = share; cut = i; }
-      });
+      const k = keys[u];
+      const name = nameOf(k);
+      let cut = -1;
+      if (isAce(k)) cut = cheapest(isAce);
+      if (cut < 0 && isRadiant(k)) cut = cheapest(isRadiant);
+      if (cut < 0 && !isBasicEnergy(k) && out.filter(x => nameOf(x) === name).length >= 4) cut = cheapest(x => nameOf(x) === name);
+      if (cut < 0) cut = cheapest(() => true);
       if (cut < 0) throw new Error('Seen cards fill more than the list');
-      out[cut] = keys[u];
+      out[cut] = k;
       kept.add(cut);
     }
   }

@@ -4,6 +4,7 @@ import { DECKS, DRAGAPULT, ZOROARK } from '../../sim/decks';
 import { illegalCards, isLegal, legalSince, markOf, printingLegalFrom, rotatingOut, rotationOn } from '../legality';
 import { buildMeta, canonical, type MetaList } from '../meta';
 import { guessOppLists, patch, pickGuess } from '../guess';
+import { SIM_META_LISTS } from '../../sim/beliefs';
 
 const NEST_BALL = 'sv01-181';     // G mark only: rotated out in 2026
 const ULTRA_BALL = 'sv01-196';    // G, but reprinted with I (me01-131)
@@ -162,5 +163,22 @@ describe('opponent deck guessing', () => {
     // The patch cuts the list's least-played card, not one the seen cards need.
     const p = patch(DRAGAPULT, [HERACROSS], meta);
     expect(p.filter(k => canonical(k) === canonical(ULTRA_BALL))).toHaveLength(3);
+  });
+
+  it('keeps deck-building rules when patching: one ACE SPEC, four of a name', () => {
+    const sim = buildMeta(SIM_META_LISTS, { date: '2026-12-01' });
+    const ace = (k: string) => { const c = cardByKey(k); return c?.s === 'T' && !!c.ace; };
+    const secretBox = 'sv06-163';
+    const guesses = guessOppLists([secretBox], sim);
+    expect(guesses.length).toBe(SIM_META_LISTS.length);
+    for (const g of guesses) {
+      expect(g.list).toContain(secretBox);
+      expect(g.list.filter(ace)).toEqual([secretBox]);
+    }
+    // Two different Pikachu share the four-copy limit: a seen one replaces a copy of the list's, not a tech.
+    const pikas = [...Array(4).fill('me02.5-55'), ...Array(56).fill(DARK)];
+    const p = patch(pikas, ['sv05-51'], sim);
+    expect(p.filter(k => cardByKey(k)?.n === 'Pikachu')).toHaveLength(4);
+    expect(p).toContain('sv05-51');
   });
 });

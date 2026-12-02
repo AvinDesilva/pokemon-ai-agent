@@ -74,11 +74,12 @@ describe('meta-guessed worlds', () => {
     expect([0, 0.5, 1]).toContain(d.result);
   });
 
-  it('falls back to their real list with no usable lists', () => {
+  it('refuses to deal without usable lists, unless told to use their real list', () => {
     const s = at(2, 3);
     const p = s.pending!.player;
     const q = (1 - p) as PlayerId;
-    const [d] = metaWorlds(s, p, 1, 1, simMeta('2026-03-01'));
+    expect(() => metaWorlds(s, p, 1, 1, simMeta('2026-03-01'))).toThrow(/No meta lists usable/);
+    const [d] = metaWorlds(s, p, 1, 1, simMeta('2026-03-01'), { realListFallback: true });
     expect(hiddenKeys(d, q).sort()).toEqual(hiddenKeys(s, q).sort());
   });
 });

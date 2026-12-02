@@ -64,11 +64,13 @@ with an honest belief about the opponent's deck is the main lever; the belief is
 
 - Each meta list is a candidate, weighted by its meta weight × `0.05^(seen copies it lacks)`, so a list that explains
   every card seen wins, and an off-meta tech only discounts a list rather than ruling it out.
-- Each candidate is **patched** to hold every seen card in the exact printing seen (the sampler requires this), cutting
-  the list's least-played card for each one added.
+- Each candidate is **patched** to hold every seen card in the exact printing seen (the sampler requires this). Each
+  card added replaces one the list can't keep beside it (its own ACE SPEC, its Radiant, a fifth copy of the name), else
+  the list's least-played card.
 - `metaWorlds(state, player, n, seed, meta)` draws a list per sampled world by weight and re-deals the opponent's hidden
   cards from it (`determinise`'s `oppList`, PR #39). Search therefore averages over the decks the opponent could be on.
-  With no usable lists it falls back to the real list, as before.
+  With no usable lists it throws, unless `realListFallback` lets it deal from the real list (which would let search
+  know the opponent's exact 60 and inflate evaluation results).
 - Guesses read only cards the player has seen; a test rewrites every hidden card and checks the guesses don't change.
 - `SIM_META_LISTS` turns the simulator's seven decks (Avin's lists, 2026-11-30/12-01) into meta lists until real
   tournament lists are imported.
@@ -91,7 +93,10 @@ with an honest belief about the opponent's deck is the main lever; the belief is
 3. **Replace `DECKS` in `src/engine/decks.ts`** with counts from the meta model (deck type from shown Pokémon, card
    counts as weighted averages), so the reviewer's gust and Energy odds stop needing a hand edit per rotation.
 4. **Use the game's date** in the reviewer: library games have one; pass it into the meta model and the legality filter.
-5. **Belief weighting by play** (engine-policy thread): weigh worlds by how the opponent played (they'd have used Boss's
+5. **Remember seen cards**: guesses read what is public now, so a card seen and then shuffled back is forgotten. A
+   per-player "most seen at once" tally in the simulator state would keep it (as evidence only, not what the sampler
+   checks, since those cards are hidden again).
+6. **Belief weighting by play** (engine-policy thread): weigh worlds by how the opponent played (they'd have used Boss's
    Orders if they held it).
-6. **Learned value features** (solver): encode cards by text features (HP, Prizes, attack cost and damage, rule box,
+7. **Learned value features** (solver): encode cards by text features (HP, Prizes, attack cost and damage, rule box,
    Ability kinds), never by id; hold out the newest set in evaluation to check generalisation.
