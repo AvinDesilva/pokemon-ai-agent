@@ -68,3 +68,49 @@ it('reads a TCG Live log with the TCG Live reader only', () => {
   // ...but a single damage counter is TCG Live wording too (Froslass's Freezing Shroud, Munkidori).
   expect(p.events.find(e => e.raw === "Player put a damage counter on Opponent's Munkidori.")).toMatchObject({ kind: 'damageCounters', count: 1, targetOwner: 'Opponent', target: 'Munkidori' });
 });
+
+// Replay rules the fullbench boards showed were missing (they apply to TCG Live logs too).
+const board = `Setup
+Opponent won the coin toss.
+Opponent decided to go first.
+Player drew 7 cards for the opening hand.
+Opponent drew 7 cards for the opening hand.
+Player played Dreepy to the Active Spot.
+Player played Dunsparce to the Bench.
+Player played Dreepy to the Bench.
+Opponent played Dreepy to the Active Spot.
+Opponent played Dreepy to the Bench.
+
+Opponent's Turn
+Opponent drew a card.
+Opponent evolved Dreepy to Drakloak on the Bench.
+Opponent evolved Dreepy to Drakloak in the Active Spot.
+
+Player's Turn
+Player drew a card.
+Player evolved Dreepy to Drakloak on the Bench.
+Player evolved Dunsparce to Dudunsparce on the Bench.
+Player's Dudunsparce used Run Away Draw.
+- Player drew 3 cards.
+- Player shuffled 2 cards into their deck.
+   • Dudunsparce, Dunsparce
+Player ended their turn.
+
+Opponent's Turn
+Opponent drew a card.
+Opponent evolved Drakloak to Dragapult ex in the Active Spot.
+Opponent's Dragapult ex used Phantom Dive on Player's Dreepy for 200 damage.
+- Opponent put 6 damage counters on Opponent's Drakloak.
+`;
+
+it("puts Phantom Dive's counters on the other player's Pokemon, and takes Dudunsparce off after Run Away Draw", () => {
+  const a = analyze(board, '') as Analysis;
+  if ('error' in a) throw new Error(a.error);
+  const last = a.snaps[a.snaps.length - 1];
+  // The line names the attacker's side, and both players have a Benched Drakloak, but Phantom Dive only hits the
+  // opponent's Bench.
+  expect(last.sides.Opponent.bench.find(m => m.name === 'Drakloak')?.damage).toBe(0);
+  expect(last.sides.Player.bench.find(m => m.name === 'Drakloak')?.damage).toBe(60);
+  // Run Away Draw's shuffle line lists Dudunsparce and the Dunsparce under it: it left the Bench.
+  expect(last.sides.Player.bench.map(m => m.name)).toEqual(['Drakloak']);
+});
