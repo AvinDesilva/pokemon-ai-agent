@@ -142,6 +142,8 @@ export function evolutionCost(name: string): number {
 export function lookup(name: string, ids: CardIds = scope): Card | undefined {
   const key = nameKey(name);
   const id = ids[key];
+  // A printing picked from the moves the log shows it using (printingFor): "#" and the data's own key.
+  if (id?.startsWith('#')) { const i = DB.ids[id.slice(1)]; if (i !== undefined) return DB.cards[i]; }
   const exact = id ? byId(id, name) : undefined;
   if (exact) return exact;
   const numbered = id ? byNumber(id, name) : undefined;
@@ -151,6 +153,29 @@ export function lookup(name: string, ids: CardIds = scope): Card | undefined {
   const m = key.match(/^(?:basic )?(\w+) energy$/);
   if (m && ENERGY_NAMES[m[1]]) return { n: name, s: 'E', k: 'Basic' };
   return undefined;
+}
+
+const printings = new Map<string, string[]>();
+for (const [k, i] of Object.entries(DB.ids)) {
+  const c = DB.cards[i];
+  if (c?.s !== 'P') continue;
+  const n = nameKey(c.n);
+  printings.set(n, [...(printings.get(n) ?? []), k]);
+}
+
+/**
+ * For a log with no card ids (fullbench.gg replays): the printing of a Pokemon that has every move (attack or Ability)
+ * the log shows it using, when the name alone would pick a different one (two Slowking: Seek Inspiration's or Wash the
+ * Slate Clean's). Returns an id for CardIds ("#" and the data's key), or undefined to keep the default printing.
+ */
+export function printingFor(name: string, moves: string[]): string | undefined {
+  const keys = printings.get(nameKey(name));
+  if (!keys || keys.length < 2 || !moves.length) return undefined;
+  const has = (c: PokemonCard) => moves.every(m => c.at.some(a => a.n === m) || !!c.ab?.some(a => a.n === m));
+  const def = byName.get(nameKey(name));
+  if (def?.s === 'P' && has(def)) return undefined;
+  const k = keys.find(x => has(DB.cards[DB.ids[x]] as PokemonCard));
+  return k ? `#${k}` : undefined;
 }
 
 export const pokemon = (name: string, ids?: CardIds): PokemonCard | undefined => {

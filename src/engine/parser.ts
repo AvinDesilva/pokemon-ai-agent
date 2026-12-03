@@ -75,6 +75,8 @@ const RULES: Rule[] = [
   { re: /^Opponent took all of their Prize cards\. (.+?) wins\.?$/i, make: m => ({ kind: 'win', player: m[1] }) },
   { re: /^.*\. (.+?) wins\.?$/i, make: m => ({ kind: 'win', player: m[1] }) },
   { re: /^(.+?) chose (heads|tails) for the opening coin flip\.?$/i, make: m => ({ kind: 'coin', player: m[1] }) },
+  // The attack Seek Inspiration copied from the card it discarded: "Opp chose Destined Fight" (seen on fullbench.gg).
+  { re: /^(.+?) chose (?!heads|tails)(.+?)\.?$/i, make: m => ({ kind: 'info', player: m[1], attack: m[2] }) },
   { re: /^(.+?) won the coin toss\.?$/i, make: m => ({ kind: 'coin', player: m[1] }) },
   { re: /^(.+?) decided to go (first|second)\.?$/i, make: m => ({ kind: 'first', player: m[1], card: m[2] }) },
   { re: /^(.+?) drew (\d+) cards? for the opening hand\.?$/i, make: m => ({ kind: 'openingHand', player: m[1], count: +m[2] }) },

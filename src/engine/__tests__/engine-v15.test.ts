@@ -3,6 +3,7 @@
 import { it, expect, describe } from 'vitest';
 import { __test } from '../policy';
 import { spreadCounters } from '../effects';
+import { printingFor, withCardIds } from '../cards';
 import type { Knowledge } from '../knowledge';
 import type { Mon, Side, Snapshot } from '../game';
 
@@ -119,5 +120,36 @@ describe('log lines', () => {
     const p = parseLog("Me's Turn\nMe's Dragapult ex used Phantom Dive on Opp's Mew ex for 200 damage.\n- Me put a damage counter on Me's Latias ex.\n");
     const e = p.events.find(x => x.kind === 'damageCounters');
     expect(e).toMatchObject({ count: 1, target: 'Latias ex' });
+  });
+});
+
+describe("the opponent's cards next turn", () => {
+  const o = (left: Record<string, number>, handKnown: string[] = []) => ({
+    deck: { key: 'test', name: 'Test', main: [], combos: [], cards: left } as never, left, unknown: 20, handKnown, handUnknown: 4, shownGusts: 0, shownEnergy: 0,
+  });
+
+  it('Seek Inspiration: Slowking attacks with what the top card may be, Destined Fight included', () => {
+    const me = side('me', mon('Dragapult ex', [R, P]));
+    const opp = side('opp', mon('Slowking', [P, 'Basic Water Energy']));
+    // Two cards are named Slowking: the log's moves pick Seek Inspiration's (fullbench.gg logs carry no ids).
+    const ids = { slowking: printingFor('Slowking', ['Seek Inspiration'])!, annihilape: printingFor('Annihilape', ['Destined Fight'])! };
+    expect(ids.slowking).toMatch(/^#/);
+    const none = withCardIds(ids, () => __test.bestReply(me, opp, { ...ctx, opp: o({}) } as never));
+    const two = withCardIds(ids, () => __test.bestReply(me, opp, { ...ctx, opp: o({ Annihilape: 2 }) } as never));
+    expect(none.q).toBe(0);
+    expect(two.q).toBeCloseTo(2 / 20, 5); // the top card is one of 2 Annihilape among 20 unknown cards
+    expect(two.target?.name).toBe('Dragapult ex');
+  });
+
+  it('reads the top-deck odds from the copies left, Pokemon without a Rule Box only', () => {
+    const top = __test.oppTopDeck({ ...ctx, opp: o({ Annihilape: 2, 'Dragapult ex': 2, "Boss's Orders": 2 }) } as never);
+    expect(top).toEqual([{ name: 'Annihilape', p: 0.1 }]);
+  });
+
+  it('hand disruption: Unfair Stamp only after a Knock Out; a Judge in hand is certain', () => {
+    expect(__test.oppDisruption(o({ 'Unfair Stamp': 1 }), 4, false).p).toBe(0);
+    expect(__test.oppDisruption(o({ 'Unfair Stamp': 1 }), 4, true).p).toBeGreaterThan(0);
+    const judge = __test.oppDisruption(o({}, ['Judge']), 4, false);
+    expect(judge).toEqual({ p: 1, draws: 4 });
   });
 });

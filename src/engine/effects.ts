@@ -181,6 +181,16 @@ export function boostedTypes(board: Mon[], stadium: Stadium): TypeLetter[] {
 }
 
 /**
+ * "Discard the top card of your deck, and if that card is a Pokémon that doesn't have a Rule Box, choose 1 of its attacks
+ * and use it as this attack" (Slowking's Seek Inspiration): the attack is a draw from the deck.
+ */
+export const copiesTopDeckAttack = (text: string | undefined) =>
+  /discard the top card of your deck, and if that card is a Pok[eé]mon that doesn't have a Rule Box, choose 1 of its attacks and use it as this attack/i.test(text ?? '');
+
+/** "Both Active Pokémon are Knocked Out." (Annihilape's Destined Fight.) */
+export const knocksOutBoth = (text: string | undefined) => /^Both Active Pok[eé]mon are Knocked Out\.?$/i.test((text ?? '').trim());
+
+/**
  * "Put N damage counters on your opponent's (Benched) Pokemon in any way you like" as part of a damaging attack
  * (Phantom Dive: 6 on the Bench; Hollow Hands, Hex Hurl). Counters aren't damage: no Weakness, Resistance or boosts.
  */

@@ -85,7 +85,12 @@
  *    user's Adrena-Brain can move next turn (Munkidori that already has its Darkness Energy), on the attack's target or
  *    alone. The follow-up's Knock Out on their Active counts only if it stays there: with no attack worth making they may
  *    retreat (the Energy, one more attachment, or no Retreat Cost) or play a switching card, and then only a gust reaches
- *    it (not after a Knock Out this turn: the Pokemon they promote is already their pick). Its damage no longer counts twice (pressure now and the follow-up's Knock Out). The replay reads "put a damage
+ *    it (not after a Knock Out this turn: the Pokemon they promote is already their pick).
+ *    Seek Inspiration (Slowking) is an attack drawn from the deck: each Pokemon without a Rule Box among their unknown
+ *    cards, by its copies left, lends its strongest attack (Destined Fight Knocks Out the defender), and the opponent's
+ *    reply and threat weigh each outcome by its odds; the review rates a turn that used it when the log names the copy.
+ *    Their hand disruption next turn (Judge; Unfair Stamp only after the line's Knock Out) can take away a gust the user
+ *    holds: the follow-up's gust odds mix keeping it with redrawing one. Its damage no longer counts twice (pressure now and the follow-up's Knock Out). The replay reads "put a damage
  *    counter" (one counter).
  */
 export const ENGINE_VERSION = 15;
@@ -94,7 +99,7 @@ import { type Snapshot, type Side, type Mon, attachSource, attackText, inferHidd
 import { type DeckEntry, deckSearchEvents } from './prizes';
 import { trainer, pokemon, energyType, canPay, evolutionCost, type TypeLetter } from './cards';
 import {
-  type Knowledge, type AttackCtx, prizeValue, koChance, bestAttack, attackCost, hpEstimate, maxHp,
+  type Knowledge, type AttackCtx, prizeValue, koChance, koOf, hasRuleBox, bestAttack, attackCost, hpEstimate, maxHp,
   isBasicPokemon, evolvesFrom, basicOf, retreatFor, locked, knowledgeBefore, type PlannedAttack,
 } from './knowledge';
 import { isGust, gustBasicOnly, isSupporter, comebacksTurnedOn, type Comeback, type PrizeState } from './format';
@@ -105,7 +110,7 @@ import {
   type Stadium, type Disruption, type DamageBoost, abilitiesOn, accelAbility, deckAttach, expectedDeckAttach, moveEnergy, freeRetreat, boostedTypes,
   counterMove, exactCounterKO, abilitySwitch, healItem, handDisruption, attackDiscardsFromHand, energyUnits,
   isRetreatTool, toolHelps, turnBoost, boostDamage, energySearchSupporter, returnsToHand, attacksTwice,
-  accelFits, onEvolveAttach, attackLock, attackShield, snipeAttack, tutor, spreadCounters,
+  accelFits, onEvolveAttach, attackLock, attackShield, snipeAttack, tutor, spreadCounters, copiesTopDeckAttack,
 } from './effects';
 
 export type Label = 'Best' | 'Good' | 'Inaccuracy' | 'Mistake' | 'Unrated';
@@ -249,6 +254,49 @@ function atkCtx(att: SimSide, def: SimSide, t: Mon, attBoost: TypeLetter[], defB
   };
 }
 
+/**
+ * Odds the opponent plays a hand-disruption Supporter on the user next turn (Judge, Unfair Stamp, Xerosic's
+ * Machinations...), and the hand the user is left with if they do: each disruption card they hold (known) or may draw
+ * (their copies left among the unknown cards; without a deck type, none but those they hold), allowed by its condition
+ * (Unfair Stamp needs a Knock Out this turn; a Prize limit counts the user's Prize cards left). `draws`: the user's new
+ * hand, weighted by each card's odds. Only one of them is played (one Supporter a turn).
+ */
+export function oppDisruption(o: OppCards | undefined, userPrizes: number, koThisTurn: boolean): { p: number; draws: number } {
+  if (!o) return { p: 0, draws: 0 };
+  const names = new Set([...o.handKnown, ...(o.deck ? Object.keys(o.left) : [])]);
+  let none = 1; let w = 0; let drawsW = 0;
+  for (const card of names) {
+    const d = handDisruption(card);
+    if (!d || (d.needKoLastTurn && !koThisTurn) || (d.maxOppPrizes !== undefined && userPrizes > d.maxOppPrizes)) continue;
+    const p = o.handKnown.includes(card) ? 1 : pAny(o.unknown, o.left[card] ?? 0, o.handUnknown + 1);
+    if (p <= 0) continue;
+    none *= 1 - p; w += p;
+    drawsW += p * (d.to === 'prizes' ? userPrizes : d.to);
+  }
+  return { p: 1 - none, draws: w > 0 ? drawsW / w : 0 };
+}
+
+const topDeckCache = new WeakMap<OppCards, { name: string; p: number }[]>();
+
+/**
+ * What the top card of the opponent's deck may be, for an attack that uses it (Seek Inspiration): each Pokemon without a
+ * Rule Box among their unknown cards, by its copies left (deck type) or, without one, one copy of each such Pokemon they
+ * have shown, over all the cards the log hasn't named.
+ */
+function oppTopDeck(c: EvalCtx): { name: string; p: number }[] | undefined {
+  const o = c.opp;
+  if (!o) return undefined;
+  const hit = topDeckCache.get(o);
+  if (hit) return hit;
+  const n = Math.max(1, o.unknown);
+  const counts: [string, number][] = o.deck
+    ? Object.entries(o.left)
+    : Object.keys(c.oppSeen).map(name => [name, 1] as [string, number]);
+  const out = counts.filter(([name, v]) => v > 0 && !!pokemon(name) && !hasRuleBox(name)).map(([name, v]) => ({ name, p: Math.min(1, v / n) }));
+  topDeckCache.set(o, out);
+  return out;
+}
+
 /** Pokemon Checkup after the turn: Poison puts 1 damage counter, Burn 2, on the Active. */
 function checkup(s: SimSide) {
   if (!s.active) return;
@@ -362,10 +410,10 @@ function lossFrom(opp: SimSide, me: SimSide, c: EvalCtx, when: 'now' | 'next' = 
     for (const t of mons(me)) {
       // A shield set on this turn holds during their next one.
       if (when === 'next' && shielded(t, c.seq === undefined ? undefined : c.seq + 1)) continue;
-      const ctx = { ...atkCtx(opp, me, t, oppBoost, myBoost), twice: attacksTwice(a0.name, c.stadium), when };
+      const ctx = { ...atkCtx(opp, me, t, oppBoost, myBoost), twice: attacksTwice(a0.name, c.stadium), when, topDeck: oppTopDeck(c) };
       for (const [m, pe] of [[a0, 1], [powered, pe1], ...(pw.alone ? [[pw.alone.mon, pw.alone.p]] : [])] as [Mon, number][]) {
         for (const o of attackOptions(c.k, m, ctx, me.active?.uid === t.uid, c.pGust)) {
-          const l = act * pe * o.reach * koChance(c.k, t, o.atk.damage) * prizeValue(t.name);
+          const l = act * pe * o.reach * koOf(c.k, t, o.atk) * prizeValue(t.name);
           if (l > best.loss) best = { loss: l, by: a0.name, dmg: o.atk.damage, victim: t.name };
         }
       }
@@ -493,11 +541,11 @@ function bestReply(me: SimSide, opp: SimSide, c: EvalCtx): Reply {
     const pe1 = pw.p ?? c.pAttach;
     for (const t of mons(me)) {
       if (shielded(t, c.seq === undefined ? undefined : c.seq + 1)) continue;
-      const ctx = { ...atkCtx(opp, me, t, oppBoost, myBoost), twice: attacksTwice(a0.name, c.stadium), when: 'next' as const };
+      const ctx = { ...atkCtx(opp, me, t, oppBoost, myBoost), twice: attacksTwice(a0.name, c.stadium), when: 'next' as const, topDeck: oppTopDeck(c) };
       const onActive = me.active?.uid === t.uid;
       // The reply is one attack on one target, so it gusts at most once: well within the format's limits (format.ts).
       for (const [m, pe] of [[a0, 1], [powered, pe1], ...(pw.alone ? [[pw.alone.mon, pw.alone.p]] : [])] as [Mon, number][]) for (const { atk, reach } of attackOptions(c.k, m, ctx, onActive, c.pGust)) {
-        const q = act * pe * reach * koChance(c.k, t, atk.damage);
+        const q = act * pe * reach * koOf(c.k, t, atk);
         const pv = prizeValue(t.name);
         const wins = pv >= opp.prizesLeft;
         const score = q * (wins ? W.win / W.prizes : pv);
@@ -578,7 +626,7 @@ function bestFollowUp(me: SimSide, opp: SimSide, c: EvalCtx, gustNext: number, e
         const stay = onActive && opp.active?.uid === t.uid ? 1 - escape + escape * gustNext : 1;
         for (const { atk, reach } of attackOptions(c.k, pm, ctx, onActive, gustNext)) {
           const dmg = atk.ko === 'exact' ? atk.damage : atk.damage + moved;
-          const koP = koChance(c.k, t, dmg);
+          const koP = atk.mix ? koOf(c.k, t, atk) : koChance(c.k, t, dmg);
           const w = wm * reach * (atk.snipe ? 1 : stay);
           const pv = Math.min(prizeValue(t.name), me.prizesLeft);
           opts.push({ m, pm, t, koP, w, dmg, quick: w * koP * (pv >= me.prizesLeft ? W.win / W.prizes : pv) });
@@ -897,7 +945,7 @@ function strike(k: Knowledge, me: SimSide, op: SimSide, stadium: Stadium, turn: 
     // Chaos Crawler and the like: the attack does nothing to it this turn (a Knock Out by effect still works, unless the
     // shield stops effects too).
     if (shielded(t, seq, atk.ko === 'exact')) return null;
-    const koP = atk.ko === 'exact' ? 1 : koChance(k, t, atk.damage);
+    const koP = koOf(k, t, atk);
     return { atk, tgt: t, onBench, koP, value: koP * Math.min(prizeValue(t.name), left) };
   };
   let best = aim(op.active, false);
@@ -1000,7 +1048,7 @@ function oppPromote(k: Knowledge, me: SimSide, op: SimSide, stadium: Stadium, tu
   const score = (t: Mon) => {
     const ctx = atkCtx(me, op, t, boostedTypes(mons(me), stadium), boostedTypes(mons(op), stadium));
     const atk = bestAttack(k, me.active!, { ...ctx, defender: t, turn });
-    const ko = atk ? (atk.ko === 'exact' ? 1 : koChance(k, t, atk.damage)) : 0;
+    const ko = atk ? koOf(k, t, atk) : 0;
     return ko * prizeValue(t.name) * 1000 - (maxHp(k, t) - t.damage);
   };
   const i = op.bench.reduce((bi, t, j) => (score(t) < score(op.bench[bi]) ? j : bi), 0);
@@ -1404,7 +1452,7 @@ function unmodeled(e: LogEvent, evs: LogEvent[]): string | null {
     if (e.attack && deckAttach(e.card, e.attack)?.isAttack) return null;
     if (e.attack && onEvolveAttach(e.card)?.name === e.attack) return null;
     const attackText = pokemon(e.card)?.at.find(a => a.n === e.attack)?.t;
-    if (counterMove(e.card)?.ability === e.attack || abilitySwitch(e.card)?.ability === e.attack || exactCounterKO(attackText)) {
+    if (counterMove(e.card)?.ability === e.attack || abilitySwitch(e.card)?.ability === e.attack || exactCounterKO(attackText) || copiesTopDeckAttack(attackText)) {
       return unread() ? `Engine can't simulate ${e.card}'s ${e.attack}: the log lines after it weren't recognised.` : null;
     }
     const isAttack = pokemon(e.card)?.at.some(a => a.n === e.attack);
@@ -1823,7 +1871,17 @@ export function reviewGame(parsed: ParsedLog, snaps: Snapshot[], k0: Knowledge, 
     const unnamedHand = Math.max(0, meEnd.handUnknown - inferredEnd.length);
     const unknownEnd = meEnd.deck + meEnd.prizesLeft - prizedEnd.length + unnamedHand;
     const pDrawGust = ownGustOdds(gustsLeft, unknownEnd, unnamedHand + 1);
-    const gustNext = (cards: string[]) => (cards.some(isGust) ? 1 : pDrawGust);
+    const gustKept = (cards: string[]) => (cards.some(isGust) ? 1 : pDrawGust);
+    // Their hand disruption next turn (Judge, Unfair Stamp after a Knock Out): the user's hand goes back into the deck
+    // and they draw `draws` cards plus the turn's draw, so a gust they held is only as likely as drawing one again.
+    const disrupted = (g: number, kept: string[], o: OppCards | undefined, prizesLeft: number, ko: boolean) => {
+      const dis = oppDisruption(o, prizesLeft, ko);
+      if (dis.p <= 0) return g;
+      const after = ownGustOdds(gustsLeft + kept.filter(isGust).length, unknownEnd + kept.length, Math.round(dis.draws) + 1);
+      return (1 - dis.p) * g + dis.p * after;
+    };
+    const gustNext = (cards: string[], board?: SimBoard, o?: OppCards) =>
+      disrupted(gustKept(cards), cards, o, board?.me.prizesLeft ?? meEnd.prizesLeft, (board?.prizesTaken ?? prizesTaken) > 0);
     /** After a line's own hand shuffle (Judge, Unfair Stamp): the hand it kept goes back into the deck, and the user
      *  draws the card's count now plus one next turn. */
     const gustAfterShuffle = (d: Disruption, kept: string[]) => {
@@ -1833,7 +1891,7 @@ export function reviewGame(parsed: ParsedLog, snaps: Snapshot[], k0: Knowledge, 
     const actualBoard: SimBoard = { me: cloneSide(end.sides[user]), opp: cloneSide(end.sides[opp]), prizesTaken };
     checkup(actualBoard.me); checkup(actualBoard.opp);
     const actualDis = used.map(handDisruption).filter((d): d is Disruption => !!d);
-    const actualGust = gustNext([...end.sides[user].handKnown, ...inferredEnd]);
+    const actualGust = gustNext([...end.sides[user].handKnown, ...inferredEnd], actualBoard, ctxFor(actualDis, actualClaw, actualTake).opp);
     const userTookNamed = actualTake !== undefined && oppStart.handKnown.includes(actualTake);
     // A Claw of Darkness whose discard the log doesn't name: the user saw the hand, so their line gets the best discard it
     // could have been.
@@ -1861,7 +1919,7 @@ export function reviewGame(parsed: ParsedLog, snaps: Snapshot[], k0: Knowledge, 
       for (const d of [null, ...disruptors.filter(canPlay)]) {
         const ds = d ? [d] : [];
         const kept = d ? without(left, [d.card]) : left;
-        const g = d?.selfShuffle ? gustAfterShuffle(d, kept) : gustNext(kept);
+        const g = d?.selfShuffle ? gustAfterShuffle(d, kept) : gustNext(kept, c.board, ctxFor(ds, false).opp);
         // A hand-discarding attack: the discard that weakens their reply most (each card they were known to hold).
         const { take, cx, e } = bestTake(c.claw ? clawTakes(oppStart, ds, userTookNamed) : [undefined], t => ctxFor(ds, !!c.claw, t), x => evalDeep(c.board, x, g));
         // The disruption step's gust odds are its own: what a Claw of Darkness takes afterwards isn't the disruption's doing.
@@ -2004,6 +2062,6 @@ export function reviewGame(parsed: ParsedLog, snaps: Snapshot[], k0: Knowledge, 
 
 /** Internals exposed for scenario tests. */
 export const __test = {
-  generate, evalDeep, evalBoard, spreadVariants, escapeOdds, switchOdds, gustOdds, energyOdds, oppCtx, counterVariants, checkup, bestReply, missedKoFloor, onlyAttacker,
+  generate, evalDeep, evalBoard, spreadVariants, escapeOdds, switchOdds, oppDisruption, oppTopDeck, bestFollowUp, gustOdds, energyOdds, oppCtx, counterVariants, checkup, bestReply, missedKoFloor, onlyAttacker,
   knownPrizes, neededBy, copiesLeft, prizesAfter, withAttach, lossFrom, clawTakes, bestTake, publicView,
 };

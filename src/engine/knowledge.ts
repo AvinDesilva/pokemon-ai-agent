@@ -3,7 +3,7 @@
 import type { ParsedLog } from './parser';
 import type { Snapshot, Mon } from './game';
 import { pokemon, canPay, energyType, type CardIds, type PokemonCard, type Attack, type TypeLetter } from './cards';
-import { energyUnits, exactCounterKO, hpBonus, retreatTools, attachedBoosts, boostDamage, snipeAttack, type DamageBoost, type Snipe } from './effects';
+import { energyUnits, exactCounterKO, hpBonus, retreatTools, attachedBoosts, boostDamage, snipeAttack, copiesTopDeckAttack, knocksOutBoth, type DamageBoost, type Snipe } from './effects';
 
 export interface AttackInfo { name: string; damages: number[]; energyAtUse: number[] }
 
@@ -111,6 +111,8 @@ export interface AttackCtx {
   turn?: DamageBoost[]; twice?: boolean; benched?: boolean; snipeOnly?: boolean; when?: 'now' | 'next';
   /** The attacker's side's Benched Pokemon, whose attacks an Ability may lend it (Mew ex's Memory Helix). */
   lenders?: Mon[];
+  /** What the top card of the attacker's deck may be: each Pokemon without a Rule Box, with its odds (Seek Inspiration). */
+  topDeck?: { name: string; p: number }[];
 }
 
 /** "This Pokémon can use the attacks of any of your Benched Pokémon" (Mew ex's Memory Helix). */
@@ -184,8 +186,48 @@ function dbDamage(card: PokemonCard, a: Attack, me: Mon, ctx: AttackCtx): number
   return dmg;
 }
 
-/** ko: 'exact' when the attack Knocks Out by its effect (exactly N damage counters) rather than by damage. */
-export interface PlannedAttack { name: string; damage: number; cost: number; fromDb: boolean; ko?: 'exact'; text?: string; snipe?: boolean }
+/**
+ * ko: 'exact' when the attack Knocks Out by its effect (exactly N damage counters) rather than by damage. mix: an attack
+ * drawn from the deck (Seek Inspiration): each outcome's odds and damage (KO_DAMAGE for a Knock Out by effect; `both`
+ * when it Knocks Out the attacker too, Destined Fight); damage is then the expected damage.
+ */
+export interface PlannedAttack {
+  name: string; damage: number; cost: number; fromDb: boolean; ko?: 'exact'; text?: string; snipe?: boolean;
+  mix?: { p: number; damage: number; by: string; attack: string; both?: boolean }[];
+}
+
+/** Chance `atk` Knocks Out `t`: by the odds of each outcome for an attack drawn from the deck. */
+export function koOf(k: Knowledge, t: Mon, atk: PlannedAttack): number {
+  if (atk.mix) return atk.mix.reduce((n, o) => n + o.p * koChance(k, t, o.damage), 0);
+  return atk.ko === 'exact' ? 1 : koChance(k, t, atk.damage);
+}
+
+/** A Pokemon with a Rule Box (ex, V, VMAX, VSTAR, GX, Radiant, Prism Star...): more than one Prize card, or so named. */
+export const hasRuleBox = (name: string) => prizeValue(name) > 1 || /^Radiant |\bex\b|\bV(MAX|STAR|-UNION)?\b|\bGX\b|◇|Prism Star/i.test(name);
+
+/**
+ * Seek Inspiration on `mon`: for each Pokemon the top card may be, its attack that does the most to the defender (paid
+ * by the copied attack, so no Energy check), used as `mon`'s own attack (its type for Weakness). Null with no odds.
+ */
+function topDeckAttack(card: PokemonCard, a: Attack, mon: Mon, ctx: AttackCtx): PlannedAttack | null {
+  if (!ctx.topDeck?.length) return null;
+  const mix: NonNullable<PlannedAttack['mix']> = [];
+  for (const { name, p } of ctx.topDeck) {
+    const c2 = pokemon(name);
+    if (!c2 || p <= 0) continue;
+    let best: { damage: number; attack: string; both?: boolean } | null = null;
+    for (const b of c2.at) {
+      if (knocksOutBoth(b.t)) { if (ctx.defender && (!best || KO_DAMAGE > best.damage)) best = { damage: KO_DAMAGE, attack: b.n, both: true }; continue; }
+      if (copiesTopDeckAttack(b.t)) continue;
+      const d = dbDamage(card, b, mon, ctx);
+      if (d !== null && d > 0 && (!best || d > best.damage)) best = { damage: d, attack: b.n };
+    }
+    if (best) mix.push({ p, by: name, ...best });
+  }
+  if (!mix.length) return null;
+  const damage = mix.reduce((n, o) => n + o.p * Math.min(o.damage, 400), 0);
+  return { name: a.n, damage: Math.round(damage), cost: a.c.length, fromDb: true, text: a.t, mix };
+}
 
 /** Best attack this Pokemon can pay for right now (database first, then attacks seen in the log). */
 export function bestAttack(k: Knowledge, mon: Mon, ctx: AttackCtx = {}): PlannedAttack | null {
@@ -205,6 +247,11 @@ export function bestAttack(k: Knowledge, mon: Mon, ctx: AttackCtx = {}): Planned
         continue;
       }
       if (ctx.snipeOnly) continue;
+      if (copiesTopDeckAttack(a.t)) {
+        const t = topDeckAttack(c, a, mon, ctx);
+        if (t && (!best || t.damage > best.damage)) best = t;
+        continue;
+      }
       const exact = exactCounterKO(a.t);
       if (exact && ctx.defender && ctx.defender.damage === exact.n * 10) {
         if (!best || KO_DAMAGE > best.damage) best = { name: a.n, damage: KO_DAMAGE, cost: a.c.length, fromDb: true, ko: 'exact', text: a.t };
