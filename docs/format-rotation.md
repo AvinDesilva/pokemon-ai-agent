@@ -93,9 +93,9 @@ with an honest belief about the opponent's deck is the main lever; the belief is
 3. **Replace `DECKS` in `src/engine/decks.ts`** with counts from the meta model (deck type from shown Pokémon, card
    counts as weighted averages), so the reviewer's gust and Energy odds stop needing a hand edit per rotation.
 4. **Use the game's date** in the reviewer: library games have one; pass it into the meta model and the legality filter.
-5. **Remember seen cards**: guesses read what is public now, so a card seen and then shuffled back is forgotten. A
-   per-player "most seen at once" tally in the simulator state would keep it (as evidence only, not what the sampler
-   checks, since those cards are hidden again).
+5. ~~**Remember seen cards**~~ Done (PR #42): `oppSeen` reads `seenMax` (src/sim/engine.ts), the most copies of each
+   card seen at once, so a card seen and then shuffled back still counts toward the guess. The sampler still checks
+   lists against only what is public now, since those cards are hidden again.
 6. **Belief weighting by play** (engine-policy thread): weigh worlds by how the opponent played (they'd have used Boss's
    Orders if they held it).
 7. **Learned value features** (solver): encode cards by text features (HP, Prizes, attack cost and damage, rule box,

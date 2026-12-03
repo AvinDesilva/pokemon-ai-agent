@@ -4,13 +4,17 @@
 import { guessOppLists, pickGuess, type GuessOptions, type OppGuess } from '../meta/guess';
 import { buildMeta, type MetaList, type MetaModel } from '../meta/meta';
 import { DECKS } from './decks';
-import { opp } from './engine';
-import { determinise, publicCards } from './sampler';
+import { opp, seenMax } from './engine';
+import { determinise } from './sampler';
 import type { GameState, PlayerId } from './types';
 
-/** The opponent's cards player `p` has seen (TCGdex keys), the input to deck guessing. */
+/**
+ * The opponent's cards player `p` has seen (TCGdex keys, one entry per copy), the input to deck guessing. This counts
+ * cards seen and since shuffled back into hiding (the most copies of each seen at once, `seenMax`), so evidence isn't
+ * forgotten when a hand is reshuffled. The sampler still checks lists against only what is public now.
+ */
 export function oppSeen(s: GameState, p: PlayerId): string[] {
-  return publicCards(s, opp(p)).map(u => s.keys[u]);
+  return Object.entries(seenMax(s, opp(p))).sort().flatMap(([k, n]) => Array<string>(n).fill(k));
 }
 
 /** Guessed lists for the opponent of `p`, from what `p` has seen. */
