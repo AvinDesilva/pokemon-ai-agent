@@ -86,4 +86,4 @@ first (`--raw` skips that) and counts turn starts where any Pokémon's name or d
 | | turn starts wrong (of 1,974), raw | corrected |
 |---|---:|---:|
 | engine v14 | 532 | 522 |
-| engine v15 (PR #45) | 244 | 202 |
+| engine v15 (PR #45) | 225 | 159 |
