@@ -20,6 +20,9 @@ export function isFullbenchLog(text: string): boolean {
 
 /** Tried before the TCG Live rules, so a line both could read goes the fullbench way. */
 export const FULLBENCH_RULES: ReaderRule[] = [
+  // Strange Timepiece: "- Player devolved Player's Alakazam to Abra on the Bench." (the Evolution cards then go to the
+  // hand in a "moved Player's 2 cards to their hand." line).
+  { re: /^(.+?) devolved (.+?)'s (.+?) to (.+?) (in the Active Spot|on the Bench)\.?$/i, make: m => ({ kind: 'devolve', player: m[1], owner: m[2], from: m[3], card: m[4], spot: /active/i.test(m[5]) ? 'active' : 'bench' }) },
   // Damage an attack does besides its main hit: to the Bench (Trifrost, Phantom Dive), to the attacker itself (Goliath's
   // Punch), or more to the target (Torrential Pump, Jetting Blow). "- Opponent's Mew ex took 30 damage." It adds to the
   // "used X on Y for N damage" line: in all 463 such cases across the 737 replays, the board grew by the sum of both.

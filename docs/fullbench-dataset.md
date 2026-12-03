@@ -74,3 +74,16 @@ unrated turns and board fixes, and the games that got worse. It exits with an er
 goes wrong. After a change you mean to keep, save a new baseline with `--save`. Baseline at engine v15 (the fullbench
 reader): 0 errors, 0 wrong winners, 65 unread lines, 30% of turns unrated, 698 board fixes (v14 had 593 unread lines and
 587 fixes; the new fixes are mostly the owner of single damage counters, which fullbench and TCG Live name loosely).
+
+## Board check
+`npx tsx scripts/fullbench-board.ts <crawl dir>` compares the engine's board with fullbench's at every turn start of the
+177 test games. fullbench's board is a reconstruction too, and the replay pages themselves (checked against fullbench.gg)
+show errors that the log disproves: it never applies "moved a damage counter" (0 of 49, against 313 of 365 for "moved N
+damage counters"), puts all of one attack's "took N damage" lines on a single copy, keeps a Pokémon in play after the log
+shuffles or discards it (Run Away Draw), and can Knock Out the less damaged of two copies. The script corrects those
+first (`--raw` skips that) and counts turn starts where any Pokémon's name or damage differs.
+
+| | turn starts wrong (of 1,974), raw | corrected |
+|---|---:|---:|
+| engine v14 | 532 | 522 |
+| engine v15 (PR #45) | 244 | 202 |

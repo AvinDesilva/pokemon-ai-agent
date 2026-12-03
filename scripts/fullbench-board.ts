@@ -1,0 +1,158 @@
+// The board check on the fixed fullbench test set: at every turn start, the engine's replayed board against fullbench's.
+//
+//   npx tsx scripts/fullbench-board.ts <crawl dir> [--raw] [--list out.json]
+//
+// <crawl dir> holds games/<id>.json (fullbench's own boards) and prepared/ (logs and splits). fullbench's board is a
+// reconstruction from the same log, with errors of its own, so by default it is corrected first (see correctedBoards);
+// --raw compares with it as it is. A turn start counts as wrong when any Pokémon in play differs in name or damage
+// (copies of one name are matched by damage, so which copy is which doesn't matter). --list writes, for each Pokémon
+// that first goes wrong, the turn and the log lines before it.
+import { readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { tryAnalyze } from '../src/engine/analyze';
+
+// fullbench's own board, with the errors it provably makes corrected (it is a reconstruction from the same log):
+//  a) it never applies "moved a damage counter" (singular), though it applies "moved N damage counters";
+//  b) it puts every "X's P took N damage." line of one attack on the same copy of P, though each hits a different one;
+//  c) it keeps a Pokemon in play after the log shows it shuffled into the deck or discarded;
+//  d) with several copies, it can Knock Out a copy other than the most damaged one.
+type M = { id: number; n: string; d: number };
+type View = Record<'a' | 'b', M[]>;
+interface FixCount { move: number; spread: number; left: number; ko: number }
+function correctedBoards(steps: any[], count: FixCount): View[] {
+  const off = new Map<number, number>(); const gone = new Set<number>(); 
+  const sideOf = (who: string): 'a' | 'b' => (/^player$/i.test(who) ? 'a' : 'b');
+  const other = (s: 'a' | 'b'): 'a' | 'b' => (s === 'a' ? 'b' : 'a');
+  const view = (b: any): View => {
+    const v: View = { a: [], b: [] };
+    for (const k of ['a', 'b'] as const) {
+      for (const m of [b[k].active, ...b[k].bench].filter(Boolean)) if (!gone.has(m.id)) v[k].push({ id: m.id, n: m.n.trim(), d: m.d + (off.get(m.id) ?? 0) });
+    }
+    return v;
+  };
+  const out: View[] = [];
+  let prevV: View = { a: [], b: [] };
+  steps.forEach((s: any) => {
+    let cur = view(s.board);
+    const subs: string[] = s.sub.filter((x: unknown) => typeof x === 'string');
+    const main = /^(Player|Opponent)'s (.+?) used (.+?)(?: on (player|opponent)'s (.+?) for (\d+) damage)?\./i.exec(s.text);
+    const played = /^(Player|Opponent) played (.+?)\.$/i.exec(s.text);
+    const actor = main?.[1] ?? played?.[1]; const actCard = main?.[2] ?? played?.[2];
+    const copies = (v: View, side: 'a' | 'b', n: string) => v[side].filter(m => m.n === n);
+    // a) singular counter moves
+    for (const x of subs) {
+      const m = /^(Player|Opponent) moved a damage counter from (Player|Opponent)'s (.+?) to (Player|Opponent)'s (.+?)\.$/i.exec(x);
+      if (!m) continue;
+      const fs = sideOf(m[2]);
+      const before = copies(prevV, fs, m[3]).reduce((t, c) => t + c.d, 0), after = copies(cur, fs, m[3]).reduce((t, c) => t + c.d, 0);
+      if (before !== after) continue;
+      const src = copies(cur, fs, m[3]).sort((p, q) => q.d - p.d)[0];
+      const ts = /Adrena-Brain/i.test(s.text) ? other(sideOf(m[1])) : sideOf(m[4]);
+      const dst = copies(cur, ts, m[5])[0];
+      if (!src || !dst || src.d < 10) continue;
+      off.set(src.id, (off.get(src.id) ?? 0) - 10); off.set(dst.id, (off.get(dst.id) ?? 0) + 10); count.move++;
+      cur = view(s.board);
+    }
+    // b) an attack's hits, spread over different copies
+    const hits = new Map<string, number[]>();
+    if (main?.[4] && main[6]) hits.set(`${sideOf(main[4])}|${main[5]}`, [+main[6]]);
+    for (const x of subs) { const m = /^(Player|Opponent)'s (.+?) took (\d+) damage\.$/i.exec(x); if (m) { const k = `${sideOf(m[1])}|${m[2]}`; hits.set(k, [...(hits.get(k) ?? []), +m[3]]); } }
+    for (const [k, amounts] of hits) {
+      if (amounts.length < 2 || !subs.some(x => / took \d+ damage\.$/.test(x))) continue;
+      const [side, n] = k.split('|') as ['a' | 'b', string];
+      const cs = copies(cur, side, n); if (cs.length < 2) continue;
+      const delta = (c: M) => c.d - (prevV[side].find(p => p.id === c.id)?.d ?? 0);
+      if (cs.filter(c => delta(c) > 0).length >= Math.min(amounts.length, cs.length)) continue;
+      const order = cs.sort((p, q) => delta(q) - delta(p));
+      const want = [...amounts].sort((p, q) => q - p);
+      order.forEach((c, j) => { const w = j < want.length ? (j === order.length - 1 ? want.slice(j).reduce((t, a) => t + a, 0) : want[j]) : 0; off.set(c.id, (off.get(c.id) ?? 0) + w - delta(c)); });
+      count.spread++; cur = view(s.board);
+    }
+    // c) a Pokemon that left play
+    if (actor && actCard) {
+      const side = sideOf(actor);
+      const left = subs.some(x => {
+        const sh = new RegExp(`^${actor} shuffled \\d+ cards? into their deck: (.+)$`, 'i').exec(x);
+        if (sh) return sh[1].split(/,\s*/).includes(actCard);
+        return x === `${actor} shuffled ${actCard} into their deck.` || (!!main && x === `${actor} discarded ${actCard}.`);
+      });
+      if (left && copies(cur, side, actCard).length === copies(prevV, side, actCard).length && copies(cur, side, actCard).length) {
+        gone.add(copies(cur, side, actCard)[0].id); count.left++; cur = view(s.board);
+      }
+    }
+    for (const x of subs) {
+      const d = /^(Player|Opponent) discarded (.+?)\.$/i.exec(x);
+      if (!d || !subs.some(y => /discarded Area Zero Underdepths/.test(y))) continue;
+      const side = sideOf(d[1]);
+      if (cur[side].length > 6 && copies(cur, side, d[2]).length && copies(cur, side, d[2]).length === copies(prevV, side, d[2]).length) { gone.add(copies(cur, side, d[2])[0].id); count.left++; cur = view(s.board); }
+    }
+    // d) Knock Outs of the most damaged copy
+    const ko = /^(Player|Opponent)'s (.+?) was Knocked Out!$/i.exec(s.text);
+    if (ko) {
+      const side = sideOf(ko[1]); const n = ko[2];
+      const was = copies(prevV, side, n), now = copies(cur, side, n);
+      const removed = was.filter(p => !now.some(c => c.id === p.id));
+      const top = Math.max(...was.map(p => p.d));
+      if (removed.length === 1 && removed[0].d < top) {
+        const right = now.find(c => c.d === top);
+        // fullbench removed the less damaged copy: the survivor is really the one it removed, so give it that damage.
+        if (right) { off.set(right.id, (off.get(right.id) ?? 0) + removed[0].d - right.d); count.ko++; cur = view(s.board); }
+      }
+    }
+    out.push(cur); prevV = cur;
+  });
+  return out;
+}
+
+const args = process.argv.slice(2);
+const listOut = args.includes('--list') ? args[args.indexOf('--list') + 1] : undefined;
+const dir = args.find(a => !a.startsWith('--') && a !== listOut);
+if (!dir) { console.error('Usage: npx tsx scripts/fullbench-board.ts <crawl dir> [--raw] [--list out.json]'); process.exit(1); }
+const raw = args.includes('--raw');
+const ids = JSON.parse(readFileSync(join(dir, 'prepared', 'splits', 'engine-test.json'), 'utf8')) as string[];
+// The converter's line order (scripts/fullbench-prep.ts toLog), to find the step each log line came from.
+const fixOwners = (t: string) => t.replace(/\b(player|opponent)'s\b/g, (_, w: string) => `${w[0].toUpperCase()}${w.slice(1)}'s`);
+const LIST_SUB = /^(.*?\b\d+ cards?\b[^:]*?): (.+)$/;
+const fc: FixCount = { move: 0, spread: 0, left: 0, ko: 0 };
+let turns = 0, wrongTurns = 0, mons = 0, wrongMons = 0;
+const list: { id: string; line: number; diffs: string[]; lines: string[] }[] = [];
+for (const id of ids) {
+  const g = JSON.parse(readFileSync(join(dir, 'games', `${id}.json`), 'utf8'));
+  const stepOf: number[] = [];
+  g.steps.forEach((s: any, i: number) => {
+    if (s.kind === 'turn' && s.turn > 0) stepOf.push(i);
+    stepOf.push(i);
+    for (const x of s.sub) { stepOf.push(i); if (LIST_SUB.exec(fixOwners(typeof x === 'string' ? x : JSON.stringify(x)))) stepOf.push(i); }
+  });
+  const fixed = correctedBoards(g.steps, fc);
+  const text = readFileSync(join(dir, 'prepared', 'logs', `${id}.txt`), 'utf8');
+  const lines = text.split('\n');
+  const a = tryAnalyze(text, '', false);
+  if ('error' in a) continue;
+  let prevLine = 1; let prevBad = new Set<string>();
+  for (const e of a.parsed.events) {
+    if (e.kind !== 'turn' || e.idx === 0) continue;
+    const st = stepOf[e.line - 1];
+    const snap = a.snaps.find(s => s.eventIdx === e.idx - 1);
+    if (!st || !snap) { prevLine = e.line; continue; }
+    const diffs: string[] = []; const bad = new Set<string>();
+    for (const [nm, key] of [['Player', 'a'], ['Opponent', 'b']] as const) {
+      const b = g.steps[st - 1].board[key];
+      const ref = (raw ? [b.active, ...b.bench].filter(Boolean).map((m: any) => ({ n: m.n.trim(), d: m.d })) : fixed[st - 1][key]).map(m => `${m.n}|${m.d}`).sort();
+      const sd = snap.sides[nm];
+      const ours = sd ? [sd.active, ...sd.bench].filter(Boolean).map(m => `${m!.name}|${m!.damage}`).sort() : [];
+      const left = [...ours]; const miss: string[] = [];
+      for (const k of ref) { mons++; const i = left.indexOf(k); if (i >= 0) left.splice(i, 1); else { miss.push(k); wrongMons++; } }
+      if (miss.length || left.length) {
+        diffs.push(`${nm}: fullbench [${miss}] ours [${left}]`);
+        for (const k of [...miss, ...left]) bad.add(nm + k.split('|')[0]);
+      }
+    }
+    turns++;
+    if (diffs.length) wrongTurns++;
+    if (diffs.length && [...bad].some(x => !prevBad.has(x))) list.push({ id, line: e.line, diffs, lines: lines.slice(prevLine - 1, e.line - 1).filter(l => l.trim()) });
+    prevBad = bad; prevLine = e.line;
+  }
+}
+console.log(JSON.stringify({ games: ids.length, reference: raw ? 'fullbench as is' : 'fullbench corrected', corrections: raw ? undefined : fc, turnStarts: turns, wrongTurnStarts: wrongTurns, pokemon: mons, wrongPokemon: wrongMons, firstDivergences: list.length }, null, 2));
+if (listOut) writeFileSync(listOut, JSON.stringify(list, null, 1));
