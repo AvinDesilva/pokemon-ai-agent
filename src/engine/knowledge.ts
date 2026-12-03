@@ -3,7 +3,7 @@
 import type { ParsedLog } from './parser';
 import type { Snapshot, Mon } from './game';
 import { pokemon, canPay, energyType, type CardIds, type PokemonCard, type Attack, type TypeLetter } from './cards';
-import { energyUnits, exactCounterKO, hpBonus, retreatTools, attachedBoosts, boostDamage, snipeAttack, type DamageBoost, type Snipe } from './effects';
+import { energyUnits, exactCounterKO, hpBonus, retreatTools, attachedBoosts, boostDamage, snipeAttack, effectAttack, copiesAttack, type DamageBoost, type Snipe } from './effects';
 
 export interface AttackInfo { name: string; damages: number[]; energyAtUse: number[] }
 
@@ -109,6 +109,10 @@ export function koChance(k: Knowledge, mon: Mon, dmg: number): number {
 export interface AttackCtx {
   defender?: Mon; myBench?: number; oppBench?: number; myBoost?: TypeLetter[]; oppBoost?: TypeLetter[]; attackerTaken?: number; defenderTaken?: number;
   turn?: DamageBoost[]; twice?: boolean; benched?: boolean; snipeOnly?: boolean; when?: 'now' | 'next';
+  /** Cards in the attacker's hand when it attacks (Powerful Hand), if known. */
+  myHand?: number;
+  /** What a copying attack (Seek Inspiration) did when the user used it this turn: engine lines get the same damage. */
+  copied?: { attack: string; damage: number };
   /** The attacker's side's Benched Pokemon, whose attacks an Ability may lend it (Mew ex's Memory Helix). */
   lenders?: Mon[];
 }
@@ -184,8 +188,9 @@ function dbDamage(card: PokemonCard, a: Attack, me: Mon, ctx: AttackCtx): number
   return dmg;
 }
 
-/** ko: 'exact' when the attack Knocks Out by its effect (exactly N damage counters) rather than by damage. */
-export interface PlannedAttack { name: string; damage: number; cost: number; fromDb: boolean; ko?: 'exact'; text?: string; snipe?: boolean }
+/** ko: the attack Knocks Out by its effect rather than by damage: 'exact' (exactly N damage counters, Terminal Period) or
+ *  'effect' (a Special Condition, Abyss Eye). counters: its damage is damage counters (no Weakness, Resistance or boosts). */
+export interface PlannedAttack { name: string; damage: number; cost: number; fromDb: boolean; ko?: 'exact' | 'effect'; text?: string; snipe?: boolean; counters?: boolean }
 
 /** Best attack this Pokemon can pay for right now (database first, then attacks seen in the log). */
 export function bestAttack(k: Knowledge, mon: Mon, ctx: AttackCtx = {}): PlannedAttack | null {
@@ -208,6 +213,22 @@ export function bestAttack(k: Knowledge, mon: Mon, ctx: AttackCtx = {}): Planned
       const exact = exactCounterKO(a.t);
       if (exact && ctx.defender && ctx.defender.damage === exact.n * 10) {
         if (!best || KO_DAMAGE > best.damage) best = { name: a.n, damage: KO_DAMAGE, cost: a.c.length, fromDb: true, ko: 'exact', text: a.t };
+        continue;
+      }
+      if (!a.d && ctx.copied?.attack === a.n && copiesAttack(a.t)) {
+        const dc = ctx.copied.damage;
+        if (dc > 0 && (!best || dc > best.damage)) best = { name: a.n, damage: dc, cost: a.c.length, fromDb: true, text: a.t };
+        continue;
+      }
+      const fx = !a.d ? effectAttack(a.t) : null;
+      if (fx?.kind === 'conditionKO') {
+        if (ctx.defender?.status && (!best || KO_DAMAGE > best.damage)) best = { name: a.n, damage: KO_DAMAGE, cost: a.c.length, fromDb: true, ko: 'effect', text: a.t };
+        continue;
+      }
+      if (fx?.kind === 'handCounters') {
+        if (ctx.myHand === undefined) continue;
+        const dc = fx.n * 10 * ctx.myHand * (ctx.twice ? 2 : 1);
+        if (dc > 0 && (!best || dc > best.damage)) best = { name: a.n, damage: dc, cost: a.c.length, fromDb: true, text: a.t, counters: true };
         continue;
       }
       let d = dbDamage(c, a, mon, ctx);
