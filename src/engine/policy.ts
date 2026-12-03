@@ -79,8 +79,10 @@
  * 14: the replay reads a card whose name has its own "'s" (Ethan's Ho-Oh ex) as that card when the line names no
  *    owner (Golden Flame's Energy was lost before), Ruler's Roar's "shuffled their cards", and trainingcourt.app's Prize
  *    count lines (the turn's draw is found past them, so the review starts after it).
+ * 15: the replay reads "put a damage counter on" (one counter: Froslass's Freezing Shroud, Munkidori), and fullbench.gg
+ *    replays get their own reader (fullbenchReader.ts) for the lines fullbench words its own way.
  */
-export const ENGINE_VERSION = 14;
+export const ENGINE_VERSION = 15;
 import { type ParsedLog, type LogEvent, isUnread, turnDraw } from './parser';
 import { type Snapshot, type Side, type Mon, attachSource, attackText, inferHiddenHand, visibleCounts } from './game';
 import { type DeckEntry, deckSearchEvents } from './prizes';

@@ -48,6 +48,14 @@ dc (discard by name), prizes }`, a Pokémon `{ id, n, d (damage), e (energy), t 
   Opponent decks are the less biased sample of the ladder.
 - No set ids: the converter leaves cards as names, and the engine looks them up by name.
 
+## The fullbench reader
+fullbench words some steps its own way, so a converted log is read by its own reader, `src/engine/fullbenchReader.ts`:
+its rules go before the TCG Live ones, and only for a fullbench log (players "Player" and "Opponent", no set ids), so
+logs pasted from TCG Live are read as before. It reads an attack's extra damage ("Opponent's Mew ex took 30 damage.",
+added to the main hit; this matched fullbench's board in all 463 cases), "Damage to X was prevented.", "X chose
+<attack or option>", Academy at Night's "put a card / Kyurem on top of their deck.", "didn't take an action in time.",
+and the doubled Stadium line "attached Legendary Pyroduct to Legendary Pyroduct.".
+
 ## Splits and where each goes
 `npx tsx scripts/fullbench-split.ts <prepared dir>` writes `<prepared dir>/splits/`:
 
@@ -63,5 +71,6 @@ dc (discard by name), prizes }`, a Pokémon `{ id, n, d (damage), e (energy), t 
 `npx tsx scripts/fullbench-eval.ts <prepared dir> --baseline <prepared dir>/splits/engine-baseline.json` runs the
 engine on the 177 test games (about 2 minutes) and compares with the saved run: errors, wrong winners, unread lines,
 unrated turns and board fixes, and the games that got worse. It exits with an error when a game newly fails or a winner
-goes wrong. After a change you mean to keep, save a new baseline with `--save`. Baseline at engine v14: 0 errors,
-0 wrong winners, 593 unread lines, 30% of turns unrated, 587 board fixes.
+goes wrong. After a change you mean to keep, save a new baseline with `--save`. Baseline at engine v15 (the fullbench
+reader): 0 errors, 0 wrong winners, 65 unread lines, 30% of turns unrated, 698 board fixes (v14 had 593 unread lines and
+587 fixes; the new fixes are mostly the owner of single damage counters, which fullbench and TCG Live name loosely).
