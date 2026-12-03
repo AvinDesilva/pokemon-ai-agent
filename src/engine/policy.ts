@@ -85,7 +85,7 @@
  *    user's Adrena-Brain can move next turn (Munkidori that already has its Darkness Energy), on the attack's target or
  *    alone. The follow-up's Knock Out on their Active counts only if it stays there: with no attack worth making they may
  *    retreat (the Energy, one more attachment, or no Retreat Cost) or play a switching card, and then only a gust reaches
- *    it. Its damage no longer counts twice (pressure now and the follow-up's Knock Out). The replay reads "put a damage
+ *    it (not after a Knock Out this turn: the Pokemon they promote is already their pick). Its damage no longer counts twice (pressure now and the follow-up's Knock Out). The replay reads "put a damage
  *    counter" (one counter).
  */
 export const ENGINE_VERSION = 15;
@@ -653,10 +653,12 @@ function lookAhead(b: SimBoard, c: EvalCtx, gustNext: number): { reply: number; 
     if (me1.active?.uid === r.target!.uid) me1.active = null; else me1.bench = me1.bench.filter(x => x.uid !== r.target!.uid);
     if (mons(me1).length) f1 = bestFollowUp(me1, theirs(b.opp, true), c, gustNext);
   }
-  // Branch 2: no Knock Out. With no attack to make, their Active may retreat or switch out of a Knock Out (the one they
-  // promote included). Its Energy before their attachment: escapeOdds counts that attachment itself.
+  // Branch 2: no Knock Out. With no attack to make, their Active may retreat or switch out of a Knock Out: the one that
+  // stood in front this turn, not one they promote after a Knock Out (they chose it already, see theirs). Its Energy
+  // before their attachment: escapeOdds counts that attachment itself.
   const after = theirs(b.opp, false);
-  const f0 = bestFollowUp(cloneSide(b.me), after, c, gustNext, r.a0 || !after.active ? 0 : escapeOdds(b.opp.active ?? after.active, after, c));
+  const stood = b.prizesTaken > 0 ? null : b.opp.active;
+  const f0 = bestFollowUp(cloneSide(b.me), after, c, gustNext, r.a0 || !stood ? 0 : escapeOdds(stood, b.opp, c));
   const pKoNoWin = r.q - r.pWin;
   const mix = (k: 'prizes' | 'pWin' | 'loss3') => pKoNoWin * f1[k] + (1 - r.q) * f0[k];
   const main = pKoNoWin > 1 - r.q ? f1 : f0;
