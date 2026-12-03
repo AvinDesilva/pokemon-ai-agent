@@ -47,3 +47,21 @@ dc (discard by name), prizes }`, a Pokémon `{ id, n, d (damage), e (energy), t 
 - The uploader wins 59%: people upload more of their wins, and some uploaders play one deck a lot (Mew Box, Slowking).
   Opponent decks are the less biased sample of the ladder.
 - No set ids: the converter leaves cards as names, and the engine looks them up by name.
+
+## Splits and where each goes
+`npx tsx scripts/fullbench-split.ts <prepared dir>` writes `<prepared dir>/splits/`:
+
+| file | for | what |
+|---|---|---|
+| `train.bundle.json` (553), `val.bundle.json` (74), `test.bundle.json` (110) | value model (`scripts/solver-dataset.ts`, the win curve fit) | By date: oldest 75% train, next 10% validation, newest 15% test, so the model is checked on games played after the ones it learned from. Uploaders win 57% of train and about 64% of val and test, so weight wins and losses to equal totals before fitting. |
+| `engine-test.json` (177 ids) | engine regression check | Up to 5 games per uploader deck from all dates, picked by a hash of the id so the set never changes. |
+| `meta-opponent-decks.jsonl` (737) | meta shares and card play rates (`src/meta`) | Opponent-side deck floors: the opponent is the fairer sample of the ladder, since uploaders choose which of their games to post. |
+| `sim-games.jsonl` (396) | simulator realism | Games where at least one side maps to a `src/sim` DECKS key (74 with both). |
+| `manifest.json` | | Counts and date ranges. |
+
+## Engine regression check
+`npx tsx scripts/fullbench-eval.ts <prepared dir> --baseline <prepared dir>/splits/engine-baseline.json` runs the
+engine on the 177 test games (about 2 minutes) and compares with the saved run: errors, wrong winners, unread lines,
+unrated turns and board fixes, and the games that got worse. It exits with an error when a game newly fails or a winner
+goes wrong. After a change you mean to keep, save a new baseline with `--save`. Baseline at engine v14: 0 errors,
+0 wrong winners, 593 unread lines, 30% of turns unrated, 587 board fixes.
