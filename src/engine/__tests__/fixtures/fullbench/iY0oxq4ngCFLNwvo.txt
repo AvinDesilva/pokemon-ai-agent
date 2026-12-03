@@ -1,0 +1,145 @@
+Setup
+Opponent chose tails for the opening coin flip.
+Player won the coin toss.
+Player decided to go first.
+Opponent drew 7 cards for the opening hand.
+Player drew 7 cards for the opening hand.
+Opponent played Dreepy to the Active Spot.
+Player played Chi-Yu to the Active Spot.
+Player played Torchic to the Bench.
+Player played Dreepy to the Bench.
+
+Player's Turn
+Player drew Unfair Stamp.
+Player attached Basic Psychic Energy to Chi-Yu in the Active Spot.
+Player ended their turn.
+
+Opponent's Turn
+Opponent drew a card.
+Opponent played Buddy-Buddy Poffin.
+- Opponent drew 2 cards and played them to the Bench.
+   • Dreepy, Dreepy
+- Opponent shuffled their deck.
+Opponent attached Basic Darkness Energy to Dreepy in the Active Spot.
+Opponent played Lillie's Determination.
+- Opponent shuffled 4 cards into their deck.
+- Opponent drew 8 cards.
+Opponent played Buddy-Buddy Poffin.
+- Opponent drew 2 cards and played them to the Bench.
+   • Dreepy, Dunsparce
+- Opponent shuffled their deck.
+Opponent played Buddy-Buddy Poffin.
+- Opponent drew Budew and played it to the Bench.
+- Opponent shuffled their deck.
+Opponent played Poké Pad.
+- Opponent drew Drakloak.
+- Opponent shuffled their deck.
+Opponent retreated Dreepy to the Bench.
+- Basic Darkness Energy was discarded from Opponent's Dreepy.
+- Opponent's Budew is now in the Active Spot.
+Opponent's Budew used Itchy Pollen on Player's Chi-Yu for 10 damage.
+
+Player's Turn
+Player drew Lillie's Determination.
+Player evolved Torchic to Combusken on the Bench.
+Player played Lillie's Determination.
+- Player shuffled 3 cards into their deck.
+   • Ultra Ball, Boss's Orders, Unfair Stamp
+- Player drew 8 cards.
+   • Jamming Tower, Poké Pad, Basic Darkness Energy, Night Stretcher, Dragapult ex, Basic Psychic Energy, Buddy-Buddy Poffin, Rare Candy
+Player played Jamming Tower to the Stadium spot.
+Player's Chi-Yu used Allure.
+- Player drew 2 cards.
+   • Torchic, Buddy-Buddy Poffin
+
+Opponent's Turn
+Opponent drew a card.
+Opponent evolved Dreepy to Drakloak on the Bench.
+Opponent evolved Dreepy to Drakloak on the Bench.
+Opponent attached Basic Fire Energy to Drakloak on the Bench.
+Opponent played Lillie's Determination.
+- Opponent shuffled 3 cards into their deck.
+- Opponent drew 8 cards.
+Opponent's Drakloak used Recon Directive.
+- Opponent drew a card.
+Opponent's Drakloak used Recon Directive.
+- Opponent drew a card.
+Opponent played Poké Pad.
+- Opponent drew Drakloak.
+- Opponent shuffled their deck.
+Opponent evolved Dreepy to Drakloak on the Bench.
+Opponent's Drakloak used Recon Directive.
+- Opponent drew a card.
+Opponent played Ultra Ball.
+- Opponent discarded 2 cards.
+   • Basic Fire Energy, Basic Psychic Energy
+- Opponent drew Dudunsparce.
+- Opponent shuffled their deck.
+Opponent evolved Dunsparce to Dudunsparce on the Bench.
+Opponent played Dudunsparce.
+- Opponent drew 3 cards.
+- Opponent shuffled 2 cards into their deck.
+   • Dudunsparce, Dunsparce
+Opponent played Munkidori to the Bench.
+Opponent played Risky Ruins to the Stadium spot.
+- Player discarded Jamming Tower.
+Opponent's Budew used Itchy Pollen on Player's Chi-Yu for 10 damage.
+
+Player's Turn
+Player drew Dreepy.
+Player played Torchic to the Bench.
+Risky Ruins was activated.
+- Player put 2 damage counters on Opponent's Torchic.
+Player played Dreepy to the Bench.
+Risky Ruins was activated.
+- Player put 2 damage counters on Opponent's Dreepy.
+Player attached Basic Psychic Energy to Dreepy on the Bench.
+Player's Chi-Yu used Allure.
+- Player drew 2 cards.
+   • Basic Fire Energy, Poké Pad
+
+Opponent's Turn
+Opponent drew a card.
+Opponent attached Basic Psychic Energy to Drakloak on the Bench.
+Opponent's Drakloak used Recon Directive.
+- Opponent drew a card.
+Opponent's Drakloak used Recon Directive.
+- Opponent drew a card.
+Opponent's Drakloak used Recon Directive.
+- Opponent drew a card.
+Opponent played Ultra Ball.
+- Opponent discarded 2 cards.
+   • Ultra Ball, Basic Fire Energy
+- Opponent drew Dragapult ex.
+- Opponent shuffled their deck.
+Opponent evolved Drakloak to Dragapult ex on the Bench.
+Opponent played Boss's Orders.
+- Player's Dreepy was switched with Player's Chi-Yu to become the Active Pokémon.
+Player's Dreepy is now in the Active Spot.
+Opponent retreated Budew to the Bench.
+- Opponent's Dragapult ex is now in the Active Spot.
+Opponent's Dragapult ex used Phantom Dive on Player's Dreepy for 200 damage.
+- Opponent put a damage counter on Opponent's Torchic.
+- Opponent put 5 damage counters on Opponent's Dreepy.
+Player's Dreepy was Knocked Out!
+- Basic Psychic Energy was discarded from Player's Dreepy.
+Player's Dreepy was Knocked Out!
+Opponent took 2 Prize cards.
+- A card was added to Opponent's hand.
+- A card was added to Opponent's hand.
+Player's Chi-Yu is now in the Active Spot.
+
+Player's Turn
+Player drew Dreepy.
+Player played Night Stretcher.
+- Player moved Player's Dreepy to their hand.
+Player played Dreepy to the Bench.
+Risky Ruins was activated.
+- Player put 2 damage counters on Opponent's Dreepy.
+Player played Dreepy to the Bench.
+Risky Ruins was activated.
+- Player put 2 damage counters on Opponent's Dreepy.
+Player played Poké Pad.
+- Player drew Budew.
+- Player shuffled their deck.
+You conceded. Opponent wins.

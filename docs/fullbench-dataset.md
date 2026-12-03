@@ -7,7 +7,8 @@ whose hand is known at every step; "Opponent" is the other side.
 
 ## Where it lives
 - Raw crawl: `fullbench_battle_logs/` in the project files (index.json + games/<id>.json, 118 MB, 4 MB gzipped). Not
-  in this repo.
+  in this repo: only 12 converted games are, in `src/engine/__tests__/fixtures/fullbench/` (one per uploader deck),
+  read by `fullbench-sample.test.ts`.
 - Prepared output: `fullbench_battle_logs/prepared/` beside it, made by
 
   ```

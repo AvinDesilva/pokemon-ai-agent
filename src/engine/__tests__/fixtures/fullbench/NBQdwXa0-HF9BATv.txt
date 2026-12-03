@@ -1,0 +1,116 @@
+Setup
+Opponent chose tails for the opening coin flip.
+Player won the coin toss.
+Player decided to go second.
+Opponent drew 7 cards for the opening hand.
+Player drew 7 cards for the opening hand.
+Opponent played Moltres to the Active Spot.
+Player played Kyogre to the Active Spot.
+
+Opponent's Turn
+Opponent drew a card.
+Opponent attached Basic Fire Energy to Moltres in the Active Spot.
+Opponent ended their turn.
+
+Player's Turn
+Player drew Basic Water Energy.
+Player played Ultra Ball.
+- Player discarded 2 cards.
+   • Basic Water Energy, Basic Water Energy
+- Player drew Snover.
+- Player shuffled their deck.
+Player played Snover to the Bench.
+Player attached Basic Water Energy to Snover on the Bench.
+Player ended their turn.
+
+Opponent's Turn
+Opponent drew a card.
+Opponent played Lillie's Determination.
+- Opponent shuffled 6 cards into their deck.
+- Opponent drew 8 cards.
+Opponent played Buddy-Buddy Poffin.
+- Opponent drew 2 cards and played them to the Bench.
+   • Fennekin, Fennekin
+- Opponent shuffled their deck.
+Opponent played Poké Pad.
+- Opponent drew Heatmor.
+- Opponent shuffled their deck.
+Opponent played Heatmor to the Bench.
+Opponent attached Basic Fire Energy to Heatmor on the Bench.
+Opponent retreated Moltres to the Bench.
+- Basic Fire Energy was discarded from Opponent's Moltres.
+- Opponent's Heatmor is now in the Active Spot.
+Opponent's Heatmor used Licking Catch.
+- Opponent drew 3 cards.
+   • Basic Fire Energy, Ethan's Ho-Oh ex, Ethan's Ho-Oh ex
+- Opponent shuffled their deck.
+
+Player's Turn
+Player drew Larry's Skill.
+Player attached Basic Water Energy to Snover on the Bench.
+Player played Surfing Beach to the Stadium spot.
+Player played Larry's Skill.
+- Player discarded Larry's Skill.
+- Player drew 3 cards.
+   • Mega Abomasnow ex, Boss's Orders, Basic Water Energy
+- Player shuffled their deck.
+Player evolved Snover to Mega Abomasnow ex on the Bench.
+Player played Surfing Beach.
+- Player's Mega Abomasnow ex was switched with Player's Kyogre to become the Active Pokémon.
+Player's Mega Abomasnow ex is now in the Active Spot.
+Player's Mega Abomasnow ex used Hammer-lanche on Opponent's Heatmor for 800 damage. Opponent's Heatmor took 400 more damage because of Water Weakness.
+- Player discarded 6 cards.
+   • Basic Water Energy, Basic Water Energy, Basic Water Energy, Snover, Basic Water Energy, Surfing Beach
+Opponent's Heatmor was Knocked Out!
+- Basic Fire Energy was discarded from Opponent's Heatmor.
+Player took a Prize card.
+- Basic Water Energy was added to Player's hand.
+Opponent's Fennekin is now in the Active Spot.
+
+Opponent's Turn
+Opponent drew a card.
+Opponent played Rare Candy.
+- Opponent evolved Fennekin to Delphox in the Active Spot.
+Opponent played Ethan's Ho-Oh ex to the Bench.
+Opponent played Ethan's Ho-Oh ex to the Bench.
+Opponent played Rare Candy.
+- Opponent evolved Fennekin to Delphox on the Bench.
+Opponent attached Air Balloon to Ethan's Ho-Oh ex on the Bench.
+Opponent played Boss's Orders.
+- Player's Kyogre was switched with Player's Mega Abomasnow ex to become the Active Pokémon.
+Player's Kyogre is now in the Active Spot.
+Opponent's Delphox used Flaring Magic.
+- Opponent discarded Basic Fire Energy.
+- Opponent drew 7 cards.
+Opponent played Battle Cage to the Stadium spot.
+- Player discarded Surfing Beach.
+Opponent played Poké Pad.
+- Opponent drew Fennekin.
+- Opponent shuffled their deck.
+Opponent played Fennekin to the Bench.
+Opponent attached Basic Fire Energy to Delphox in the Active Spot.
+Opponent ended their turn.
+
+Player's Turn
+Player drew Larry's Skill.
+Player attached Basic Water Energy to Kyogre in the Active Spot.
+Player played Boss's Orders.
+- Opponent's Ethan's Ho-Oh ex was switched with Opponent's Delphox to become the Active Pokémon.
+Opponent's Ethan's Ho-Oh ex is now in the Active Spot.
+Player's Kyogre used Riptide on Opponent's Ethan's Ho-Oh ex for 240 damage. Opponent's Ethan's Ho-Oh ex took 120 more damage because of Water Weakness.
+- Player shuffled 6 cards into their deck.
+   • Basic Water Energy, Basic Water Energy, Basic Water Energy, Basic Water Energy, Basic Water Energy, Basic Water Energy
+Opponent's Ethan's Ho-Oh ex was Knocked Out!
+- Air Balloon was discarded from Opponent's Ethan's Ho-Oh ex.
+Player took 2 Prize cards.
+- Mega Abomasnow ex was added to Player's hand.
+- Larry's Skill was added to Player's hand.
+Opponent's Delphox is now in the Active Spot.
+
+Opponent's Turn
+Opponent drew a card.
+Opponent played Poké Pad.
+- Opponent drew Braixen.
+- Opponent shuffled their deck.
+Opponent evolved Fennekin to Braixen on the Bench.
+Opponent conceded. Player wins.
