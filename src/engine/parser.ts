@@ -10,7 +10,7 @@ export type EventKind =
   | 'coin' | 'first' | 'openingHand' | 'reveal' | 'turn'
   | 'draw' | 'drawHidden' | 'drawToBench'
   | 'playToSpot' | 'playStadium' | 'playTrainer'
-  | 'attach' | 'evolve' | 'retreat' | 'nowActive' | 'switch'
+  | 'attach' | 'evolve' | 'devolve' | 'retreat' | 'nowActive' | 'switch'
   | 'ability' | 'attack' | 'damageCounters' | 'moveCounters' | 'heal' | 'checkup'
   | 'ko' | 'prize' | 'addedToHand' | 'cardAddedHidden'
   | 'discard' | 'discardFrom' | 'shuffle' | 'shuffleHand' | 'moveTo'

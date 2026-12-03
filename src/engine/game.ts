@@ -237,6 +237,8 @@ function replayOnce(parsed: ParsedLog, hints: AttachHints): { snaps: Snapshot[];
   let cur: Snapshot = { eventIdx: -1, turn: 0, seq: 0, sides: { [p1]: newSide(p1), [p2]: newSide(p2) } };
   const snaps: Snapshot[] = [clone(cur)];
   let lastTop: LogEvent | undefined;
+  // The Pokemon the current action has damaged so far (its main target, then each "X's P took N damage." line).
+  let hit = { top: -1, uids: new Set<number>() };
   let pendingPrizes: Record<string, number> = {};
   let prizesSetAside = false;
   const side = (n?: string) => (n && cur.sides[n]) || undefined;
@@ -426,6 +428,14 @@ function replayOnce(parsed: ParsedLog, hints: AttachHints): { snaps: Snapshot[];
           if (mon) { mon.name = e.card; mon.line.push(e.card); mon.enteredTurn = s.seq; mon.status = undefined; mon.lock = undefined; mon.shield = undefined; }
         }
         break;
+      case 'devolve': {
+        // Back to an earlier stage of its line; the Evolution cards' own line puts them in the hand.
+        const sd = side(e.owner) ?? me;
+        const mon = sd && e.from ? findMon(sd, e.from, e.spot) ?? findMon(sd, e.from) : undefined;
+        const at = mon && e.card ? mon.line.lastIndexOf(e.card) : -1;
+        if (mon && at >= 0) { mon.line = mon.line.slice(0, at + 1); mon.name = e.card!; mon.enteredTurn = s.seq; mon.status = undefined; }
+        break;
+      }
       case 'retreat':
         if (me?.active && me.active.name === e.card) { me.active.status = undefined; me.active.lock = undefined; me.active.shield = undefined; me.bench.push(me.active); me.active = null; }
         break;
@@ -461,7 +471,7 @@ function replayOnce(parsed: ParsedLog, hints: AttachHints): { snaps: Snapshot[];
         const tgtSide = side(e.targetOwner);
         if (tgtSide && e.target) {
           const mon = findMon(tgtSide, e.target, 'active') ?? findMon(tgtSide, e.target);
-          if (mon) mon.damage += e.damage ?? 0;
+          if (mon) { mon.damage += e.damage ?? 0; hit = { top: e.idx, uids: new Set([mon.uid]) }; }
         }
         break;
       }
@@ -471,7 +481,15 @@ function replayOnce(parsed: ParsedLog, hints: AttachHints): { snaps: Snapshot[];
         const tgtSide = side(owner);
         // A Stadium that damages Pokemon put on the Bench (Risky Ruins) hits the copy that just came into play.
         const fresh = tgtSide?.bench.filter(m => m.name === e.target && m.enteredTurn === s.seq).pop();
-        const mon = fresh && stadiumBenchTrigger(e, cur, prevEv) ? fresh : tgtSide && e.target ? findMon(tgtSide, e.target) : undefined;
+        // An attack's extra damage ("- Opp's Drakloak took 110 damage.": no placer) hits a different Pokemon each line
+        // (Trifrost: "110 damage to 3 of your opponent's Pokémon"; Jetting Blow's Benched Pokemon), so a name that was
+        // already hit goes to another copy if there is one.
+        if (lastTop && hit.top !== lastTop.idx) hit = { top: lastTop.idx, uids: new Set() };
+        const spread = e.sub && !e.player && tgtSide && e.target
+          ? allMons(tgtSide).filter(m => m.name === e.target).sort((x, y) => Number(x !== tgtSide.active) - Number(y !== tgtSide.active)).find(m => !hit.uids.has(m.uid))
+          : undefined;
+        const mon = spread ?? (fresh && stadiumBenchTrigger(e, cur, prevEv) ? fresh : tgtSide && e.target ? findMon(tgtSide, e.target) : undefined);
+        if (mon && e.sub && !e.player) hit.uids.add(mon.uid);
         if (mon && owner !== e.targetOwner) fix(owner!, 'owner', `The log puts ${e.target}'s damage counters on ${e.targetOwner}'s side, but the ${e.target} is ${owner}'s.`);
         if (mon) mon.damage += 10 * (e.count ?? 0);
         break;
@@ -491,7 +509,11 @@ function replayOnce(parsed: ParsedLog, hints: AttachHints): { snaps: Snapshot[];
       }
       case 'ko': {
         const sd = side(e.owner);
-        const mon = sd && e.card ? findMon(sd, e.card, 'active') ?? findMon(sd, e.card) : undefined;
+        // With several copies, the one Knocked Out is the most damaged (two Benched Munkidori both hit by one attack).
+        const copies = sd && e.card ? allMons(sd).filter(m => m.name === e.card) : [];
+        const top = copies.length > 1 ? Math.max(...copies.map(m => m.damage)) : 0;
+        const mon = sd && e.card ? (top > 0 && (findMon(sd, e.card, 'active')?.damage ?? 0) < top ? copies.find(m => m.damage === top) : undefined)
+          ?? findMon(sd, e.card, 'active') ?? findMon(sd, e.card) : undefined;
         if (sd && mon) {
           // The lines right after the Knock Out list the cards it had. Energy the replay put on it that isn't listed went to
           // a same-named copy (and listed Energy it lacks came off one): remember those attachments for the next pass.
@@ -573,9 +595,7 @@ function replayOnce(parsed: ParsedLog, hints: AttachHints): { snaps: Snapshot[];
           // A Pokemon in play discarded from the board: by its own attack or Ability ("- Me discarded Mega Manectric ex."
           // under its Intense Kiss), or from a Bench left over 5 when a Stadium that allowed more (Area Zero Underdepths)
           // was replaced. Its other cards follow in "N cards were discarded from Me's X." lines.
-          const prevSub = parsed.events[e.idx - 1];
-          const benchCut = e.sub && prevSub?.sub && prevSub.kind === 'discard' && me.bench.length > 5
-            && !!prevSub.cards?.some(c => trainer(c)?.k === 'Stadium');
+          const benchCut = e.sub && me.bench.length > 5 && s.stadium?.name !== 'Area Zero Underdepths';
           if (e.sub && list.length === 1 && ((fromMon && lastTop?.player === me.name && lastTop.card === list[0]) || benchCut)) {
             const mon = benchCut ? me.bench.filter(m => m.name === list[0]).pop() : findMon(me, list[0]);
             if (mon) {
@@ -660,7 +680,7 @@ function replayOnce(parsed: ParsedLog, hints: AttachHints): { snaps: Snapshot[];
           if (/from your discard pile into your deck/i.test(parent)) {
             for (const c of named) { const i = me.discard.lastIndexOf(c); if (i >= 0) me.discard.splice(i, 1); }
             for (let i = named.length; i < n; i++) { const j = me.discard.length - 1; if (j >= 0) me.discard.splice(j, 1); }
-          } else if (e.target === 'bottom' && !/their hand and puts it on the bottom of their deck/i.test(parent)) {
+          } else if (e.target === 'bottom' && !/their hand and puts it on the bottom of their deck|a card from your hand on the bottom of your deck/i.test(parent)) {
             // Cards put on the bottom of the deck from elsewhere (Drakloak's Recon Directive: the top cards of the deck).
             break;
           } else if (/shuffle your hand into your deck|shuffles their hand and puts it on the bottom of their deck/i.test(parent)) {
