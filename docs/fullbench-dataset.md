@@ -76,5 +76,6 @@ reader): 0 errors, 0 wrong winners, 65 unread lines, 30% of turns unrated, 698 b
 587 fixes; the new fixes are mostly the owner of single damage counters, which fullbench and TCG Live name loosely).
 Engine v16 (card effects simulated instead of leaving the turn Unrated): 61 unread lines, 14 of 992 turns unrated (1.4%),
 595 board fixes; 13 of the 14 are in 4 older-format games (Genesect V, Raikou V, Mew V decks) whose cards aren't in the
-card data. `npx tsx scripts/unrated-reasons.ts <prepared dir> [--examples N]` lists why the remaining turns are Unrated,
+card data. Those games are listed in `splits/engine-out-of-format.json` (`{ why, ids }`, written by hand): the eval still
+runs and checks them, but reports them apart, so its totals cover the 173 Standard games. `npx tsx scripts/unrated-reasons.ts <prepared dir> [--examples N]` lists why the remaining turns are Unrated,
 most common first, with example game#turn ids.

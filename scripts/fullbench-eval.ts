@@ -5,7 +5,7 @@
 // Runs the engine on every game in <prepared dir>/splits/engine-test.json and reports what it couldn't read or rate,
 // the board corrections it made, and whether it found the right winner. --save writes the per-game numbers; --baseline
 // compares with a saved run and lists the games that got worse, so an engine change shows what it broke and fixed.
-import { readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tryAnalyze } from '../src/engine/analyze';
 import { logHealth } from '../src/engine/health';
@@ -21,6 +21,10 @@ interface GameScore { error?: string; unread: number; rated: number; unrated: nu
 interface Run { engineVersion: number; games: Record<string, GameScore> }
 
 const ids = JSON.parse(readFileSync(join(dir, 'splits', 'engine-test.json'), 'utf8')) as string[];
+// Test games from older formats (Expanded-era cards the card data doesn't hold): run and checked like the rest, but their
+// numbers are reported apart, so the totals (and the zero-unrated target) cover Standard games only.
+const oofFile = join(dir, 'splits', 'engine-out-of-format.json');
+const outOfFormat = new Set<string>(existsSync(oofFile) ? (JSON.parse(readFileSync(oofFile, 'utf8')) as { ids: string[] }).ids : []);
 const winners = new Map(readFileSync(join(dir, 'games.jsonl'), 'utf8').trim().split('\n').map(l => JSON.parse(l) as { id: string; winner: string }).map(r => [r.id, r.winner]));
 
 const run: Run = { engineVersion: ENGINE_VERSION, games: {} };
@@ -36,8 +40,8 @@ for (const id of ids) {
   };
 }
 
-const total = (r: Run) => {
-  const g = Object.values(r.games);
+const total = (r: Run, which: 'standard' | 'old' = 'standard') => {
+  const g = Object.entries(r.games).filter(([id]) => outOfFormat.has(id) === (which === 'old')).map(([, s]) => s);
   const sum = (k: 'unread' | 'rated' | 'unrated' | 'fixes') => g.reduce((x, s) => x + s[k], 0);
   const labels: Record<string, number> = {};
   for (const s of g) for (const [k, v] of Object.entries(s.labels)) labels[k] = (labels[k] ?? 0) + v;
@@ -49,7 +53,8 @@ const total = (r: Run) => {
 };
 
 const now = total(run);
-console.log(`Engine v${ENGINE_VERSION} on ${now.games} games:`, JSON.stringify(now, null, 2));
+console.log(`Engine v${ENGINE_VERSION} on ${now.games} Standard games:`, JSON.stringify(now, null, 2));
+if (outOfFormat.size) console.log(`Out of format (${outOfFormat.size} games, splits/engine-out-of-format.json):`, JSON.stringify(total(run, 'old')));
 if (save) writeFileSync(save, JSON.stringify(run));
 if (baseline) {
   const base = JSON.parse(readFileSync(baseline, 'utf8')) as Run;
