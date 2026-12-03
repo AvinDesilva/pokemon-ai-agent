@@ -1,0 +1,157 @@
+Setup
+Opponent chose tails for the opening coin flip.
+Player won the coin toss.
+Player decided to go first.
+Opponent drew 7 cards for the opening hand.
+Player drew 7 cards for the opening hand.
+Opponent took a mulligan.
+Player took a mulligan.
+Opponent played N's Zorua to the Active Spot.
+Player played Mega Kangaskhan ex to the Active Spot.
+
+Player's Turn
+Player drew Ultra Ball.
+Player's Mega Kangaskhan ex used Run Errand.
+- Player drew 2 cards.
+   • Zeraora, Telepathic Psychic Energy
+Player played Lillie's Clefairy ex to the Bench.
+Player attached Telepathic Psychic Energy to Lillie's Clefairy ex on the Bench.
+Telepathic Psychic Energy was activated.
+- Player drew 2 cards and played them to the Bench.
+   • Slowpoke, Latias ex
+- Player shuffled their deck.
+Player ended their turn.
+
+Opponent's Turn
+Opponent drew a card.
+Opponent played Buddy-Buddy Poffin.
+- Opponent drew 2 cards and played them to the Bench.
+   • N's Zorua, N's Zorua
+- Opponent shuffled their deck.
+Opponent attached Basic Darkness Energy to N's Zorua in the Active Spot.
+Opponent's N's Zorua used Scratch on Player's Mega Kangaskhan ex for 20 damage.
+
+Player's Turn
+Player drew Poké Pad.
+Player's Mega Kangaskhan ex used Run Errand.
+- Player drew 2 cards.
+   • Powerglass, Poké Pad
+Player played Poké Pad.
+- Player drew Slowking.
+- Player shuffled their deck.
+Player evolved Slowpoke to Slowking on the Bench.
+Player attached Telepathic Psychic Energy to Slowking on the Bench.
+Telepathic Psychic Energy was activated.
+- Player drew 2 cards and played them to the Bench.
+   • Slowpoke, Slowpoke
+- Player shuffled their deck.
+Player ended their turn.
+
+Opponent's Turn
+Opponent drew a card.
+Opponent evolved N's Zorua to N's Zoroark ex in the Active Spot.
+Opponent attached Basic Darkness Energy to N's Zoroark ex in the Active Spot.
+Opponent's N's Zoroark ex used Trade.
+- Opponent discarded Ultra Ball.
+- Opponent drew 2 cards.
+Opponent played Cyrano.
+- Opponent drew 3 cards.
+   • N's Zoroark ex, N's Zoroark ex, Meowth ex
+- Opponent shuffled their deck.
+Opponent evolved N's Zorua to N's Zoroark ex on the Bench.
+Opponent evolved N's Zorua to N's Zoroark ex on the Bench.
+Opponent's N's Zoroark ex used Trade.
+- Opponent discarded Buddy-Buddy Poffin.
+- Opponent drew 2 cards.
+Opponent played Team Rocket's Watchtower to the Stadium spot.
+Opponent played Ultra Ball.
+- Opponent discarded 2 cards.
+   • Munkidori, N's PP Up
+- Opponent drew N's Zekrom.
+- Opponent shuffled their deck.
+Opponent played N's Zekrom to the Bench.
+Opponent's N's Zoroark ex used Night Joker on Player's Mega Kangaskhan ex for 250 damage.
+- Opponent chose Rampaging Thunder
+
+Player's Turn
+Player drew Basic Psychic Energy.
+Player attached Basic Psychic Energy to Slowking on the Bench.
+Player retreated Mega Kangaskhan ex to the Bench.
+- Player's Slowpoke is now in the Active Spot.
+Player played Poké Pad.
+- Player drew Slowking.
+- Player shuffled their deck.
+Player evolved Slowpoke to Slowking on the Bench.
+Player ended their turn.
+
+Opponent's Turn
+Opponent drew a card.
+Opponent played Meowth ex to the Bench.
+Opponent's N's Zoroark ex used Trade.
+- Opponent discarded Special Red Card.
+- Opponent drew 2 cards.
+Opponent's N's Zoroark ex used Trade.
+- Opponent discarded Buddy-Buddy Poffin.
+- Opponent drew 2 cards.
+Opponent played Lillie's Determination.
+- Opponent shuffled 3 cards into their deck.
+- Opponent drew 8 cards.
+Opponent played Poké Pad.
+- Opponent drew Munkidori.
+- Opponent shuffled their deck.
+Opponent's N's Zoroark ex used Trade.
+- Opponent discarded Gravity Mountain.
+- Opponent drew 2 cards.
+Opponent ended their turn.
+
+Player's Turn
+Player drew Poké Pad.
+Player attached Telepathic Psychic Energy to Slowking on the Bench.
+Player ended their turn.
+
+Opponent's Turn
+Opponent drew a card.
+Opponent's N's Zoroark ex used Trade.
+- Opponent discarded N's Zorua.
+- Opponent drew 2 cards.
+Opponent's N's Zoroark ex used Trade.
+- Opponent discarded Basic Darkness Energy.
+- Opponent drew 2 cards.
+Opponent attached Basic Darkness Energy to N's Zoroark ex on the Bench.
+Opponent played Boss's Orders.
+- Player's Latias ex was switched with Player's Slowpoke to become the Active Pokémon.
+Player's Latias ex is now in the Active Spot.
+Opponent played N's Reshiram to the Bench.
+Opponent's N's Zoroark ex used Trade.
+- Opponent discarded Budew.
+- Opponent drew 2 cards.
+Opponent's N's Zoroark ex used Night Joker on Player's Latias ex for 340 damage. Player's Latias ex took 170 more damage because of Darkness Weakness.
+- Opponent chose Virtuous Flame
+Player's Latias ex was Knocked Out!
+Opponent took 2 Prize cards.
+- A card was added to Opponent's hand.
+- A card was added to Opponent's hand.
+Player's Slowpoke is now in the Active Spot.
+
+Player's Turn
+Player drew Telepathic Psychic Energy.
+Player attached Telepathic Psychic Energy to Slowking on the Bench.
+Telepathic Psychic Energy was activated.
+- Player drew Latias ex and played it to the Bench.
+- Player shuffled their deck.
+Player ended their turn.
+
+Opponent's Turn
+Opponent drew a card.
+Opponent's N's Zoroark ex used Trade.
+- Opponent discarded Basic Darkness Energy.
+- Opponent drew 2 cards.
+Opponent played N's PP Up.
+- Opponent attached Basic Darkness Energy to N's Zoroark ex on the Bench.
+Opponent played Boss's Orders.
+- Player's Mega Kangaskhan ex was switched with Player's Slowpoke to become the Active Pokémon.
+Player's Mega Kangaskhan ex is now in the Active Spot.
+Opponent's N's Zoroark ex used Trade.
+- Opponent discarded Basic Darkness Energy.
+- Opponent drew 2 cards.
+You conceded. Opponent wins.

@@ -1,0 +1,132 @@
+Setup
+Opponent chose tails for the opening coin flip.
+Player won the coin toss.
+Player decided to go first.
+Opponent drew 7 cards for the opening hand.
+Player drew 7 cards for the opening hand.
+Opponent played Abra to the Active Spot.
+Player played Munkidori to the Active Spot.
+
+Player's Turn
+Player drew Unfair Stamp.
+Player played Buddy-Buddy Poffin.
+- Player drew 2 cards and played them to the Bench.
+   • Dreepy, Budew
+- Player shuffled their deck.
+Player attached Basic Fire Energy to Munkidori in the Active Spot.
+Player played Poké Pad.
+- Player drew Dreepy.
+- Player shuffled their deck.
+Player played Dreepy to the Bench.
+Player ended their turn.
+
+Opponent's Turn
+Opponent drew a card.
+Opponent attached Telepathic Psychic Energy to Abra in the Active Spot.
+Telepathic Psychic Energy was activated.
+- Opponent drew 2 cards and played them to the Bench.
+   • Abra, Duskull
+- Opponent shuffled their deck.
+Opponent played Poké Pad.
+- Opponent drew Kadabra.
+- Opponent shuffled their deck.
+Opponent played Poké Pad.
+- Opponent drew Budew.
+- Opponent shuffled their deck.
+Opponent played Budew to the Bench.
+Opponent retreated Abra to the Bench.
+- Telepathic Psychic Energy was discarded from Opponent's Abra.
+- Opponent's Budew is now in the Active Spot.
+Opponent's Budew used Itchy Pollen on Player's Munkidori for 10 damage.
+
+Player's Turn
+Player drew Ultra Ball.
+Player evolved Dreepy to Drakloak on the Bench.
+Player's Drakloak used Recon Directive.
+- Player drew Basic Fire Energy.
+Player attached Basic Fire Energy to Drakloak on the Bench.
+Player retreated Munkidori to the Bench.
+- Basic Fire Energy was discarded from Player's Munkidori.
+- Player's Budew is now in the Active Spot.
+Player's Budew used Itchy Pollen on Opponent's Budew for 10 damage.
+
+Opponent's Turn
+Opponent drew a card.
+Opponent evolved Abra to Kadabra on the Bench.
+Opponent's Kadabra used Psychic Draw.
+- Opponent drew 2 cards.
+Opponent evolved Duskull to Dusclops on the Bench.
+Opponent evolved Abra to Kadabra on the Bench.
+Opponent's Kadabra used Psychic Draw.
+- Opponent drew 2 cards.
+Opponent's Dusclops used Cursed Blast.
+- Opponent put 5 damage counters on Opponent's Budew.
+Player's Budew was Knocked Out!
+Opponent's Dusclops was Knocked Out!
+- Duskull was discarded from Opponent's Dusclops.
+Player took a Prize card.
+- Crispin was added to Player's hand.
+Opponent took a Prize card.
+- A card was added to Opponent's hand.
+Player's Drakloak is now in the Active Spot.
+Opponent played Hilda.
+- Opponent drew 2 cards.
+   • Dusknoir, Telepathic Psychic Energy
+- Opponent shuffled their deck.
+Opponent attached Telepathic Psychic Energy to Kadabra on the Bench.
+Telepathic Psychic Energy was activated.
+- Opponent drew 2 cards and played them to the Bench.
+   • Duskull, Duskull
+- Opponent shuffled their deck.
+Opponent's Budew used Itchy Pollen on Player's Drakloak for 10 damage.
+
+Player's Turn
+Player drew Buddy-Buddy Poffin.
+Player's Drakloak used Recon Directive.
+- Player drew Poké Pad.
+Player evolved Drakloak to Dragapult ex in the Active Spot.
+Player played Crispin.
+- Player drew Basic Darkness Energy.
+- Player attached Basic Psychic Energy to Dragapult ex in the Active Spot.
+- Player shuffled their deck.
+Player attached Basic Darkness Energy to Munkidori on the Bench.
+Player's Munkidori used Adrena-Brain.
+- Player moved a damage counter from Player's Dragapult ex to Player's Kadabra.
+Player's Dragapult ex used Phantom Dive on Opponent's Budew for 200 damage.
+- Player put 6 damage counters on Player's Duskull.
+Opponent's Budew was Knocked Out!
+Opponent's Duskull was Knocked Out!
+Player took 2 Prize cards.
+- Drakloak was added to Player's hand.
+- Fezandipiti ex was added to Player's hand.
+Opponent's Kadabra is now in the Active Spot.
+
+Opponent's Turn
+Opponent drew a card.
+Opponent evolved Kadabra to Alakazam in the Active Spot.
+Opponent's Alakazam used Psychic Draw.
+- Opponent drew 3 cards.
+Opponent played Rare Candy.
+- Opponent evolved Duskull to Dusknoir on the Bench.
+Opponent played Special Red Card.
+- Player shuffled their hand.
+- Player put 7 cards on the bottom of their deck.
+   • Ultra Ball, Unfair Stamp, Drakloak, Fezandipiti ex, Boss's Orders, Buddy-Buddy Poffin, Poké Pad
+- Player drew 3 cards.
+   • Crushing Hammer, Lillie's Determination, Basic Psychic Energy
+Opponent played Buddy-Buddy Poffin.
+- Opponent drew 2 cards and played them to the Bench.
+   • Abra, Abra
+- Opponent shuffled their deck.
+Opponent played Strange Timepiece.
+- Opponent devolved Opponent's Kadabra to Abra on the Bench.
+- Opponent moved Opponent's Kadabra to their hand.
+Opponent played Boss's Orders.
+- Player's Dreepy was switched with Player's Dragapult ex to become the Active Pokémon.
+Player's Dreepy is now in the Active Spot.
+Opponent ended their turn.
+
+Player's Turn
+Player drew Dudunsparce ex.
+Player attached Basic Psychic Energy to Dreepy in the Active Spot.
+Opponent conceded. Player wins.

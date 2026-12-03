@@ -1,0 +1,177 @@
+Setup
+Opponent chose heads for the opening coin flip.
+Opponent won the coin toss.
+Opponent decided to go first.
+Opponent drew 7 cards for the opening hand.
+Player drew 7 cards for the opening hand.
+Opponent played Solrock to the Active Spot.
+Player played Fezandipiti ex to the Active Spot.
+
+Opponent's Turn
+Opponent drew a card.
+Opponent played Poké Pad.
+- Opponent drew Lunatone.
+- Opponent shuffled their deck.
+Opponent played Lunatone to the Bench.
+Opponent attached Rocky Fighting Energy to Solrock in the Active Spot.
+Opponent's Lunatone used Lunar Cycle.
+- Opponent discarded Basic Fighting Energy.
+- Opponent drew 3 cards.
+Opponent attached Air Balloon to Lunatone on the Bench.
+Opponent ended their turn.
+
+Player's Turn
+Player drew Mega Kangaskhan ex.
+Player played Tera Orb.
+- Player drew Teal Mask Ogerpon ex.
+- Player shuffled their deck.
+Player played Teal Mask Ogerpon ex to the Bench.
+Player's Teal Mask Ogerpon ex used Teal Dance.
+- Player attached Basic Grass Energy to Teal Mask Ogerpon ex on the Bench.
+- Player drew Lillie's Determination.
+Player played Bug Catching Set.
+- Player drew 2 cards.
+   • Basic Grass Energy, Basic Grass Energy
+- Player shuffled their deck.
+Player played Tera Orb.
+- Player drew Teal Mask Ogerpon ex.
+- Player shuffled their deck.
+Player played Teal Mask Ogerpon ex to the Bench.
+Player's Teal Mask Ogerpon ex used Teal Dance.
+- Player attached Basic Grass Energy to Teal Mask Ogerpon ex on the Bench.
+- Player drew Energy Switch.
+Player attached Basic Grass Energy to Teal Mask Ogerpon ex on the Bench.
+Player played Energy Switch.
+- Player attached Basic Grass Energy to Teal Mask Ogerpon ex on the Bench.
+Player played Mega Kangaskhan ex to the Bench.
+Player played Area Zero Underdepths to the Stadium spot.
+Player played Lillie's Determination.
+- Player shuffled Lillie's Determination into their deck.
+- Player drew 8 cards.
+   • Prism Energy, Lillie's Clefairy ex, Passimian, Night Stretcher, Lillie's Determination, Latias ex, Tera Orb, Bug Catching Set
+Player played Latias ex to the Bench.
+Player played Tera Orb.
+- Player drew Wellspring Mask Ogerpon ex.
+- Player shuffled their deck.
+Player played Wellspring Mask Ogerpon ex to the Bench.
+Player played Lillie's Clefairy ex to the Bench.
+Player played Bug Catching Set.
+- Player drew 2 cards.
+   • Basic Grass Energy, Basic Grass Energy
+- Player shuffled their deck.
+Player retreated Fezandipiti ex to the Bench.
+- Player's Teal Mask Ogerpon ex is now in the Active Spot.
+Player's Teal Mask Ogerpon ex used Myriad Leaf Shower on Opponent's Solrock for 300 damage. Opponent's Solrock took 150 more damage because of Grass Weakness.
+Opponent's Solrock was Knocked Out!
+- Rocky Fighting Energy was discarded from Opponent's Solrock.
+Player took a Prize card.
+- Basic Grass Energy was added to Player's hand.
+Opponent's Lunatone is now in the Active Spot.
+
+Opponent's Turn
+Opponent drew a card.
+Opponent played Fezandipiti ex to the Bench.
+Opponent's Fezandipiti ex used Flip the Script.
+- Opponent drew 3 cards.
+Opponent played Fighting Gong.
+- Opponent drew Riolu.
+- Opponent shuffled their deck.
+Opponent played Makuhita to the Bench.
+Opponent played Riolu to the Bench.
+Opponent attached Basic Fighting Energy to Riolu on the Bench.
+Opponent attached Air Balloon to Riolu on the Bench.
+Opponent ended their turn.
+
+Player's Turn
+Player drew Night Stretcher.
+Player's Teal Mask Ogerpon ex used Teal Dance.
+- Player attached Basic Grass Energy to Teal Mask Ogerpon ex on the Bench.
+- Player drew Briar.
+Player's Teal Mask Ogerpon ex used Teal Dance.
+- Player attached Basic Grass Energy to Teal Mask Ogerpon ex in the Active Spot.
+- Player drew Energy Switch.
+Player attached Prism Energy to Wellspring Mask Ogerpon ex on the Bench.
+Player played Energy Switch.
+- Player attached Basic Grass Energy to Wellspring Mask Ogerpon ex on the Bench.
+Player played Lillie's Determination.
+- Player shuffled 5 cards into their deck.
+   • Passimian, Night Stretcher, Basic Grass Energy, Night Stretcher, Briar
+- Player drew 6 cards.
+   • Boss's Orders, Boss's Orders, Unfair Stamp, Lillie's Determination, Meowth ex, Night Stretcher
+Player's Teal Mask Ogerpon ex used Myriad Leaf Shower on Opponent's Lunatone for 300 damage. Opponent's Lunatone took 150 more damage because of Grass Weakness.
+Opponent's Lunatone was Knocked Out!
+- Air Balloon was discarded from Opponent's Lunatone.
+Player took a Prize card.
+- Teal Mask Ogerpon ex was added to Player's hand.
+Opponent's Riolu is now in the Active Spot.
+
+Opponent's Turn
+Opponent drew a card.
+Opponent's Fezandipiti ex used Flip the Script.
+- Opponent drew 3 cards.
+Opponent played Riolu to the Bench.
+Opponent played Fighting Gong.
+- Opponent drew Makuhita.
+- Opponent shuffled their deck.
+Opponent played Makuhita to the Bench.
+Opponent attached Basic Fighting Energy to Riolu in the Active Spot.
+Opponent evolved Riolu to Mega Lucario ex in the Active Spot.
+Opponent's Mega Lucario ex used Mega Brave on Player's Teal Mask Ogerpon ex for 270 damage.
+Player's Teal Mask Ogerpon ex was Knocked Out!
+- 4 cards were discarded from Player's Teal Mask Ogerpon ex.
+   • Basic Grass Energy, Basic Grass Energy, Basic Grass Energy, Basic Grass Energy
+Opponent took 2 Prize cards.
+- A card was added to Opponent's hand.
+- A card was added to Opponent's hand.
+Player's Mega Kangaskhan ex is now in the Active Spot.
+
+Player's Turn
+Player drew Tera Orb.
+Player played Tera Orb.
+- Player drew Wellspring Mask Ogerpon ex.
+- Player shuffled their deck.
+Player's Mega Kangaskhan ex used Run Errand.
+- Player drew 2 cards.
+   • N's Plan, Ultra Ball
+Player played Teal Mask Ogerpon ex to the Bench.
+Player played Night Stretcher.
+- Player moved Player's Basic Grass Energy to their hand.
+Player's Teal Mask Ogerpon ex used Teal Dance.
+- Player attached Basic Grass Energy to Teal Mask Ogerpon ex on the Bench.
+- Player drew Briar.
+Player retreated Mega Kangaskhan ex to the Bench.
+- Player's Lillie's Clefairy ex is now in the Active Spot.
+Player played N's Plan.
+- Player attached Prism Energy to Lillie's Clefairy ex in the Active Spot.
+- Player attached Basic Grass Energy to Lillie's Clefairy ex in the Active Spot.
+Player played Ultra Ball.
+- Player discarded 2 cards.
+   • Wellspring Mask Ogerpon ex, Meowth ex
+- Player drew Passimian.
+- Player shuffled their deck.
+Player played Passimian to the Bench.
+Player played Unfair Stamp.
+- Player shuffled 4 cards into their deck.
+   • Boss's Orders, Boss's Orders, Lillie's Determination, Briar
+- Opponent shuffled 7 cards into their deck.
+- Player drew 5 cards.
+   • Basic Grass Energy, Basic Grass Energy, Briar, Bug Catching Set, Bug Catching Set
+- Opponent drew 2 cards.
+Player's Teal Mask Ogerpon ex used Teal Dance.
+- Player attached Basic Grass Energy to Teal Mask Ogerpon ex on the Bench.
+- Player drew Boss's Orders.
+Player's Fezandipiti ex used Flip the Script.
+- Player drew 3 cards.
+   • Night Stretcher, Xerosic's Machinations, Energy Switch
+Player played Bug Catching Set.
+- Player drew 2 cards.
+   • Basic Grass Energy, Basic Grass Energy
+- Player shuffled their deck.
+Player played Bug Catching Set.
+- Player drew Basic Grass Energy.
+- Player shuffled their deck.
+Player's Lillie's Clefairy ex used Full Moon Rondo on Opponent's Mega Lucario ex for 480 damage. Opponent's Mega Lucario ex took 240 more damage because of Psychic Weakness.
+Opponent's Mega Lucario ex was Knocked Out!
+- 4 cards were discarded from Opponent's Mega Lucario ex.
+   • Basic Fighting Energy, Basic Fighting Energy, Riolu, Air Balloon
+Opponent conceded. Player wins.

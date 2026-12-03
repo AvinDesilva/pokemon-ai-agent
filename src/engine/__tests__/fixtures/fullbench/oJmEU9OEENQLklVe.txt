@@ -1,0 +1,84 @@
+Setup
+Opponent chose tails for the opening coin flip.
+Opponent won the coin toss.
+Opponent decided to go second.
+Opponent drew 7 cards for the opening hand.
+Player drew 7 cards for the opening hand.
+Opponent played Dwebble to the Active Spot.
+Player played Meowth ex to the Active Spot.
+
+Player's Turn
+Player drew Talonflame ex.
+Player played Ultra Ball.
+- Player discarded 2 cards.
+   • Switch, Legendary Pyroduct
+- Player drew Deino.
+- Player shuffled their deck.
+Player played Deino to the Bench.
+Player ended their turn.
+
+Opponent's Turn
+Opponent drew a card.
+Opponent attached Growing Grass Energy to Dwebble in the Active Spot.
+Opponent played Crispin.
+- Opponent drew Basic Lightning Energy.
+- Opponent attached Basic Grass Energy to Dwebble in the Active Spot.
+- Opponent shuffled their deck.
+Opponent's Dwebble used Ascension.
+- Opponent evolved Dwebble to Crustle in the Active Spot.
+- Opponent shuffled their deck.
+
+Player's Turn
+Player drew Zweilous.
+Player played Cyrano.
+- Player drew 2 cards.
+   • Latias ex, Mega Kangaskhan ex
+- Player shuffled their deck.
+Player played Latias ex to the Bench.
+Player played Mega Kangaskhan ex to the Bench.
+Player played Talonflame ex to the Bench.
+Player retreated Meowth ex to the Bench.
+- Player's Mega Kangaskhan ex is now in the Active Spot.
+Player evolved Deino to Zweilous on the Bench.
+Player's Mega Kangaskhan ex used Run Errand.
+- Player drew 2 cards.
+   • Deino, Ignition Energy
+Player ended their turn.
+
+Opponent's Turn
+Opponent drew a card.
+Opponent attached Spiky Energy to Crustle in the Active Spot.
+Opponent played Lillie's Determination.
+- Opponent shuffled 5 cards into their deck.
+- Opponent drew 8 cards.
+Opponent's Crustle used Superb Scissors on Player's Mega Kangaskhan ex for 120 damage.
+
+Player's Turn
+Player drew Switch.
+Player evolved Zweilous to Hydreigon ex on the Bench.
+Player's Mega Kangaskhan ex used Run Errand.
+- Player drew 2 cards.
+   • Ignition Energy, Basic Darkness Energy
+Player retreated Mega Kangaskhan ex to the Bench.
+- Player's Talonflame ex is now in the Active Spot.
+Player attached Ignition Energy to Talonflame ex in the Active Spot.
+Player played Lillie's Determination.
+- Player shuffled 4 cards into their deck.
+   • Deino, Ignition Energy, Switch, Basic Darkness Energy
+- Player drew 8 cards.
+   • Buddy-Buddy Poffin, Basic Metal Energy, Buddy-Buddy Poffin, Basic Darkness Energy, Ignition Energy, Hilda, Basic Psychic Energy, Lillie's Determination
+Player played Buddy-Buddy Poffin.
+- Player drew Deino and played it to the Bench.
+- Player shuffled their deck.
+Player's Talonflame ex used Talon Hunt on Opponent's Crustle for 0 damage.
+- Player drew 2 cards.
+   • Neo Upper Energy, Crispin
+- Player shuffled their deck.
+Opponent's Crustle used Mysterious Rock Inn.
+- Damage to Crustle was prevented.
+Ignition Energy was activated.
+- Ignition Energy was discarded from Player's Talonflame ex.
+
+Opponent's Turn
+Opponent drew a card.
+You conceded. Opponent wins.

@@ -1,0 +1,68 @@
+# The fullbench dataset
+
+737 TCG Live games (739 crawled, 2 duplicates) from fullbench.gg's public replays, played 2026-10-14 to 2026-12-03,
+games of more than 5 turns. Not tournament games: ladder and practice games from players keen enough to upload
+replays, so better than average play but not top-cut play. Each game is the uploader's view: "Player" is the uploader,
+whose hand is known at every step; "Opponent" is the other side.
+
+## Where it lives
+- Raw crawl: `fullbench_battle_logs/` in the project files (index.json + games/<id>.json, 118 MB, 4 MB gzipped). Not
+  in this repo: only 12 converted games are, in `src/engine/__tests__/fixtures/fullbench/` (one per uploader deck),
+  read by `fullbench-sample.test.ts`.
+- Prepared output: `fullbench_battle_logs/prepared/` beside it, made by
+
+  ```
+  npx tsx scripts/fullbench-prep.ts <crawl dir> --out <crawl dir>/prepared
+  ```
+
+  (about 9 minutes; it runs the engine on every game).
+
+### Raw game format
+`{ id, url, result: WIN|LOSS, turns, went: first|second, player_deck, opponent_deck, date: "Dec 1 · 3:35 PM", steps[] }`.
+Each step: `turn` (global half-turn, 0 = setup), `who`, `kind` (turn, draw, trainer, bench, ability, attach, attack,
+evolve, promote, ko, prize, retreat, end, coin, effect, stadium, checkup, damage, other, win), `text` (TCG Live wording,
+without set ids, owners in lower case), `sub[]` (indented lines), `fx[]`, and `board`, the board after the step:
+`a` = Player, `b` = Opponent, each `{ active, bench[], h (Player's hand by name; Opponent's as nulls), hand, discard,
+dc (discard by name), prizes }`, a Pokémon `{ id, n, d (damage), e (energy), t (tools), s (stage) }`, plus `stadium`.
+
+### Prepared files
+| file | what |
+|---|---|
+| `games.jsonl` | One row per game: `id, url, date (YYYY-MM-DD), playerDeck, opponentDeck, playerSimDeck, opponentSimDeck, result, winner, firstPlayer, went, firstKo {turn, victim}, turns, steps, ending (prizes, board, deckout, conceded, timeout), status (ok, duplicate, invalid, parseError), publicHash, duplicateOf`, and `engine`: what our engine made of the converted log (user picked, winner, ending, archetypes, unread lines, unknown cards, rated and unrated turns, board fixes, mismatches against fullbench's boards). |
+| `logs/<id>.txt` | The game as a TCG Live style log (no set ids). Paste into the app, or use in parser tests. |
+| `decks.jsonl` | Per game and side: the fewest copies of each card the deck must hold (the most ever seen outside the deck at once), cards seen, won, `simDeck`. |
+| `bundle.json` | The kept games as a Battle Review export: import it in the app (Battle logs → Import), or feed `scripts/solver-dataset.ts`. |
+| `report.md` | Counts, archetypes, win rates, parse failures, unread line patterns, board mismatches. |
+
+### Checks the prep makes
+- JSON shape, a result line that agrees with `result`, a coin-flip choice that agrees with `went`, turn numbers in order.
+- Duplicates: the same file twice, or one game uploaded by both players (same public actions with sides swapped).
+- Dates: fullbench gives no year; the latest such date on or before the crawl. The day is in the crawler's time zone.
+- Engine: the converted log is parsed and reviewed; the report counts lines no parser rule reads, cards the card data
+  lacks, and turns the engine can't rate. At every turn start the engine's board is compared with fullbench's. Both are
+  reconstructions from the same log, so a mismatch says one of them is wrong, not which.
+
+## Caveats
+- About half the games end in a concession. The winner is still right, but a conceded game says less about the
+  position at the end than a Prize-out.
+- The uploader wins 59%: people upload more of their wins, and some uploaders play one deck a lot (Mew Box, Slowking).
+  Opponent decks are the less biased sample of the ladder.
+- No set ids: the converter leaves cards as names, and the engine looks them up by name.
+
+## Splits and where each goes
+`npx tsx scripts/fullbench-split.ts <prepared dir>` writes `<prepared dir>/splits/`:
+
+| file | for | what |
+|---|---|---|
+| `train.bundle.json` (553), `val.bundle.json` (74), `test.bundle.json` (110) | value model (`scripts/solver-dataset.ts`, the win curve fit) | By date: oldest 75% train, next 10% validation, newest 15% test, so the model is checked on games played after the ones it learned from. Uploaders win 57% of train and about 64% of val and test, so weight wins and losses to equal totals before fitting. |
+| `engine-test.json` (177 ids) | engine regression check | Up to 5 games per uploader deck from all dates, picked by a hash of the id so the set never changes. |
+| `meta-opponent-decks.jsonl` (737) | meta shares and card play rates (`src/meta`) | Opponent-side deck floors: the opponent is the fairer sample of the ladder, since uploaders choose which of their games to post. |
+| `sim-games.jsonl` (396) | simulator realism | Games where at least one side maps to a `src/sim` DECKS key (74 with both). |
+| `manifest.json` | | Counts and date ranges. |
+
+## Engine regression check
+`npx tsx scripts/fullbench-eval.ts <prepared dir> --baseline <prepared dir>/splits/engine-baseline.json` runs the
+engine on the 177 test games (about 2 minutes) and compares with the saved run: errors, wrong winners, unread lines,
+unrated turns and board fixes, and the games that got worse. It exits with an error when a game newly fails or a winner
+goes wrong. After a change you mean to keep, save a new baseline with `--save`. Baseline at engine v14: 0 errors,
+0 wrong winners, 593 unread lines, 30% of turns unrated, 587 board fixes.
