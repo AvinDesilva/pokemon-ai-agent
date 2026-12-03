@@ -81,8 +81,20 @@
  *    count lines (the turn's draw is found past them, so the review starts after it).
  * 15: the replay reads "put a damage counter on" (one counter: Froslass's Freezing Shroud, Munkidori), and fullbench.gg
  *    replays get their own reader (fullbenchReader.ts) for the lines fullbench words its own way.
+ * 16: far fewer Unrated turns (302 -> under 20 of 992 on the fullbench test games). Abilities, attacks and Trainers that
+ *    only draw, search, look at the deck or discard from the hand (Run Errand, Flip the Script, Recon Directive) no longer
+ *    blind a turn: an engine line can use what they found, as with a draw Supporter. Energy acceleration in its common
+ *    wordings (effects.ts energyAccel: Wondrous Patch, Sinister Surge, Metal Maker, Golden Flame, Electric Streamer,
+ *    Janine's Secret Art, Misty's Vitality as a line that can't attack), Cursed Blast and Mortal Shuriken, Powerful Hand
+ *    (2 counters per card in hand), Abyss Eye, N's Plan, Wally's Compassion, Teleporter (a switch), Heave-Ho Catcher (a
+ *    gust with the evolution), Enriching Melody, Overflowing Wishes, Gormandizer, Slight Shift, Expelling Tornado, Matcha
+ *    Spin, and Seek Inspiration (engine lines get the damage the user's copy did). Festival Lead's Ability line and snipes
+ *    logged with no damage line no longer blind a turn. With no set ids (fullbench), a name resolves to the printing that
+ *    has the attacks and Abilities the log used it for (Metang with Metal Maker). Labels move: most of the old Unrated
+ *    turns become Best, and turns that were capped at Inaccuracy because of an Ability the engine couldn't simulate can now
+ *    be Mistakes.
  */
-export const ENGINE_VERSION = 15;
+export const ENGINE_VERSION = 16;
 import { type ParsedLog, type LogEvent, isUnread, turnDraw } from './parser';
 import { type Snapshot, type Side, type Mon, attachSource, attackText, inferHiddenHand, visibleCounts } from './game';
 import { type DeckEntry, deckSearchEvents } from './prizes';
@@ -1360,7 +1372,7 @@ function generate({ start, user, opp, res, k, seq, ownTurn, canAttack, canSuppor
           for (const x of pokemon(act.name)?.at ?? []) {
             const ba = !x.d ? boardAttack(x.t) : null;
             if (!ba || !canPay(x.c, act.energy, myBoost) || locked(act, x.n)) continue;
-            if (ba.kind === 'spread' && ba.conditional && !abilitiesUsed.includes(`${act.name}|${x.n}`)) continue;
+            if ((ba.kind === 'spread' || ba.kind === 'multiply') && ba.conditional && !abilitiesUsed.includes(`${act.name}|${x.n}`)) continue;
             const o3 = cloneSide(op);
             let taken = 0; let text = '';
             if (ba.kind === 'moveOppEnergy') {
@@ -1376,13 +1388,19 @@ function generate({ start, user, opp, res, k, seq, ownTurn, canAttack, canSuppor
               text = `shuffles ${gone.map(g => g.name).join(', ')} into their deck`;
             } else {
               const kos: string[] = [];
-              for (const t of mons(o3)) {
-                t.damage += ba.counters * 10;
+              // Spiritual End: on the damaged Pokemon worth most once multiplied (Knock Outs first).
+              const hit = ba.kind === 'multiply'
+                ? mons(o3).filter(t => t.damage > 0).map(t => ({ t, v: (t.damage * ba.times >= maxHp(k, t) ? 1000 * prizeValue(t.name) : 0) + t.damage }))
+                  .sort((p, q) => q.v - p.v).slice(0, ba.targets).map(x => x.t)
+                : mons(o3);
+              if (!hit.length) continue;
+              for (const t of hit) {
+                t.damage = ba.kind === 'multiply' ? t.damage * ba.times : t.damage + ba.counters * 10;
                 if (t.damage >= maxHp(k, t)) { taken += Math.min(prizeValue(t.name), me2.prizesLeft - taken); kos.push(t.name); }
               }
               if (o3.active && kos.includes(o3.active.name) && o3.active.damage >= maxHp(k, o3.active)) o3.active = null;
               o3.bench = o3.bench.filter(t => t.damage < maxHp(k, t));
-              text = `${ba.counters} damage counters on each of their Pokémon${kos.length ? `, Knocking Out ${kos.join(', ')}` : ''}`;
+              text = `${ba.kind === 'multiply' ? `${['', '', 'doubles', 'triples', 'quadruples'][ba.times]} the damage counters on ${hit.map(t => t.name).join(' and ')}` : `${ba.counters} damage counters on each of their Pokémon`}${kos.length ? `, Knocking Out ${kos.join(', ')}` : ''}`;
             }
             push(cloneSide(me2), o3, [...plan2, { text: `${act.name} uses ${x.n}: ${text}` }], { ...hl, attacker: act.name }, taken ? 1 : 0, taken, uses2);
           }

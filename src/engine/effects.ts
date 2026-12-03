@@ -645,7 +645,8 @@ export function evolveHeal(name: string): string | null {
  * opponent's Benched Pokémon that you didn't choose ... into their deck" (Expelling Tornado), "place 4 damage counters on
  * each of your opponent's Pokémon" (Matcha Spin; conditional: its condition isn't checked, so only when the user used it).
  */
-export type BoardAttack = { kind: 'moveOppEnergy' } | { kind: 'trimBench'; keep: number } | { kind: 'spread'; counters: number; conditional: boolean };
+export type BoardAttack = { kind: 'moveOppEnergy' } | { kind: 'trimBench'; keep: number } | { kind: 'spread'; counters: number; conditional: boolean }
+  | { kind: 'multiply'; targets: number; times: number; conditional: boolean };
 export function boardAttack(text: string | undefined): BoardAttack | null {
   if (!text) return null;
   if (/^Move an Energy from 1 of your opponent's Pok[eé]mon to another of their Pok[eé]mon\.?$/i.test(text)) return { kind: 'moveOppEnergy' };
@@ -653,6 +654,9 @@ export function boardAttack(text: string | undefined): BoardAttack | null {
   if (t) return { kind: 'trimBench', keep: +t[1] };
   const s = text.match(/^(If [^,]+, )?place (\d+) damage counters on each of your opponent's Pok[eé]mon\.?$/i);
   if (s) return { kind: 'spread', counters: +s[2], conditional: !!s[1] };
+  // Spiritual End: "choose 2 of your opponent's Pokémon and quadruple the number of damage counters on each of them".
+  const q = text.match(/^(If [^,]+, )?choose (\d+) of your opponent's Pok[eé]mon and (double|triple|quadruple) the number of damage counters on each of them\.?$/i);
+  if (q) return { kind: 'multiply', targets: +q[2], times: { double: 2, triple: 3, quadruple: 4 }[q[3].toLowerCase() as 'double'] ?? 2, conditional: !!q[1] };
   return null;
 }
 
