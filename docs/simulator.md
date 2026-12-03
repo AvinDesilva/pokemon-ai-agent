@@ -73,6 +73,12 @@ card of theirs seen so far, and it refuses a guess that can't explain what was s
 consistent with what the player has seen; weighing them by how the opponent played is the belief model's job (engine
 policy). It runs at a main-menu decision only, since other questions can list hidden cards as their options.
 
+**Evidence memory.** `seenMax(state, player)` gives, for each of that player's cards, the most copies the opponent has
+seen at once, counting cards seen and later shuffled back (a hand shuffled away by Lillie's Determination, Pokémon
+returned by Sacred Ash). Belief models use it to rule deck lists in or out; the sampler deliberately doesn't check
+guessed lists against it, because those cards may be hidden again. It is kept up to date at the few moves that hide
+public cards, so it costs nothing per decision.
+
 ## Design
 
 **State is plain data.** `GameState` (`src/sim/types.ts`) holds numbers, arrays and small objects only. Cards are

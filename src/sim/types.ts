@@ -57,6 +57,13 @@ export interface Player {
   prizesSeen: boolean;
   /** Cards this player put on the bottom of their deck since it was last shuffled, in order (the last is the bottom). */
   bottom: number[];
+  /**
+   * Evidence memory for the other player's beliefs: for each card (TCGdex key), the most copies of this player's they
+   * have seen at once (in play, discarded, a Stadium, revealed in the hand), as of the last time public cards went back
+   * into hiding. Read it with `seenMax(state, player)` (engine.ts), which adds what is public now. The sampler doesn't
+   * check guessed lists against it, since those cards may be hidden again.
+   */
+  seenMax: Record<string, number>;
   /** Cards this player put on top of their deck (Ciphermaniac's Codebreaking) since it was last shuffled, in order. */
   top: number[];
 }

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { DRAGAPULT, ZOROARK, newGame, observe, randomAgent, scriptedAgent, step, type GameState } from '../index';
+import { shuffleHandIntoDeck, toHandShown } from '../engine';
 import { metaWorlds, oppGuesses, oppSeen, simMeta, SIM_META_LISTS } from '../beliefs';
 import { buildMeta } from '../../meta/meta';
 import type { PlayerId } from '../types';
@@ -38,6 +39,53 @@ describe('meta-guessed worlds', () => {
     for (const u of [...t.p[q].deck, ...t.p[q].prizes]) t.keys[u] = 'mee-15';
     expect(oppSeen(t, p)).toEqual(oppSeen(s, p));
     expect(oppGuesses(t, p, meta)).toEqual(g);
+  });
+
+  it('still counts a card seen and then shuffled back into hiding', () => {
+    const s = at(5, 4);
+    const p = s.pending!.player;
+    const q = (1 - p) as PlayerId;
+    const theirs = q === 0 ? DRAGAPULT : ZOROARK;
+    const judge = 'me03-76';
+    expect(oppSeen(s, p)).not.toContain(judge);
+    // Two lists of their deck that differ only in a Judge (swapped for an Unfair Stamp).
+    const variant = [...theirs];
+    variant.splice(variant.indexOf(judge), 1, 'sv06-165');
+    const meta = buildMeta([
+      { date: '2026-12-01', cards: theirs, deck: 'a' },
+      { date: '2026-12-01', cards: variant, deck: 'b' },
+    ], { date: '2026-12-01' });
+    const before = oppGuesses(s, p, meta);
+    expect(Math.abs(before[0].w - before[1].w)).toBeLessThan(1e-9);
+    // They reveal a Judge from their deck, then shuffle their hand back (as Lillie's Determination does).
+    const u = s.p[q].deck.find(x => s.keys[x] === judge)!;
+    s.p[q].deck.splice(s.p[q].deck.indexOf(u), 1);
+    toHandShown(s.p[q], [u]);
+    shuffleHandIntoDeck(s, q);
+    expect(s.p[q].shown).toEqual([]);
+    expect(oppSeen(s, p).filter(k => k === judge)).toHaveLength(1);
+    const after = oppGuesses(s, p, meta);
+    expect(after[0].deck).toBe('a');
+    expect(after[0].w).toBeGreaterThan(0.9);
+    // The worlds still deal: the Judge is hidden again, so it can be anywhere hidden.
+    expect(metaWorlds(s, p, 4, 1, meta)).toHaveLength(4);
+  });
+
+  it('never forgets seen cards over a whole game', () => {
+    const s = newGame({ deckA: DRAGAPULT, deckB: ZOROARK, seed: 11 });
+    const a = [scriptedAgent(11), scriptedAgent(12)];
+    const prev: Record<string, number>[] = [{}, {}];
+    const tally = (keys: string[]) => keys.reduce<Record<string, number>>((t, k) => ({ ...t, [k]: (t[k] ?? 0) + 1 }), {});
+    while (s.result === null) {
+      if (s.pending!.kind === 'main') {
+        for (const p of [0, 1] as PlayerId[]) {
+          const now = tally(oppSeen(s, p));
+          for (const [k, n] of Object.entries(prev[p])) expect(now[k] ?? 0).toBeGreaterThanOrEqual(n);
+          prev[p] = now;
+        }
+      }
+      step(s, a[s.pending!.player](s, s.pending!));
+    }
   });
 
   it('spreads worlds over the lists that fit, keeping what the player sees', () => {

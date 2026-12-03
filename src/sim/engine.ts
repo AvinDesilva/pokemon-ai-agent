@@ -157,6 +157,39 @@ export function removeFromHand(pl: Player, uid: number) {
   const j = pl.shown.indexOf(uid);
   if (j >= 0) pl.shown.splice(j, 1);
 }
+/** How many of each card of player `q`'s are public now: in play, discarded, their Stadium, revealed in the hand. */
+function publicCounts(s: GameState, q: PlayerId): Map<string, number> {
+  const pl = s.p[q];
+  const n = new Map<string, number>();
+  const count = (u: number) => { const k = s.keys[u]; n.set(k, (n.get(k) ?? 0) + 1); };
+  for (const m of inPlay(pl)) cardsOf(m).forEach(count);
+  pl.discard.forEach(count);
+  pl.shown.forEach(count);
+  if (s.stadium?.owner === q) count(s.stadium.uid);
+  return n;
+}
+/**
+ * Folds what is public now into each player's `seenMax`. Public cards only go back into hiding through a few moves (a
+ * hand shuffled or sent to the deck, cards from play or the discard pile shuffled into the deck), and each calls this
+ * first, so the hot path pays nothing. Read the current value with `seenMax`.
+ */
+export function notePublic(s: GameState) {
+  if (s.phase === 'setup') return;
+  for (const q of [0, 1] as PlayerId[]) {
+    const pl = s.p[q];
+    for (const [k, c] of publicCounts(s, q)) if (c > (pl.seenMax[k] ?? 0)) pl.seenMax[k] = c;
+  }
+}
+/**
+ * Evidence memory: the most copies of each of player `q`'s cards (TCGdex key) the other player has seen at once,
+ * including cards since shuffled back into hiding. Belief models read this.
+ */
+export function seenMax(s: GameState, q: PlayerId): Record<string, number> {
+  const out = { ...s.p[q].seenMax };
+  if (s.phase === 'setup') return out;
+  for (const [k, c] of publicCounts(s, q)) if (c > (out[k] ?? 0)) out[k] = c;
+  return out;
+}
 /** Puts cards into a player's hand where the opponent sees them (revealed by a search, or from the discard pile or play). */
 export function toHandShown(pl: Player, uids: number[]) {
   pl.hand.push(...uids);
@@ -173,6 +206,7 @@ export function removeFromDeck(pl: Player, uid: number) {
 }
 export function shuffleHandIntoDeck(s: GameState, p: PlayerId) {
   const pl = s.p[p];
+  notePublic(s);
   pl.deck.push(...pl.hand);
   pl.hand = [];
   pl.shown = [];
@@ -444,7 +478,7 @@ export interface NewGame { deckA: string[]; deckB: string[]; seed: number; maxTu
 export function newGame(o: NewGame): GameState {
   const keys: string[] = [];
   const mk = (list: string[]) => list.map(k => keys.push(k) - 1);
-  const player = (deck: number[]): Player => ({ deck, hand: [], discard: [], prizes: [], active: null, bench: [], koTurn: -1, mulligans: 0, shown: [], prizesSeen: false, bottom: [], top: [] });
+  const player = (deck: number[]): Player => ({ deck, hand: [], discard: [], prizes: [], active: null, bench: [], koTurn: -1, mulligans: 0, shown: [], prizesSeen: false, bottom: [], top: [], seenMax: {} });
   const s: GameState = {
     keys, p: [player(mk(o.deckA)), player(mk(o.deckB))], turn: 0, cur: 0, first: 0, phase: 'setup', stadium: null,
     rng: o.seed | 0, flags: freshFlags(), itemLock: [-1, -1], pending: null, stack: [], result: null,
@@ -850,6 +884,8 @@ export interface PlayerView {
   active: MonView | null; bench: MonView[]; discard: string[]; handCount: number; deckCount: number; prizeCount: number;
   /** Cards in this player's hand that the other player has seen (revealed by a search, taken back from the discard...). */
   shown: string[];
+  /** The most copies of each of this player's cards the other player has seen at once (see Player.seenMax). */
+  seenMax: Record<string, number>;
 }
 export interface Observation {
   turn: number; you: PlayerId; toAct: PlayerId; stadium: string | null; hand: string[]; me: PlayerView; them: PlayerView;
@@ -884,7 +920,7 @@ export function knownBottom(pl: Player): number[] {
 export function observe(s: GameState, p: PlayerId): Observation {
   const names = (uids: number[]) => uids.map(u => nameOf(s, u));
   const mv = (m: Mon | null): MonView | null => m && { cards: names(m.stack), energy: names(m.energy), tool: m.tool === null ? null : nameOf(s, m.tool), dmg: m.dmg, cond: { ...m.cond } };
-  const pv = (pl: Player): PlayerView => ({ active: mv(pl.active), bench: pl.bench.map(m => mv(m)!), discard: names(pl.discard), handCount: pl.hand.length, deckCount: pl.deck.length, prizeCount: pl.prizes.length, shown: names(pl.shown).sort() });
+  const pv = (pl: Player): PlayerView => ({ active: mv(pl.active), bench: pl.bench.map(m => mv(m)!), discard: names(pl.discard), handCount: pl.hand.length, deckCount: pl.deck.length, prizeCount: pl.prizes.length, shown: names(pl.shown).sort(), seenMax: seenMax(s, s.p[0] === pl ? 0 : 1) });
   const me = s.p[p];
   return {
     turn: s.turn, you: p, toAct: s.pending?.player ?? s.cur, stadium: s.stadium ? nameOf(s, s.stadium.uid) : null,
