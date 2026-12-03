@@ -117,7 +117,8 @@ const RULES: Rule[] = [
   // and "... moved a damage counter from ...". The log names the mover for BOTH owners, even when the counters go to the
   // opponent's Pokemon; the replay decides the target's owner from the card text (see game.ts).
   { re: /^(.+?) moved (a|\d+) damage counters? from (.+?)'s (.+?) to (.+?)'s (.+?)\.?$/i, make: m => ({ kind: 'moveCounters', player: m[1], count: m[2] === 'a' ? 1 : +m[2], owner: m[3], card: m[4], targetOwner: m[5], target: m[6] }) },
-  { re: /^(.+?) put (\d+) damage counters? on (.+?)'s (.+?)\.?$/i, make: m => ({ kind: 'damageCounters', player: m[1], count: +m[2], targetOwner: m[3], target: m[4] }) },
+  // "Me put a damage counter on Me's Latias ex." (one of Phantom Dive's counters) as well as "put 5 damage counters".
+  { re: /^(.+?) put (a|\d+) damage counters? on (.+?)'s (.+?)\.?$/i, make: m => ({ kind: 'damageCounters', player: m[1], count: m[2] === 'a' ? 1 : +m[2], targetOwner: m[3], target: m[4] }) },
 
   { re: /^(.+?)'s (.+?) was Knocked Out!?$/i, make: m => ({ kind: 'ko', owner: m[1], card: m[2] }) },
   { re: /^(.+?) took (a|\d+) Prize cards?\.?$/i, make: m => ({ kind: 'prize', player: m[1], count: m[2] === 'a' ? 1 : +m[2] }) },

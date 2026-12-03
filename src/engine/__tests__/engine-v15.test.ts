@@ -78,3 +78,46 @@ describe("the follow-up counts next turn's Adrena-Brain", () => {
     expect(on.terms.followUp).toBeGreaterThan(off.terms.followUp);
   });
 });
+
+describe('the follow-up Knock Out on their Active', () => {
+  const C = 'Basic Fighting Energy';
+  // Their Mega Kangaskhan ex (300 HP, Retreat Cost 3) already has 200 damage and no attack to make: Phantom Dive finishes it.
+  const board = (kangaEnergy: string[]) => ({
+    me: side('me', mon('Dragapult ex', [R, P])),
+    opp: side('opp', mon('Mega Kangaskhan ex', kangaEnergy, 200), [mon('Slowpoke')]),
+    prizesTaken: 0,
+  });
+
+  it('counts the escape odds: it can retreat with enough Energy, not with none, and never with an empty Bench', () => {
+    const b0 = board([]); const b3 = board([C, C, C]);
+    expect(__test.escapeOdds(b3.opp.active!, b3.opp, ctx)).toBe(1);
+    expect(__test.escapeOdds(b0.opp.active!, b0.opp, ctx)).toBe(0); // no switching cards known without a card ledger
+    expect(__test.escapeOdds(b3.opp.active!, { ...b3.opp, bench: [] }, ctx)).toBe(0);
+  });
+
+  it('expects the Knock Out only if it stays (or a gust brings it back)', () => {
+    const stuck = __test.evalDeep(board([]), ctx, 0);
+    const free = __test.evalDeep(board([C, C, C]), ctx, 0);
+    const gust = __test.evalDeep(board([C, C, C]), ctx, 1);
+    expect(stuck.detail!.follow.prizes).toBeCloseTo(3, 5);
+    expect(free.detail!.follow.prizes).toBeCloseTo(0, 5);
+    expect(gust.detail!.follow.prizes).toBeCloseTo(3, 5);
+  });
+
+  it("doesn't pay twice for its damage: the pressure on a Pokemon the follow-up Knocks Out comes off", () => {
+    const b = board([]);
+    const one = __test.evalBoard(b, ctx);
+    const deep = __test.evalDeep(b, ctx, 0);
+    expect(one.terms.pressure).toBeGreaterThan(150); // 3 Prizes x 2/3 of its HP x 80
+    expect(deep.terms.pressure).toBeCloseTo(0, 5);
+  });
+});
+
+describe('log lines', () => {
+  it('reads "put a damage counter" as one counter', async () => {
+    const { parseLog } = await import('../parser');
+    const p = parseLog("Me's Turn\nMe's Dragapult ex used Phantom Dive on Opp's Mew ex for 200 damage.\n- Me put a damage counter on Me's Latias ex.\n");
+    const e = p.events.find(x => x.kind === 'damageCounters');
+    expect(e).toMatchObject({ count: 1, target: 'Latias ex' });
+  });
+});

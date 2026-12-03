@@ -83,7 +83,10 @@
  *    Hex Hurl) is planned: one line per placement (each set of Pokemon the counters Knock Out together, all on one of the
  *    three where they weigh most, an even split between two). The look-ahead's follow-up counts the damage counters the
  *    user's Adrena-Brain can move next turn (Munkidori that already has its Darkness Energy), on the attack's target or
- *    alone. No label changed on the saved sample games, none of which plays Dragapult ex.
+ *    alone. The follow-up's Knock Out on their Active counts only if it stays there: with no attack worth making they may
+ *    retreat (the Energy, one more attachment, or no Retreat Cost) or play a switching card, and then only a gust reaches
+ *    it. Its damage no longer counts twice (pressure now and the follow-up's Knock Out). The replay reads "put a damage
+ *    counter" (one counter).
  */
 export const ENGINE_VERSION = 15;
 import { type ParsedLog, type LogEvent, isUnread, turnDraw } from './parser';
@@ -96,7 +99,7 @@ import {
 } from './knowledge';
 import { isGust, gustBasicOnly, isSupporter, comebacksTurnedOn, type Comeback, type PrizeState } from './format';
 import {
-  type OppCards, type DeckPrior, oppCards, deckTypeOf, gustChance, energyChance, energyKinds, refreshHand, discardFromHand, wantedEnergy, oddsKey,
+  type OppCards, type DeckPrior, oppCards, deckTypeOf, gustChance, pAny, energyChance, energyKinds, refreshHand, discardFromHand, wantedEnergy, oddsKey,
 } from './decks';
 import {
   type Stadium, type Disruption, type DamageBoost, abilitiesOn, accelAbility, deckAttach, expectedDeckAttach, moveEnergy, freeRetreat, boostedTypes,
@@ -505,6 +508,32 @@ function bestReply(me: SimSide, opp: SimSide, c: EvalCtx): Reply {
   return best;
 }
 
+/** Switching cards an opponent with no deck type is taken to have left (Switch, Escape Rope, Prime Catcher...). */
+const DEFAULT_SWITCHES = 2;
+
+/** Odds they hold a card that switches their Active with a Benched Pokemon next turn. */
+function switchOdds(o?: OppCards): number {
+  if (!o) return 0;
+  if (o.handKnown.some(isSwitch)) return 1;
+  const n = o.deck ? Object.entries(o.left).reduce((x, [card, v]) => x + (isSwitch(card) ? v : 0), 0) : DEFAULT_SWITCHES;
+  return pAny(o.unknown, n, o.handUnknown + 1);
+}
+
+/**
+ * Odds the opponent moves `m`, their Active, to the Bench on their turn when it has no attack worth making: by retreating
+ * (it has the Energy, or one more attachment pays for it, or it has no Retreat Cost) or with a switching card.
+ */
+function escapeOdds(m: Mon, opp: SimSide, c: EvalCtx): number {
+  if (!opp.bench.length) return 0;
+  let retreat = 0;
+  if (m.status !== 'Asleep' && m.status !== 'Paralyzed') {
+    const cost = retreatFor(c.k, m);
+    if (m.energy.length >= cost || freeRetreat(mons(opp), m, c.stadium)) retreat = 1;
+    else if (m.energy.length + 1 >= cost) retreat = c.pAttach;
+  }
+  return 1 - (1 - retreat) * (1 - switchOdds(c.opp));
+}
+
 /**
  * Damage the user's Adrena-Brain moves can add next turn (10 a counter): each Pokemon with the Ability that already has
  * the Energy it needs (the turn's attachment goes to the attacker), up to the counters on the user's own Pokemon.
@@ -521,11 +550,11 @@ function followUpCounters(me: SimSide, c: EvalCtx): number {
   return Math.min(own, reach) * 10;
 }
 
-interface FollowUp { prizes: number; pWin: number; loss3: number; by?: string; target?: string; value: number }
+interface FollowUp { prizes: number; pWin: number; loss3: number; by?: string; target?: string; tuid?: number; value: number }
 
 /** Your best attack on the turn after their reply, and how open it leaves the attacker. `gustNext`: odds you can gust
  *  then (1 when you hold a gust; else the odds you draw one, ownGustOdds). */
-function bestFollowUp(me: SimSide, opp: SimSide, c: EvalCtx, gustNext: number): FollowUp {
+function bestFollowUp(me: SimSide, opp: SimSide, c: EvalCtx, gustNext: number, escape = 0): FollowUp {
   const myBoost = boostedTypes(mons(me), c.stadium);
   const oppBoost = boostedTypes(mons(opp), c.stadium);
   const canMove = (m: Mon) => {
@@ -545,10 +574,12 @@ function bestFollowUp(me: SimSide, opp: SimSide, c: EvalCtx, gustNext: number): 
       for (const t of mons(opp)) {
         const onActive = !opp.active || opp.active.uid === t.uid;
         const ctx = { ...atkCtx(me, opp, t, myBoost, oppBoost), twice: attacksTwice(m.name, c.stadium), when: 'next' as const };
+        // Their Active may have left the Active Spot by then (escape): then only a gust brings it back.
+        const stay = onActive && opp.active?.uid === t.uid ? 1 - escape + escape * gustNext : 1;
         for (const { atk, reach } of attackOptions(c.k, pm, ctx, onActive, gustNext)) {
           const dmg = atk.ko === 'exact' ? atk.damage : atk.damage + moved;
           const koP = koChance(c.k, t, dmg);
-          const w = wm * reach;
+          const w = wm * reach * (atk.snipe ? 1 : stay);
           const pv = Math.min(prizeValue(t.name), me.prizesLeft);
           opts.push({ m, pm, t, koP, w, dmg, quick: w * koP * (pv >= me.prizesLeft ? W.win / W.prizes : pv) });
         }
@@ -589,7 +620,7 @@ function bestFollowUp(me: SimSide, opp: SimSide, c: EvalCtx, gustNext: number): 
       loss3 = lossFrom(opp2, me2, c, 'now').loss;
     }
     const value = W.prizes * prizes + W.win * pWin + W.exposure * LOOK.later * loss3;
-    if (value > best.value) best = { prizes, pWin, loss3, by: o.m.name, target: o.t.name, value };
+    if (value > best.value) best = { prizes, pWin, loss3, by: o.m.name, target: o.t.name, tuid: o.t.uid, value };
   }
   return best;
 }
@@ -622,11 +653,14 @@ function lookAhead(b: SimBoard, c: EvalCtx, gustNext: number): { reply: number; 
     if (me1.active?.uid === r.target!.uid) me1.active = null; else me1.bench = me1.bench.filter(x => x.uid !== r.target!.uid);
     if (mons(me1).length) f1 = bestFollowUp(me1, theirs(b.opp, true), c, gustNext);
   }
-  // Branch 2: no Knock Out.
-  const f0 = bestFollowUp(cloneSide(b.me), theirs(b.opp, false), c, gustNext);
+  // Branch 2: no Knock Out. With no attack to make, their Active may retreat or switch out of a Knock Out (the one they
+  // promote included). Its Energy before their attachment: escapeOdds counts that attachment itself.
+  const after = theirs(b.opp, false);
+  const f0 = bestFollowUp(cloneSide(b.me), after, c, gustNext, r.a0 || !after.active ? 0 : escapeOdds(b.opp.active ?? after.active, after, c));
   const pKoNoWin = r.q - r.pWin;
   const mix = (k: 'prizes' | 'pWin' | 'loss3') => pKoNoWin * f1[k] + (1 - r.q) * f0[k];
-  const follow: FollowUp = { prizes: mix('prizes'), pWin: mix('pWin'), loss3: mix('loss3'), by: (pKoNoWin > 1 - r.q ? f1 : f0).by, target: (pKoNoWin > 1 - r.q ? f1 : f0).target, value: 0 };
+  const main = pKoNoWin > 1 - r.q ? f1 : f0;
+  const follow: FollowUp = { prizes: mix('prizes'), pWin: mix('pWin'), loss3: mix('loss3'), by: main.by, target: main.target, tuid: main.tuid, value: 0 };
   return {
     reply: -(W.prizes * r.prizes + W.win * r.pWin),
     followUp: LOOK.follow * (W.prizes * follow.prizes + W.win * follow.pWin),
@@ -640,6 +674,14 @@ function evalDeep(b: SimBoard, c: EvalCtx, gustNext: number): { total: number; t
   const one = evalBoard(b, c);
   const la = lookAhead(b, c, gustNext);
   const terms: Terms = { ...one.terms, reply: la.reply, followUp: la.followUp, exposure: la.exposure };
+  // The follow-up's Knock Out already pays for the damage on its target: take that Pokemon's pressure off, by the odds.
+  const f = la.detail?.follow;
+  const t = f?.tuid !== undefined ? mons(b.opp).find(m => m.uid === f.tuid) : undefined;
+  if (t && t.damage > 0 && f) {
+    const pv = Math.min(prizeValue(t.name), b.me.prizesLeft);
+    const pKo = pv > 0 ? Math.min(1, f.prizes / pv) : 0;
+    terms.pressure -= W.pressure * prizeValue(t.name) * Math.min(1, t.damage / maxHp(c.k, t)) * pKo;
+  }
   return { total: Object.values(terms).reduce((a, x) => a + x, 0), terms, raw: one.raw, detail: la.detail };
 }
 
@@ -1960,6 +2002,6 @@ export function reviewGame(parsed: ParsedLog, snaps: Snapshot[], k0: Knowledge, 
 
 /** Internals exposed for scenario tests. */
 export const __test = {
-  generate, evalDeep, evalBoard, spreadVariants, gustOdds, energyOdds, oppCtx, counterVariants, checkup, bestReply, missedKoFloor, onlyAttacker,
+  generate, evalDeep, evalBoard, spreadVariants, escapeOdds, switchOdds, gustOdds, energyOdds, oppCtx, counterVariants, checkup, bestReply, missedKoFloor, onlyAttacker,
   knownPrizes, neededBy, copiesLeft, prizesAfter, withAttach, lossFrom, clawTakes, bestTake, publicView,
 };
