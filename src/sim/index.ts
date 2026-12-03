@@ -8,6 +8,7 @@ import type { GameState } from './types';
 export { newGame, step, mainOptions, observe, seenMax, type Observation } from './engine';
 export { unsupported } from './cards';
 export { determinise, sampleWorlds, type DeterminiseOptions } from './sampler';
+export { metaWorlds, oppGuesses, oppSeen, simMeta, SIM_META_LISTS } from './beliefs';
 export { DECKS, DRAGAPULT, ZOROARK } from './decks';
 export { randomAgent, scriptedAgent, type Agent } from './agents';
 export type { GameState, Choice, Option } from './types';
