@@ -1,0 +1,189 @@
+import { it, expect } from 'vitest';
+import { analyze, type Analysis } from '../analyze';
+
+// Board rules the fullbench board check (scripts/fullbench-board.ts) showed were missing. They apply to TCG Live logs
+// too; the logs here are in the converted fullbench form (players "Player" and "Opponent").
+const head = `Setup
+Opponent won the coin toss.
+Opponent decided to go first.
+Player drew 7 cards for the opening hand.
+Opponent drew 7 cards for the opening hand.
+`;
+const run = (body: string) => {
+  const a = analyze(head + body, '') as Analysis;
+  if ('error' in a) throw new Error(a.error);
+  return a;
+};
+const last = (a: Analysis) => a.snaps[a.snaps.length - 1];
+const energyOf = (a: Analysis, who: string) => {
+  const sd = last(a).sides[who];
+  return [sd.active, ...sd.bench].filter(Boolean).map(m => `${m!.name}:${m!.energy.length}`);
+};
+
+it("discards from the hand or the deck when the card text says so, not from the Pokémon", () => {
+  const a = run(`Player played Froakie to the Active Spot.
+Opponent played Golett to the Active Spot.
+
+Opponent's Turn
+Opponent drew a card.
+Opponent ended their turn.
+
+Player's Turn
+Player drew a card.
+Player evolved Froakie to Mega Greninja ex in the Active Spot.
+Player attached Basic Water Energy to Mega Greninja ex in the Active Spot.
+Player's Mega Greninja ex used Mortal Shuriken.
+- Player discarded Basic Water Energy.
+- Player put 6 damage counters on Opponent's Golett.
+`);
+  expect(energyOf(a, 'Player')).toEqual(['Mega Greninja ex:1']);
+});
+
+it("takes Energy back to the hand off the Pokémon (Ninja Spinner, Wally's Compassion) and shuffles attached Energy away", () => {
+  const a = run(`Player played Mega Greninja ex to the Active Spot.
+Opponent played Wellspring Mask Ogerpon ex to the Active Spot.
+Opponent played Mega Zygarde ex to the Bench.
+
+Opponent's Turn
+Opponent drew a card.
+Opponent attached Basic Water Energy to Wellspring Mask Ogerpon ex in the Active Spot.
+Opponent attached Basic Metal Energy to Wellspring Mask Ogerpon ex in the Active Spot.
+Opponent attached Basic Grass Energy to Wellspring Mask Ogerpon ex in the Active Spot.
+Opponent attached Basic Fighting Energy to Mega Zygarde ex on the Bench.
+Opponent attached Rocky Fighting Energy to Mega Zygarde ex on the Bench.
+Opponent played Wally's Compassion.
+- Opponent's Mega Zygarde ex healed 0 damage.
+- Opponent moved Opponent's 2 cards to their hand.
+   • Basic Fighting Energy, Rocky Fighting Energy
+Opponent's Wellspring Mask Ogerpon ex used Torrential Pump on Player's Mega Greninja ex for 100 damage.
+- Opponent shuffled 3 cards into their deck.
+   • Basic Grass Energy, Basic Water Energy, Basic Metal Energy
+Opponent ended their turn.
+
+Player's Turn
+Player drew a card.
+Player attached Basic Water Energy to Mega Greninja ex in the Active Spot.
+Player attached Basic Water Energy to Mega Greninja ex in the Active Spot.
+Player's Mega Greninja ex used Ninja Spinner on Opponent's Wellspring Mask Ogerpon ex for 200 damage.
+- Player moved Player's Basic Water Energy to their hand.
+`);
+  expect(energyOf(a, 'Player')).toEqual(['Mega Greninja ex:1']);
+  expect(energyOf(a, 'Opponent')).toEqual(['Wellspring Mask Ogerpon ex:0', 'Mega Zygarde ex:0']);
+  expect(last(a).sides.Player.handKnown).toContain('Basic Water Energy');
+});
+
+it('takes a retreat cost off the copy that held it, and reads a Knock Out list for which copy it was', () => {
+  const a = run(`Player played Metang to the Active Spot.
+Player played Metang to the Bench.
+Opponent played Munkidori to the Active Spot.
+
+Opponent's Turn
+Opponent drew a card.
+Opponent ended their turn.
+
+Player's Turn
+Player drew a card.
+Player attached Basic Metal Energy to Metang in the Active Spot.
+Player retreated Metang to the Bench.
+- Basic Metal Energy was discarded from Player's Metang.
+- Player's Metang is now in the Active Spot.
+Player ended their turn.
+
+Opponent's Turn
+Opponent drew a card.
+Opponent attached Air Balloon to Munkidori in the Active Spot.
+Opponent ended their turn.
+`);
+  expect(energyOf(a, 'Player')).toEqual(['Metang:0', 'Metang:0']);
+  expect(last(a).sides.Player.discard).toContain('Basic Metal Energy');
+});
+
+it("keeps the surviving copy's cards when the Knock Out list names the cards that went", () => {
+  const a = run(`Player played Kakuna to the Active Spot.
+Player played Kakuna to the Bench.
+Opponent played Blaziken ex to the Active Spot.
+
+Opponent's Turn
+Opponent drew a card.
+Opponent ended their turn.
+
+Player's Turn
+Player drew a card.
+Player evolved Kakuna to Beedrill ex in the Active Spot.
+Player attached Basic Grass Energy to Beedrill ex in the Active Spot.
+Player ended their turn.
+
+Opponent's Turn
+Opponent drew a card.
+Opponent ended their turn.
+
+Player's Turn
+Player drew a card.
+Player evolved Kakuna to Beedrill ex on the Bench.
+Player attached Basic Grass Energy to Beedrill ex on the Bench.
+Player ended their turn.
+
+Opponent's Turn
+Opponent drew a card.
+Opponent's Blaziken ex used Smolder-sault on Player's Beedrill ex for 400 damage.
+Player's Beedrill ex was Knocked Out!
+- 2 cards were discarded from Player's Beedrill ex.
+   • Basic Grass Energy, Kakuna
+Player's Beedrill ex is now in the Active Spot.
+`);
+  expect(energyOf(a, 'Player')).toEqual(['Beedrill ex:1']);
+});
+
+it('marks the board uncertain while an Energy could be on either of two Benched copies, until a line settles it', () => {
+  const log = `Player played Munkidori to the Active Spot.
+Player played Teal Mask Ogerpon ex to the Bench.
+Player played Teal Mask Ogerpon ex to the Bench.
+Opponent played Blaziken ex to the Active Spot.
+
+Opponent's Turn
+Opponent drew a card.
+Opponent ended their turn.
+
+Player's Turn
+Player drew a card.
+Player attached Basic Grass Energy to Teal Mask Ogerpon ex on the Bench.
+Player ended their turn.
+
+Opponent's Turn
+Opponent drew a card.
+Opponent ended their turn.
+
+Player's Turn
+Player drew a card.
+Player attached Basic Grass Energy to Teal Mask Ogerpon ex on the Bench.
+Player ended their turn.
+
+Opponent's Turn
+Opponent drew a card.
+Opponent ended their turn.
+
+Player's Turn
+Player drew a card.
+`;
+  // The first Energy could go to either copy, but they were alike, so the board is the same either way. The second could
+  // make 2 + 0 or 1 + 1: uncertain from there on.
+  const a = run(log);
+  const attaches = a.parsed.events.filter(e => e.kind === 'attach').map(e => e.idx);
+  expect(a.snaps.find(s => s.eventIdx === attaches[0])?.unsure).toBeUndefined();
+  expect(a.snaps.find(s => s.eventIdx === attaches[1])?.unsure).toEqual(['Player: Teal Mask Ogerpon ex']);
+  expect(a.reviews.map(r => !!r.uncertain)).toEqual([false, false, true]);
+  // A Knock Out list then shows which copy had what: the earlier boards are sure after all.
+  const b = run(log + `Player retreated Munkidori to the Bench.
+- Player's Teal Mask Ogerpon ex is now in the Active Spot.
+Player ended their turn.
+
+Opponent's Turn
+Opponent drew a card.
+Opponent's Blaziken ex used Smolder-sault on Player's Teal Mask Ogerpon ex for 400 damage.
+Player's Teal Mask Ogerpon ex was Knocked Out!
+- 2 cards were discarded from Player's Teal Mask Ogerpon ex.
+   • Basic Grass Energy, Basic Grass Energy
+`);
+  expect(b.snaps.some(s => s.unsure)).toBe(false);
+  expect(b.reviews.some(r => r.uncertain)).toBe(false);
+});

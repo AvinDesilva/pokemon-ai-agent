@@ -96,3 +96,25 @@ first (`--raw` skips that) and counts turn starts where any Pokémon's name or d
 |---|---:|---:|
 | engine v14 | 532 | 522 |
 | engine v15 (PR #45) | 225 | 159 |
+| engine v17 | | 150 |
+
+It also grades the full state, as the review sees it: a Pokémon counts as right when one of fullbench's Pokémon on that
+side has the same name, damage, Energy and Tools (copies alike in all of that are interchangeable, so which one the log
+meant doesn't matter). fullbench gets one more thing wrong here, and the script corrects it: Handheld Fan moves an Energy
+off the Attacking Pokémon, but fullbench only adds it to the Benched one (13 of 13 in the test games; it applies every
+other Energy move both ways).
+
+The log often doesn't say which of two same-named copies something went to ("attached Basic Grass Energy to Teal Mask
+Ogerpon ex on the Bench" with two on the Bench). fullbench's pick there is a guess as well: for Benched copies alike in
+everything it gives the Energy to the first one 575 times out of 659. So the replay marks such a board uncertain
+(`Snapshot.unsure`, `TurnReview.uncertain`) while the copies differ and no later line has settled which is which (a
+Knock Out list settles it when attachments were all that was in doubt). The review says so on the turn, and the training
+sets (scripts/solver-dataset.ts, the win curve fit) leave those boards out. On the boards that stay sure, the Pokémon
+with an unlike copy in play match fullbench's state 94% of the time.
+
+| engine v17, 1,974 turn starts | |
+|---|---:|
+| wrong by full state | 606 |
+| uncertain (left out of training) | 566 |
+| sure and wrong by full state | 204 |
+| sure Pokémon with an unlike copy, matching fullbench | 1,034 of 1,097 (94.3%) |
