@@ -57,11 +57,12 @@ const LIST_SUB = /^(.*?\b\d+ cards?\b[^:]*?): (.+)$/;
 const PUT = /^(Player|Opponent) put (a|\d+) damage counters? on (player|opponent)'s (.+)\.$/i;
 function placementOwners(steps: FbStep[], i: number): (sub: string) => string {
   const s = steps[i];
-  const hits = (s.fx as { k?: string; id?: number }[]).filter(h => h.k === 'hit' && typeof h.id === 'number');
+  const hits = ((s.fx ?? []) as { k?: string; id?: number }[]).filter(h => h.k === 'hit' && typeof h.id === 'number');
   const used = new Set<number>();
+  // (The attack's own damage is a separate "attack" effect, so it is never taken for a placement.)
   const boards = [steps[i - 1]?.board ?? s.board, s.board];
   const sidesWith = (id: number, name: string) => new Set((['a', 'b'] as const).filter(k =>
-    boards.some(b => [b[k].active, ...b[k].bench].some(m => m && m.id === id && m.n === name))));
+    boards.some(b => [b[k].active, ...b[k].bench].some(m => m && m.id === id && m.n.trim() === name.trim()))));
   return sub => {
     const m = PUT.exec(sub);
     if (!m) return sub;

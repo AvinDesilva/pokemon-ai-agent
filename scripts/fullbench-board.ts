@@ -137,7 +137,9 @@ for (const id of ids) {
   if ('error' in a) continue;
   // Pair the replay's Pokemon (uid) with fullbench's (key) at the end of each step, as each first appears: same side,
   // same name, in board order (Active first).
-  const toUid = new Map<number, number>(); const paired = new Set<number>();
+  // A fullbench Pokemon is paired only at the step it first appears; one the replay missed then stays unpaired (and
+  // counts as wrong) rather than pairing later with another copy of that name.
+  const toUid = new Map<number, number>(); const paired = new Set<number>(); const appeared = new Set<number>();
   const snapAt = new Map(a.snaps.map(s => [s.eventIdx, s]));
   const evs = a.parsed.events;
   if (!raw) evs.forEach((e, k) => {
@@ -147,7 +149,8 @@ for (const id of ids) {
     for (const [nm, key] of [['Player', 'a'], ['Opponent', 'b']] as const) {
       const sd = snap.sides[nm]; if (!sd) continue;
       const ours = [sd.active, ...sd.bench].filter(Boolean).filter(m => !paired.has(m!.uid));
-      for (const f of fixed[st][key].filter(m => !toUid.has(m.key))) {
+      for (const f of fixed[st][key].filter(m => !appeared.has(m.key))) {
+        appeared.add(f.key);
         const m = ours.find(o => o!.name === f.n);
         if (m) { toUid.set(f.key, m.uid); paired.add(m.uid); ours.splice(ours.indexOf(m), 1); }
       }
@@ -181,14 +184,22 @@ for (const id of ids) {
       for (const [nm, key] of [['Player', 'a'], ['Opponent', 'b']] as const) {
         const sd = snap.sides[nm];
         const ours = sd ? [sd.active, ...sd.bench].filter(Boolean) : [];
-        const seen = new Set<number>();
+        const seen = new Set<number>(); const unsureRef: string[] = [];
         for (const f of fixed[st - 1][key]) {
+          if (!f.sure) { unsureRef.push(`${f.n}|${f.d}`); continue; }
           const uid = toUid.get(f.key); const m = ours.find(o => o!.uid === uid);
           if (m) seen.add(m.uid);
-          if (!f.sure) continue;
           if (!m || m.name !== f.n || m.damage !== f.d) { idWrongMons++; idDiffs.push(`${nm}: fullbench ${f.n}#${f.key}|${f.d} ours ${m ? `${m.name}|${m.damage}` : 'none'}`); idBad.add(`${nm}${f.n}`); }
         }
-        for (const m of ours) if (!seen.has(m!.uid) && !fixed[st - 1][key].some(f => !f.sure && f.n === m!.name)) { idDiffs.push(`${nm}: fullbench none ours ${m!.name}|${m!.damage}`); idBad.add(`${nm}${m!.name}`); }
+        // The rest of ours: copies whose hits fullbench piled on one Pokemon are graded by name and damage only (which
+        // copy got which hit is a guess there); anything else of ours is a Pokemon fullbench doesn't have.
+        for (const m of ours) {
+          if (seen.has(m!.uid)) continue;
+          const i = unsureRef.indexOf(`${m!.name}|${m!.damage}`);
+          if (i >= 0) { unsureRef.splice(i, 1); continue; }
+          idWrongMons++; idDiffs.push(`${nm}: fullbench none ours ${m!.name}|${m!.damage}`); idBad.add(`${nm}${m!.name}`);
+        }
+        for (const k of unsureRef) { idWrongMons++; idDiffs.push(`${nm}: fullbench ${k} ours none`); idBad.add(`${nm}${k.split('|')[0]}`); }
       }
       if (idDiffs.length) idWrongTurns++;
       bad.clear(); idBad.forEach(x => bad.add(x));
