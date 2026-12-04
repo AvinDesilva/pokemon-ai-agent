@@ -96,7 +96,7 @@ first (`--raw` skips that) and counts turn starts where any Pokémon's name or d
 |---|---:|---:|
 | engine v14 | 532 | 522 |
 | engine v15 (PR #45) | 225 | 159 |
-| engine v17 | | 150 |
+| engine v18 | | 148 |
 
 It also grades the full state, as the review sees it: a Pokémon counts as right when one of fullbench's Pokémon on that
 side has the same name, damage, Energy and Tools (copies alike in all of that are interchangeable, so which one the log
@@ -119,13 +119,18 @@ Ability that needs Energy no copy has. When the other worlds explain fewer of th
 other world explains more, the Energy moves there; when they tie, the pick stays a guess and the board stays uncertain.
 An Ability that attaches "to this Pokémon" (Teal Dance) puts the card on the copy that used it, so those aren't picks at
 all. On the test games, of the 185 attachments left that could go to either of two unlike copies: 57 confirmed, 18 moved,
-110 nothing in the log decides.
+110 nothing in the log decides. Which of several copies evolved is settled the same way, after leaving out copies
+played this turn (they can't evolve).
 
-| engine v17, 1,974 turn starts | first cut | with replayed worlds |
-|---|---:|---:|
-| wrong by full state | 606 | 545 |
-| uncertain (left out of training) | 566 | 642 |
-| sure and wrong by full state | 204 | 151 |
-| sure Pokémon with an unlike copy, matching fullbench | 1,034 of 1,097 (94.3%) | 1,067 of 1,128 (94.6%) |
+| engine v18, 1,974 turn starts | first cut | Bench Energy replayed | and Evolutions |
+|---|---:|---:|---:|
+| wrong by full state | 606 | 545 | 556 |
+| uncertain (left out of training) | 566 | 642 | 580 |
+| sure and wrong by full state | 204 | 151 | 173 |
+| sure Pokémon with an unlike copy, matching fullbench | 1,034 of 1,097 (94.3%) | 1,067 of 1,128 (94.6%) | 1,126 of 1,194 (94.3%) |
 
-Uncertain boards went up because the doubt now survives an Evolution (it was dropped before, which hid real errors).
+Uncertain boards went up at first because the doubt now survives an Evolution (it was dropped before, which hid real
+errors). Settling Evolutions then makes more boards sure, and some of them disagree with fullbench. In the ones read by
+hand the log sides with the replay: fullbench evolved the first copy, and a later Knock Out list shows the Energy was on
+the other one (a Slowking in DN4M3Tkl_NJPJ2rA, an Alakazam in h-hFADzhZP4HuZH0). So "sure and wrong" partly counts
+fullbench's own guesses.
