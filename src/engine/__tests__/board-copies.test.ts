@@ -254,3 +254,23 @@ Player's Teal Mask Ogerpon ex used Teal Dance.
   expect(energyOf(a, 'Player')).toEqual(['Munkidori:0', 'Teal Mask Ogerpon ex:1', 'Teal Mask Ogerpon ex:1']);
   expect(last(a).unsure).toBeUndefined();
 });
+
+it('evolves only a copy that was in play before the turn', () => {
+  const a = run(`Player played Munkidori to the Active Spot.
+Player played Abra to the Bench.
+Opponent played Blaziken ex to the Active Spot.
+
+Opponent's Turn
+Opponent drew a card.
+Opponent ended their turn.
+
+Player's Turn
+Player drew a card.
+Player attached Telepathic Psychic Energy to Abra on the Bench.
+Player played Abra to the Bench.
+Player evolved Abra to Kadabra on the Bench.
+`);
+  // The Abra just played can't evolve: the one with the Energy did, and there was no choice to doubt.
+  expect(energyOf(a, 'Player')).toEqual(['Munkidori:0', 'Kadabra:1', 'Abra:0']);
+  expect(last(a).unsure).toBeUndefined();
+});

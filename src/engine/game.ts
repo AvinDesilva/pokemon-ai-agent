@@ -484,7 +484,18 @@ function replayOnce(parsed: ParsedLog, hints: AttachHints, settled: Set<number> 
       case 'evolve':
         if (me && e.card && e.from) {
           if (e.sub) removeFromHand(me, e.card); else fromHand(me, e.card);
-          const mon = findMon(me, e.from, e.spot);
+          // Only a copy that has been in play since before this turn can evolve: when one copy is, there is no choice.
+          const pool = (e.spot === 'active' ? [me.active] : e.spot === 'bench' ? me.bench : allMons(me))
+            .filter((m): m is Mon => !!m && m.name === e.from && m.enteredTurn < s.seq).sort((x, y) => x.enteredTurn - y.enteredTurn);
+          const hinted = hints.has(e.idx) ? pool.find(m => m.uid === hints.get(e.idx)) : undefined;
+          let mon = hinted ?? pool[0];
+          if (!mon) mon = findMon(me, e.from, e.spot);
+          else if (hinted || settled.has(e.idx)) { /* settled by a later line (see replay) */ }
+          else if (pool.length > 1) {
+            guessed(pool);
+            const others = pool.filter(m => m.uid !== mon!.uid);
+            ambiguous.push({ idx: e.idx, card: e.card, chosen: mon.uid, others: others.map(m => m.uid), unlike: others.some(o => monState(o) !== monState(mon!)) });
+          }
           if (mon) { mon.name = e.card; mon.line.push(e.card); mon.enteredTurn = s.seq; mon.status = undefined; mon.lock = undefined; mon.shield = undefined; }
         }
         break;
@@ -1013,3 +1024,4 @@ export function inferHiddenHand(parsed: ParsedLog, snaps: Snapshot[], player: st
 }
 
 export { allMons, isEnergy };
+
