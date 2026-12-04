@@ -5,6 +5,7 @@
 // log, so the TCG Live reader stays as it is for logs pasted from the game. Each rule was checked against the board
 // fullbench records after every step (the raw replays in fullbench_battle_logs/games/).
 import type { LogEvent } from './parser';
+import { nameKey, pinPrinting, pokemon, trainer, type CardIds } from './cards';
 
 export interface ReaderRule { re: RegExp; make: (m: RegExpMatchArray) => Partial<LogEvent> }
 
@@ -35,8 +36,48 @@ export const FULLBENCH_RULES: ReaderRule[] = [
   // Academy at Night: a card from the hand on top of the deck, named for the player's own side, "a card" for the other.
   { re: /^(.+?) put (a card|\d+ cards) on top of their deck\.?$/i, make: m => ({ kind: 'shuffleN', player: m[1], count: m[2] === 'a card' ? 1 : parseInt(m[2], 10), target: 'top' }) },
   { re: /^(.+?) put (.+?) on top of their deck\.?$/i, make: m => ({ kind: 'shuffleN', player: m[1], count: 1, cards: [m[2]], target: 'top' }) },
+  // Deep Sea Draw: a card from the hand to the bottom of the deck.
+  { re: /^(.+?) put (?!a card\b|\d+ cards\b)(.+?) on the bottom of their deck\.?$/i, make: m => ({ kind: 'shuffleN', player: m[1], count: 1, cards: [m[2]], target: 'bottom' }) },
+  // Evidence Gathering swaps a hand card with the top card of the deck: "Player moved Player's Vivillon to their deck."
+  // (the hand card going on top), then "moved ... to their hand" for the top card.
+  { re: /^(.+?) moved \1's (.+?) to their deck\.?$/i, make: m => ({ kind: 'shuffleN', player: m[1], count: 1, cards: [m[2]], target: 'top' }) },
+  // A step fullbench words as a card played when none was: the Bench shrinking back to 5 after Area Zero Underdepths
+  // leaves play. The discard lines under it do the work.
+  { re: /^(.+?) played a card\.?$/i, make: m => ({ kind: 'info', player: m[1] }) },
   { re: /^(.+?) didn't take an action in time\.?$/i, make: m => ({ kind: 'info', player: m[1] }) },
   // fullbench logs a Stadium twice: "Opp attached Legendary Pyroduct to Legendary Pyroduct." then "Opp played Legendary
   // Pyroduct to the Stadium spot." The second line is the real one.
   { re: /^(.+?) attached (.+?) to \2\.?$/i, make: m => ({ kind: 'info', player: m[1], card: m[2] }) },
 ];
+
+/**
+ * After reading: fullbench prints no set ids, so each Pokémon name is pinned to the printing that has the attacks and
+ * Abilities the log used it for (pinPrinting). Then "Opponent played Dudunsparce." (fullbench's line for an Ability whose
+ * name it leaves out: its step is kind "ability" with an empty name) becomes that Pokémon's Ability.
+ */
+export function fullbenchAfter(events: LogEvent[], cardIds: CardIds): void {
+  const moves = new Map<string, { name: string; moves: Set<string>; unnamed: boolean }>();
+  const note = (name: string) => {
+    const k = nameKey(name);
+    const m = moves.get(k) ?? { name, moves: new Set<string>(), unnamed: false };
+    moves.set(k, m);
+    return m;
+  };
+  const unnamed = (e: LogEvent) => e.kind === 'playTrainer' && !e.sub && !!e.card && !trainer(e.card);
+  for (const e of events) {
+    if ((e.kind === 'ability' || e.kind === 'attack') && e.card && e.attack) note(e.card).moves.add(e.attack);
+    if (unnamed(e)) note(e.card!).unnamed = true;
+  }
+  for (const [k, m] of moves) {
+    if (cardIds[k]) continue;
+    const pin = pinPrinting(m.name, [...m.moves], m.unnamed);
+    if (pin) cardIds[k] = pin;
+  }
+  for (const e of events) {
+    if (!unnamed(e)) continue;
+    const abs = pokemon(e.card!, cardIds)?.ab ?? [];
+    const ab = abs.length === 1 ? abs[0] : abs.find(a => /^Once during your turn/i.test(a.t));
+    if (!ab) continue;
+    e.kind = 'ability'; e.attack = ab.n;
+  }
+}

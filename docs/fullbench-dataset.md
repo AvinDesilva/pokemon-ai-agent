@@ -75,6 +75,11 @@ unrated turns and board fixes, and the games that got worse. It exits with an er
 goes wrong. After a change you mean to keep, save a new baseline with `--save`. Baseline at engine v15 (the fullbench
 reader): 0 errors, 0 wrong winners, 65 unread lines, 30% of turns unrated, 698 board fixes (v14 had 593 unread lines and
 587 fixes; the new fixes are mostly the owner of single damage counters, which fullbench and TCG Live name loosely).
+Engine v16 (card effects simulated instead of leaving the turn Unrated), on the 173 Standard games: 47 unread lines,
+0 of 976 turns unrated, 592 board fixes. All 13 remaining unrated turns are in 4 older-format games (Genesect V, Raikou V, Mew V decks) whose cards aren't in the
+card data. Those games are listed in `splits/engine-out-of-format.json` (`{ why, ids }`, written by hand): the eval still
+runs and checks them, but reports them apart, so its totals cover the 173 Standard games. `npx tsx scripts/unrated-reasons.ts <prepared dir> [--examples N]` lists why the remaining turns are Unrated,
+most common first, with example game#turn ids.
 
 ## Board check
 `npx tsx scripts/fullbench-board.ts <crawl dir>` compares the engine's board with fullbench's at every turn start of the

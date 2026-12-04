@@ -1,6 +1,6 @@
 // Parser for the text Battle Log exported from Pokemon TCG Live.
 import { nameKey, type CardIds } from './cards';
-import { FULLBENCH_RULES, isFullbenchLog, type Reader, type ReaderRule } from './fullbenchReader';
+import { FULLBENCH_RULES, fullbenchAfter, isFullbenchLog, type Reader, type ReaderRule } from './fullbenchReader';
 // Line shapes are based on public sample exports (2024-2025). Anything not recognised is
 // kept as an "unknown" event so it still shows in the timeline. GUESSES are marked.
 
@@ -253,6 +253,7 @@ export function parseLog(text: string, reader: Reader = isFullbenchLog(text) ? '
       }
     }
   }
+  if (reader === 'fullbench') fullbenchAfter(events, cardIds);
   return { events, players, unknownCount: events.filter(e => e.kind === 'unknown').length, cardIds, cardIdsSeen, reader };
 }
 

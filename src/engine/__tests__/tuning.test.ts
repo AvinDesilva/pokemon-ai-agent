@@ -95,7 +95,8 @@ const asEngine = (e: string): HumanLabel => (e === 'Unrated' ? 'Unsure' : (e as 
 const flip = (e: string): HumanLabel => ({ Best: 'Mistake', Good: 'Inaccuracy', Inaccuracy: 'Good', Mistake: 'Best' } as Record<string, HumanLabel>)[e] ?? 'Unsure';
 
 it('builds rows that reproduce today\'s engine exactly, leaving out what the weights don\'t decide', () => {
-  const ds = buildDataset(games, labelAll('me', asEngine), 'me');
+  // Every 7th turn labelled Unsure (the sample games may have no Unrated turns left to map to it).
+  const ds = buildDataset(games, labelAll('me', (e, i) => (i % 7 === 0 ? 'Unsure' : asEngine(e))), 'me');
   expect(ds.rows.length).toBeGreaterThan(10);
   for (const r of ds.rows) expect(ORDINAL[predict(r, CURRENT)]).toBe(r.engine);
   expect(ds.excluded['Unsure labels']).toBeGreaterThan(0);

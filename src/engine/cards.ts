@@ -67,9 +67,31 @@ const ENERGY_NAMES: Record<string, TypeLetter> = { grass: 'G', fire: 'R', water:
 
 /** The card this log id names, if the data has one there with this name (a different name means the id was mapped wrong). */
 function byId(logId: string, name: string): Card | undefined {
-  const i = DB.ids[idToKey(logId)];
+  const i = DB.ids[logId.startsWith(PINNED) ? logId.slice(PINNED.length) : idToKey(logId)];
   const c = i === undefined ? undefined : DB.cards[i];
   return c && nameKey(c.n) === nameKey(name) ? c : undefined;
+}
+
+/** A CardIds value that names a data key itself ("=sv06-25"), set by pinPrintings rather than printed by a log. */
+const PINNED = '=';
+
+/**
+ * For a log that prints no set ids (fullbench replays): the printing of a name that has every attack and Ability the log
+ * used it for ("Metang used Metal Maker" is the Metang with that Ability, not the newest Metang). Without a move named,
+ * wantAbility picks a printing that has an Ability ("Opponent played Dudunsparce." is fullbench's line for one). Undefined
+ * when the first printing already fits or none does, so lookups stay as they were. The result goes in CardIds.
+ */
+export function pinPrinting(name: string, moves: string[], wantAbility = false): string | undefined {
+  const key = nameKey(name);
+  const fits = (c: Card) => c.s === 'P' && nameKey(c.n) === key
+    && moves.every(m => c.at.some(x => x.n.toLowerCase() === m.toLowerCase()) || c.ab?.some(x => x.n.toLowerCase() === m.toLowerCase()))
+    && (!wantAbility || !!c.ab?.length);
+  const first = byName.get(key);
+  if (!first || fits(first)) return undefined;
+  const i = DB.cards.findIndex(fits);
+  if (i < 0) return undefined;
+  const dataKey = Object.keys(DB.ids).find(k => DB.ids[k] === i);
+  return dataKey ? PINNED + dataKey : undefined;
 }
 
 const setOf = (key: string) => key.slice(0, key.lastIndexOf('-'));
