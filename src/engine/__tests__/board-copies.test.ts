@@ -187,3 +187,70 @@ Player's Teal Mask Ogerpon ex was Knocked Out!
   expect(b.snaps.some(s => s.unsure)).toBe(false);
   expect(b.reviews.some(r => r.uncertain)).toBe(false);
 });
+
+it('settles a Bench pick when only one copy could have paid a later retreat cost, and keeps the doubt through an Evolution', () => {
+  const base = `Player played Munkidori to the Active Spot.
+Player played Drakloak to the Bench.
+Player played Drakloak to the Bench.
+Opponent played Blaziken ex to the Active Spot.
+
+Opponent's Turn
+Opponent drew a card.
+Opponent ended their turn.
+
+Player's Turn
+Player drew a card.
+Player attached Basic Fire Energy to Drakloak on the Bench.
+Player ended their turn.
+
+Opponent's Turn
+Opponent drew a card.
+Opponent ended their turn.
+
+Player's Turn
+Player drew a card.
+Player attached Basic Psychic Energy to Drakloak on the Bench.
+`;
+  // Fire + Psychic on one Drakloak, or one each: the log hasn't said.
+  const open = run(base + `Player evolved Drakloak to Dragapult ex on the Bench.
+Player ended their turn.
+
+Opponent's Turn
+Opponent drew a card.
+`);
+  expect(last(open).unsure).toBeDefined();
+  // Then a Drakloak moves up and pays a retreat cost of both: only the world with both on one copy explains it.
+  const shut = run(base + `Player retreated Munkidori to the Bench.
+- Player's Drakloak is now in the Active Spot.
+Player retreated Drakloak to the Bench.
+- 2 cards were discarded from Player's Drakloak.
+   • Basic Fire Energy, Basic Psychic Energy
+- Player's Munkidori is now in the Active Spot.
+Player ended their turn.
+`);
+  const at = shut.parsed.events.filter(e => e.kind === 'attach')[1].idx;
+  expect(shut.snaps.find(s => s.eventIdx === at)?.unsure).toBeUndefined();
+});
+
+it('puts the Energy from an Ability that attaches "to this Pokémon" on the copy that used it (Teal Dance)', () => {
+  const a = run(`Player played Munkidori to the Active Spot.
+Player played Teal Mask Ogerpon ex to the Bench.
+Opponent played Blaziken ex to the Active Spot.
+
+Opponent's Turn
+Opponent drew a card.
+Opponent ended their turn.
+
+Player's Turn
+Player drew a card.
+Player's Teal Mask Ogerpon ex used Teal Dance.
+- Player attached Basic Grass Energy to Teal Mask Ogerpon ex on the Bench.
+- Player drew a card.
+Player played Teal Mask Ogerpon ex to the Bench.
+Player's Teal Mask Ogerpon ex used Teal Dance.
+- Player attached Basic Grass Energy to Teal Mask Ogerpon ex on the Bench.
+- Player drew a card.
+`);
+  expect(energyOf(a, 'Player')).toEqual(['Munkidori:0', 'Teal Mask Ogerpon ex:1', 'Teal Mask Ogerpon ex:1']);
+  expect(last(a).unsure).toBeUndefined();
+});

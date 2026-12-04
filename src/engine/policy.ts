@@ -98,7 +98,9 @@
  *    Energy put back in the hand or deck (Ninja Spinner, Wally's Compassion, Torrential Pump) comes off the Pokemon; a
  *    retreat cost or a Knock Out list comes off the copy that holds those cards; a copied attack (Genome Hacking) reads the
  *    text of the card it came from. A board where the log never said which of two unlike same-named copies got something
- *    is marked uncertain (TurnReview.uncertain): the review says so, and the training sets leave it out.
+ *    is marked uncertain (TurnReview.uncertain): the review says so, and the training sets leave it out. An Energy that
+ *    could be on either of two Benched copies is replayed on each: a later line only one world explains settles it. An
+ *    Ability that attaches "to this Pokémon" (Teal Dance) attaches to the copy that used it.
  */
 export const ENGINE_VERSION = 17;
 import { type ParsedLog, type LogEvent, isUnread, turnDraw } from './parser';

@@ -109,12 +109,23 @@ Ogerpon ex on the Bench" with two on the Bench). fullbench's pick there is a gue
 everything it gives the Energy to the first one 575 times out of 659. So the replay marks such a board uncertain
 (`Snapshot.unsure`, `TurnReview.uncertain`) while the copies differ and no later line has settled which is which (a
 Knock Out list settles it when attachments were all that was in doubt). The review says so on the turn, and the training
-sets (scripts/solver-dataset.ts, the win curve fit) leave those boards out. On the boards that stay sure, the Pokémon
-with an unlike copy in play match fullbench's state 94% of the time.
+sets (scripts/solver-dataset.ts, the win curve fit) leave those boards out. Copies picked among stay twins after one
+of them evolves, so the doubt carries over to the evolved Pokémon.
 
-| engine v17, 1,974 turn starts | |
-|---|---:|
-| wrong by full state | 606 |
-| uncertain (left out of training) | 566 |
-| sure and wrong by full state | 204 |
-| sure Pokémon with an unlike copy, matching fullbench | 1,034 of 1,097 (94.3%) |
+To settle an Energy or Tool attached to one of several unlike Benched copies, the replay plays the game again with it on
+each other copy (`replay` in game.ts). Some later lines can only be explained by one world: a retreat cost or Knock Out
+list a copy doesn't hold, an Energy discarded from a copy that lacks it, an attack the Active's Energy can't pay, an
+Ability that needs Energy no copy has. When the other worlds explain fewer of those lines, the pick is settled; when one
+other world explains more, the Energy moves there; when they tie, the pick stays a guess and the board stays uncertain.
+An Ability that attaches "to this Pokémon" (Teal Dance) puts the card on the copy that used it, so those aren't picks at
+all. On the test games, of the 185 attachments left that could go to either of two unlike copies: 57 confirmed, 18 moved,
+110 nothing in the log decides.
+
+| engine v17, 1,974 turn starts | first cut | with replayed worlds |
+|---|---:|---:|
+| wrong by full state | 606 | 545 |
+| uncertain (left out of training) | 566 | 642 |
+| sure and wrong by full state | 204 | 151 |
+| sure Pokémon with an unlike copy, matching fullbench | 1,034 of 1,097 (94.3%) | 1,067 of 1,128 (94.6%) |
+
+Uncertain boards went up because the doubt now survives an Evolution (it was dropped before, which hid real errors).
