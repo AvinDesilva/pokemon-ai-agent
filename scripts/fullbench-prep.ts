@@ -51,6 +51,33 @@ const fixOwners = (t: string) => t.replace(/\b(player|opponent)'s\b/g, (_, w: st
 // "Player drew 2 cards: A, B" and "2 cards were discarded from Player's X: A, B" become TCG Live's line plus a bullet list.
 const LIST_SUB = /^(.*?\b\d+ cards?\b[^:]*?): (.+)$/;
 
+// "X put N damage counters on X's P." names the placer's side as the owner even when P is the other player's (Cursed
+// Blast, Phantom Dive, Freezing Shroud): 1,216 of 1,711 such lines across 288 of the 739 replays. The step's "hit"
+// effects name the Pokémon by id, so the owner is taken from the board that holds that id under that name.
+const PUT = /^(Player|Opponent) put (a|\d+) damage counters? on (player|opponent)'s (.+)\.$/i;
+function placementOwners(steps: FbStep[], i: number): (sub: string) => string {
+  const s = steps[i];
+  const hits = (s.fx as { k?: string; id?: number }[]).filter(h => h.k === 'hit' && typeof h.id === 'number');
+  const used = new Set<number>();
+  const boards = [steps[i - 1]?.board ?? s.board, s.board];
+  const sidesWith = (id: number, name: string) => new Set((['a', 'b'] as const).filter(k =>
+    boards.some(b => [b[k].active, ...b[k].bench].some(m => m && m.id === id && m.n === name))));
+  return sub => {
+    const m = PUT.exec(sub);
+    if (!m) return sub;
+    for (const [j, h] of hits.entries()) {
+      if (used.has(j)) continue;
+      const sides = sidesWith(h.id!, m[4]);
+      if (!sides.size) continue;
+      used.add(j);
+      if (sides.size !== 1) return sub;
+      const owner = sides.has('a') ? 'player' : 'opponent';
+      return `${m[1]} put ${m[2]} damage counter${m[2] === 'a' ? '' : 's'} on ${owner}'s ${m[4]}.`;
+    }
+    return sub;
+  };
+}
+
 /** The TCG Live style log, and for each of its lines the step it came from. */
 function toLog(g: FbGame): { text: string; stepOfLine: number[] } {
   const lines: string[] = [];
@@ -59,8 +86,9 @@ function toLog(g: FbGame): { text: string; stepOfLine: number[] } {
   g.steps.forEach((s, i) => {
     if (s.kind === 'turn' && s.turn > 0) push('', i);
     push(fixOwners(s.text), i);
+    const owned = placementOwners(g.steps, i);
     for (const x of s.sub) {
-      const t = fixOwners(typeof x === 'string' ? x : JSON.stringify(x));
+      const t = fixOwners(typeof x === 'string' ? owned(x) : JSON.stringify(x));
       const m = LIST_SUB.exec(t);
       if (m) { push(`- ${m[1]}.`, i); push(`   • ${m[2]}`, i); } else push(`- ${t}`, i);
     }

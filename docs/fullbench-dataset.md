@@ -48,6 +48,9 @@ dc (discard by name), prizes }`, a Pokémon `{ id, n, d (damage), e (energy), t 
 - The uploader wins 59%: people upload more of their wins, and some uploaders play one deck a lot (Mew Box, Slowking).
   Opponent decks are the less biased sample of the ladder.
 - No set ids: the converter leaves cards as names, and the engine looks them up by name.
+- Damage-counter owners: fullbench's "X put N damage counters on X's P." names the placer's side even when P is the
+  other player's (1,216 of 1,711 such lines, in 288 games). The converter takes the owner from the step's hit effect,
+  which names the Pokémon by id (fixed 2026-12-04; the logs from before are in prepared-before-owner-fix-2026-12-04.tar.gz).
 
 ## The fullbench reader
 fullbench words some steps its own way, so a converted log is read by its own reader, `src/engine/fullbenchReader.ts`:
