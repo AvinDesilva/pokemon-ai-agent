@@ -1,0 +1,194 @@
+Setup
+Opponent chose tails for the opening coin flip.
+Player won the coin toss.
+Player decided to go second.
+Opponent drew 7 cards for the opening hand.
+Player drew 7 cards for the opening hand.
+Player took a mulligan.
+Opponent drew 1 more card because player took at least 1 mulligan.
+- Opponent drew a card.
+Opponent played Mega Kangaskhan ex to the Active Spot.
+Opponent played Latias ex to the Bench.
+Player played Shaymin to the Active Spot.
+
+Opponent's Turn
+Opponent drew a card.
+Opponent's Mega Kangaskhan ex used Run Errand.
+- Opponent drew 2 cards.
+Opponent played Tepig to the Bench.
+Opponent played Dunsparce to the Bench.
+Opponent played Mega Rayquaza ex to the Bench.
+Opponent's Mega Rayquaza ex used Ruler's Roar.
+- Opponent attached Basic Lightning Energy to Mega Rayquaza ex on the Bench.
+- Player shuffled their cards.
+Opponent attached Basic Fire Energy to Mega Rayquaza ex on the Bench.
+Opponent ended their turn.
+
+Player's Turn
+Player drew Riolu.
+Player played Riolu to the Bench.
+Player played Poké Pad.
+- Player drew Lunatone.
+- Player shuffled their deck.
+Player played Lunatone to the Bench.
+Player played Poké Pad.
+- Player drew Solrock.
+- Player shuffled their deck.
+Player played Solrock to the Bench.
+Player's Lunatone used Lunar Cycle.
+- Player discarded Basic Fighting Energy.
+- Player drew 3 cards.
+   • Basic Fighting Energy, Makuhita, Fighting Gong
+Player played Makuhita to the Bench.
+Player attached Basic Fighting Energy to Riolu on the Bench.
+Player ended their turn.
+
+Opponent's Turn
+Opponent drew a card.
+Opponent evolved Dunsparce to Dudunsparce on the Bench.
+Opponent played Adventure Lantern.
+- Opponent drew 2 cards.
+   • Basic Fire Energy, Basic Lightning Energy
+- Opponent shuffled their deck.
+Opponent's Mega Kangaskhan ex used Run Errand.
+- Opponent drew 2 cards.
+Opponent attached Mega Rayquaza Cap to Mega Kangaskhan ex in the Active Spot.
+Opponent attached Basic Fire Energy to Mega Rayquaza ex on the Bench.
+Opponent played Boss's Orders.
+- Player's Riolu was switched with Player's Shaymin to become the Active Pokémon.
+Player's Riolu is now in the Active Spot.
+Opponent retreated Mega Kangaskhan ex to the Bench.
+- Opponent's Mega Rayquaza ex is now in the Active Spot.
+Opponent's Mega Rayquaza ex used Storm Emerald on Player's Riolu for 150 damage.
+Player's Riolu was Knocked Out!
+- Basic Fighting Energy was discarded from Player's Riolu.
+Opponent took a Prize card.
+- A card was added to Opponent's hand.
+Player's Shaymin is now in the Active Spot.
+
+Player's Turn
+Player drew Basic Fighting Energy.
+Player's Lunatone used Lunar Cycle.
+- Player discarded Basic Fighting Energy.
+- Player drew 3 cards.
+   • Boss's Orders, Switch, Basic Fighting Energy
+Player played Fighting Gong.
+- Player drew Riolu.
+- Player shuffled their deck.
+Player played Riolu to the Bench.
+Player attached Basic Fighting Energy to Riolu on the Bench.
+Player played Judge.
+- Player shuffled 4 cards into their deck.
+   • Ultra Ball, Boss's Orders, Boss's Orders, Switch
+- Opponent shuffled 6 cards into their deck.
+- Player drew 4 cards.
+   • Team Rocket's Petrel, Premium Power Pro, Solrock, Gravity Mountain
+- Opponent drew 4 cards.
+Player ended their turn.
+
+Opponent's Turn
+Opponent drew a card.
+Opponent played Mega Rayquaza ex to the Bench.
+Opponent's Mega Rayquaza ex used Ruler's Roar.
+- Opponent attached Basic Fire Energy to Mega Rayquaza ex on the Bench.
+- Player shuffled their cards.
+Opponent attached Mega Rayquaza Cap to Mega Rayquaza ex on the Bench.
+Opponent played Lillie's Determination.
+- Opponent shuffled 2 cards into their deck.
+- Opponent drew 6 cards.
+Opponent attached Basic Fire Energy to Mega Rayquaza ex on the Bench.
+Opponent's Mega Rayquaza ex used Storm Emerald on Player's Shaymin for 250 damage.
+Player's Shaymin was Knocked Out!
+Opponent took a Prize card.
+- A card was added to Opponent's hand.
+Player's Solrock is now in the Active Spot.
+
+Player's Turn
+Player drew Riolu.
+Player played Riolu to the Bench.
+Player played Team Rocket's Petrel.
+- Player drew Secret Box.
+- Player shuffled their deck.
+Player played Secret Box.
+- Player discarded 3 cards.
+   • Premium Power Pro, Solrock, Gravity Mountain
+- Player drew 4 cards.
+   • Fighting Gong, Air Balloon, Lillie's Determination, Team Rocket's Watchtower
+- Player shuffled their deck.
+Player played Team Rocket's Watchtower to the Stadium spot.
+Player played Fighting Gong.
+- Player drew Basic Fighting Energy.
+- Player shuffled their deck.
+Player's Lunatone used Lunar Cycle.
+- Player discarded Basic Fighting Energy.
+- Player drew 3 cards.
+   • Judge, Basic Fighting Energy, Lillie's Determination
+Player attached Basic Fighting Energy to Riolu on the Bench.
+Player ended their turn.
+
+Opponent's Turn
+Opponent drew a card.
+Opponent attached Basic Lightning Energy to Mega Rayquaza ex on the Bench.
+Opponent played Grand Tree to the Stadium spot.
+- Player discarded Team Rocket's Watchtower.
+Opponent played Dudunsparce.
+- Opponent drew 3 cards.
+- Opponent shuffled 2 cards into their deck.
+   • Dudunsparce, Dunsparce
+Opponent played Ultra Ball.
+- Opponent discarded 2 cards.
+   • Tepig, Mega Rayquaza ex
+- Opponent drew Pignite.
+- Opponent shuffled their deck.
+Opponent played Grand Tree.
+- Opponent shuffled their deck.
+Opponent evolved Tepig to Pignite on the Bench.
+Opponent's Mega Rayquaza ex used Storm Emerald on Player's Solrock for 300 damage.
+Player's Solrock was Knocked Out!
+Opponent took a Prize card.
+- A card was added to Opponent's hand.
+Player's Riolu is now in the Active Spot.
+
+Player's Turn
+Player drew Lunatone.
+Player played Grand Tree.
+- Player evolved Riolu to Mega Lucario ex in the Active Spot.
+- Player shuffled their deck.
+Player attached Air Balloon to Mega Lucario ex in the Active Spot.
+Player played Lillie's Determination.
+- Player shuffled 3 cards into their deck.
+   • Lillie's Determination, Judge, Lunatone
+- Player drew 8 cards.
+   • Hariyama, Judge, Premium Power Pro, Boss's Orders, Lillie's Determination, Ultra Ball, Basic Fighting Energy, Basic Fighting Energy
+Player attached Basic Fighting Energy to Mega Lucario ex in the Active Spot.
+Player played Ultra Ball.
+- Player discarded 2 cards.
+   • Judge, Boss's Orders
+- Player drew Mega Lucario ex.
+- Player shuffled their deck.
+Player evolved Riolu to Mega Lucario ex on the Bench.
+Player played Premium Power Pro.
+Player's Mega Lucario ex used Aura Jab on Opponent's Mega Rayquaza ex for 130 damage. Opponent's Mega Rayquaza ex took -30 less damage because of Fighting Resistance.
+- Player attached Basic Fighting Energy to Mega Lucario ex on the Bench.
+- Player attached Basic Fighting Energy to Makuhita on the Bench.
+- Player attached Basic Fighting Energy to Makuhita on the Bench.
+
+Opponent's Turn
+Opponent drew a card.
+Opponent played Mega Rayquaza ex to the Bench.
+Opponent's Mega Rayquaza ex used Ruler's Roar.
+- Opponent attached Basic Fire Energy to Mega Rayquaza ex on the Bench.
+- Player shuffled their cards.
+Opponent attached Basic Lightning Energy to Mega Rayquaza ex on the Bench.
+Opponent played Dusk Ball.
+- Opponent drew Dunsparce.
+- Opponent shuffled their deck.
+Opponent's Mega Rayquaza ex used Storm Emerald on Player's Mega Lucario ex for 400 damage.
+Player's Mega Lucario ex was Knocked Out!
+- 4 cards were discarded from Player's Mega Lucario ex.
+   • Basic Fighting Energy, Basic Fighting Energy, Riolu, Air Balloon
+Opponent took 3 Prize cards.
+- A card was added to Opponent's hand.
+- A card was added to Opponent's hand.
+- A card was added to Opponent's hand.
+Opponent took all of their Prize cards. Opponent wins.

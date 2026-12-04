@@ -1,0 +1,147 @@
+Setup
+Player chose tails for the opening coin flip.
+Opponent won the coin toss.
+Opponent decided to go first.
+Player drew 7 cards for the opening hand.
+Opponent drew 7 cards for the opening hand.
+Player played Beldum to the Active Spot.
+Opponent played Latias ex to the Active Spot.
+
+Opponent's Turn
+Opponent drew a card.
+Opponent played Dusk Ball.
+- Opponent drew Dusclops.
+- Opponent shuffled their deck.
+Opponent ended their turn.
+
+Player's Turn
+Player drew Metagross.
+Player played Team Rocket's Transceiver.
+- Player drew Team Rocket's Petrel.
+- Player shuffled their deck.
+Player played Buddy-Buddy Poffin.
+- Player drew 2 cards and played them to the Bench.
+   • Drilbur, Beldum
+- Player shuffled their deck.
+Player played Team Rocket's Petrel.
+- Player drew Precious Trolley.
+- Player shuffled their deck.
+Player played Precious Trolley.
+- Player drew 3 cards and played them to the Bench.
+   • Genesect ex, Drilbur, Beldum
+- Player shuffled their deck.
+Player's Genesect ex used Metallic Signal.
+- Player drew 2 cards.
+   • Metang, Metang
+- Player shuffled their deck.
+Player attached Basic Metal Energy to Drilbur on the Bench.
+Player ended their turn.
+
+Opponent's Turn
+Opponent drew a card.
+Opponent played Dawn.
+- Opponent drew 2 cards.
+   • Mega Kangaskhan ex, Dusknoir
+- Opponent shuffled their deck.
+Opponent played Mega Kangaskhan ex to the Bench.
+Opponent retreated Latias ex to the Bench.
+- Opponent's Mega Kangaskhan ex is now in the Active Spot.
+Opponent's Mega Kangaskhan ex used Run Errand.
+- Opponent drew 2 cards.
+Opponent played Dusk Ball.
+- Opponent drew Meowth ex.
+- Opponent shuffled their deck.
+Opponent played Talonflame ex to the Bench.
+Opponent ended their turn.
+
+Player's Turn
+Player drew Basic Metal Energy.
+Player's Genesect ex used Metallic Signal.
+- Player drew 2 cards.
+   • Mega Excadrill ex, Metang
+- Player shuffled their deck.
+Player evolved Beldum to Metang in the Active Spot.
+Player evolved Beldum to Metang on the Bench.
+Player evolved Beldum to Metang on the Bench.
+Player played Team Rocket's Transceiver.
+- Player drew Team Rocket's Petrel.
+- Player shuffled their deck.
+Player played Team Rocket's Petrel.
+- Player drew Lillie's Determination.
+- Player shuffled their deck.
+Player's Metang used Metal Maker.
+- Player shuffled their cards.
+Player's Metang used Metal Maker.
+- Player attached Basic Metal Energy to Metang in the Active Spot.
+- Player shuffled their cards.
+Player's Metang used Metal Maker.
+- Player attached Basic Metal Energy to Drilbur on the Bench.
+- Player shuffled their cards.
+Player attached Basic Metal Energy to Metang in the Active Spot.
+Player evolved Drilbur to Mega Excadrill ex on the Bench.
+Player retreated Metang to the Bench.
+- 2 cards were discarded from Player's Metang.
+   • Basic Metal Energy, Basic Metal Energy
+- Player's Mega Excadrill ex is now in the Active Spot.
+Player's Mega Excadrill ex used Undermine on Opponent's Mega Kangaskhan ex for 90 damage.
+- Opponent discarded 2 cards.
+   • Mega Kangaskhan ex, Jamming Tower
+
+Opponent's Turn
+Opponent drew a card.
+Opponent's Mega Kangaskhan ex used Run Errand.
+- Opponent drew 2 cards.
+Opponent played Duskull to the Bench.
+Opponent played Prime Catcher.
+- Player's Genesect ex was switched with Player's Mega Excadrill ex to become the Active Pokémon.
+- Opponent's Talonflame ex was switched with Opponent's Mega Kangaskhan ex to become the Active Pokémon.
+Player's Genesect ex is now in the Active Spot.
+Opponent's Talonflame ex is now in the Active Spot.
+Opponent played Hilda.
+- Opponent drew 2 cards.
+   • Talonflame ex, Ignition Energy
+- Opponent shuffled their deck.
+Opponent attached Ignition Energy to Talonflame ex in the Active Spot.
+Opponent's Talonflame ex used Talon Hunt on Player's Genesect ex for 150 damage.
+- Opponent drew 2 cards.
+- Opponent shuffled their deck.
+Ignition Energy was activated.
+- Ignition Energy was discarded from Opponent's Talonflame ex.
+
+Player's Turn
+Player drew Boss's Orders.
+Player's Metang used Metal Maker.
+- Player attached Basic Metal Energy to Genesect ex in the Active Spot.
+- Player attached Basic Metal Energy to Genesect ex in the Active Spot.
+- Player shuffled their cards.
+Player's Metang used Metal Maker.
+- Player attached Basic Metal Energy to Mega Excadrill ex on the Bench.
+- Player attached Basic Metal Energy to Mega Excadrill ex on the Bench.
+- Player attached Basic Metal Energy to Mega Excadrill ex on the Bench.
+- Player shuffled their cards.
+Player retreated Genesect ex to the Bench.
+- 2 cards were discarded from Player's Genesect ex.
+   • Basic Metal Energy, Basic Metal Energy
+- Player's Mega Excadrill ex is now in the Active Spot.
+Player's Metang used Metal Maker.
+- Player attached Basic Metal Energy to Drilbur on the Bench.
+- Player shuffled their cards.
+Player attached Basic Metal Energy to Drilbur on the Bench.
+Player played Boss's Orders.
+- Opponent's Mega Kangaskhan ex was switched with Opponent's Talonflame ex to become the Active Pokémon.
+Opponent's Mega Kangaskhan ex is now in the Active Spot.
+Player's Mega Excadrill ex used Maximum Drilling on Opponent's Mega Kangaskhan ex for 330 damage.
+Opponent's Mega Kangaskhan ex was Knocked Out!
+Player took 3 Prize cards.
+- Metang was added to Player's hand.
+- Shaymin was added to Player's hand.
+- Basic Metal Energy was added to Player's hand.
+Opponent's Duskull is now in the Active Spot.
+
+Opponent's Turn
+Opponent drew a card.
+Opponent played Buddy-Buddy Poffin.
+- Opponent drew 2 cards and played them to the Bench.
+   • Duskull, Duskull
+- Opponent shuffled their deck.
+Opponent conceded. Player wins.

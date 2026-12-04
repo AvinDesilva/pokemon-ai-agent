@@ -1,0 +1,98 @@
+[
+ {
+  "id": "NBQdwXa0-HF9BATv",
+  "playerDeck": "Mega Abomasnow",
+  "opponentDeck": "Heatmor",
+  "winner": "player",
+  "ending": "conceded",
+  "firstPlayer": "opponent"
+ },
+ {
+  "id": "apw_8T3-sTyWMstb",
+  "playerDeck": "Mega Excadrill",
+  "opponentDeck": "Talonflame Dusknoir",
+  "winner": "player",
+  "ending": "conceded",
+  "firstPlayer": "opponent"
+ },
+ {
+  "id": "Lwod6I2HmagxqQA2",
+  "playerDeck": "Mega Golisopod",
+  "opponentDeck": "Mega Rayquaza",
+  "winner": "player",
+  "ending": "prizes",
+  "firstPlayer": "player"
+ },
+ {
+  "id": "PfKktRo8EmX2s45o",
+  "playerDeck": "Igglybuff",
+  "opponentDeck": "Mega Abomasnow",
+  "winner": "player",
+  "ending": "prizes",
+  "firstPlayer": "player"
+ },
+ {
+  "id": "3v1RAUvYcbPpBv6z",
+  "playerDeck": "Manectric Eelektrik",
+  "opponentDeck": "Mega Rayquaza",
+  "winner": "opponent",
+  "ending": "conceded",
+  "firstPlayer": "player"
+ },
+ {
+  "id": "UOWHeEV6gyESEzu5",
+  "playerDeck": "Slowking",
+  "opponentDeck": "N's Zoroark",
+  "winner": "opponent",
+  "ending": "conceded",
+  "firstPlayer": "player"
+ },
+ {
+  "id": "oJmEU9OEENQLklVe",
+  "playerDeck": "Hydreigon",
+  "opponentDeck": "Crustle",
+  "winner": "opponent",
+  "ending": "conceded",
+  "firstPlayer": "player"
+ },
+ {
+  "id": "atILIZR0AAFNEeWO",
+  "playerDeck": "Toxtricity",
+  "opponentDeck": "Lillie's Clefairy ex",
+  "winner": "player",
+  "ending": "conceded",
+  "firstPlayer": "player"
+ },
+ {
+  "id": "xSB2NHZWz1H6A2nr",
+  "playerDeck": "Lucario Hariyama",
+  "opponentDeck": "Mega Rayquaza",
+  "winner": "opponent",
+  "ending": "prizes",
+  "firstPlayer": "opponent"
+ },
+ {
+  "id": "6D83q0cm3M4WMFX4",
+  "playerDeck": "Clefairy Ogerpon",
+  "opponentDeck": "Mega Lucario",
+  "winner": "player",
+  "ending": "conceded",
+  "firstPlayer": "opponent"
+ },
+ {
+  "id": "75IVzACpFM5DIfIy",
+  "playerDeck": "Dragapult",
+  "opponentDeck": "Alakazam Dusknoir",
+  "winner": "player",
+  "ending": "conceded",
+  "firstPlayer": "player"
+ },
+ {
+  "id": "iY0oxq4ngCFLNwvo",
+  "playerDeck": "Dragapult Blaziken",
+  "opponentDeck": "Dragapult",
+  "winner": "opponent",
+  "ending": "conceded",
+  "firstPlayer": "player"
+ }
+]

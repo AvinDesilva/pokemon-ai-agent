@@ -1,0 +1,131 @@
+Setup
+Player chose heads for the opening coin flip.
+Player won the coin toss.
+Player decided to go first.
+Player drew 7 cards for the opening hand.
+Opponent drew 7 cards for the opening hand.
+Player took a mulligan.
+Opponent drew 1 more card because player took at least 1 mulligan.
+- Opponent drew a card.
+Player played Morpeko ex to the Active Spot.
+Opponent played Terapagos to the Active Spot.
+Opponent played Lillie's Clefairy ex to the Bench.
+
+Player's Turn
+Player drew Team Rocket's Transceiver.
+Player played Team Rocket's Transceiver.
+- Player drew Team Rocket's Petrel.
+- Player shuffled their deck.
+Player played Poké Pad.
+- Player drew Toxel.
+- Player shuffled their deck.
+Player played Toxel to the Bench.
+Player played Poké Pad.
+- Player drew Toxel.
+- Player shuffled their deck.
+Player played Toxel to the Bench.
+Player attached Basic Darkness Energy to Morpeko ex in the Active Spot.
+Player ended their turn.
+
+Opponent's Turn
+Opponent drew a card.
+Opponent attached Basic Psychic Energy to Lillie's Clefairy ex on the Bench.
+Opponent played Lillie's Clefairy ex to the Bench.
+Opponent ended their turn.
+
+Player's Turn
+Player drew Special Red Card.
+Player played Team Rocket's Petrel.
+- Player drew Secret Box.
+- Player shuffled their deck.
+Player played Secret Box.
+- Player discarded 3 cards.
+   • Team Rocket's Transceiver, Special Red Card, Basic Darkness Energy
+- Player drew 4 cards.
+   • Poké Pad, Air Balloon, Lillie's Determination, Team Rocket's Watchtower
+- Player shuffled their deck.
+Player played Team Rocket's Watchtower to the Stadium spot.
+Player played Poké Pad.
+- Player drew Toxtricity.
+- Player shuffled their deck.
+Player evolved Toxel to Toxtricity on the Bench.
+Player attached Air Balloon to Morpeko ex in the Active Spot.
+Player retreated Morpeko ex to the Bench.
+- Player's Toxel is now in the Active Spot.
+Player ended their turn.
+
+Opponent's Turn
+Opponent drew a card.
+Opponent attached Basic Lightning Energy to Lillie's Clefairy ex on the Bench.
+Opponent ended their turn.
+
+Player's Turn
+Player drew Fezandipiti ex.
+Player's Toxtricity used Sinister Surge.
+- Player attached Basic Darkness Energy to Morpeko ex on the Bench.
+- Player shuffled their deck.
+- Player put 2 damage counters on Player's Morpeko ex.
+Player played Fezandipiti ex to the Bench.
+Player played Lillie's Determination.
+- Player shuffled Team Rocket's Petrel into their deck.
+- Player drew 8 cards.
+   • Lillie's Determination, Pecharunt, Toxtricity, Toxtricity, Basic Darkness Energy, Team Rocket's Petrel, Night Stretcher, Basic Darkness Energy
+Player played Pecharunt to the Bench.
+Player attached Basic Darkness Energy to Toxel in the Active Spot.
+Player retreated Toxel to the Bench.
+- Basic Darkness Energy was discarded from Player's Toxel.
+- Player's Morpeko ex is now in the Active Spot.
+Player evolved Toxel to Toxtricity on the Bench.
+Player's Morpeko ex used Hangry Blaster on Opponent's Terapagos for 120 damage.
+Opponent's Terapagos was Knocked Out!
+Player took a Prize card.
+- Ultra Ball was added to Player's hand.
+Opponent's Lillie's Clefairy ex is now in the Active Spot.
+
+Opponent's Turn
+Opponent drew a card.
+Opponent attached Basic Grass Energy to Lillie's Clefairy ex in the Active Spot.
+Opponent played Psyduck to the Bench.
+Opponent's Lillie's Clefairy ex used Full Moon Rondo on Player's Morpeko ex for 140 damage.
+
+Player's Turn
+Player drew Night Stretcher.
+Player played Ultra Ball.
+- Player discarded 2 cards.
+   • Toxtricity, Basic Darkness Energy
+- Player drew Mega Darkrai ex.
+- Player shuffled their deck.
+Player played Night Stretcher.
+- Player moved Player's Basic Darkness Energy to their hand.
+Player attached Basic Darkness Energy to Fezandipiti ex on the Bench.
+Player played Mega Darkrai ex to the Bench.
+Player's Morpeko ex used Hangry Blaster on Opponent's Lillie's Clefairy ex for 680 damage.
+Opponent's Lillie's Clefairy ex was Knocked Out!
+- 2 cards were discarded from Opponent's Lillie's Clefairy ex.
+   • Basic Psychic Energy, Basic Grass Energy
+Player took 2 Prize cards.
+- Munkidori was added to Player's hand.
+- Basic Darkness Energy was added to Player's hand.
+Opponent's Lillie's Clefairy ex is now in the Active Spot.
+
+Opponent's Turn
+Opponent drew a card.
+Opponent played Latias ex to the Bench.
+Opponent retreated Lillie's Clefairy ex to the Bench.
+- Opponent's Psyduck is now in the Active Spot.
+Opponent ended their turn.
+
+Player's Turn
+Player drew Basic Darkness Energy.
+Player attached Basic Darkness Energy to Pecharunt on the Bench.
+Player's Morpeko ex used Hangry Blaster on Opponent's Psyduck for 680 damage.
+Opponent's Psyduck was Knocked Out!
+Player took a Prize card.
+- Basic Darkness Energy was added to Player's hand.
+Opponent's Latias ex is now in the Active Spot.
+
+Opponent's Turn
+Opponent drew a card.
+Opponent played Battle Cage to the Stadium spot.
+- Player discarded Team Rocket's Watchtower.
+Opponent conceded. Player wins.

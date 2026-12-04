@@ -1,0 +1,125 @@
+Setup
+Player chose heads for the opening coin flip.
+Player won the coin toss.
+Player decided to go first.
+Player drew 7 cards for the opening hand.
+Opponent drew 7 cards for the opening hand.
+Opponent took a mulligan.
+Player drew 1 more card because opponent took at least 1 mulligan.
+- Player drew Basic Lightning Energy.
+Player played Electrike to the Active Spot.
+Opponent played Mega Kangaskhan ex to the Active Spot.
+
+Player's Turn
+Player drew Poké Pad.
+Player played Poké Pad.
+- Player drew Stunfisk.
+- Player shuffled their deck.
+Player played Stunfisk to the Bench.
+Player played Poké Pad.
+- Player drew Tynamo.
+- Player shuffled their deck.
+Player played Tynamo to the Bench.
+Player attached Basic Lightning Energy to Electrike in the Active Spot.
+Player ended their turn.
+
+Opponent's Turn
+Opponent drew a card.
+Opponent's Mega Kangaskhan ex used Run Errand.
+- Opponent drew 2 cards.
+Opponent played Latias ex to the Bench.
+Opponent played Crispin.
+- Opponent drew Basic Fire Energy.
+- Opponent attached Basic Lightning Energy to Mega Kangaskhan ex in the Active Spot.
+- Opponent shuffled their deck.
+Opponent attached Basic Lightning Energy to Mega Kangaskhan ex in the Active Spot.
+Opponent ended their turn.
+
+Player's Turn
+Player drew Basic Lightning Energy.
+Player retreated Electrike to the Bench.
+- Basic Lightning Energy was discarded from Player's Electrike.
+- Player's Stunfisk is now in the Active Spot.
+Player attached Basic Lightning Energy to Stunfisk in the Active Spot.
+Player played Boss's Orders.
+- Opponent's Latias ex was switched with Opponent's Mega Kangaskhan ex to become the Active Pokémon.
+Opponent's Latias ex is now in the Active Spot.
+Player evolved Tynamo to Eelektrik on the Bench.
+Player evolved Electrike to Mega Manectric ex on the Bench.
+Player's Eelektrik used Dynamotor.
+- Player attached Basic Lightning Energy to Mega Manectric ex on the Bench.
+Player's Stunfisk used Pouncing Trap on Opponent's Latias ex for 30 damage.
+
+Opponent's Turn
+Opponent drew a card.
+Opponent played Talonflame ex to the Bench.
+Opponent attached Basic Fire Energy to Mega Kangaskhan ex on the Bench.
+Opponent ended their turn.
+
+Player's Turn
+Player drew Voltaic Lightning Energy.
+Player attached Voltaic Lightning Energy to Mega Manectric ex on the Bench.
+Player's Stunfisk used Pouncing Trap on Opponent's Latias ex for 130 damage.
+
+Opponent's Turn
+Opponent drew a card.
+Opponent attached Basic Fire Energy to Talonflame ex on the Bench.
+Opponent played Switch.
+- Opponent's Mega Kangaskhan ex was switched with Opponent's Latias ex to become the Active Pokémon.
+Opponent's Mega Kangaskhan ex is now in the Active Spot.
+Opponent's Mega Kangaskhan ex used Run Errand.
+- Opponent drew 2 cards.
+Opponent played Boss's Orders.
+- Player's Mega Manectric ex was switched with Player's Stunfisk to become the Active Pokémon.
+Player's Mega Manectric ex is now in the Active Spot.
+Opponent's Mega Kangaskhan ex used Rapid-Fire Combo on Player's Mega Manectric ex for 300 damage.
+- Opponent flipped 3 coins, and 2 landed on heads.
+
+Player's Turn
+Player drew Battle Cage.
+Player played Battle Cage to the Stadium spot.
+Player's Mega Manectric ex used Flash Ray on Opponent's Mega Kangaskhan ex for 140 damage.
+
+Opponent's Turn
+Opponent drew a card.
+Opponent's Mega Kangaskhan ex used Run Errand.
+- Opponent drew 2 cards.
+Opponent attached Basic Fire Energy to Talonflame ex on the Bench.
+Opponent retreated Mega Kangaskhan ex to the Bench.
+- Opponent's Talonflame ex is now in the Active Spot.
+Opponent's Talonflame ex used Talon Hunt on Player's Mega Manectric ex for 150 damage.
+- Opponent drew 2 cards.
+- Opponent shuffled their deck.
+Player's Mega Manectric ex was Knocked Out!
+- 3 cards were discarded from Player's Mega Manectric ex.
+   • Basic Lightning Energy, Voltaic Lightning Energy, Electrike
+Opponent took 3 Prize cards.
+- A card was added to Opponent's hand.
+- A card was added to Opponent's hand.
+- A card was added to Opponent's hand.
+Player's Stunfisk is now in the Active Spot.
+
+Player's Turn
+Player drew Lillie's Determination.
+Player played Lillie's Determination.
+- Player shuffled 2 cards into their deck.
+   • Battle Cage, Ultra Ball
+- Player drew 8 cards.
+   • Eelektrik, Ultra Ball, Canari, Night Stretcher, Manectric, Mega Eelektross ex, Basic Lightning Energy, Basic Lightning Energy
+Player played Night Stretcher.
+- Player moved Player's Electrike to their hand.
+Player played Electrike to the Bench.
+Player's Eelektrik used Dynamotor.
+- Player attached Basic Lightning Energy to Electrike on the Bench.
+Player attached Basic Lightning Energy to Electrike on the Bench.
+Player's Stunfisk used Pouncing Trap on Opponent's Talonflame ex for 60 damage. Opponent's Talonflame ex took 30 more damage because of Lightning Weakness.
+
+Opponent's Turn
+Opponent drew a card.
+Opponent played Mega Kangaskhan ex to the Bench.
+Opponent attached Basic Fire Energy to Mega Kangaskhan ex on the Bench.
+Opponent played Boss's Orders.
+- Player's Electrike was switched with Player's Stunfisk to become the Active Pokémon.
+Player's Electrike is now in the Active Spot.
+Opponent's Talonflame ex used Talon Hunt on Player's Electrike for 150 damage.
+You conceded. Opponent wins.

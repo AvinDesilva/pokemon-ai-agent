@@ -1,0 +1,107 @@
+Setup
+Player chose heads for the opening coin flip.
+Player won the coin toss.
+Player decided to go first.
+Player drew 7 cards for the opening hand.
+Opponent drew 7 cards for the opening hand.
+Player played Munkidori to the Active Spot.
+Opponent played Mega Rayquaza ex to the Active Spot.
+Opponent played Terapagos ex to the Bench.
+Opponent played Mega Rayquaza ex to the Bench.
+
+Player's Turn
+Player drew Wimpod.
+Player played Wimpod to the Bench.
+Player attached Basic Darkness Energy to Munkidori in the Active Spot.
+Player ended their turn.
+
+Opponent's Turn
+Opponent drew a card.
+Opponent attached Basic Fire Energy to Mega Rayquaza ex in the Active Spot.
+Opponent played Crispin.
+- Opponent drew Basic Fire Energy.
+- Opponent attached Basic Lightning Energy to Mega Rayquaza ex in the Active Spot.
+- Opponent shuffled their deck.
+Opponent played Mega Rayquaza ex to the Bench.
+Opponent's Mega Rayquaza ex used Ruler's Roar.
+- Opponent attached Basic Fire Energy to Mega Rayquaza ex on the Bench.
+- Player shuffled their cards.
+Opponent ended their turn.
+
+Player's Turn
+Player drew Ignition Energy.
+Player retreated Munkidori to the Bench.
+- Basic Darkness Energy was discarded from Player's Munkidori.
+- Player's Wimpod is now in the Active Spot.
+Player played Hilda.
+- Player drew 2 cards.
+   • Mega Golisopod ex, Growing Grass Energy
+- Player shuffled their deck.
+Player evolved Wimpod to Mega Golisopod ex in the Active Spot.
+Player attached Growing Grass Energy to Mega Golisopod ex in the Active Spot.
+Player's Mega Golisopod ex used Finishing Blow on Opponent's Mega Rayquaza ex for 60 damage.
+
+Opponent's Turn
+Opponent drew a card.
+Opponent attached Basic Fire Energy to Mega Rayquaza ex in the Active Spot.
+Opponent played Mega Kangaskhan ex to the Bench.
+Opponent's Mega Rayquaza ex used Storm Emerald on Player's Mega Golisopod ex for 200 damage.
+
+Player's Turn
+Player drew Switch.
+Player played Lillie's Determination.
+- Player shuffled 5 cards into their deck.
+   • Drakloak, Munkidori, Cacturne, Ignition Energy, Switch
+- Player drew 8 cards.
+   • Poké Pad, Dreepy, Growing Grass Energy, Wimpod, Ignition Energy, Boss's Orders, Ignition Energy, Wimpod
+Player played Wimpod to the Bench.
+Player played Dreepy to the Bench.
+Player played Poké Pad.
+- Player drew Drakloak.
+- Player shuffled their deck.
+Player attached Growing Grass Energy to Wimpod on the Bench.
+Player's Mega Golisopod ex used Finishing Blow on Opponent's Mega Rayquaza ex for 220 damage.
+Opponent's Mega Rayquaza ex was Knocked Out!
+- 3 cards were discarded from Opponent's Mega Rayquaza ex.
+   • Basic Fire Energy, Basic Lightning Energy, Basic Fire Energy
+Player took 3 Prize cards.
+- Lillie's Determination was added to Player's hand.
+- Mega Golisopod ex was added to Player's hand.
+- Hilda was added to Player's hand.
+Opponent's Terapagos ex is now in the Active Spot.
+
+Opponent's Turn
+Opponent drew a card.
+Opponent played Glass Trumpet.
+- Opponent attached Basic Fire Energy to Mega Kangaskhan ex on the Bench.
+- Opponent attached Basic Lightning Energy to Mega Rayquaza ex on the Bench.
+Opponent ended their turn.
+
+Player's Turn
+Player drew Air Balloon.
+Player played Boss's Orders.
+- Opponent's Mega Rayquaza ex was switched with Opponent's Terapagos ex to become the Active Pokémon.
+Opponent's Mega Rayquaza ex is now in the Active Spot.
+Player attached Ignition Energy to Mega Golisopod ex in the Active Spot.
+Player evolved Wimpod to Mega Golisopod ex on the Bench.
+Player evolved Dreepy to Drakloak on the Bench.
+Player's Drakloak used Recon Directive.
+- Player drew Basic Grass Energy.
+Player's Mega Golisopod ex used Quadruple Hold on Opponent's Mega Rayquaza ex for 160 damage.
+Ignition Energy was activated.
+- Ignition Energy was discarded from Player's Mega Golisopod ex.
+
+Opponent's Turn
+Opponent drew a card.
+Opponent played Talonflame ex to the Bench.
+Opponent ended their turn.
+
+Player's Turn
+Player drew Basic Darkness Energy.
+Player's Mega Golisopod ex used Finishing Blow on Opponent's Mega Rayquaza ex for 220 damage.
+Opponent's Mega Rayquaza ex was Knocked Out!
+Player took 3 Prize cards.
+- Special Red Card was added to Player's hand.
+- Drakloak was added to Player's hand.
+- Scoop Up Cyclone was added to Player's hand.
+All Prize cards taken. Player wins.
