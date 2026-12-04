@@ -106,8 +106,17 @@
  *    Their hand disruption next turn (Judge; Unfair Stamp only after the line's Knock Out) can take away a gust the user
  *    holds: the follow-up's gust odds mix keeping it with redrawing one.
  *    The follow-up's Knock Out no longer counts the target's damage twice (pressure now and the Knock Out).
+ * 18: the board keeps Energy and Tools on the right Pokemon more often (from the fullbench board check): a discard the card
+ *    text takes from the hand or the top of the deck (Mortal Shuriken, Hammer-lanche) leaves the Pokemon's Energy alone;
+ *    Energy put back in the hand or deck (Ninja Spinner, Wally's Compassion, Torrential Pump) comes off the Pokemon; a
+ *    retreat cost or a Knock Out list comes off the copy that holds those cards; a copied attack (Genome Hacking) reads the
+ *    text of the card it came from. A board where the log never said which of two unlike same-named copies got something
+ *    is marked uncertain (TurnReview.uncertain): the review says so, and the training sets leave it out. An Energy that
+ *    could be on either of two Benched copies is replayed on each: a later line only one world explains settles it. An
+ *    Ability that attaches "to this Pokémon" (Teal Dance) attaches to the copy that used it.
+ *    Only a copy in play since before the turn can evolve; which of several did is settled the same way.
  */
-export const ENGINE_VERSION = 17;
+export const ENGINE_VERSION = 18;
 import { type ParsedLog, type LogEvent, isUnread, turnDraw } from './parser';
 import { type Snapshot, type Side, type Mon, attachSource, attackText, inferHiddenHand, visibleCounts } from './game';
 import { type DeckEntry, deckSearchEvents } from './prizes';
@@ -158,6 +167,13 @@ export const lookParts = (d?: { reply: { prizes: number; pWin: number }; follow:
  */
 export interface Alternative { plan: PlanStep[]; highlight: Highlight; score: number; accuracy: number; label: Label; terms: Terms; look: LookParts; raw: Raw }
 
+/** The review's line for a turn whose starting board is uncertain (TurnReview.uncertain). */
+export function uncertainNote(u: string[]): string {
+  const names = [...new Set(u)].map(x => { const i = x.indexOf(': '); return i < 0 ? x : `${x.slice(0, i)}'s ${x.slice(i + 2)}`; });
+  const list = names.length > 1 ? `${names.slice(0, -1).join(', ')} or ${names[names.length - 1]}` : names[0];
+  return `Board uncertain: the log doesn't say which copy of ${list} some cards or damage went to. This turn isn't used for training.`;
+}
+
 export interface TurnReview {
   turn: number;            // the user's own turn number
   seq: number;
@@ -187,6 +203,11 @@ export interface TurnReview {
   inferred: string[];
   /** The engine's best few distinct lines (best first), each scored against the best. Empty when it found none. */
   alternatives: Alternative[];
+  /**
+   * Pokemon on the board at the turn's start that the log named ambiguously ("Owner: Name"; see Snapshot.unsure): the
+   * board is uncertain, so the turn is flagged in the review and left out of training. Absent when the board is sure.
+   */
+  uncertain?: string[];
 }
 
 /** The most Pokemon the "ready next turn" term counts. */
@@ -2311,6 +2332,7 @@ export function reviewGame(parsed: ParsedLog, snaps: Snapshot[], k0: Knowledge, 
         : unrated ? "Not rated: you used an effect the engine can't simulate, and it found nothing better, so it can't confirm this was the best line."
         : 'Your turn matches or beats the engine on every count.',
       notes, engineBetter, resources: res, inferred, alternatives,
+      ...(start?.unsure?.length ? { uncertain: [...start.unsure] } : {}),
     });
   });
   return out;

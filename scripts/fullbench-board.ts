@@ -5,8 +5,11 @@
 // <crawl dir> holds games/<id>.json (fullbench's own boards) and prepared/ (logs and splits). fullbench's board is a
 // reconstruction from the same log, with errors of its own, so by default it is corrected first (see correctedBoards);
 // --raw compares with it as it is. A turn start counts as wrong when any Pokémon in play differs in name or damage
-// (copies of one name are matched by damage, so which copy is which doesn't matter). --list writes, for each Pokémon
-// that first goes wrong, the turn and the log lines before it.
+// (copies of one name are matched by damage, so which copy is which doesn't matter). It also grades each Pokémon by
+// identity: fullbench gives every Pokémon in play an id, which is paired with the replay's own Pokémon as they come into
+// play, so a hit put on the wrong one of two same-named copies counts as wrong. The ids are only this check's answer
+// key: the engine never reads them. --list writes, for each Pokémon that first goes wrong (by identity), the turn and
+// the log lines before it.
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tryAnalyze } from '../src/engine/analyze';
@@ -15,18 +18,27 @@ import { tryAnalyze } from '../src/engine/analyze';
 //  a) it never applies "moved a damage counter" (singular), though it applies "moved N damage counters";
 //  b) it puts every "X's P took N damage." line of one attack on the same copy of P, though each hits a different one;
 //  c) it keeps a Pokemon in play after the log shows it shuffled into the deck or discarded;
-//  d) with several copies, it can Knock Out a copy other than the most damaged one.
-type M = { id: number; n: string; d: number };
+//  d) with several copies, it can Knock Out a copy other than the most damaged one;
+//  e) Handheld Fan moves an Energy from the Attacking Pokemon, but fullbench only adds it to the Benched one (13 of 13
+//     in the test set; every other Energy move it applies both ways).
+/** key: who the Pokemon really is (its id, or the id it stands for after a corrected Knock Out); sure: false when a
+ *  corrected spread made which copy got which hit a guess. */
+type M = { id: number; key: number; sure: boolean; n: string; d: number; e: string[]; t: string[] };
 type View = Record<'a' | 'b', M[]>;
-interface FixCount { move: number; spread: number; left: number; ko: number }
+interface FixCount { move: number; spread: number; left: number; ko: number; fan: number }
 function correctedBoards(steps: any[], count: FixCount): View[] {
-  const off = new Map<number, number>(); const gone = new Set<number>(); 
+  const off = new Map<number, number>(); const eOff = new Map<number, string[]>(); const gone = new Set<number>(); const alias = new Map<number, number>(); const unsure = new Set<number>();
   const sideOf = (who: string): 'a' | 'b' => (/^player$/i.test(who) ? 'a' : 'b');
   const other = (s: 'a' | 'b'): 'a' | 'b' => (s === 'a' ? 'b' : 'a');
   const view = (b: any): View => {
     const v: View = { a: [], b: [] };
     for (const k of ['a', 'b'] as const) {
-      for (const m of [b[k].active, ...b[k].bench].filter(Boolean)) if (!gone.has(m.id)) v[k].push({ id: m.id, n: m.n.trim(), d: m.d + (off.get(m.id) ?? 0) });
+      for (const m of [b[k].active, ...b[k].bench].filter(Boolean)) {
+        if (gone.has(m.id)) continue;
+        const e = [...(m.e ?? [])];
+        for (const c of eOff.get(m.id) ?? []) { const i = e.indexOf(c); if (i >= 0) e.splice(i, 1); }
+        v[k].push({ id: m.id, key: alias.get(m.id) ?? m.id, sure: !unsure.has(m.id), n: m.n.trim(), d: m.d + (off.get(m.id) ?? 0), e, t: m.t ?? [] });
+      }
     }
     return v;
   };
@@ -66,6 +78,7 @@ function correctedBoards(steps: any[], count: FixCount): View[] {
       const order = cs.sort((p, q) => delta(q) - delta(p));
       const want = [...amounts].sort((p, q) => q - p);
       order.forEach((c, j) => { const w = j < want.length ? (j === order.length - 1 ? want.slice(j).reduce((t, a) => t + a, 0) : want[j]) : 0; off.set(c.id, (off.get(c.id) ?? 0) + w - delta(c)); });
+      for (const c of order) unsure.add(c.id);
       count.spread++; cur = view(s.board);
     }
     // c) a Pokemon that left play
@@ -86,6 +99,15 @@ function correctedBoards(steps: any[], count: FixCount): View[] {
       const side = sideOf(d[1]);
       if (cur[side].length > 6 && copies(cur, side, d[2]).length && copies(cur, side, d[2]).length === copies(prevV, side, d[2]).length) { gone.add(copies(cur, side, d[2])[0].id); count.left++; cur = view(s.board); }
     }
+    // e) Handheld Fan: the Energy comes off the attacker, the Active Pokemon of the side it is attached for.
+    if (/^Handheld Fan was activated\.$/.test(s.text)) {
+      for (const x of subs) {
+        const m = /^(Player|Opponent) attached (.+?) to .+$/i.exec(x);
+        const act = m && s.board[sideOf(m[1])].active;
+        if (!m || !act || !(act.e ?? []).includes(m[2])) continue;
+        eOff.set(act.id, [...(eOff.get(act.id) ?? []), m[2]]); count.fan++; cur = view(s.board);
+      }
+    }
     // d) Knock Outs of the most damaged copy
     const ko = /^(Player|Opponent)'s (.+?) was Knocked Out!$/i.exec(s.text);
     if (ko) {
@@ -96,7 +118,7 @@ function correctedBoards(steps: any[], count: FixCount): View[] {
       if (removed.length === 1 && removed[0].d < top) {
         const right = now.find(c => c.d === top);
         // fullbench removed the less damaged copy: the survivor is really the one it removed, so give it that damage.
-        if (right) { off.set(right.id, (off.get(right.id) ?? 0) + removed[0].d - right.d); count.ko++; cur = view(s.board); }
+        if (right) { off.set(right.id, (off.get(right.id) ?? 0) + removed[0].d - right.d); alias.set(right.id, removed[0].key); count.ko++; cur = view(s.board); }
       }
     }
     out.push(cur); prevV = cur;
@@ -106,15 +128,16 @@ function correctedBoards(steps: any[], count: FixCount): View[] {
 
 const args = process.argv.slice(2);
 const listOut = args.includes('--list') ? args[args.indexOf('--list') + 1] : undefined;
-const dir = args.find(a => !a.startsWith('--') && a !== listOut);
+const dir = args.find((a, i) => !a.startsWith('--') && a !== listOut && args[i - 1] !== '--state-list');
 if (!dir) { console.error('Usage: npx tsx scripts/fullbench-board.ts <crawl dir> [--raw] [--list out.json]'); process.exit(1); }
 const raw = args.includes('--raw');
 const ids = JSON.parse(readFileSync(join(dir, 'prepared', 'splits', 'engine-test.json'), 'utf8')) as string[];
 // The converter's line order (scripts/fullbench-prep.ts toLog), to find the step each log line came from.
 const fixOwners = (t: string) => t.replace(/\b(player|opponent)'s\b/g, (_, w: string) => `${w[0].toUpperCase()}${w.slice(1)}'s`);
 const LIST_SUB = /^(.*?\b\d+ cards?\b[^:]*?): (.+)$/;
-const fc: FixCount = { move: 0, spread: 0, left: 0, ko: 0 };
-let turns = 0, wrongTurns = 0, mons = 0, wrongMons = 0;
+const fc: FixCount = { move: 0, spread: 0, left: 0, ko: 0, fan: 0 };
+let stateWrongTurns = 0, stateWrongMons = 0, uncertainTurns = 0, certainWrongTurns = 0, copyMons = 0, copyRight = 0; const stateList: typeof list = [];
+let turns = 0, wrongTurns = 0, mons = 0, wrongMons = 0, idWrongTurns = 0, idWrongMons = 0;
 const list: { id: string; line: number; diffs: string[]; lines: string[] }[] = [];
 for (const id of ids) {
   const g = JSON.parse(readFileSync(join(dir, 'games', `${id}.json`), 'utf8'));
@@ -129,6 +152,27 @@ for (const id of ids) {
   const lines = text.split('\n');
   const a = tryAnalyze(text, '', false);
   if ('error' in a) continue;
+  // Pair the replay's Pokemon (uid) with fullbench's (key) at the end of each step, as each first appears: same side,
+  // same name, in board order (Active first).
+  // A fullbench Pokemon is paired only at the step it first appears; one the replay missed then stays unpaired (and
+  // counts as wrong) rather than pairing later with another copy of that name.
+  const toUid = new Map<number, number>(); const paired = new Set<number>(); const appeared = new Set<number>();
+  const snapAt = new Map(a.snaps.map(s => [s.eventIdx, s]));
+  const evs = a.parsed.events;
+  if (!raw) evs.forEach((e, k) => {
+    const st = stepOf[e.line - 1]; const nextSt = evs[k + 1] ? stepOf[evs[k + 1].line - 1] : -1;
+    if (st === undefined || st === nextSt) return;
+    const snap = snapAt.get(e.idx); if (!snap) return;
+    for (const [nm, key] of [['Player', 'a'], ['Opponent', 'b']] as const) {
+      const sd = snap.sides[nm]; if (!sd) continue;
+      const ours = [sd.active, ...sd.bench].filter(Boolean).filter(m => !paired.has(m!.uid));
+      for (const f of fixed[st][key].filter(m => !appeared.has(m.key))) {
+        appeared.add(f.key);
+        const m = ours.find(o => o!.name === f.n);
+        if (m) { toUid.set(f.key, m.uid); paired.add(m.uid); ours.splice(ours.indexOf(m), 1); }
+      }
+    }
+  });
   let prevLine = 1; let prevBad = new Set<string>();
   for (const e of a.parsed.events) {
     if (e.kind !== 'turn' || e.idx === 0) continue;
@@ -150,9 +194,71 @@ for (const id of ids) {
     }
     turns++;
     if (diffs.length) wrongTurns++;
-    if (diffs.length && [...bad].some(x => !prevBad.has(x))) list.push({ id, line: e.line, diffs, lines: lines.slice(prevLine - 1, e.line - 1).filter(l => l.trim()) });
+    // By board state: what the review sees. Copies of a name with the same damage, Energy and Tools are interchangeable,
+    // so which one the log meant doesn't matter; anything else that differs does.
+    if (!raw) {
+      const sig = (n: string, d: number, e: string[], t: string[]) => `${n}|${d}|${[...e].sort().join('+')}|${[...t].sort().join('+')}`;
+      const stDiffs: string[] = [];
+      for (const [nm, key] of [['Player', 'a'], ['Opponent', 'b']] as const) {
+        const sd = snap.sides[nm];
+        const left = sd ? [sd.active, ...sd.bench].filter(Boolean).map(m => sig(m!.name, m!.damage, m!.energy, m!.tools)) : [];
+        const miss: string[] = [];
+        for (const f of fixed[st - 1][key]) { const k = sig(f.n, f.d, f.e, f.t); const i = left.indexOf(k); if (i >= 0) left.splice(i, 1); else miss.push(k); }
+        stateWrongMons += miss.length + Math.max(0, left.length - miss.length);
+        if (miss.length || left.length) stDiffs.push(`${nm}: fullbench [${miss.join(', ')}] ours [${left.join(', ')}]`);
+      }
+      // Turn starts the replay marks uncertain (a same-name pick no line settled) are left out of training; the rest are
+      // graded apart. Of those, the Pokemon with a same-named copy unlike it in play: is its state fullbench's?
+      const uncertain = !!snap.unsure?.length;
+      if (uncertain) uncertainTurns++;
+      else {
+        if (stDiffs.length) certainWrongTurns++;
+        for (const [nm, key] of [['Player', 'a'], ['Opponent', 'b']] as const) {
+          const sd = snap.sides[nm]; if (!sd) continue;
+          const ours = [sd.active, ...sd.bench].filter(Boolean).map(m => m!);
+          const ref = fixed[st - 1][key].map(f => sig(f.n, f.d, f.e, f.t));
+          for (const m of ours) {
+            const k = sig(m.name, m.damage, m.energy, m.tools);
+            if (!ours.some(o => o.uid !== m.uid && o.name === m.name && sig(o.name, o.damage, o.energy, o.tools) !== k)) continue;
+            copyMons++;
+            const i = ref.indexOf(k); if (i >= 0) { ref.splice(i, 1); copyRight++; }
+          }
+        }
+      }
+      if (stDiffs.length) { stateWrongTurns++; stateList.push({ id, line: e.line, diffs: stDiffs.map(d => uncertain ? `(uncertain) ${d}` : d), lines: [] }); }
+    }
+    // By identity: each of fullbench's Pokemon against the replay's Pokemon paired with it.
+    const idDiffs: string[] = [];
+    if (!raw) {
+      const idBad = new Set<string>();
+      for (const [nm, key] of [['Player', 'a'], ['Opponent', 'b']] as const) {
+        const sd = snap.sides[nm];
+        const ours = sd ? [sd.active, ...sd.bench].filter(Boolean) : [];
+        const seen = new Set<number>(); const unsureRef: string[] = [];
+        for (const f of fixed[st - 1][key]) {
+          if (!f.sure) { unsureRef.push(`${f.n}|${f.d}`); continue; }
+          const uid = toUid.get(f.key); const m = ours.find(o => o!.uid === uid);
+          if (m) seen.add(m.uid);
+          if (!m || m.name !== f.n || m.damage !== f.d) { idWrongMons++; idDiffs.push(`${nm}: fullbench ${f.n}#${f.key}|${f.d} ours ${m ? `${m.name}|${m.damage}` : 'none'}`); idBad.add(`${nm}${f.n}`); }
+        }
+        // The rest of ours: copies whose hits fullbench piled on one Pokemon are graded by name and damage only (which
+        // copy got which hit is a guess there); anything else of ours is a Pokemon fullbench doesn't have.
+        for (const m of ours) {
+          if (seen.has(m!.uid)) continue;
+          const i = unsureRef.indexOf(`${m!.name}|${m!.damage}`);
+          if (i >= 0) { unsureRef.splice(i, 1); continue; }
+          idWrongMons++; idDiffs.push(`${nm}: fullbench none ours ${m!.name}|${m!.damage}`); idBad.add(`${nm}${m!.name}`);
+        }
+        for (const k of unsureRef) { idWrongMons++; idDiffs.push(`${nm}: fullbench ${k} ours none`); idBad.add(`${nm}${k.split('|')[0]}`); }
+      }
+      if (idDiffs.length) idWrongTurns++;
+      bad.clear(); idBad.forEach(x => bad.add(x));
+    }
+    const shown = raw ? diffs : idDiffs;
+    if (shown.length && [...bad].some(x => !prevBad.has(x))) list.push({ id, line: e.line, diffs: shown, lines: lines.slice(prevLine - 1, e.line - 1).filter(l => l.trim()) });
     prevBad = bad; prevLine = e.line;
   }
 }
-console.log(JSON.stringify({ games: ids.length, reference: raw ? 'fullbench as is' : 'fullbench corrected', corrections: raw ? undefined : fc, turnStarts: turns, wrongTurnStarts: wrongTurns, pokemon: mons, wrongPokemon: wrongMons, firstDivergences: list.length }, null, 2));
+console.log(JSON.stringify({ games: ids.length, reference: raw ? 'fullbench as is' : 'fullbench corrected', corrections: raw ? undefined : fc, turnStarts: turns, wrongTurnStarts: wrongTurns, pokemon: mons, wrongPokemon: wrongMons, ...(raw ? {} : { byIdentity: { wrongTurnStarts: idWrongTurns, wrongPokemon: idWrongMons }, byState: { wrongTurnStarts: stateWrongTurns, wrongPokemon: stateWrongMons, uncertainTurnStarts: uncertainTurns, certainWrongTurnStarts: certainWrongTurns, copiesThatDiffer: { pokemon: copyMons, matchFullbench: copyRight } } }), firstDivergences: list.length }, null, 2));
 if (listOut) writeFileSync(listOut, JSON.stringify(list, null, 1));
+if (args.includes('--state-list')) writeFileSync(args[args.indexOf('--state-list') + 1], JSON.stringify(stateList, null, 1));

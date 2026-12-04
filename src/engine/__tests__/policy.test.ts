@@ -67,7 +67,9 @@ it('critiques the Kaleidowaltz game (realLog1)', () => {
   expect(t2.plan.map(p => p.text).join(' > ')).toMatch(/Team Rocket's Petrel: search your deck for Energy Switch > .*Ear Force for \d+ on Meowth ex, Knocking it Out/);
   // With them on 3 Prizes, leaving a Mega in the Active hands them the game; a 1-Prize Munkidori should take the hit.
   expect(t4.reason).toMatch(/win the game/);
-  expect(t4.plan.map(p => p.text).join(' > ')).toMatch(/Retreat Mega Audino ex for Munkidori/);
+  // (Its best line used to retreat Audino for Munkidori. Since engine 17 each Teal Dance's Energy stays on the Ogerpon
+  // that used it, not piled on one, and the engine finds lines that give up less without the retreat.)
+  expect(t4.engineBetter).toBe(true);
   // The hand kept after two mulligans is never listed, but Judge later reveals Boss's Orders was in it.
   expect(t4.inferred).toContain("Boss's Orders");
   expect(t4.resources).toContain("Boss's Orders");

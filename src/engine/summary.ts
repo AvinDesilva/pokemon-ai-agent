@@ -108,10 +108,12 @@ export function winCurve(a: Analysis): WinPoint[] {
 }
 
 /** The win estimate's inputs at every board of the curve where the game isn't over yet (what winfit.ts fits). */
-export function winCurveFeatures(a: Analysis): { seq: number; f: Record<WinKey, number> }[] {
+export function winCurveFeatures(a: Analysis, opts: { sureOnly?: boolean } = {}): { seq: number; f: Record<WinKey, number> }[] {
   return withCardIds(a.parsed.cardIds, () => {
     const { first, boards } = curveBoards(a);
     return boards.flatMap(({ snap, seq, next }) => {
+      // For fitting: a board the log leaves uncertain (Snapshot.unsure) isn't trained on.
+      if (opts.sureOnly && a.snaps[snap]?.unsure?.length) return [];
       const f = winFeatures(a.snaps[snap], a.user, a.opponent, next, first);
       return f ? [{ seq, f }] : [];
     });
