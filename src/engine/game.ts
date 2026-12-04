@@ -488,7 +488,7 @@ function replayOnce(parsed: ParsedLog, hints: AttachHints, settled: Set<number> 
           const pool = (e.spot === 'active' ? [me.active] : e.spot === 'bench' ? me.bench : allMons(me))
             .filter((m): m is Mon => !!m && m.name === e.from && m.enteredTurn < s.seq).sort((x, y) => x.enteredTurn - y.enteredTurn);
           const hinted = hints.has(e.idx) ? pool.find(m => m.uid === hints.get(e.idx)) : undefined;
-          let mon = hinted ?? pool[0];
+          let mon: Mon | undefined = hinted ?? pool[0];
           if (!mon) mon = findMon(me, e.from, e.spot);
           else if (hinted || settled.has(e.idx)) { /* settled by a later line (see replay) */ }
           else if (pool.length > 1) {

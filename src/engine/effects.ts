@@ -194,6 +194,25 @@ export function boostedTypes(board: Mon[], stadium: Stadium): TypeLetter[] {
   return out;
 }
 
+/**
+ * "Discard the top card of your deck, and if that card is a Pokémon that doesn't have a Rule Box, choose 1 of its attacks
+ * and use it as this attack" (Slowking's Seek Inspiration): the attack is a draw from the deck.
+ */
+export const copiesTopDeckAttack = (text: string | undefined) =>
+  /discard the top card of your deck, and if that card is a Pok[eé]mon that doesn't have a Rule Box, choose 1 of its attacks and use it as this attack/i.test(text ?? '');
+
+/** "Both Active Pokémon are Knocked Out." (Annihilape's Destined Fight.) */
+export const knocksOutBoth = (text: string | undefined) => /^Both Active Pok[eé]mon are Knocked Out\.?$/i.test((text ?? '').trim());
+
+/**
+ * "Put N damage counters on your opponent's (Benched) Pokemon in any way you like" as part of a damaging attack
+ * (Phantom Dive: 6 on the Bench; Hollow Hands, Hex Hurl). Counters aren't damage: no Weakness, Resistance or boosts.
+ */
+export function spreadCounters(text: string | undefined): { n: number; benchOnly: boolean } | null {
+  const m = text?.match(/put (\d+) damage counters on your opponent's (Benched )?Pok[eé]mon in any way you like/i);
+  return m ? { n: +m[1], benchOnly: !!m[2] } : null;
+}
+
 /** "If this Pokemon has any X Energy attached, you may move up to N damage counters from 1 of your Pokemon to 1 of
  *  your opponent's Pokemon" (Munkidori's Adrena-Brain). */
 export function counterMove(name: string): { count: number; needType?: TypeLetter; ability: string } | null {
