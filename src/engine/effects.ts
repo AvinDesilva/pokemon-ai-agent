@@ -126,7 +126,7 @@ export function snipeAttack(text: string | undefined): Snipe | null {
   return null;
 }
 
-export interface DeckAttach { name: string; isAttack: boolean; cost: string; perHeads: number; flips: number; type?: TypeLetter; to: 'any' | 'bench' | 'self' }
+export interface DeckAttach { name: string; isAttack: boolean; cost: string; perHeads: number; flips: number; type?: TypeLetter; to: 'any' | 'bench' | 'self' | 'eachBench' }
 
 /** "Search your deck for up to N Basic Energy cards and attach them to your Pokemon in any way you like" (Kaleidowaltz). */
 export function deckAttach(name: string, effect: string): DeckAttach | null {
@@ -135,6 +135,16 @@ export function deckAttach(name: string, effect: string): DeckAttach | null {
   const at = c.at.find(a => a.n === effect);
   const ab = c.ab?.find(a => a.n === effect);
   const t = at?.t ?? ab?.t ?? '';
+  // "For each of your Benched Pokémon, search your deck for a Basic Psychic Energy card and attach it to that Pokémon"
+  // (Overflowing Wishes).
+  const each = t.match(/^For each of your Benched Pok[eé]mon, search your deck for a Basic (\w+) Energy card and attach it to that Pok[eé]mon/i);
+  if (each && TYPE_LETTER[each[1].toLowerCase()]) {
+    return { name: effect, isAttack: !!at, cost: at?.c ?? '', perHeads: 1, flips: 0, type: TYPE_LETTER[each[1].toLowerCase()], to: 'eachBench' };
+  }
+  // "Flip a coin until you get tails. Search your deck for an amount of Basic Energy up to the number of heads and attach
+  // it to this Pokémon" (Gormandizer): one heads, the usual.
+  const tails = t.match(/^Flip a coin until you get tails\. Search your deck for an amount of Basic (?:(\w+) )?Energy up to the number of heads and attach it to this Pok[eé]mon/i);
+  if (tails) return { name: effect, isAttack: !!at, cost: at?.c ?? '', perHeads: 1, flips: 0, type: tails[1] ? TYPE_LETTER[tails[1].toLowerCase()] : undefined, to: 'self' };
   const m = t.match(/search your deck for (?:up to (\d+)|an?) Basic (?:(\w+) )?Energy cards? and attach (?:them|it) to (your Pok[eé]mon|your Benched Pok[eé]mon|this Pok[eé]mon)/i);
   if (!m) return null;
   const flips = t.match(/Flip (\d+) coins?\. For each heads/i);
@@ -151,9 +161,13 @@ export function expectedDeckAttach(d: DeckAttach): number {
 }
 
 /** Items/Supporters that move Energy between your own Pokemon (Energy Switch, Poppy). */
-export function moveEnergy(card: string): { count: number; basicOnly: boolean } | null {
-  const m = (trainer(card)?.t ?? '').match(/^Move (?:an?|up to (\d+)) (Basic )?Energy from 1 of your Pok[eé]mon to another of your Pok[eé]mon/i);
-  return m ? { count: m[1] ? +m[1] : 1, basicOnly: !!m[2] } : null;
+export function moveEnergy(card: string): { count: number; basicOnly: boolean; benchToActive?: boolean } | null {
+  const t = trainer(card)?.t ?? '';
+  const m = t.match(/^Move (?:an?|up to (\d+)) (Basic )?Energy from 1 of your Pok[eé]mon to another of your Pok[eé]mon/i);
+  if (m) return { count: m[1] ? +m[1] : 1, basicOnly: !!m[2] };
+  // N's Plan: "Move up to 2 Energy from your Benched Pokémon to your Active Pokémon."
+  const b = t.match(/^Move (?:an?|up to (\d+)) (Basic )?Energy from your Benched Pok[eé]mon to your Active Pok[eé]mon\.?$/i);
+  return b ? { count: b[1] ? +b[1] : 1, basicOnly: !!b[2], benchToActive: true } : null;
 }
 
 /** "Your (Basic) Pokemon in play have no Retreat Cost" (Latias ex's Skyliner). */
@@ -284,11 +298,22 @@ export const hasRuleBox = (name: string) => /\bex\b|\bEX\b|\bV\b|\bVSTAR\b|\bVMA
 const isEx = (name: string) => /\bex\b/.test(name);
 const isV = (name: string) => /\bV\b|\bVSTAR\b|\bVMAX\b/.test(name);
 
+/**
+ * Ancient and Future Pokemon, which the card data doesn't mark: the Paradox Pokemon, whose every Scarlet & Violet card
+ * carries the mark. Koraidon and Miraidon are left out (their first ex cards don't have it).
+ */
+const PARADOX: Record<'ancient' | 'future', RegExp> = {
+  ancient: /^(Great Tusk|Scream Tail|Brute Bonnet|Flutter Mane|Slither Wing|Sandy Shocks|Roaring Moon|Walking Wake|Gouging Fire|Raging Bolt)( ex)?$/,
+  future: /^(Iron Treads|Iron Bundle|Iron Hands|Iron Jugulis|Iron Moth|Iron Thorns|Iron Valiant|Iron Leaves|Iron Boulder|Iron Crown)( ex)?$/,
+};
+
 /** Does this Pokemon belong to the class a card names ("the Grass Pokemon", "the Basic Pokemon", "the Hop's Pokemon",
- *  "the Pikachu ex")? Classes the card data doesn't record (Ancient, Future) never match. */
+ *  "the Pikachu ex", "Ancient")? Other classes the card data doesn't record never match. */
 function inClass(q: string, m: Mon): boolean {
   q = q.trim();
   if (!q) return true;
+  const px = PARADOX[q.toLowerCase() as 'ancient' | 'future'];
+  if (px) return px.test(m.name);
   const c = pokemon(m.name);
   if (/^basic$/i.test(q)) return c?.st === 0;
   const t = TYPE_LETTER[q.toLowerCase()];
@@ -423,3 +448,220 @@ export function toolHelps(card: string, m: Mon): boolean {
   if (hpBonus(t) > hpBonus(m)) return true;
   return attachedBoosts(t).some(b => b.card === card && (!b.who || inClass(b.who, t)) && !(b.noRuleBox && hasRuleBox(t.name)));
 }
+
+// ---------------------------------------------------------------------------------------------------------
+// Effects that only move cards between the deck, the hand and the discard pile.
+// ---------------------------------------------------------------------------------------------------------
+
+/** What an effect does to the board, in words that rule out "it only moves cards around" (handOnly). */
+const BOARD_WORDS = /attach|damage|heal|\bmove\b|switch (?:in|your|1 of|this)|Knocked Out|devolve|Poisoned|Asleep|Paralyzed|Burned|Confused|Special Condition|Prize|Retreat|can't|prevent|this attack does/i;
+/** And words that show it does move cards: draws, searches, looks at the deck, discards from the hand. */
+const CARD_WORDS = /\bdraws?\b|search your deck|look at the top|into your hand|discard your hand|discards? (?:a|\d+|up to \d+)[^.]* from your hand|shuffles? their hand|onto your Bench|with the top card of your deck|discard the top \d+ cards? of your opponent's deck/i;
+
+/**
+ * An Ability, attack or Trainer that only draws, searches, looks at the deck, discards from the hand or benches Pokémon
+ * from the deck (Run Errand, Flip the Script, Recon Directive, Call for Family): its result is the cards the log names,
+ * which the replay already reads, and an engine line can use those cards as it uses a draw Supporter's. Conditions
+ * ("if any of your Pokémon were Knocked Out during your opponent's last turn", "if this Pokémon is in the Active Spot")
+ * and the "can't use more than 1" limit are about when it can be used, not what it does, so they don't count. Run Away
+ * Draw's "shuffle this Pokémon and all attached cards into your deck" is read from the log too.
+ */
+export function handOnly(text: string | undefined): boolean {
+  if (!text) return false;
+  const t = text.replace(/\s+/g, ' ')
+    .replace(/\b(?:if|when|as long as) [^.,]*?(?:,|(?=\. ))/gi, ' ')
+    .replace(/You can't use more than 1 [^.]+?\./gi, ' ')
+    .replace(/You must discard [^.]+? in order to use this Ability\./gi, ' discard a card from your hand. ')
+    .replace(/shuffle this Pok[eé]mon and all attached cards into your deck/gi, ' ')
+    .replace(/(?:Choose|Search your deck for) [^.]*?Pok[eé]mon(?: with \d+ HP or less)?[^.]*?(?:put (?:them|it) into your hand|onto your Bench)/gi, m => m.replace(/Pok[eé]mon/gi, 'card'));
+  return CARD_WORDS.test(t) && !BOARD_WORDS.test(t);
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// Energy acceleration from card text, in one shape for Abilities, Trainers and attacks.
+// ---------------------------------------------------------------------------------------------------------
+
+export interface Accel {
+  from: 'hand' | 'discard' | 'deck';
+  /** The Basic Energy type it takes; undefined: any Basic Energy (or "an Energy card"). */
+  type?: TypeLetter;
+  /** Energy it attaches when used once (a look at the top of the deck or a coin flip: the floor of what it usually finds). */
+  count: number;
+  /** self: this Pokemon; one: all onto 1 Pokemon; spread: "in any way you like"; each: one Energy to each Pokemon that fits. */
+  to: 'self' | 'one' | 'spread' | 'each';
+  bench?: boolean; active?: boolean;
+  /** The class each Pokemon it attaches to must be in ("Psychic", "Iono's", "Basic Fighting"). */
+  cls?: string;
+  /** With 'each': at most this many Pokemon ("Choose up to 2 of your ..."). */
+  most?: number;
+  /** Times a turn: "As often as you like" counts as 3. */
+  times: number;
+  /** Damage counters put on each Pokemon that took the Energy (Sinister Surge: 2). */
+  counters: number;
+  /** "If you attached Energy to your Active Pokémon in this way, it is now Poisoned" (Janine's Secret Art). */
+  poisonsActive?: boolean;
+  /** "Your turn ends" (Misty's Vitality). */
+  endsTurn?: boolean;
+  /** "When you play this Pokémon from your hand onto your Bench" (Ruler's Roar): only on the turn it was benched. */
+  onBench?: boolean;
+  /** A condition the engine doesn't check ("only if you have any Tera Pokémon in play", "if you have Solrock in play"):
+   *  an engine line may use it only when the user did this turn. */
+  conditional?: boolean;
+}
+
+/**
+ * Energy acceleration in any of its common wordings: "attach a Basic Psychic Energy card from your discard pile to 1 of
+ * your Benched Psychic Pokémon" (Wondrous Patch), "attach up to 2 Basic Fire Energy cards from your hand to 1 of your
+ * Benched Ethan's Pokémon" (Golden Flame), "search your deck for a Basic Darkness Energy card and attach it to 1 of your
+ * Benched Darkness Pokémon ... place 2 damage counters on that Pokémon" (Sinister Surge), "look at the top 4 cards of your
+ * deck and attach any number of Basic Metal Energy cards you find there to your Pokémon in any way you like" (Metal
+ * Maker), "Choose up to 2 of your Darkness Pokémon. For each of those Pokémon, search your deck ..." (Janine's Secret Art).
+ * Null for wordings it doesn't model: Energy that isn't Basic by name (Therapeutic Energy), a Knock Out of its own user,
+ * a switch or heal tied to it, an attack lock, a count that depends on the board.
+ */
+export function energyAccel(text: string | undefined): Accel | null {
+  if (!text) return null;
+  const t = text.replace(/\s+/g, ' ');
+  if (!/attach/i.test(t) || /Knocked Out|heal|switch|can't attack|up to the (?:amount|number) of (?!heads)|Plasma|Spiky|Therapeutic|opponent's Active Pok[eé]mon into their hand|whenever you attach/i.test(t)) return null;
+  const from = /search your deck|look at the top/i.test(t) ? 'deck' : /from your hand/i.test(t) ? 'hand' : /from your discard pile/i.test(t) ? 'discard' : null;
+  if (!from) return null;
+  // The Energy: "Basic X Energy", "Basic Energy" or "an Energy card"; two types at once (Electivire) aren't modelled.
+  const kinds = [...t.matchAll(/Basic (\w+ )?Energy/gi)].map(m => m[1]?.trim().toLowerCase());
+  if (new Set(kinds).size > 1) return null;
+  if (!kinds.length && !/\ban? Energy card|Energy cards/i.test(t)) return null;
+  const word = kinds[0];
+  if (word && !TYPE_LETTER[word]) return null;
+  const type = word ? TYPE_LETTER[word] : undefined;
+  const top = t.match(/look at the top (\d+) cards/i);
+  const upTo = t.match(/up to (\d+) (?:Basic|Energy)/i);
+  const flips = t.match(/Flip (\d+) coins?/i);
+  let count = upTo ? +upTo[1] : /any number/i.test(t) ? 3 : 1;
+  // A look at the top few cards finds about one Energy; coin flips go by below-average luck (expectedDeckAttach).
+  if (top) count = 1;
+  if (/flip a coin until you get tails/i.test(t)) count = 1;
+  else if (flips) count = Math.max(1, Math.floor(+flips[1] / 2)) * (/for each heads/i.test(t) ? count : 1);
+  else if (/flip a coin/i.test(t)) return null; // one flip decides whether it does anything
+  const out: Accel = { from, type, count, to: 'one', times: /as often as you like/i.test(t) ? 3 : 1, counters: 0 };
+  const cls = (s?: string) => s?.trim() || undefined;
+  let m: RegExpMatchArray | null;
+  // "(?<!up )to": not the "to" of "up to 2".
+  if (/(?<!up )to (?:this Pok[eé]mon|it)\b/i.test(t)) out.to = 'self';
+  else if ((m = t.match(/Choose up to (\d+) of your (Benched )?([\w' ]*?)\s*Pok[eé]mon/i))) Object.assign(out, { to: 'each', most: +m[1], bench: !!m[2], cls: cls(m[3]) });
+  else if ((m = t.match(/(?:(?<!up )to each of your|For each of your) (Benched )?([\w' ]*?)\s*Pok[eé]mon/i))) Object.assign(out, { to: 'each', bench: !!m[1], cls: cls(m[2]) });
+  else if ((m = t.match(/(?<!up )to (?:your )?(Benched )?([\w' ]*?)\s*Pok[eé]mon in any way you like/i))) Object.assign(out, { to: 'spread', bench: !!m[1], cls: cls(m[2]) });
+  else if ((m = t.match(/(?<!up )to 1 of your (Benched )?([\w' ]*?)\s*Pok[eé]mon/i))) Object.assign(out, { to: 'one', bench: !!m[1], cls: cls(m[2]) });
+  else if ((m = t.match(/(?<!up )to your Active ([\w' ]*?)\s*Pok[eé]mon/i))) Object.assign(out, { to: 'one', active: true, cls: cls(m[1]) });
+  else return null;
+  // "your Psychic Pokémon and Metal Pokémon", "Stage 2", "Ancient": classes inClass can't check.
+  if (out.cls && !/^(?:basic )?(?:\w+|[\w]+'s)$/i.test(out.cls)) return null;
+  if (out.cls && /^(tera|stage)$/i.test(out.cls)) return null;
+  const c = t.match(/(?:put|place) (\d+) damage counters? on that Pok[eé]mon/i);
+  if (c) out.counters = +c[1];
+  if (/it is now Poisoned/i.test(t)) out.poisonsActive = true;
+  if (/Your turn ends/i.test(t)) out.endsTurn = true;
+  if (/when you play this Pok[eé]mon from your hand onto your Bench/i.test(t)) out.onBench = true;
+  if (/when you play this Pok[eé]mon from your hand to evolve|when this Pok[eé]mon moves|if this Pok[eé]mon is (?:on your Bench|in the Active)/i.test(t)) return null;
+  if (/only if|if you have|if you played|if your opponent has|if you go first|in play, you may/i.test(t)) out.conditional = true;
+  return out;
+}
+
+/** Does this Pokemon fit where the effect attaches (its class, and the Bench or Active it names)? */
+export function accelTargets(a: Accel, m: Mon, onBench: boolean): boolean {
+  if (a.bench && !onBench) return false;
+  if (a.active && onBench) return false;
+  if (!a.cls) return true;
+  const basic = a.cls.match(/^basic (\w+)$/i);
+  if (basic) return pokemon(m.name)?.st === 0 && inClass(basic[1], m);
+  return inClass(a.cls, m);
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// Attacks and Abilities that place damage counters or Knock Out by effect.
+// ---------------------------------------------------------------------------------------------------------
+
+/**
+ * Attacks with no printed damage that act on the opponent's Active by effect: "Place 2 damage counters on your opponent's
+ * Active Pokémon for each card in your hand" (Powerful Hand; counters, so no Weakness, Resistance or boosts), and "If your
+ * opponent's Active Pokémon is affected by a Special Condition, it is Knocked Out" (Abyss Eye).
+ */
+export type EffectAttack = { kind: 'handCounters'; n: number } | { kind: 'conditionKO' };
+export function effectAttack(text: string | undefined): EffectAttack | null {
+  if (!text) return null;
+  const h = text.match(/^Place (\d+) damage counters on your opponent's Active Pok[eé]mon for each card in your hand\.?$/i);
+  if (h) return { kind: 'handCounters', n: +h[1] };
+  if (/^If your opponent's Active Pok[eé]mon is affected by a Special Condition, it is Knocked Out\.?$/i.test(text)) return { kind: 'conditionKO' };
+  return null;
+}
+
+/**
+ * Abilities that put damage counters on any 1 of the opponent's Pokemon, at a price: "If you use this Ability, this Pokémon
+ * is Knocked Out" (Dusknoir's and Dusclops's Cursed Blast: selfKO), or "discard a Basic Water Energy card from your hand
+ * in order to use this Ability" (Mega Greninja ex's Mortal Shuriken: discard). activeOnly: "if this Pokémon is in the
+ * Active Spot". Null for other prices and conditions.
+ */
+export interface CounterPlace { count: number; ability: string; selfKO: boolean; discard?: TypeLetter; activeOnly: boolean }
+export function counterPlace(name: string): CounterPlace | null {
+  for (const a of pokemon(name)?.ab ?? []) {
+    const m = a.t.match(/(?:put|place) (\d+) damage counters on 1 of your opponent's Pok[eé]mon/i);
+    if (!m) continue;
+    const t = a.t.replace(/^Once during your turn, /i, '').replace(/,? ?if this Pok[eé]mon is in the Active Spot,?/i, '').replace(/you may use this Ability\. /i, '');
+    const selfKO = /If you use this Ability, this Pok[eé]mon is Knocked Out/i.test(t);
+    const d = t.match(/discard a Basic (\w+) Energy card from your hand in order to use this Ability/i);
+    if (d && !TYPE_LETTER[d[1].toLowerCase()]) continue;
+    if (!selfKO && !d && !/^you may (?:put|place)/i.test(t.trim())) continue;
+    return { count: +m[1], ability: a.n, selfKO, discard: d ? TYPE_LETTER[d[1].toLowerCase()] : undefined, activeOnly: /if this Pok[eé]mon is in the Active Spot/i.test(a.t) };
+  }
+  return null;
+}
+/** The Cursed Blast kind (counterPlace with a Knock Out of its own user). */
+export const selfKoCounters = (name: string) => { const c = counterPlace(name); return c?.selfKO ? c : null; };
+
+/** "If this Pokémon is in the Active Spot, you may shuffle it and all attached cards into your deck" (Abra's Teleporter):
+ *  a way to bring up a Benched Pokemon. */
+export function selfShuffleSwitch(name: string): string | null {
+  return pokemon(name)?.ab?.find(a => /if this Pok[eé]mon is in the Active Spot, you may shuffle it and all attached cards into your deck/i.test(a.t))?.n ?? null;
+}
+
+/** "When you play this Pokémon from your hand to evolve 1 of your Pokémon ... Switch in 1 of your opponent's Benched
+ *  Pokémon to the Active Spot" (Hariyama's Heave-Ho Catcher): a gust that comes with the evolution. */
+export function evolveGust(name: string): string | null {
+  return pokemon(name)?.ab?.find(a => /when you play this Pok[eé]mon from your hand to evolve[^.]*\. Switch in 1 of your opponent's Benched Pok[eé]mon to the Active Spot/i.test(a.t))?.n ?? null;
+}
+
+/** "Heal all damage from 1 of your Mega Evolution Pokémon ex. If you healed any damage in this way, put all Energy
+ *  attached to that Pokémon into your hand" (Wally's Compassion). */
+export const megaFullHeal = (card: string) =>
+  /^Heal all damage from 1 of your Mega Evolution Pok[eé]mon ex\. If you healed any damage in this way, put all Energy attached to that Pok[eé]mon into your hand/i.test(cardText(card));
+
+/** "When you play this Pokémon from your hand to evolve 1 of your Pokémon ... Heal all damage from 1 of your Pokémon"
+ *  (Primarina's Enriching Melody). */
+export function evolveHeal(name: string): string | null {
+  return pokemon(name)?.ab?.find(a => /when you play this Pok[eé]mon from your hand to evolve[^.]*\. Heal all damage from 1 of your Pok[eé]mon\.?$/i.test(a.t))?.n ?? null;
+}
+
+/**
+ * Attacks with no printed damage that change the opponent's board: "Move an Energy from 1 of your opponent's Pokémon to
+ * another of their Pokémon" (Slight Shift), "Choose 3 of your opponent's Benched Pokémon. If you do, shuffle all of your
+ * opponent's Benched Pokémon that you didn't choose ... into their deck" (Expelling Tornado), "place 4 damage counters on
+ * each of your opponent's Pokémon" (Matcha Spin; conditional: its condition isn't checked, so only when the user used it).
+ */
+export type BoardAttack = { kind: 'moveOppEnergy' } | { kind: 'trimBench'; keep: number } | { kind: 'spread'; counters: number; conditional: boolean }
+  | { kind: 'multiply'; targets: number; times: number; conditional: boolean };
+export function boardAttack(text: string | undefined): BoardAttack | null {
+  if (!text) return null;
+  if (/^Move an Energy from 1 of your opponent's Pok[eé]mon to another of their Pok[eé]mon\.?$/i.test(text)) return { kind: 'moveOppEnergy' };
+  const t = text.match(/^Choose (\d+) of your opponent's Benched Pok[eé]mon\. If you do, shuffle all of your opponent's Benched Pok[eé]mon that you didn't choose, and all cards attached to those Pok[eé]mon, into their deck\.?$/i);
+  if (t) return { kind: 'trimBench', keep: +t[1] };
+  const s = text.match(/^(If [^,]+, )?place (\d+) damage counters on each of your opponent's Pok[eé]mon\.?$/i);
+  if (s) return { kind: 'spread', counters: +s[2], conditional: !!s[1] };
+  // Spiritual End: "choose 2 of your opponent's Pokémon and quadruple the number of damage counters on each of them".
+  const q = text.match(/^(If [^,]+, )?choose (\d+) of your opponent's Pok[eé]mon and (double|triple|quadruple) the number of damage counters on each of them\.?$/i);
+  if (q) return { kind: 'multiply', targets: +q[2], times: { double: 2, triple: 3, quadruple: 4 }[q[3].toLowerCase() as 'double'] ?? 2, conditional: !!q[1] };
+  return null;
+}
+
+/** "Choose 1 of its attacks and use it as this attack" (Seek Inspiration): what it copies depends on the deck. */
+export const copiesAttack = (text: string | undefined) => /choose 1 of (?:its|their) attacks and use it as this attack/i.test(text ?? '');
+
+/** "Devolve 1 of your evolved ... Pokémon by putting any number of Evolution cards on it into your hand" (Strange Timepiece). */
+export const devolveItem = (card: string) => /^Devolve 1 of your evolved (?:\w+ )?Pok[eé]mon by putting any number of Evolution cards on it into your hand/i.test(cardText(card));
