@@ -3,7 +3,7 @@
 import { it, expect, describe } from 'vitest';
 import { __test } from '../policy';
 import { spreadCounters } from '../effects';
-import { printingFor, withCardIds } from '../cards';
+import { pinPrinting, withCardIds } from '../cards';
 import type { Knowledge } from '../knowledge';
 import type { Mon, Side, Snapshot } from '../game';
 
@@ -132,8 +132,8 @@ describe("the opponent's cards next turn", () => {
     const me = side('me', mon('Dragapult ex', [R, P]));
     const opp = side('opp', mon('Slowking', [P, 'Basic Water Energy']));
     // Two cards are named Slowking: the log's moves pick Seek Inspiration's (fullbench.gg logs carry no ids).
-    const ids = { slowking: printingFor('Slowking', ['Seek Inspiration'])!, annihilape: printingFor('Annihilape', ['Destined Fight'])! };
-    expect(ids.slowking).toMatch(/^#/);
+    const ids = { slowking: pinPrinting('Slowking', ['Seek Inspiration'])!, annihilape: pinPrinting('Annihilape', ['Destined Fight'])! };
+    expect(ids.slowking).toBeTruthy();
     const none = withCardIds(ids, () => __test.bestReply(me, opp, { ...ctx, opp: o({}) } as never));
     const two = withCardIds(ids, () => __test.bestReply(me, opp, { ...ctx, opp: o({ Annihilape: 2 }) } as never));
     expect(none.q).toBe(0);

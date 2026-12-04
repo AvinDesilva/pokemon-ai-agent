@@ -213,9 +213,9 @@ export function candidateCheck(a: Analysis, gameId: string): string {
  * damage counters from Me's Munkidori to Me's Froakie", when Froakie is the opponent's), and under Risky Ruins it names
  * the Stadium's owner as the owner of the Pokemon it damages; those lines are printed with the owner the replay used.
  */
-export function lineText(e: LogEvent, lastTop: LogEvent | undefined, players: string[], before?: Snapshot, prev?: LogEvent): string {
+export function lineText(e: LogEvent, lastTop: LogEvent | undefined, players: string[], before?: Snapshot, events: LogEvent[] = []): string {
   if (e.kind === 'damageCounters' && before && e.player && e.target) {
-    const owner = damageCountersOwner(e, before, prev);
+    const owner = damageCountersOwner(e, before, events.length ? events : [e], lastTop);
     const n = e.count ?? 0;
     return owner === e.targetOwner ? e.raw : `${e.player} put ${n} damage counter${n === 1 ? '' : 's'} on ${owner}'s ${e.target}.`;
   }
@@ -264,7 +264,7 @@ export function exportForAi(a: Analysis, gameId: string): string {
     };
     let lastTop: LogEvent | undefined;
     for (const e of a.parsed.events) {
-      out.push(lineIsSafe(e, a.parsed.players, safe) ? anonymise(lineText(e, lastTop, a.parsed.players, a.snaps[e.idx], a.parsed.events[e.idx - 1])) : '[a line the card data could not check, left out]');
+      out.push(lineIsSafe(e, a.parsed.players, safe) ? anonymise(lineText(e, lastTop, a.parsed.players, a.snaps[e.idx], a.parsed.events)) : '[a line the card data could not check, left out]');
       if (!e.sub && e.kind !== 'info') lastTop = e;
       const r = after.get(e.idx);
       if (r) block(r);

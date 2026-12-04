@@ -1,5 +1,6 @@
 // Parser for the text Battle Log exported from Pokemon TCG Live.
 import { nameKey, type CardIds } from './cards';
+import { FULLBENCH_RULES, fullbenchAfter, isFullbenchLog, type Reader, type ReaderRule } from './fullbenchReader';
 // Line shapes are based on public sample exports (2024-2025). Anything not recognised is
 // kept as an "unknown" event so it still shows in the timeline. GUESSES are marked.
 
@@ -9,7 +10,7 @@ export type EventKind =
   | 'coin' | 'first' | 'openingHand' | 'reveal' | 'turn'
   | 'draw' | 'drawHidden' | 'drawToBench'
   | 'playToSpot' | 'playStadium' | 'playTrainer'
-  | 'attach' | 'evolve' | 'retreat' | 'nowActive' | 'switch'
+  | 'attach' | 'evolve' | 'devolve' | 'retreat' | 'nowActive' | 'switch'
   | 'ability' | 'attack' | 'damageCounters' | 'moveCounters' | 'heal' | 'checkup'
   | 'ko' | 'prize' | 'addedToHand' | 'cardAddedHidden'
   | 'discard' | 'discardFrom' | 'shuffle' | 'shuffleHand' | 'moveTo'
@@ -53,7 +54,7 @@ const stripIds = (s: string) => s.replace(ID_RE, '');
 const spotOf = (s?: string): Spot | undefined =>
   !s ? undefined : /active/i.test(s) ? 'active' : /bench/i.test(s) ? 'bench' : undefined;
 
-interface Rule { re: RegExp; make: (m: RegExpMatchArray) => Partial<LogEvent> }
+type Rule = ReaderRule;
 
 // Order matters: more specific patterns first.
 const RULES: Rule[] = [
@@ -75,8 +76,6 @@ const RULES: Rule[] = [
   { re: /^Opponent took all of their Prize cards\. (.+?) wins\.?$/i, make: m => ({ kind: 'win', player: m[1] }) },
   { re: /^.*\. (.+?) wins\.?$/i, make: m => ({ kind: 'win', player: m[1] }) },
   { re: /^(.+?) chose (heads|tails) for the opening coin flip\.?$/i, make: m => ({ kind: 'coin', player: m[1] }) },
-  // The attack Seek Inspiration copied from the card it discarded: "Opp chose Destined Fight" (seen on fullbench.gg).
-  { re: /^(.+?) chose (?!heads|tails)(.+?)\.?$/i, make: m => ({ kind: 'info', player: m[1], attack: m[2] }) },
   { re: /^(.+?) won the coin toss\.?$/i, make: m => ({ kind: 'coin', player: m[1] }) },
   { re: /^(.+?) decided to go (first|second)\.?$/i, make: m => ({ kind: 'first', player: m[1], card: m[2] }) },
   { re: /^(.+?) drew (\d+) cards? for the opening hand\.?$/i, make: m => ({ kind: 'openingHand', player: m[1], count: +m[2] }) },
@@ -119,7 +118,7 @@ const RULES: Rule[] = [
   // and "... moved a damage counter from ...". The log names the mover for BOTH owners, even when the counters go to the
   // opponent's Pokemon; the replay decides the target's owner from the card text (see game.ts).
   { re: /^(.+?) moved (a|\d+) damage counters? from (.+?)'s (.+?) to (.+?)'s (.+?)\.?$/i, make: m => ({ kind: 'moveCounters', player: m[1], count: m[2] === 'a' ? 1 : +m[2], owner: m[3], card: m[4], targetOwner: m[5], target: m[6] }) },
-  // "Me put a damage counter on Me's Latias ex." (one of Phantom Dive's counters) as well as "put 5 damage counters".
+  // One counter reads "a": "Opp put a damage counter on Opp's Munkidori." (Froslass's Freezing Shroud, one line per Pokemon).
   { re: /^(.+?) put (a|\d+) damage counters? on (.+?)'s (.+?)\.?$/i, make: m => ({ kind: 'damageCounters', player: m[1], count: m[2] === 'a' ? 1 : +m[2], targetOwner: m[3], target: m[4] }) },
 
   { re: /^(.+?)'s (.+?) was Knocked Out!?$/i, make: m => ({ kind: 'ko', owner: m[1], card: m[2] }) },
@@ -164,9 +163,13 @@ export interface ParsedLog {
   cardIds: CardIds;
   /** Every set id the log printed for each name, in order; more than one means two printings of the same name. */
   cardIdsSeen: Record<string, string[]>;
+  /** Which reader read it: TCG Live's, or fullbench.gg's for a converted fullbench replay (fullbenchReader.ts). */
+  reader: Reader;
 }
 
-export function parseLog(text: string): ParsedLog {
+/** reader: which log format; by default, fullbench for a converted fullbench replay and TCG Live otherwise. */
+export function parseLog(text: string, reader: Reader = isFullbenchLog(text) ? 'fullbench' : 'tcgLive'): ParsedLog {
+  const rules = reader === 'fullbench' ? [...FULLBENCH_RULES, ...RULES] : RULES;
   const lines = text.split(/\r?\n/);
   const events: LogEvent[] = [];
   let turn = 0;
@@ -208,7 +211,7 @@ export function parseLog(text: string): ParsedLog {
     }
 
     let ev: LogEvent = { idx: events.length, line: i + 1, raw: s, sub, kind: 'unknown', turn, seq, turnPlayer };
-    for (const r of RULES) {
+    for (const r of rules) {
       const m = s.match(r.re);
       if (m) {
         ev = { ...ev, ...r.make(m) };
@@ -250,7 +253,8 @@ export function parseLog(text: string): ParsedLog {
       }
     }
   }
-  return { events, players, unknownCount: events.filter(e => e.kind === 'unknown').length, cardIds, cardIdsSeen };
+  if (reader === 'fullbench') fullbenchAfter(events, cardIds);
+  return { events, players, unknownCount: events.filter(e => e.kind === 'unknown').length, cardIds, cardIdsSeen, reader };
 }
 
 /**

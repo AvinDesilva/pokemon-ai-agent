@@ -67,9 +67,31 @@ const ENERGY_NAMES: Record<string, TypeLetter> = { grass: 'G', fire: 'R', water:
 
 /** The card this log id names, if the data has one there with this name (a different name means the id was mapped wrong). */
 function byId(logId: string, name: string): Card | undefined {
-  const i = DB.ids[idToKey(logId)];
+  const i = DB.ids[logId.startsWith(PINNED) ? logId.slice(PINNED.length) : idToKey(logId)];
   const c = i === undefined ? undefined : DB.cards[i];
   return c && nameKey(c.n) === nameKey(name) ? c : undefined;
+}
+
+/** A CardIds value that names a data key itself ("=sv06-25"), set by pinPrintings rather than printed by a log. */
+const PINNED = '=';
+
+/**
+ * For a log that prints no set ids (fullbench replays): the printing of a name that has every attack and Ability the log
+ * used it for ("Metang used Metal Maker" is the Metang with that Ability, not the newest Metang). Without a move named,
+ * wantAbility picks a printing that has an Ability ("Opponent played Dudunsparce." is fullbench's line for one). Undefined
+ * when the first printing already fits or none does, so lookups stay as they were. The result goes in CardIds.
+ */
+export function pinPrinting(name: string, moves: string[], wantAbility = false): string | undefined {
+  const key = nameKey(name);
+  const fits = (c: Card) => c.s === 'P' && nameKey(c.n) === key
+    && moves.every(m => c.at.some(x => x.n.toLowerCase() === m.toLowerCase()) || c.ab?.some(x => x.n.toLowerCase() === m.toLowerCase()))
+    && (!wantAbility || !!c.ab?.length);
+  const first = byName.get(key);
+  if (!first || fits(first)) return undefined;
+  const i = DB.cards.findIndex(fits);
+  if (i < 0) return undefined;
+  const dataKey = Object.keys(DB.ids).find(k => DB.ids[k] === i);
+  return dataKey ? PINNED + dataKey : undefined;
 }
 
 const setOf = (key: string) => key.slice(0, key.lastIndexOf('-'));
@@ -142,8 +164,6 @@ export function evolutionCost(name: string): number {
 export function lookup(name: string, ids: CardIds = scope): Card | undefined {
   const key = nameKey(name);
   const id = ids[key];
-  // A printing picked from the moves the log shows it using (printingFor): "#" and the data's own key.
-  if (id?.startsWith('#')) { const i = DB.ids[id.slice(1)]; if (i !== undefined) return DB.cards[i]; }
   const exact = id ? byId(id, name) : undefined;
   if (exact) return exact;
   const numbered = id ? byNumber(id, name) : undefined;
@@ -153,29 +173,6 @@ export function lookup(name: string, ids: CardIds = scope): Card | undefined {
   const m = key.match(/^(?:basic )?(\w+) energy$/);
   if (m && ENERGY_NAMES[m[1]]) return { n: name, s: 'E', k: 'Basic' };
   return undefined;
-}
-
-const printings = new Map<string, string[]>();
-for (const [k, i] of Object.entries(DB.ids)) {
-  const c = DB.cards[i];
-  if (c?.s !== 'P') continue;
-  const n = nameKey(c.n);
-  printings.set(n, [...(printings.get(n) ?? []), k]);
-}
-
-/**
- * For a log with no card ids (fullbench.gg replays): the printing of a Pokemon that has every move (attack or Ability)
- * the log shows it using, when the name alone would pick a different one (two Slowking: Seek Inspiration's or Wash the
- * Slate Clean's). Returns an id for CardIds ("#" and the data's key), or undefined to keep the default printing.
- */
-export function printingFor(name: string, moves: string[]): string | undefined {
-  const keys = printings.get(nameKey(name));
-  if (!keys || keys.length < 2 || !moves.length) return undefined;
-  const has = (c: PokemonCard) => moves.every(m => c.at.some(a => a.n === m) || !!c.ab?.some(a => a.n === m));
-  const def = byName.get(nameKey(name));
-  if (def?.s === 'P' && has(def)) return undefined;
-  const k = keys.find(x => has(DB.cards[DB.ids[x]] as PokemonCard));
-  return k ? `#${k}` : undefined;
 }
 
 export const pokemon = (name: string, ids?: CardIds): PokemonCard | undefined => {
@@ -220,3 +217,27 @@ export function effectText(name: string, effect?: string): string {
 }
 
 export const dbInfo = { cards: DB.cards.length };
+
+/** The card stored under a TCGdex key ("sv06-130", "mee-15"): one exact printing, for the simulator's deck lists. */
+export function cardByKey(key: string): Card | undefined {
+  const i = DB.ids[key];
+  return i === undefined ? undefined : DB.cards[i];
+}
+
+let printingsOf: Map<number, string[]> | undefined;
+/**
+ * Every key that holds the same card as this one (its reprints, same name and text), first-listed first. A reprint is
+ * the same card for deck building, so a card is Standard-legal when any of its printings is (src/meta/legality.ts).
+ */
+export function printings(key: string): string[] {
+  const i = DB.ids[key];
+  if (i === undefined) return [];
+  if (!printingsOf) {
+    printingsOf = new Map();
+    for (const [k, j] of Object.entries(DB.ids)) printingsOf.set(j, [...(printingsOf.get(j) ?? []), k]);
+  }
+  return printingsOf.get(i)!;
+}
+
+/** Every TCGdex key in the card data. */
+export const allKeys = () => Object.keys(DB.ids);

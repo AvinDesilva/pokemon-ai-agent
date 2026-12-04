@@ -1,0 +1,167 @@
+# Our own game simulator
+
+Status: the rules core, every card in seven decks, and a hidden-card sampler for search, in `src/sim/`. Built 2026-11-30 for self-play (stages 2 and 3 of
+`docs/solver-aws.md`). It plays whole games, fast, and is the forward model the learned solver trains against.
+
+## Why our own
+
+Self-play needs a simulator that plays whole games with every rule and card effect, millions of times. The options
+and why they don't fit:
+
+- **Driving a web simulator through a browser agent** (Claude in Chrome): every decision costs a page read and a model
+  call, about seconds and cents each, so $5–15 and 5–15 minutes a game. Self-play needs hundreds of thousands of games.
+  Most web simulators (ptcg-sim) are sandboxes that don't enforce the rules, and automating TCG Live breaks its terms.
+- **CABT**, the Kaggle competition's engine: its licence allows competition use only, while the competition ran.
+- **Ours** (this): reuses the app's card data and its TypeScript, plays games in about a millisecond, and copies at any
+  decision for search.
+
+## First decks
+
+Avin's averaged meta lists (2026-11-30), rounded to 60 cards, in `src/sim/decks.ts`:
+
+- **Dragapult ex** (19 Pokémon, 32 Trainers, 9 Energy): 4 Dreepy, 4 Drakloak, 3 Dragapult ex, 2 Munkidori, 2 Budew,
+  Meowth ex, Fezandipiti ex, Dudunsparce, Dunsparce; 4 Lillie's Determination, 4 Buddy-Buddy Poffin, 4 Poké Pad,
+  4 Crushing Hammer, 3 Ultra Ball, 3 Boss's Orders, 3 Night Stretcher, 2 Crispin, 2 Risky Ruins, Judge, Unfair Stamp,
+  Rosa's Encouragement; 3 each Fire, Psychic and Darkness Energy.
+- **N's Zoroark ex** (18 Pokémon, 34 Trainers, 8 Energy): 4 N's Zorua, 4 N's Zoroark ex, 2 N's Zekrom, 2 Munkidori,
+  Pecharunt ex, N's Reshiram, Budew, Meowth ex, Fezandipiti ex, Yveltal; 4 Lillie's Determination, 4 Buddy-Buddy Poffin,
+  4 Boss's Orders, 3 N's PP Up, 3 Ultra Ball, 3 Poké Pad, 2 Night Stretcher, 2 Cyrano, 2 Team Rocket's Watchtower,
+  2 Binding Mochi, 2 N's Castle, Judge, Black Belt's Training, Janine's Secret Art; 8 Darkness Energy.
+
+Cards under about 0.5 copies on average were left out; the rest were rounded, then trimmed to 60.
+
+## More decks (2026-12-01)
+
+Avin's lists of 2026-12-01, in `src/sim/decks.ts` under `DECKS`, their effects in `src/sim/cards2.ts`: `festival`
+(Grookey, Thwackey and Dipplin with Festival Grounds), `kangaskhanRayquaza` (Mega Kangaskhan ex, Mega Rayquaza ex,
+Ethan's Ho-Oh ex), `alakazam`, `excadrill` (Mega Excadrill ex, Metang, Genesect ex) and `kangaskhanOgerpon` (Mega
+Kangaskhan ex, Teal Mask Ogerpon ex, Area Zero Underdepths). Only one list came to 60 as sent. The fills, which Avin
+asked to favour Supporters and Tools with at most 4 copies, are: festival −1 Sacred Ash (61); kangaskhanRayquaza
++1 each Crispin, Boss's Orders, Lillie's Determination; alakazam +1 each Boss's Orders, Lillie's Pearl; excadrill +1
+each Brock's Scouting, Judge, Boss's Orders; kangaskhanOgerpon +1 each Boss's Orders, Cyrano.
+
+They brought rules the first two decks didn't need, now in the engine: Special Energy (what it provides, effects when
+attached from the hand, Growing Grass Energy's HP, Mist Energy), a Bench of 8 under Area Zero Underdepths (and discarding
+down when it or the last Tera Pokémon goes), attacking twice with Festival Lead (the opponent promotes in between),
+Abilities used from the hand (Excited Dive), on-evolve Abilities (Psychic Draw) and Rare Candy, evolving the turn a
+Pokémon was played (Forest of Vitality), Ability lockouts (Legendary Pyroduct, Iron Thorns ex), Bench protection
+(Flower Curtain, Spherical Shield, Battle Cage), Weakness changes (Fairy Zone), damage boosts (Brave Bangle, Gladion's
+Final Battle, Kieran), damage reduction (Protect Charge), Retreat Cost changes (Air Balloon, Skyliner), HP changes
+(Gravity Mountain), Special Conditions blocked (Festival Grounds), fewer Prize cards (Lillie's Pearl), ACE SPEC lock
+(Genesect), and cards put on the top or bottom of the deck. `npx tsx scripts/sim-bench.ts --a festival --b alakazam`
+pits any two of them.
+
+The card data doesn't mark Tera or Future Pokémon, so `TERA` and `FUTURE` in `engine.ts` list the ones in these decks.
+
+## Sampling hidden cards
+
+Search must not see cards a player can't. `determinise(state, player, seed)` (`src/sim/sampler.ts`) returns a copy of
+the game in which every card hidden from that player is re-dealt at random among the places it could be, and the
+random seed is replaced (the real one would reveal future shuffles and coin flips). `sampleWorlds(state, player, n,
+seed)` gives n of them, the worlds a search averages over.
+
+What stays fixed is what `observe(state, player)` shows. To make that complete, the state now records what each player
+has seen: cards in a hand the opponent saw arrive (`shown`: searched and revealed, taken back from the discard pile or
+from play), whether a player has looked through their deck since the Prize cards were set (`prizesSeen`: then they
+know which cards are prized), and cards a player put on the top or bottom of their deck (`top`, `bottom`, until it is
+shuffled). Everything else (the player's own deck order and unseen Prize cards, the opponent's deck, Prize cards and
+unseen hand) is shuffled together per player and dealt back into zones of the same sizes.
+
+The opponent's deck list is assumed known (their real list), as against a known archetype. For the review engine,
+`determinise(..., { oppList })` takes a guessed list instead: the opponent's hidden cards become the guess minus every
+card of theirs seen so far, and it refuses a guess that can't explain what was seen. Samples are uniform over the deals
+consistent with what the player has seen; weighing them by how the opponent played is the belief model's job (engine
+policy). It runs at a main-menu decision only, since other questions can list hidden cards as their options.
+
+**Evidence memory.** `seenMax(state, player)` gives, for each of that player's cards, the most copies the opponent has
+seen at once, counting cards seen and later shuffled back (a hand shuffled away by Lillie's Determination, Pokémon
+returned by Sacred Ash). Belief models use it to rule deck lists in or out; the sampler deliberately doesn't check
+guessed lists against it, because those cards may be hidden again. It is kept up to date at the few moves that hide
+public cards, so it costs nothing per decision.
+
+## Design
+
+**State is plain data.** `GameState` (`src/sim/types.ts`) holds numbers, arrays and small objects only. Cards are
+numbers; `keys[uid]` is the TCGdex key of the exact printing, so HP, costs, damage, Weakness and Retreat come from
+`src/data/cards.json`, the same data the review engine uses. A game copies with `structuredClone` and serialises to
+JSON.
+
+**Decisions, not a script.** The simulator runs until someone must choose, then `state.pending` holds a `Choice`: who
+decides, a prompt, a list of options with readable labels, and how many to pick (`min`..`max`). `step(state, picks)`
+answers and runs on. Every decision in the game goes through this one shape: the main menu (bench, evolve, attach,
+play a Trainer, use an Ability, retreat, attack, end the turn), and the questions inside a card (which card to search
+for, where to put damage counters, who to promote). It is the same interface as `solver/train/env.py`, so a Python
+learner drives it through a small worker process.
+
+**Continuations are data.** A card that asks a question names the handler that takes the answer (`{ fn, d }`); work
+that must happen afterwards (the end of an attack) waits on `state.stack`. No closures, so a copied state resumes
+exactly where it was. That is what search (MCTS) needs: copy, try a line, throw the copy away.
+
+**Rules core** (`src/sim/engine.ts`): setup (shuffle, 7 cards, mulligans and their extra draws, choosing the Active and
+Bench, the coin flip and going first or second, 6 Prize cards); turns (draw or lose, one Energy, one Supporter but not
+on the first player's first turn, one Stadium, one retreat, no evolving on your first turn or a Pokémon played this
+turn, no attack on the first turn of the game); attacks (costs, Weakness ×2, Resistance −30, damage boosts, Confusion's
+coin flip); Pokémon Checkup (Poison, Burn, Sleep, Paralysis); Knock Outs after an attack finishes, Prize cards (2 for a
+Pokémon ex), promotion, and the three ways to win. Seeded randomness lives in the state.
+
+**Cards** (`src/sim/cards.ts`): one entry per Trainer, Ability and attack with text. `unsupported(deck)` lists anything
+a deck list has that the simulator doesn't do; the tests require it to be empty for both decks. Adding a deck means
+adding its missing entries. Most effects reuse a few helpers (search the deck, pick a Pokémon, attach from the discard
+pile), so a typical Trainer is 3–10 lines.
+
+**What a player may know.** `observe(state, player)` returns the board, their own hand, the cards in the opponent's
+hand they have seen, their own Prize cards once known, the cards they put on top or bottom of their deck, and only
+counts of other hidden cards. Agents and the network read observations; the full state is the simulator's. The scripted
+and random agents still get the full state (they only read their own hand and the board).
+
+## Simplifications (known, to revisit)
+
+- Prize cards are taken from the top (they are face down, so this changes nothing a player could know).
+- After a mulligan the other player draws every extra card (the rules say "up to"; drawing is the usual play).
+- Night Joker can't copy another Zoroark's Night Joker (copying a copying attack would only loop).
+- No Sudden Death: if both players meet a win condition at once, the game is a draw.
+- Lillie's Pearl counts a Knock Out as "by an attack" when the Pokémon took attack damage that turn on the opponent's
+  turn. Orichalcum Fang counts any Knock Out on the opponent's last turn, Checkup ones included.
+- Mulligan hands are revealed in the real game; the sampler doesn't use that (the cards are back in the deck).
+- The sampler keeps the order of the known bottom cards, though Metal Maker and Ruler's Roar shuffle them first.
+- A turn limit (120 game turns) ends a game as a draw, a guard against agents that never attack.
+- Searches may fail on purpose, as the rules allow; identical cards are offered once per copy that could be taken, so
+  four Dreepy in the deck don't make four identical choices.
+
+## Speed
+
+`npx tsx scripts/sim-bench.ts --games 1000` plays the two decks against each other with the scripted beginner agents:
+about **770 games a second on one core** of the cloud machine (about 600 since the 2026-12-01 rules, which check
+more effects on every hit; the new decks run 600–740) (~200 decisions a game, ~150,000 decisions a second).
+The M3 Pro's performance cores should be similar or faster, and a self-play run uses one worker per core. With a
+neural network choosing moves, the network, not the simulator, sets the pace.
+
+The scripted agents are weak (most of their games end with a deck running out), so their win rates say nothing about
+the matchup yet. They are baselines and sparring partners, not the policy.
+
+## Tests
+
+`src/sim/__tests__/sampler.test.ts`: at hundreds of decisions in whole games, a sampled world shows the player exactly
+the same observation and keeps every card, while the opponent's hand, Prize cards and deck vary; revealed cards, known
+Prize cards and the known bottom stay; sampled worlds play on to the end; guessed lists. `cards2.test.ts`: the new
+decks (60 cards, at most 4 of a card, fully simulated), whole games between every pair of the seven decks, and the new
+rules on set-up boards.
+
+`src/sim/__tests__/sim.test.ts`: both decks fully simulated; 40 whole games with random and scripted agents, checking
+after every move that all 60 cards of each player are in exactly one place; the same seed replays the same game and a
+mid-game copy plays on identically; and rules on set-up boards (Phantom Dive's counters and the Knock Outs after it,
+Weakness, Prize cards for a Pokémon ex, the first turn's limits, Itchy Pollen, Risky Ruins, Confusion, Night Joker with
+Shred through Dig's shield, Checkup, Adrena-Brain).
+
+## Next steps
+
+1. **Check it against real games.** Replay pasted TCG Live logs through the simulator, action by action, using the
+   app's parser, and compare the boards turn by turn. Every mismatch is a rules or card bug. The pool's games become the
+   test suite.
+2. **Worker protocol.** A Node worker that reads choices from stdin and writes observations to stdout (JSON lines), and
+   the Python `Env` adapter for `solver/train/env.py`.
+3. **State encoding** for the network: a fixed-size tensor from an observation (cards in play as embeddings, counts,
+   conditions), shared with the app's request encoding where they overlap.
+4. **Behaviour cloning** on the pool's games (stage 2), then MCTS over sampled worlds (`sampleWorlds`), then the
+   league (stage 3).
+5. **More decks**, the ones the pool has the most games of, each adding its cards to `cards2.ts` or a new file.

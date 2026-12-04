@@ -1,0 +1,127 @@
+Setup
+Player chose tails for the opening coin flip.
+Opponent won the coin toss.
+Opponent decided to go second.
+Player drew 7 cards for the opening hand.
+Opponent drew 7 cards for the opening hand.
+Opponent took a mulligan.
+Player drew 1 more card because opponent took at least 1 mulligan.
+- Player drew Ethan's Pichu.
+Player played Poltchageist to the Active Spot.
+Opponent played Snover to the Active Spot.
+
+Player's Turn
+Player drew Pokégear 3.0.
+Player played Cornerstone Mask Ogerpon ex to the Bench.
+Player played Ethan's Pichu to the Bench.
+Player attached Air Balloon to Cornerstone Mask Ogerpon ex on the Bench.
+Player ended their turn.
+
+Opponent's Turn
+Opponent drew a card.
+Opponent played Kyogre to the Bench.
+Opponent played Kyogre to the Bench.
+Opponent attached Basic Water Energy to Snover in the Active Spot.
+Opponent's Snover used Beat on Player's Poltchageist for 10 damage.
+
+Player's Turn
+Player drew Switch.
+Player played Pokégear 3.0.
+- Player drew Boss's Orders.
+- Player shuffled their deck.
+Player played Area Zero Underdepths to the Stadium spot.
+Player played Lillie's Determination.
+- Player shuffled 4 cards into their deck.
+   • Boss's Orders, Sacred Ash, Switch, Boss's Orders
+- Player drew 8 cards.
+   • Team Rocket's Petrel, Shaymin, Team Rocket's Petrel, Fighting Gong, Igglybuff, Precious Trolley, Brave Bangle, Poltchageist
+Player played Igglybuff to the Bench.
+Player retreated Poltchageist to the Bench.
+- Player's Igglybuff is now in the Active Spot.
+Player played Poltchageist to the Bench.
+Player's Igglybuff used Bouncy Circle on Opponent's Snover for 90 damage.
+Opponent's Snover was Knocked Out!
+- Basic Water Energy was discarded from Opponent's Snover.
+Player took a Prize card.
+- Buddy-Buddy Poffin was added to Player's hand.
+Opponent's Kyogre is now in the Active Spot.
+
+Opponent's Turn
+Opponent drew a card.
+Opponent played Ultra Ball.
+- Opponent discarded 2 cards.
+   • Basic Water Energy, Basic Water Energy
+- Opponent drew Snover.
+- Opponent shuffled their deck.
+Opponent played Snover to the Bench.
+Opponent attached Basic Water Energy to Snover on the Bench.
+Opponent ended their turn.
+
+Player's Turn
+Player drew Area Zero Underdepths.
+Player played Precious Trolley.
+- Player drew 4 cards and played them to the Bench.
+   • Igglybuff, Igglybuff, Misty's Magikarp, Poltchageist
+- Player shuffled their deck.
+Player's Igglybuff used Bouncy Circle on Opponent's Kyogre for 210 damage.
+Opponent's Kyogre was Knocked Out!
+Player took a Prize card.
+- Poltchageist was added to Player's hand.
+Opponent's Kyogre is now in the Active Spot.
+
+Opponent's Turn
+Opponent drew a card.
+Opponent attached Basic Water Energy to Snover on the Bench.
+Opponent ended their turn.
+
+Player's Turn
+Player drew Air Balloon.
+Player's Igglybuff used Bouncy Circle on Opponent's Kyogre for 210 damage.
+Opponent's Kyogre was Knocked Out!
+Player took a Prize card.
+- Pokégear 3.0 was added to Player's hand.
+Opponent's Snover is now in the Active Spot.
+
+Opponent's Turn
+Opponent drew a card.
+Opponent evolved Snover to Mega Abomasnow ex in the Active Spot.
+Opponent attached Basic Water Energy to Mega Abomasnow ex in the Active Spot.
+Opponent's Mega Abomasnow ex used Frost Barrier on Player's Igglybuff for 200 damage.
+Player's Igglybuff was Knocked Out!
+Opponent took a Prize card.
+- A card was added to Opponent's hand.
+Player's Igglybuff is now in the Active Spot.
+
+Player's Turn
+Player drew Cornerstone Mask Ogerpon ex.
+Player played Poltchageist to the Bench.
+Player attached Brave Bangle to Igglybuff in the Active Spot.
+Player's Igglybuff used Bouncy Circle on Opponent's Mega Abomasnow ex for 210 damage.
+
+Opponent's Turn
+Opponent drew a card.
+Opponent played Larry's Skill.
+- Opponent discarded Basic Water Energy.
+- Opponent drew 3 cards.
+   • Snover, Larry's Skill, Basic Water Energy
+- Opponent shuffled their deck.
+Opponent played Snover to the Bench.
+Opponent attached Basic Water Energy to Snover on the Bench.
+Opponent's Mega Abomasnow ex used Frost Barrier on Player's Igglybuff for 200 damage.
+Player's Igglybuff was Knocked Out!
+- Brave Bangle was discarded from Player's Igglybuff.
+Opponent took a Prize card.
+- A card was added to Opponent's hand.
+Player's Igglybuff is now in the Active Spot.
+
+Player's Turn
+Player drew Sacred Ash.
+Player's Igglybuff used Bouncy Circle on Opponent's Mega Abomasnow ex for 150 damage.
+Opponent's Mega Abomasnow ex was Knocked Out!
+- 4 cards were discarded from Opponent's Mega Abomasnow ex.
+   • Basic Water Energy, Basic Water Energy, Basic Water Energy, Snover
+Player took 3 Prize cards.
+- Buddy-Buddy Poffin was added to Player's hand.
+- Area Zero Underdepths was added to Player's hand.
+- Night Stretcher was added to Player's hand.
+All Prize cards taken. Player wins.
