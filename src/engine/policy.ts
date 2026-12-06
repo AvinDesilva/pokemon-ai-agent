@@ -113,7 +113,7 @@ import { type Snapshot, type Side, type Mon, attachSource, attackText, inferHidd
 import { type DeckEntry, deckSearchEvents } from './prizes';
 import { trainer, pokemon, energyType, canPay, evolutionCost, type TypeLetter } from './cards';
 import {
-  type Knowledge, type AttackCtx, prizeValue, koChance, koOf, hasRuleBox, bestAttack, attackCost, hpEstimate, maxHp,
+  type Knowledge, type AttackCtx, prizeValue, koChance, koOf, koSelfOf, hasRuleBox, bestAttack, attackCost, hpEstimate, maxHp,
   isBasicPokemon, evolvesFrom, basicOf, retreatFor, locked, knowledgeBefore, type PlannedAttack,
 } from './knowledge';
 import { isGust, gustBasicOnly, isSupporter, comebacksTurnedOn, type Comeback, type PrizeState } from './format';
@@ -144,13 +144,13 @@ export interface PlanStep { text: string }
 export interface Highlight { attacker?: string; target?: string; attachTo?: string; gust?: string; benched?: string[]; evolved?: string[] }
 /** Another line the engine scored for the turn: its steps, its score and how it compares with the engine's best. */
 /**
- * The look-ahead's raw parts, before weighting: their reply's expected Prize cards and chance to win, and your
- * follow-up's. reply = -(W.prizes·replyPrizes + W.win·replyWin); followUp = LOOK.follow·(W.prizes·followPrizes +
+ * The look-ahead's raw parts, before weighting: their reply's expected Prize cards and chance to win (less what it gives
+ * back when it Knocks Out its own attacker too), and your follow-up's. reply = -(W.prizes·replyPrizes + W.win·replyWin); followUp = LOOK.follow·(W.prizes·followPrizes +
  * W.win·followWin). A weight fit (tuning.ts) needs them to re-weight the look-ahead along with W.
  */
 export interface LookParts { replyPrizes: number; replyWin: number; followPrizes: number; followWin: number }
-export const lookParts = (d?: { reply: { prizes: number; pWin: number }; follow: { prizes: number; pWin: number } }): LookParts =>
-  ({ replyPrizes: d?.reply.prizes ?? 0, replyWin: d?.reply.pWin ?? 0, followPrizes: d?.follow.prizes ?? 0, followWin: d?.follow.pWin ?? 0 });
+export const lookParts = (d?: { reply: { prizes: number; pWin: number; back?: number; backWin?: number }; follow: { prizes: number; pWin: number } }): LookParts =>
+  ({ replyPrizes: (d?.reply.prizes ?? 0) - (d?.reply.back ?? 0), replyWin: (d?.reply.pWin ?? 0) - (d?.reply.backWin ?? 0), followPrizes: d?.follow.prizes ?? 0, followWin: d?.follow.pWin ?? 0 });
 
 /**
  * terms and look: the line's score by term (they sum to its score) and its look-ahead parts; raw: the unweighted value of
@@ -221,12 +221,14 @@ const gustText = (c: string) => trainer(c)?.t ?? '';
 const isSwitch = (c: string) => /switch your active pok[eé]mon with 1 of your benched/i.test(trainer(c)?.t ?? '') || ['Switch', 'Switch Cart', 'Escape Rope'].includes(c);
 
 /** hand: cards in hand, where it matters (Powerful Hand) and is known. */
-interface SimSide { active: Mon | null; bench: Mon[]; prizesLeft: number; hand?: number }
+/** `promoted`: the uid of the Active this side put in after a Knock Out during the turn (it didn't stand in front). */
+interface SimSide { active: Mon | null; bench: Mon[]; prizesLeft: number; hand?: number; promoted?: number }
 interface SimBoard { me: SimSide; opp: SimSide; prizesTaken: number }
 
 const cloneSide = (s: Side | SimSide): SimSide => ({
   active: s.active ? structuredClone(s.active) : null, bench: structuredClone(s.bench), prizesLeft: s.prizesLeft,
   hand: 'handUnknown' in s ? s.handKnown.length + s.handUnknown : s.hand,
+  ...('promoted' in s && s.promoted !== undefined ? { promoted: s.promoted } : {}),
 });
 const mons = (s: SimSide) => (s.active ? [s.active, ...s.bench] : [...s.bench]);
 const countOf = (arr: string[]) => arr.reduce<Record<string, number>>((m, c) => ((m[c] = (m[c] ?? 0) + 1), m), {});
@@ -275,11 +277,12 @@ function atkCtx(att: SimSide, def: SimSide, t: Mon, attBoost: TypeLetter[], defB
 }
 
 /**
- * Odds the opponent plays a hand-disruption Supporter on the user next turn (Judge, Unfair Stamp, Xerosic's
- * Machinations...), and the hand the user is left with if they do: each disruption card they hold (known) or may draw
+ * Odds the opponent plays a hand-disruption card on the user next turn that gives them a random new hand (Judge,
+ * Unfair Stamp, Iono...), and the hand the user is left with if they do: each such card they hold (known) or may draw
  * (their copies left among the unknown cards; without a deck type, none but those they hold), allowed by its condition
  * (Unfair Stamp needs a Knock Out this turn; a Prize limit counts the user's Prize cards left). `draws`: the user's new
- * hand, weighted by each card's odds. Only one of them is played (one Supporter a turn).
+ * hand, weighted by each card's odds. Only one of them is played (one Supporter a turn). A disruption that lets the user
+ * choose what to keep (Xerosic's Machinations: discard down to 3) doesn't count: they keep the gust they hold.
  */
 export function oppDisruption(o: OppCards | undefined, userPrizes: number, koThisTurn: boolean): { p: number; draws: number } {
   if (!o) return { p: 0, draws: 0 };
@@ -287,7 +290,7 @@ export function oppDisruption(o: OppCards | undefined, userPrizes: number, koThi
   let none = 1; let w = 0; let drawsW = 0;
   for (const card of names) {
     const d = handDisruption(card);
-    if (!d || (d.needKoLastTurn && !koThisTurn) || (d.maxOppPrizes !== undefined && userPrizes > d.maxOppPrizes)) continue;
+    if (!d || !d.random || (d.needKoLastTurn && !koThisTurn) || (d.maxOppPrizes !== undefined && userPrizes > d.maxOppPrizes)) continue;
     const p = o.handKnown.includes(card) ? 1 : pAny(o.unknown, o.left[card] ?? 0, o.handUnknown + 1);
     if (p <= 0) continue;
     none *= 1 - p; w += p;
@@ -433,7 +436,9 @@ function lossFrom(opp: SimSide, me: SimSide, c: EvalCtx, when: 'now' | 'next' = 
       const ctx = { ...atkCtx(opp, me, t, oppBoost, myBoost), twice: attacksTwice(a0.name, c.stadium), when, topDeck: oppTopDeck(c) };
       for (const [m, pe] of [[a0, 1], [powered, pe1], ...(pw.alone ? [[pw.alone.mon, pw.alone.p]] : [])] as [Mon, number][]) {
         for (const o of attackOptions(c.k, m, ctx, me.active?.uid === t.uid, c.pGust)) {
-          const l = act * pe * o.reach * koOf(c.k, t, o.atk) * prizeValue(t.name);
+          // An attack that Knocks Out its own attacker too (Destined Fight) gives the user that Prize card back.
+          const back = koSelfOf(o.atk) * Math.min(prizeValue(a0.name), me.prizesLeft);
+          const l = act * pe * o.reach * (koOf(c.k, t, o.atk) * prizeValue(t.name) - back);
           if (l > best.loss) best = { loss: l, by: a0.name, dmg: o.atk.damage, victim: t.name };
         }
       }
@@ -547,11 +552,14 @@ export function ownGustOdds(gusts: number, unknown: number, draws = 1): number {
   return 1 - choose(Math.max(0, unknown - gusts), k) / choose(unknown, k);
 }
 
-interface Reply { q: number; prizes: number; pWin: number; a0?: Mon; attacker?: Mon; target?: Mon; dmg: number }
+/** `back`/`backWin`: the Prize cards the user takes when the attack Knocks Out its own attacker too (Destined Fight), and
+ *  the odds that wins them the game (when it doesn't win the opponent theirs at the same time). */
+interface Reply { q: number; prizes: number; pWin: number; back: number; backWin: number; a0?: Mon; attacker?: Mon; target?: Mon; dmg: number }
 
-/** The opponent's best attack next turn, by expected Prize cards taken (a winning KO counts most). */
+/** The opponent's best attack next turn, by expected Prize cards taken (a winning KO counts most), less what it gives
+ *  back when it Knocks Out its own attacker too. */
 function bestReply(me: SimSide, opp: SimSide, c: EvalCtx): Reply {
-  let best: Reply & { score: number } = { score: 0, q: 0, prizes: 0, pWin: 0, dmg: 0 };
+  let best: Reply & { score: number } = { score: 0, q: 0, prizes: 0, pWin: 0, back: 0, backWin: 0, dmg: 0 };
   const oppBoost = boostedTypes(mons(opp), c.stadium);
   const myBoost = boostedTypes(mons(me), c.stadium);
   for (const a0 of mons(opp)) {
@@ -568,8 +576,11 @@ function bestReply(me: SimSide, opp: SimSide, c: EvalCtx): Reply {
         const q = act * pe * reach * koOf(c.k, t, atk);
         const pv = prizeValue(t.name);
         const wins = pv >= opp.prizesLeft;
-        const score = q * (wins ? W.win / W.prizes : pv);
-        if (score > best.score) best = { score, q, prizes: q * Math.min(pv, opp.prizesLeft), pWin: wins ? q : 0, a0, attacker: m, target: t, dmg: atk.damage };
+        const self = act * pe * reach * koSelfOf(atk);
+        const pvBack = Math.min(prizeValue(a0.name), me.prizesLeft);
+        const backWin = !wins && pvBack >= me.prizesLeft ? self : 0;
+        const score = q * (wins ? W.win / W.prizes : pv) - (backWin ? backWin * W.win / W.prizes : self * pvBack);
+        if (score > best.score) best = { score, q, prizes: q * Math.min(pv, opp.prizesLeft), pWin: wins ? q : 0, back: self * pvBack, backWin, a0, attacker: m, target: t, dmg: atk.damage };
       }
     }
   }
@@ -725,14 +736,15 @@ function lookAhead(b: SimBoard, c: EvalCtx, gustNext: number): { reply: number; 
   // stood in front this turn, not one they promote after a Knock Out (they chose it already, see theirs). Its Energy
   // before their attachment: escapeOdds counts that attachment itself.
   const after = theirs(b.opp, false);
-  const stood = b.prizesTaken > 0 ? null : b.opp.active;
+  // (Prize cards taken don't tell: they are expected values, and a Benched Knock Out leaves the Active where it stood.)
+  const stood = b.opp.active && b.opp.active.uid !== b.opp.promoted ? b.opp.active : null;
   const f0 = bestFollowUp(cloneSide(b.me), after, c, gustNext, r.a0 || !stood ? 0 : escapeOdds(stood, b.opp, c));
   const pKoNoWin = r.q - r.pWin;
   const mix = (k: 'prizes' | 'pWin' | 'loss3') => pKoNoWin * f1[k] + (1 - r.q) * f0[k];
   const main = pKoNoWin > 1 - r.q ? f1 : f0;
   const follow: FollowUp = { prizes: mix('prizes'), pWin: mix('pWin'), loss3: mix('loss3'), by: main.by, target: main.target, tuid: main.tuid, value: 0 };
   return {
-    reply: -(W.prizes * r.prizes + W.win * r.pWin),
+    reply: -(W.prizes * (r.prizes - r.back) + W.win * (r.pWin - r.backWin)),
     followUp: LOOK.follow * (W.prizes * follow.prizes + W.win * follow.pWin),
     exposure: W.exposure * LOOK.later * follow.loss3,
     detail: { reply: r, follow },
@@ -1174,6 +1186,27 @@ function spreadVariants(k: Knowledge, op: SimSide, sp: { n: number; benchOnly: b
   return out;
 }
 
+/**
+ * The uid of the Active `side` ends the turn with (snapshots `from`..`to`) if they put it in after their Active was Knocked
+ * Out during it (it left play, rather than going to the Bench); undefined when it stood in front (or was gusted up).
+ */
+function promotedAfterKo(snaps: Snapshot[], side: string, from: number, to: number): number | undefined {
+  let promoted: number | undefined;
+  let koed = false;
+  for (let i = from; i <= to && i < snaps.length; i++) {
+    const s = snaps[i].sides[side];
+    const prev = i > from ? snaps[i - 1].sides[side] : undefined;
+    if (prev?.active && s.active?.uid !== prev.active.uid) {
+      const gone = ![s.active, ...s.bench].some(m => m?.uid === prev.active!.uid);
+      koed = gone;
+      promoted = undefined;
+    }
+    if (koed && s.active) { promoted = s.active.uid; koed = false; }
+  }
+  const end = snaps[Math.min(to, snaps.length - 1)].sides[side];
+  return end.active && end.active.uid === promoted ? promoted : undefined;
+}
+
 /** After a Knock Out, the opponent promotes the Benched Pokemon that gives up least to our next attack (Festival Lead's second one). */
 function oppPromote(k: Knowledge, me: SimSide, op: SimSide, stadium: Stadium, turn: DamageBoost[]): void {
   if (op.active || !op.bench.length || !me.active) return;
@@ -1185,6 +1218,7 @@ function oppPromote(k: Knowledge, me: SimSide, op: SimSide, stadium: Stadium, tu
   };
   const i = op.bench.reduce((bi, t, j) => (score(t) < score(op.bench[bi]) ? j : bi), 0);
   [op.active] = op.bench.splice(i, 1);
+  op.promoted = op.active.uid;
 }
 
 const BOOST_VS: Record<DamageBoost['vs'], string> = { any: '', ex: ' to Pokémon ex', V: ' to Pokémon V', exOrV: ' to Pokémon ex and V' };
@@ -2145,6 +2179,7 @@ export function reviewGame(parsed: ParsedLog, snaps: Snapshot[], k0: Knowledge, 
       return ownGustOdds(gustsLeft + kept.filter(isGust).length, unknownEnd + kept.length, draws);
     };
     const actualBoard: SimBoard = { me: cloneSide(end.sides[user]), opp: cloneSide(end.sides[opp]), prizesTaken };
+    actualBoard.opp.promoted = promotedAfterKo(snaps, opp, startEvent + 1, endEvent + 1);
     checkup(actualBoard.me); checkup(actualBoard.opp);
     const actualDis = used.map(handDisruption).filter((d): d is Disruption => !!d);
     const actualGust = gustNext([...end.sides[user].handKnown, ...inferredEnd], actualBoard, ctxFor(actualDis, actualClaw, actualTake).opp);
@@ -2319,5 +2354,5 @@ export function reviewGame(parsed: ParsedLog, snaps: Snapshot[], k0: Knowledge, 
 /** Internals exposed for scenario tests. */
 export const __test = {
   generate, evalDeep, evalBoard, spreadVariants, escapeOdds, switchOdds, oppDisruption, oppTopDeck, bestFollowUp, gustOdds, energyOdds, oppCtx, counterVariants, checkup, bestReply, missedKoFloor, onlyAttacker,
-  knownPrizes, neededBy, copiesLeft, prizesAfter, withAttach, lossFrom, clawTakes, bestTake, publicView,
+  knownPrizes, neededBy, copiesLeft, prizesAfter, withAttach, lossFrom, clawTakes, bestTake, publicView, cloneSide, promotedAfterKo,
 };

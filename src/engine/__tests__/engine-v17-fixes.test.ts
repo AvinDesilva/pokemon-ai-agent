@@ -1,0 +1,92 @@
+// Engine 17 review fixes: a disruption that lets the user choose what to keep (Xerosic's Machinations) leaves a held gust
+// alone; Destined Fight drawn by Seek Inspiration gives the user a Prize card for the attacker; and the follow-up's
+// "their Active may leave" applies whenever the Active stood in front, not only when no Prize card was taken.
+import { it, expect, describe } from 'vitest';
+import { __test } from '../policy';
+import { pinPrinting, withCardIds } from '../cards';
+import type { Knowledge } from '../knowledge';
+import type { Mon, Side } from '../game';
+
+const k: Knowledge = { mons: {} };
+let uid = 1;
+const R = 'Basic Fire Energy';
+const P = 'Basic Psychic Energy';
+const mon = (name: string, energy: string[] = [], damage = 0): Mon => ({ uid: uid++, name, line: [name], energy, tools: [], damage, enteredTurn: 0 });
+const side = (name: string, active: Mon | null, bench: Mon[] = [], extra: Partial<Side> = {}): Side => ({
+  name, active, bench, prizesLeft: 6, handKnown: [], handUnknown: 5, deck: 40, discard: [], seen: {}, prizeCardsSeen: [],
+  supporterPlayed: false, energyAttached: true, ...extra,
+});
+const ctx = { k, pGust: 0, pAttach: 0.85, stadium: undefined, oppSeen: {}, myEnergy: [P, R] };
+const o = (left: Record<string, number>, handKnown: string[] = []) => ({
+  deck: { key: 'test', name: 'Test', main: [], combos: [], cards: left } as never, left, unknown: 20, handKnown, handUnknown: 4, shownGusts: 0, shownEnergy: 0,
+});
+
+describe('hand disruption the user survives by choice', () => {
+  it("Xerosic's Machinations doesn't count: the user keeps the gust they hold", () => {
+    expect(__test.oppDisruption(o({}, ["Xerosic's Machinations"]), 4, false)).toEqual({ p: 0, draws: 0 });
+    expect(__test.oppDisruption(o({ "Xerosic's Machinations": 2 }), 4, false).p).toBe(0);
+    // A random one still does.
+    expect(__test.oppDisruption(o({}, ["Xerosic's Machinations", 'Judge']), 4, false)).toEqual({ p: 1, draws: 4 });
+  });
+});
+
+describe('Destined Fight Knocks Out its own attacker too', () => {
+  const ids = () => ({ slowking: pinPrinting('Slowking', ['Seek Inspiration'])!, annihilape: pinPrinting('Annihilape', ['Destined Fight'])! });
+
+  it('the reply gives the Prize card for the attacker back', () => {
+    const me = side('me', mon('Dragapult ex', [R, P]));
+    const opp = side('opp', mon('Slowking', [P, 'Basic Water Energy']));
+    const r = withCardIds(ids(), () => __test.bestReply(me, opp, { ...ctx, opp: o({ Annihilape: 2 }) } as never));
+    expect(r.q).toBeCloseTo(0.1, 5);
+    expect(r.prizes).toBeCloseTo(0.2, 5); // 2 Prize cards for Dragapult ex, 1 time in 10
+    expect(r.back).toBeCloseTo(0.1, 5); // and 1 for Slowking
+    expect(r.backWin).toBe(0);
+  });
+
+  it('a trade of one-Prize Pokemon is no threat at all', () => {
+    const me = side('me', mon('Dreepy', [P]));
+    const opp = side('opp', mon('Slowking', [P, 'Basic Water Energy']));
+    const c = { ...ctx, opp: o({ Annihilape: 2 }) } as never;
+    expect(withCardIds(ids(), () => __test.bestReply(me, opp, c)).q).toBe(0);
+    expect(withCardIds(ids(), () => __test.lossFrom(opp, me, c)).loss).toBe(0);
+  });
+
+  it('when the trade wins the user the game, the reply is a win for the user', () => {
+    const me = side('me', mon('Dragapult ex', [R, P]), [], { prizesLeft: 1 });
+    const opp = side('opp', mon('Slowking', [P, 'Basic Water Energy']));
+    const r = withCardIds(ids(), () => __test.bestReply(me, opp, { ...ctx, opp: o({ Annihilape: 2 }) } as never));
+    expect(r.q).toBe(0); // they wouldn't: it hands the user the game
+  });
+});
+
+describe('the Active that stood in front this turn', () => {
+  it("still may leave after a Benched Knock Out (Prize cards taken don't make it a promoted one)", () => {
+    // Their Active has nothing to attack with and can retreat for free; the user can Knock it Out next turn, but has no gust.
+    const me = { ...side('me', mon('Dragapult ex', [R, P])), hand: 5 };
+    const stuck = mon('Dreepy');
+    const opp = side('opp', stuck, [mon('Pidgeot ex')]);
+    const board = (taken: number, promoted?: number) => ({ me: __test.cloneSide(me), opp: { ...__test.cloneSide(opp), promoted }, prizesTaken: taken });
+    const none = __test.evalDeep(board(0), ctx as never, 0).detail!.follow.prizes;
+    const some = __test.evalDeep(board(0.3), ctx as never, 0).detail!.follow.prizes;
+    const promoted = __test.evalDeep(board(0.3, stuck.uid), ctx as never, 0).detail!.follow.prizes;
+    expect(some).toBeCloseTo(none, 5);
+    expect(promoted).toBeGreaterThan(some);
+  });
+});
+
+describe('which Active was put in after a Knock Out (the actual board)', () => {
+  const snapOf = (opp: Side) => ({ eventIdx: 0, turn: 3, seq: 5, sides: { me: side('me', mon('Dragapult ex')), opp } });
+  it('a Knock Out on the Active: the one they put in; a gust: none', () => {
+    const a = mon('Dreepy'); const b = mon('Drakloak'); const c = mon('Pidgeot ex');
+    const ko = [snapOf(side('opp', a, [b, c])), snapOf(side('opp', null, [b, c])), snapOf(side('opp', b, [c]))];
+    expect(__test.promotedAfterKo(ko, 'opp', 0, 2)).toBe(b.uid);
+    const gust = [snapOf(side('opp', a, [b, c])), snapOf(side('opp', c, [a, b]))];
+    expect(__test.promotedAfterKo(gust, 'opp', 0, 1)).toBeUndefined();
+    // Gusted up, then Knocked Out: the next one is promoted.
+    const both = [snapOf(side('opp', a, [b, c])), snapOf(side('opp', c, [a, b])), snapOf(side('opp', a, [b]))];
+    expect(__test.promotedAfterKo(both, 'opp', 0, 2)).toBe(a.uid);
+    // A Benched Knock Out leaves the Active where it stood.
+    const bench = [snapOf(side('opp', a, [b, c])), snapOf(side('opp', a, [c]))];
+    expect(__test.promotedAfterKo(bench, 'opp', 0, 1)).toBeUndefined();
+  });
+});
