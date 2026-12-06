@@ -274,3 +274,66 @@ Player evolved Abra to Kadabra on the Bench.
   expect(energyOf(a, 'Player')).toEqual(['Munkidori:0', 'Kadabra:1', 'Abra:0']);
   expect(last(a).unsure).toBeUndefined();
 });
+
+it("reads Crashing Headbutt's discard from the opponent's deck, Scoop Up Cyclone and a retreat cost the discard pile already ends with", () => {
+  const a = run(`Player played Hydreigon ex to the Active Spot.
+Player played Solrock to the Bench.
+Opponent played Lillie's Clefairy ex to the Active Spot.
+Opponent played Genesect ex to the Bench.
+
+Opponent's Turn
+Opponent drew a card.
+Opponent attached Basic Psychic Energy to Lillie's Clefairy ex in the Active Spot.
+Opponent discarded Basic Metal Energy, Basic Metal Energy.
+Opponent attached Basic Metal Energy to Genesect ex on the Bench.
+Opponent attached Basic Metal Energy to Genesect ex on the Bench.
+Opponent ended their turn.
+
+Player's Turn
+Player drew a card.
+Player attached Basic Fighting Energy to Solrock on the Bench.
+Player's Hydreigon ex used Crashing Headbutt on Opponent's Lillie's Clefairy ex for 200 damage.
+- Opponent discarded 3 cards.
+   • Latias ex, Zeraora, Basic Psychic Energy
+Player ended their turn.
+
+Opponent's Turn
+Opponent drew a card.
+Opponent retreated Lillie's Clefairy ex to the Bench.
+- Opponent's Genesect ex is now in the Active Spot.
+Opponent retreated Genesect ex to the Bench.
+- 2 cards were discarded from Opponent's Genesect ex.
+   • Basic Metal Energy, Basic Metal Energy
+- Opponent's Lillie's Clefairy ex is now in the Active Spot.
+Opponent ended their turn.
+
+Player's Turn
+Player drew a card.
+Player played Scoop Up Cyclone.
+- Player moved Player's 2 cards to their hand.
+   • Solrock, Basic Fighting Energy
+`);
+  expect(energyOf(a, 'Opponent')).toEqual(["Lillie's Clefairy ex:1", 'Genesect ex:0']);
+  expect(energyOf(a, 'Player')).toEqual(['Hydreigon ex:0']);
+});
+
+it("gives Ruler's Roar's Energy to the copy just played", () => {
+  const a = run(`Player played Toxel to the Active Spot.
+Player played Mega Rayquaza ex to the Bench.
+Player played Mega Sharpedo ex to the Bench.
+Player played Mega Sharpedo ex to the Bench.
+Opponent played Blaziken ex to the Active Spot.
+
+Opponent's Turn
+Opponent drew a card.
+Opponent ended their turn.
+
+Player's Turn
+Player drew a card.
+Player attached Basic Lightning Energy to Mega Rayquaza ex on the Bench.
+Player played Mega Rayquaza ex to the Bench.
+Player's Mega Rayquaza ex used Ruler's Roar.
+- Player attached Basic Fire Energy to Mega Rayquaza ex on the Bench.
+`);
+  expect(energyOf(a, 'Player').filter(x => x.startsWith('Mega Rayquaza'))).toEqual(['Mega Rayquaza ex:1', 'Mega Rayquaza ex:1']);
+});

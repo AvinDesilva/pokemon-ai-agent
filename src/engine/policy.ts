@@ -114,7 +114,11 @@
  *    is marked uncertain (TurnReview.uncertain): the review says so, and the training sets leave it out. An Energy that
  *    could be on either of two Benched copies is replayed on each: a later line only one world explains settles it. An
  *    Ability that attaches "to this Pokémon" (Teal Dance) attaches to the copy that used it.
- *    Only a copy in play since before the turn can evolve; which of several did is settled the same way.
+ *    Only a copy in play since before the turn can evolve; which of several did is settled the same way. Also: Crashing
+ *    Headbutt's discard from the opponent's deck, Expelling Tornado, Scoop Up Cyclone, Ruler's Roar (the copy just
+ *    played), Sinister Surge's counters (the Pokemon it attached to), and a retreat cost the discard pile already ends
+ *    with. Where Energy Switch took its Energy from, which copy took a Benched hit and which copy used an Ability that acts
+ *    on itself are guesses too; and a copy whose twin left play stays uncertain.
  */
 export const ENGINE_VERSION = 18;
 import { type ParsedLog, type LogEvent, isUnread, turnDraw } from './parser';

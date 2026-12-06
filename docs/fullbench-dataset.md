@@ -96,7 +96,7 @@ first (`--raw` skips that) and counts turn starts where any Pokémon's name or d
 |---|---:|---:|
 | engine v14 | 532 | 522 |
 | engine v15 (PR #45) | 225 | 159 |
-| engine v18 | | 148 |
+| engine v18 | | 139 |
 
 It also grades the full state, as the review sees it: a Pokémon counts as right when one of fullbench's Pokémon on that
 side has the same name, damage, Energy and Tools (copies alike in all of that are interchangeable, so which one the log
@@ -134,3 +134,18 @@ errors). Settling Evolutions then makes more boards sure, and some of them disag
 hand the log sides with the replay: fullbench evolved the first copy, and a later Knock Out list shows the Energy was on
 the other one (a Slowking in DN4M3Tkl_NJPJ2rA, an Alakazam in h-hFADzhZP4HuZH0). So "sure and wrong" partly counts
 fullbench's own guesses.
+
+Going through the sure disagreements that were left (2026-12-06: 173 turn starts, 61 first causes) found reader bugs
+(Crashing Headbutt, Expelling Tornado, Scoop Up Cyclone, Ruler's Roar, Sinister Surge, a retreat cost skipped), choices
+the replay didn't flag (Energy Switch's source, Benched hits on copies, which copy used an Ability, a twin that left play),
+and three more fullbench errors, now corrected in the check: Sacred Ash takes a same-named Pokémon out of play (it
+shuffles from the discard pile), Scoop Up Cyclone's Pokémon stays in play, and some "moved N damage counters" lines
+aren't applied (52 of 365).
+
+| engine v18 after that | |
+|---|---:|
+| wrong by name and damage | 139 |
+| wrong by full state | 536 |
+| uncertain (left out of training) | 755 |
+| sure and wrong by full state | 65 |
+| sure Pokémon with an unlike copy, matching fullbench | 986 of 1,010 (97.6%) |

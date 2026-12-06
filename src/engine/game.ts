@@ -272,6 +272,8 @@ function replayOnce(parsed: ParsedLog, hints: AttachHints, settled: Set<number> 
   let conflicts = 0;
   /** The Pokemon that used the last Ability (see rightAbilityUser). */
   let abilityUser = -1;
+  /** The Pokemon the last attach line put a card on. */
+  let lastAttachUid = -1;
   const [p1, p2 = 'Opponent'] = parsed.players;
   let cur: Snapshot = { eventIdx: -1, turn: 0, seq: 0, sides: { [p1]: newSide(p1), [p2]: newSide(p2) } };
   const snaps: Snapshot[] = [clone(cur)];
@@ -336,7 +338,13 @@ function replayOnce(parsed: ParsedLog, hints: AttachHints, settled: Set<number> 
     abilityUser = -1;
     const copies = allMons(sd).filter(m => m.name === name);
     if (!copies.length) return;
-    const once = /once during your turn/i.test(pokemon(name)?.ab?.find(x => x.n === ability)?.t ?? '');
+    const abText = pokemon(name)?.ab?.find(x => x.n === ability)?.t ?? '';
+    // "When you play this Pokémon from your hand onto your Bench" (Ruler's Roar): the copy just played.
+    if (/when you play this pok[eé]mon from your hand/i.test(abText)) {
+      const just = sd.bench.filter(m => m.name === name && m.enteredTurn === snap.seq && m.line.length === 1).pop();
+      if (just) { just.abilityUsed = snap.seq; abilityUser = just.uid; return; }
+    }
+    const once = /once during your turn/i.test(abText);
     const fresh = once ? copies.filter(m => m.abilityUsed !== snap.seq) : copies;
     const need = abilityNeedsEnergy(name, ability);
     if (!once && !need) return;
@@ -357,6 +365,8 @@ function replayOnce(parsed: ParsedLog, hints: AttachHints, settled: Set<number> 
       }
     }
     const who = user ?? fresh[0] ?? copies[0];
+    // Which of several copies that could have used it did is a guess (it matters when the Ability acts on its user).
+    if (/this pok[eé]mon/i.test(abText)) guessed(fresh.filter(has));
     who.abilityUsed = snap.seq;
     abilityUser = who.uid;
   };
@@ -471,13 +481,16 @@ function replayOnce(parsed: ParsedLog, hints: AttachHints, settled: Set<number> 
             if (src === 'hand') fromHand(me, e.card);
             else if (src === 'discard') { const i = me.discard.lastIndexOf(e.card); if (i >= 0) me.discard.splice(i, 1); }
             else if (src === 'move') {
-              const from = allMons(me).find(m => m.uid !== mon?.uid && m.energy.includes(e.card!));
+              // The line names only where the Energy went (Energy Switch): where it came from is a guess when several hold it.
+              const holders = allMons(me).filter(m => m.uid !== mon?.uid && m.energy.includes(e.card!));
+              guessed(holders);
+              const from = holders[0];
               if (from) from.energy.splice(from.energy.indexOf(e.card), 1);
             } else if (src === 'deck') me.deck--;
             else if (me.handKnown.includes(e.card)) removeFromHand(me, e.card);
             else me.deck--;
           }
-          if (mon) (isEnergy(e.card) ? mon.energy : mon.tools).push(e.card);
+          if (mon) { (isEnergy(e.card) ? mon.energy : mon.tools).push(e.card); lastAttachUid = mon.uid; }
         }
         break;
       }
@@ -556,10 +569,17 @@ function replayOnce(parsed: ParsedLog, hints: AttachHints, settled: Set<number> 
         // (Trifrost: "110 damage to 3 of your opponent's Pokémon"; Jetting Blow's Benched Pokemon), so a name that was
         // already hit goes to another copy if there is one.
         if (lastTop && hit.top !== lastTop.idx) hit = { top: lastTop.idx, uids: new Set() };
-        const spread = e.sub && !e.player && tgtSide && e.target
-          ? allMons(tgtSide).filter(m => m.name === e.target).sort((x, y) => Number(x !== tgtSide.active) - Number(y !== tgtSide.active)).find(m => !hit.uids.has(m.uid))
-          : undefined;
-        const mon = spread ?? (fresh && stadiumBenchTrigger(e, cur, prevEv) ? fresh : tgtSide && e.target ? findMon(tgtSide, e.target) : undefined);
+        const unhit = e.sub && !e.player && tgtSide && e.target
+          ? allMons(tgtSide).filter(m => m.name === e.target && !hit.uids.has(m.uid)).sort((x, y) => Number(x !== tgtSide.active) - Number(y !== tgtSide.active))
+          : [];
+        const spread = unhit[0];
+        // The Active is the attack's main target, so a "took N damage" line on a name it shares is a Benched copy's: which
+        // one is a guess when there are several.
+        if (unhit.length > 1) guessed(lastTop?.kind === 'attack' && unhit[0] === tgtSide?.active ? unhit.slice(1) : unhit);
+        // "Attach it to 1 of your Benched ... Pokémon ... place 2 damage counters on that Pokémon" (Sinister Surge).
+        const onThat = e.sub && lastTop?.card && /damage counters? on that pok[eé]mon/i.test(effectText(lastTop.card, lastTop.attack))
+          ? allMons(tgtSide ?? ({} as Side)).find(m => m.uid === lastAttachUid && m.name === e.target) : undefined;
+        const mon = onThat ?? spread ?? (fresh && stadiumBenchTrigger(e, cur, prevEv) ? fresh : tgtSide && e.target ? findMon(tgtSide, e.target) : undefined);
         if (mon && e.sub && !e.player) hit.uids.add(mon.uid);
         if (mon && owner !== e.targetOwner) fix(owner!, 'owner', `The log puts ${e.target}'s damage counters on ${e.targetOwner}'s side, but the ${e.target} is ${owner}'s.`);
         if (mon) mon.damage += 10 * (e.count ?? 0);
@@ -649,7 +669,7 @@ function replayOnce(parsed: ParsedLog, hints: AttachHints, settled: Set<number> 
         // Under that Pokemon's own Knock Out line the cards went with it (the list's order is not the replay's).
         const afterKo = lastTop?.kind === 'ko' && lastTop.card === e.target && side(lastTop.owner) === sd;
         if (sd && named.length && !afterKo && !allMons(sd).some(m => m.name === e.target && holdsAll(m)) && lastTop?.kind === 'retreat') conflicts++;
-        if (sd && mon && named.length && !afterKo && !sd.discard.slice(-named.length).every((c, i) => c === named[i])) {
+        if (sd && mon && named.length && !afterKo && (lastTop?.kind === 'retreat' || !sd.discard.slice(-named.length).every((c, i) => c === named[i]))) {
           for (const c of named) {
             const arr = mon.energy.includes(c) ? mon.energy : mon.tools;
             const i = arr.indexOf(c);
@@ -699,7 +719,9 @@ function replayOnce(parsed: ParsedLog, hints: AttachHints, settled: Set<number> 
           const offMon = !/attached|from (this|that|1 of your|your opponent's) pok[eé]mon|from it\b/.test(parentText);
           const handOnly = offMon && /from your hand/.test(parentText);
           const deckTop = offMon && /top (\d+ )?cards? of (your|their) deck/.test(parentText);
-          const fromMon = (lastTop?.kind === 'attack' || lastTop?.kind === 'ability') && !handOnly && !deckTop;
+          // Crashing Headbutt: "Discard the top 3 cards of your opponent's deck" (the line names the opponent).
+          const oppDeckTop = offMon && /top (\d+ )?cards? of your opponent's deck/.test(parentText) && lastTop?.player !== me.name;
+          const fromMon = (lastTop?.kind === 'attack' || lastTop?.kind === 'ability') && !handOnly && !deckTop && !oppDeckTop;
           // A Pokemon in play discarded from the board: by its own attack or Ability ("- Me discarded Mega Manectric ex."
           // under its Intense Kiss), or from a Bench left over 5 when a Stadium that allowed more (Area Zero Underdepths)
           // was replaced. Its other cards follow in "N cards were discarded from Me's X." lines.
@@ -718,11 +740,11 @@ function replayOnce(parsed: ParsedLog, hints: AttachHints, settled: Set<number> 
           for (const c of list) {
             const src = fromMon ? allMons(me).find(m => m.energy.includes(c) || m.tools.includes(c)) : undefined;
             if (src) { const arr = src.energy.includes(c) ? src.energy : src.tools; arr.splice(arr.indexOf(c), 1); }
-            else if (deckTop && lastTop?.player === me.name) me.deck--;
+            else if ((deckTop && lastTop?.player === me.name) || oppDeckTop) me.deck--;
             else fromHand(me, c);
             me.discard.push(c);
           }
-          for (let i = list.length; i < (e.count ?? 0); i++) { if (deckTop && lastTop?.player === me.name) me.deck--; else fromHand(me, '(card)'); me.discard.push('(card)'); }
+          for (let i = list.length; i < (e.count ?? 0); i++) { if ((deckTop && lastTop?.player === me.name) || oppDeckTop) me.deck--; else fromHand(me, '(card)'); me.discard.push('(card)'); }
         }
         break;
       case 'discardFrom': {
@@ -803,6 +825,19 @@ function replayOnce(parsed: ParsedLog, hints: AttachHints, settled: Set<number> 
               break;
             }
           }
+          // Whole Benched Pokemon shuffled in by the other player's attack (Expelling Tornado: "shuffle all of your opponent's
+          // Benched Pokémon that you didn't choose, and all cards attached"): each Benched Pokemon whose cards are all listed.
+          if (named.length && lastTop?.player !== me.name && /your opponent's benched pok[eé]mon/i.test(parent) && /shuffle/i.test(parent)) {
+            const left = [...named];
+            for (const m of [...me.bench]) {
+              const cards = [...m.line, ...m.energy, ...m.tools];
+              if (!m.line.includes(m.name) || without(cards, left).length) continue;
+              for (const c of cards) left.splice(left.indexOf(c), 1);
+              me.bench = me.bench.filter(b => b.uid !== m.uid);
+            }
+            me.deck += n;
+            break;
+          }
           if (/from your discard pile into your deck/i.test(parent)) {
             for (const c of named) { const i = me.discard.lastIndexOf(c); if (i >= 0) me.discard.splice(i, 1); }
             for (let i = named.length; i < n; i++) { const j = me.discard.length - 1; if (j >= 0) me.discard.splice(j, 1); }
@@ -856,6 +891,12 @@ function replayOnce(parsed: ParsedLog, hints: AttachHints, settled: Set<number> 
             if (sd.active?.uid === mon.uid) sd.active = null; else sd.bench = sd.bench.filter(b => b.uid !== mon.uid);
           } else if (fromDiscard) {
             for (const c of left) { const i = sd.discard.lastIndexOf(c); if (i >= 0) sd.discard.splice(i, 1); }
+          } else if (e.sub && lastTop?.card && /pok[eé]mon and all attached cards into your hand/i.test(effectText(lastTop.card, lastTop.attack))
+            && allMons(sd).some(m => named.includes(m.name) && !without([...m.line, ...m.energy, ...m.tools], named).length)) {
+            // Scoop Up Cyclone: a Pokemon and everything on it, all listed.
+            const m = allMons(sd).find(x => named.includes(x.name) && !without([...x.line, ...x.energy, ...x.tools], named).length)!;
+            if (sd.active?.uid === m.uid) sd.active = null; else sd.bench = sd.bench.filter(b => b.uid !== m.uid);
+            (sd.handPublic ??= []).push(...named);
           } else if (e.sub && lastTop?.card && /attached/i.test(effectText(lastTop.card, lastTop.attack))) {
             // Attached cards back to the hand (Wally's Compassion): off the one Pokemon that holds them all if there is one.
             const has = (m: Mon, cs: string[]) => { const pool = [...m.energy, ...m.tools]; return cs.every(c => { const i = pool.indexOf(c); if (i < 0) return false; pool.splice(i, 1); return true; }); };
@@ -939,13 +980,17 @@ function replayOnce(parsed: ParsedLog, hints: AttachHints, settled: Set<number> 
       for (const o of pool) if (o.uid !== m.uid) mates.add(o.uid);
       unsureWith.set(m.uid, mates);
     }
+    const inPlay = new Set(Object.values(s.sides).flatMap(sd => allMons(sd).map(m => m.uid)));
     for (const sd of Object.values(s.sides)) {
       const mons = allMons(sd);
       for (const m of mons) {
         if (!unsure.has(m.uid)) continue;
         // A copy it was confused with stays a twin after one of them evolves: the Energy may still be on the wrong one.
         const unlike = mons.some(o => o.uid !== m.uid && (o.name === m.name || unsureWith.get(m.uid)?.has(o.uid)) && monState(o) !== monState(m));
-        if (!unlike) { unsure.delete(m.uid); unsureBy.delete(m.uid); unsureWith.delete(m.uid); continue; }
+        // A twin that left play (Knocked Out with no list that settles it, shuffled away) may have taken the wrong cards
+        // with it: the doubt stays on this one.
+        const gone = [...(unsureWith.get(m.uid) ?? [])].some(u => !inPlay.has(u));
+        if (!unlike && !gone) { unsure.delete(m.uid); unsureBy.delete(m.uid); unsureWith.delete(m.uid); continue; }
         const label = `${sd.name}: ${m.name}`;
         if (!s.unsure?.includes(label)) (s.unsure ??= []).push(label);
       }
