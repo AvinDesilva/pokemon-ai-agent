@@ -101,6 +101,9 @@ function allMons(side: Side): Mon[] {
   return side.active ? [side.active, ...side.bench] : [...side.bench];
 }
 
+/** Card text that puts cards attached to a Pokemon into the hand (Ninja Spinner, Energy Loop, Wally's Compassion). */
+const TO_HAND_OFF_MON = /(energy|cards?) attached to (this|that|1 of your|each of your|your) pok[eé]mon (in)?to your hand/i;
+
 /** What tells same-named copies apart on the board: two copies alike in all of it are interchangeable. */
 export const monState = (m: Mon) => `${m.damage}|${[...m.energy].sort().join('+')}|${[...m.tools].sort().join('+')}`;
 
@@ -254,7 +257,9 @@ export function replay(parsed: ParsedLog): Snapshot[] {
     const alts = a.others.map(o => ({ o, r: replayOnce(parsed, new Map([...hints, [idx, o]]), settled) }));
     const best = Math.min(...alts.map(x => x.r.conflicts));
     if (best > r.conflicts) settled.add(idx);
-    else if (best < r.conflicts && alts.filter(x => x.r.conflicts === best).length === 1) {
+    else if (best < r.conflicts) {
+      // Any world that explains more beats the replay's pick; when several tie, take the first (it stays a guess: the
+      // board stays uncertain, as the copies differ).
       const win = alts.find(x => x.r.conflicts === best)!;
       hints = new Map([...hints, [idx, win.o]]);
       r = win.r;
@@ -501,7 +506,8 @@ function replayOnce(parsed: ParsedLog, hints: AttachHints, settled: Set<number> 
           const pool = (e.spot === 'active' ? [me.active] : e.spot === 'bench' ? me.bench : allMons(me))
             .filter((m): m is Mon => !!m && m.name === e.from && m.enteredTurn < s.seq).sort((x, y) => x.enteredTurn - y.enteredTurn);
           const hinted = hints.has(e.idx) ? pool.find(m => m.uid === hints.get(e.idx)) : undefined;
-          let mon: Mon | undefined = hinted ?? pool[0];
+          // With no spot named, the Active (if it is one of them) as before; otherwise the copy in play longest.
+          let mon: Mon | undefined = hinted ?? (!e.spot && me.active && pool.includes(me.active) ? me.active : pool[0]);
           if (!mon) mon = findMon(me, e.from, e.spot);
           else if (hinted || settled.has(e.idx)) { /* settled by a later line (see replay) */ }
           else if (pool.length > 1) {
@@ -578,7 +584,7 @@ function replayOnce(parsed: ParsedLog, hints: AttachHints, settled: Set<number> 
         if (unhit.length > 1) guessed(lastTop?.kind === 'attack' && unhit[0] === tgtSide?.active ? unhit.slice(1) : unhit);
         // "Attach it to 1 of your Benched ... Pokémon ... place 2 damage counters on that Pokémon" (Sinister Surge).
         const onThat = e.sub && lastTop?.card && /damage counters? on that pok[eé]mon/i.test(effectText(lastTop.card, lastTop.attack))
-          ? allMons(tgtSide ?? ({} as Side)).find(m => m.uid === lastAttachUid && m.name === e.target) : undefined;
+          && tgtSide ? allMons(tgtSide).find(m => m.uid === lastAttachUid && m.name === e.target) : undefined;
         const mon = onThat ?? spread ?? (fresh && stadiumBenchTrigger(e, cur, prevEv) ? fresh : tgtSide && e.target ? findMon(tgtSide, e.target) : undefined);
         if (mon && e.sub && !e.player) hit.uids.add(mon.uid);
         if (mon && owner !== e.targetOwner) fix(owner!, 'owner', `The log puts ${e.target}'s damage counters on ${e.targetOwner}'s side, but the ${e.target} is ${owner}'s.`);
@@ -624,14 +630,14 @@ function replayOnce(parsed: ParsedLog, hints: AttachHints, settled: Set<number> 
         // (since the run of uncertainty began) are sure after all.
         if (sd && mon && listed.length && holds(mon)) {
           picks = [];
-          const label = `${sd.name}: ${mon.name}`;
+          const labels = new Set(mon.line.map(n => `${sd.name}: ${n}`));
           const copiesNow = allMons(sd).filter(m => m.name === mon.name);
           // Only when attachments, or which copy moved up to be Knocked Out, were all that was in doubt: the list says
           // nothing of damage.
           const onlyAttach = copiesNow.every(m => [...(unsureBy.get(m.uid) ?? [])].every(k => k === 'attach' || ((k === 'nowActive' || k === 'switch') && sd.active?.uid === mon.uid)));
           if (onlyAttach) for (const m of copiesNow) { unsure.delete(m.uid); unsureBy.delete(m.uid); unsureWith.delete(m.uid); }
-          for (let k = snaps.length - 1; onlyAttach && k >= 0 && snaps[k].unsure?.includes(label); k--) {
-            const rest = snaps[k].unsure!.filter(x => x !== label);
+          for (let k = snaps.length - 1; onlyAttach && k >= 0 && snaps[k].unsure?.some(x => labels.has(x)); k--) {
+            const rest = snaps[k].unsure!.filter(x => !labels.has(x));
             snaps[k].unsure = rest.length ? rest : undefined;
           }
         }
@@ -897,7 +903,7 @@ function replayOnce(parsed: ParsedLog, hints: AttachHints, settled: Set<number> 
             const m = allMons(sd).find(x => named.includes(x.name) && !without([...x.line, ...x.energy, ...x.tools], named).length)!;
             if (sd.active?.uid === m.uid) sd.active = null; else sd.bench = sd.bench.filter(b => b.uid !== m.uid);
             (sd.handPublic ??= []).push(...named);
-          } else if (e.sub && lastTop?.card && /attached/i.test(effectText(lastTop.card, lastTop.attack))) {
+          } else if (e.sub && lastTop?.card && TO_HAND_OFF_MON.test(effectText(lastTop.card, lastTop.attack))) {
             // Attached cards back to the hand (Wally's Compassion): off the one Pokemon that holds them all if there is one.
             const has = (m: Mon, cs: string[]) => { const pool = [...m.energy, ...m.tools]; return cs.every(c => { const i = pool.indexOf(c); if (i < 0) return false; pool.splice(i, 1); return true; }); };
             const whole = allMons(sd).find(m => has(m, left));
@@ -926,7 +932,7 @@ function replayOnce(parsed: ParsedLog, hints: AttachHints, settled: Set<number> 
         }
         // An Energy or Tool taken off a Pokemon into the hand by an effect whose text says so ("put a Water Energy attached
         // to this Pokemon into your hand": Ninja Spinner). This Pokemon's own cards first, then any of that side's.
-        if (sd && e.card && toHand && e.sub && lastTop?.card && /attached to/i.test(effectText(lastTop.card, lastTop.attack))) {
+        if (sd && e.card && toHand && e.sub && lastTop?.card && TO_HAND_OFF_MON.test(effectText(lastTop.card, lastTop.attack))) {
           const own = lastTop.player === sd.name ? allMons(sd).find(m => m.name === lastTop!.card && (m.energy.includes(e.card!) || m.tools.includes(e.card!))) : undefined;
           const src = own ?? allMons(sd).find(m => m.energy.includes(e.card!) || m.tools.includes(e.card!));
           if (src) {

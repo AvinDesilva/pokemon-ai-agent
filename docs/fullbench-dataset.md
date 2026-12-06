@@ -145,7 +145,7 @@ aren't applied (52 of 365).
 | engine v18 after that | |
 |---|---:|
 | wrong by name and damage | 139 |
-| wrong by full state | 536 |
-| uncertain (left out of training) | 755 |
-| sure and wrong by full state | 65 |
-| sure Pokémon with an unlike copy, matching fullbench | 986 of 1,010 (97.6%) |
+| wrong by full state | 532 |
+| uncertain (left out of training) | 734 |
+| sure and wrong by full state | 69 |
+| sure Pokémon with an unlike copy, matching fullbench | 1,010 of 1,040 (97.1%) |
