@@ -1,0 +1,233 @@
+Setup
+HaVoC_88 chose heads for the opening coin flip.
+HaVoC_88 won the coin toss.
+HaVoC_88 decided to go first.
+HaVoC_88 drew 7 cards for the opening hand.
+- 7 drawn cards.
+MonkadTCG drew 7 cards for the opening hand.
+- 7 drawn cards.
+   • (me1_131) Ultra Ball, (mee_1) Basic Grass Energy, (me1_131) Ultra Ball, (me1_131) Ultra Ball, (me2-5_181) Air Balloon, (me1_131) Ultra Ball, (me1_117) Forest of Vitality
+HaVoC_88 took a mulligan.
+- Cards revealed from Mulligan 1
+   • (mee_6) Basic Fighting Energy, (me1_73) Hariyama, (mee_6) Basic Fighting Energy, (me1_116) Fighting Gong, (me3_76) Judge, (mee_6) Basic Fighting Energy, (me1_124) Premium Power Pro
+MonkadTCG took a mulligan.
+- Cards revealed from Mulligan 1
+   • (me1_131) Ultra Ball, (mee_1) Basic Grass Energy, (me1_131) Ultra Ball, (me1_131) Ultra Ball, (me2-5_181) Air Balloon, (me1_131) Ultra Ball, (me1_117) Forest of Vitality
+HaVoC_88 played (me1_75) Solrock to the Active Spot.
+MonkadTCG played (me2-5_8) Chikorita to the Active Spot.
+
+HaVoC_88's Turn
+HaVoC_88 drew a card.
+HaVoC_88 played (me1_131) Ultra Ball.
+- HaVoC_88 discarded 2 cards.
+   • (zsv10-5_79) Air Balloon, (me1_73) Hariyama
+- HaVoC_88 drew (me1_76) Riolu.
+- HaVoC_88 shuffled their deck.
+HaVoC_88 played (me1_76) Riolu to the Bench.
+HaVoC_88 attached (sv5_154) Maximum Belt to (me1_76) Riolu on the Bench.
+HaVoC_88 attached (mee_6) Basic Fighting Energy to (me1_76) Riolu on the Bench.
+HaVoC_88 played (me3_62) Meowth ex to the Bench.
+HaVoC_88's (me3_62) Meowth ex used Last-Ditch Catch.
+- HaVoC_88 drew (sv5_160) Salvatore.
+- HaVoC_88 shuffled their deck.
+HaVoC_88 ended their turn.
+
+MonkadTCG's Turn
+MonkadTCG drew (sv6_143) Bug Catching Set.
+MonkadTCG played (me2_87) Dawn.
+- MonkadTCG drew 3 cards.
+   • (sv6_25) Teal Mask Ogerpon ex, (me1_9) Bayleef, (me2-5_10) Mega Meganium ex
+- MonkadTCG shuffled their deck.
+MonkadTCG played (sv6_25) Teal Mask Ogerpon ex to the Bench.
+MonkadTCG played (me1_117) Forest of Vitality to the Stadium spot.
+MonkadTCG played (sv6_143) Bug Catching Set.
+- MonkadTCG drew 2 cards.
+   • (me2-5_8) Chikorita, (mee_1) Basic Grass Energy
+- MonkadTCG shuffled their deck.
+MonkadTCG played (me2-5_8) Chikorita to the Bench.
+MonkadTCG played (me2-5_288) Fezandipiti ex to the Bench.
+MonkadTCG's (sv6_25) Teal Mask Ogerpon ex used Teal Dance.
+- MonkadTCG attached (mee_1) Basic Grass Energy to (sv6_25) Teal Mask Ogerpon ex on the Bench.
+- MonkadTCG drew (me1_10) Meganium.
+MonkadTCG attached (mee_9) Basic Grass Energy to (me2-5_8) Chikorita in the Active Spot.
+MonkadTCG's (me2-5_8) Chikorita used Growl.
+
+HaVoC_88's Turn
+HaVoC_88 drew a card.
+HaVoC_88 played (me1_74) Lunatone to the Bench.
+HaVoC_88 played (me1_119) Lillie's Determination.
+- HaVoC_88 shuffled a card into their deck.
+- HaVoC_88 drew 8 cards.
+HaVoC_88 played (me1_116) Fighting Gong.
+- HaVoC_88 drew (mee_6) Basic Fighting Energy.
+- HaVoC_88 shuffled their deck.
+HaVoC_88's (me1_74) Lunatone used Lunar Cycle.
+- HaVoC_88 discarded (mee_6) Basic Fighting Energy.
+- HaVoC_88 drew 3 cards.
+HaVoC_88 played (me1_116) Fighting Gong.
+- HaVoC_88 drew (mee_6) Basic Fighting Energy.
+- HaVoC_88 shuffled their deck.
+HaVoC_88 played (me3_81) Poké Pad.
+- HaVoC_88 drew (me1_76) Riolu.
+- HaVoC_88 shuffled their deck.
+HaVoC_88 attached (mee_6) Basic Fighting Energy to (me1_75) Solrock in the Active Spot.
+HaVoC_88 played (me1_124) Premium Power Pro.
+HaVoC_88's (me1_75) Solrock used Cosmic Beam on MonkadTCG’s (me2-5_8) Chikorita for 80 damage.
+- Damage breakdown:
+   • Base damage: 70 damage
+   • (Attack) Growl: -20 damage
+   • (Item) (me1_124) Premium Power Pro: 30 damage
+   • Total damage: 80 damage
+
+MonkadTCG's (me2-5_8) Chikorita was Knocked Out!
+(mee_9) Basic Grass Energy was discarded from MonkadTCG's (me2-5_8) Chikorita.
+HaVoC_88 took a Prize card.
+A card was added to HaVoC_88's hand.
+MonkadTCG's (sv6_25) Teal Mask Ogerpon ex is now in the Active Spot.
+
+MonkadTCG's Turn
+MonkadTCG drew (me2_8) Genesect.
+MonkadTCG evolved (me2-5_8) Chikorita to (me1_9) Bayleef on the Bench.
+MonkadTCG evolved (me1_9) Bayleef to (me2-5_10) Mega Meganium ex on the Bench.
+MonkadTCG's (me2-5_288) Fezandipiti ex used Flip the Script.
+- MonkadTCG drew 3 cards.
+   • (sv6_143) Bug Catching Set, (mee_1) Basic Grass Energy, (me1_114) Boss's Orders
+MonkadTCG played (sv6_143) Bug Catching Set.
+- MonkadTCG drew 2 cards.
+   • (mee_1) Basic Grass Energy, (me1_10) Meganium
+- MonkadTCG shuffled their deck.
+MonkadTCG's (sv6_25) Teal Mask Ogerpon ex used Teal Dance.
+- MonkadTCG attached (mee_1) Basic Grass Energy to (sv6_25) Teal Mask Ogerpon ex in the Active Spot.
+- MonkadTCG drew (mee_1) Basic Grass Energy.
+MonkadTCG attached (mee_1) Basic Grass Energy to (sv6_25) Teal Mask Ogerpon ex in the Active Spot.
+MonkadTCG played (me1_131) Ultra Ball.
+- MonkadTCG discarded 2 cards.
+   • (me2_8) Genesect, (me1_10) Meganium
+- MonkadTCG drew (me3_62) Meowth ex.
+- MonkadTCG shuffled their deck.
+MonkadTCG played (me3_62) Meowth ex to the Bench.
+MonkadTCG's (me3_62) Meowth ex used Last-Ditch Catch.
+- MonkadTCG drew (me2_87) Dawn.
+- MonkadTCG shuffled their deck.
+MonkadTCG played (me2_87) Dawn.
+- MonkadTCG drew 3 cards.
+   • (me1_1) Bulbasaur, (me1_2) Ivysaur, (me1_177) Mega Venusaur ex
+- MonkadTCG shuffled their deck.
+MonkadTCG played (me1_1) Bulbasaur to the Bench.
+MonkadTCG evolved (me1_1) Bulbasaur to (me1_2) Ivysaur on the Bench.
+MonkadTCG evolved (me1_2) Ivysaur to (me1_177) Mega Venusaur ex on the Bench.
+MonkadTCG's (sv6_25) Teal Mask Ogerpon ex used Myriad Leaf Shower on HaVoC_88’s (me1_75) Solrock for 300 damage. HaVoC_88's (me1_75) Solrock took 150 more damage because of Grass Weakness.
+- Damage breakdown:
+   • Base damage: 30 damage
+   • 4 attached Energy: 120 damage
+   • Weakness to Grass: 150 damage
+   • Total damage: 300 damage
+
+HaVoC_88's (me1_75) Solrock was Knocked Out!
+(mee_6) Basic Fighting Energy was discarded from HaVoC_88's (me1_75) Solrock.
+MonkadTCG took a Prize card.
+(sv6_25) Teal Mask Ogerpon ex was added to MonkadTCG's hand.
+HaVoC_88's (me1_76) Riolu is now in the Active Spot.
+
+HaVoC_88's Turn
+HaVoC_88 drew a card.
+HaVoC_88 attached (mee_6) Basic Fighting Energy to (me1_76) Riolu in the Active Spot.
+HaVoC_88 played (me1_76) Riolu to the Bench.
+HaVoC_88 played (me1_116) Fighting Gong.
+- HaVoC_88 drew (mee_6) Basic Fighting Energy.
+- HaVoC_88 shuffled their deck.
+HaVoC_88 played (sv5_160) Salvatore.
+- HaVoC_88 evolved (me1_76) Riolu to (me1_77) Mega Lucario ex in the Active Spot.
+- HaVoC_88 shuffled their deck.
+HaVoC_88's (me1_77) Mega Lucario ex used Mega Brave on MonkadTCG’s (sv6_25) Teal Mask Ogerpon ex for 320 damage.
+- Damage breakdown:
+   • Base damage: 270 damage
+   • (Pokémon Tool) (sv5_154) Maximum Belt: 50 damage
+   • Total damage: 320 damage
+
+MonkadTCG's (sv6_25) Teal Mask Ogerpon ex was Knocked Out!
+- 3 cards were discarded from MonkadTCG's (sv6_25) Teal Mask Ogerpon ex.
+   • (mee_1) Basic Grass Energy, (mee_1) Basic Grass Energy, (mee_1) Basic Grass Energy
+HaVoC_88 took 2 Prize cards.
+A card was added to HaVoC_88's hand.
+A card was added to HaVoC_88's hand.
+MonkadTCG's (me2-5_10) Mega Meganium ex is now in the Active Spot.
+
+MonkadTCG's Turn
+MonkadTCG drew (mee_1) Basic Grass Energy.
+MonkadTCG played (sv6_25) Teal Mask Ogerpon ex to the Bench.
+MonkadTCG's (sv6_25) Teal Mask Ogerpon ex used Teal Dance.
+- MonkadTCG attached (mee_1) Basic Grass Energy to (sv6_25) Teal Mask Ogerpon ex on the Bench.
+- MonkadTCG drew (sv8-5_116) Max Rod.
+MonkadTCG's (me2-5_288) Fezandipiti ex used Flip the Script.
+- MonkadTCG drew 3 cards.
+   • (me1_117) Forest of Vitality, (mee_1) Basic Grass Energy, (me3_81) Poké Pad
+MonkadTCG played (sv8-5_116) Max Rod.
+- MonkadTCG moved MonkadTCG's 5 cards to their hand.
+   • (sv6_25) Teal Mask Ogerpon ex, (mee_1) Basic Grass Energy, (mee_1) Basic Grass Energy, (mee_1) Basic Grass Energy, (mee_9) Basic Grass Energy
+MonkadTCG played (sv6_25) Teal Mask Ogerpon ex to the Bench.
+MonkadTCG's (sv6_25) Teal Mask Ogerpon ex used Teal Dance.
+- MonkadTCG attached (mee_1) Basic Grass Energy to (sv6_25) Teal Mask Ogerpon ex on the Bench.
+- MonkadTCG drew (me1_114) Boss's Orders.
+MonkadTCG attached (mee_1) Basic Grass Energy to (me2-5_10) Mega Meganium ex in the Active Spot.
+MonkadTCG's (me1_177) Mega Venusaur ex used Solar Transfer.
+- MonkadTCG attached (mee_1) Basic Grass Energy to (me2-5_10) Mega Meganium ex in the Active Spot.
+- MonkadTCG attached (mee_1) Basic Grass Energy to (me2-5_10) Mega Meganium ex in the Active Spot.
+MonkadTCG played (me3_81) Poké Pad.
+- MonkadTCG drew (me1_9) Bayleef.
+- MonkadTCG shuffled their deck.
+MonkadTCG played (me1_114) Boss's Orders.
+- HaVoC_88's (me3_62) Meowth ex was switched with HaVoC_88's (me1_77) Mega Lucario ex to become the Active Pokémon.
+HaVoC_88's (me3_62) Meowth ex is now in the Active Spot.
+MonkadTCG's (me2-5_10) Mega Meganium ex used Giant Bouquet on HaVoC_88’s (me3_62) Meowth ex for 220 damage.
+- Damage breakdown:
+   • Base damage: 70 damage
+   • 3 attached Energy: 150 damage
+   • Total damage: 220 damage
+
+HaVoC_88's (me3_62) Meowth ex was Knocked Out!
+MonkadTCG took 2 Prize cards.
+(sv6_25) Teal Mask Ogerpon ex was added to MonkadTCG's hand.
+(sv6_24) Teal Mask Ogerpon was added to MonkadTCG's hand.
+HaVoC_88's (me1_77) Mega Lucario ex is now in the Active Spot.
+
+HaVoC_88's Turn
+HaVoC_88 drew a card.
+HaVoC_88 played (sv6_141) Bloodmoon Ursaluna ex to the Bench.
+HaVoC_88 attached (mee_6) Basic Fighting Energy to (me1_76) Riolu on the Bench.
+HaVoC_88 played (me3_85) Tarragon.
+- HaVoC_88 moved HaVoC_88's 4 cards to their hand.
+   • (mee_6) Basic Fighting Energy, (mee_6) Basic Fighting Energy, (me1_75) Solrock, (me1_73) Hariyama
+HaVoC_88's (me1_77) Mega Lucario ex used Mega Brave on MonkadTCG’s (me2-5_10) Mega Meganium ex for 320 damage.
+- Damage breakdown:
+   • Base damage: 270 damage
+   • (Pokémon Tool) (sv5_154) Maximum Belt: 50 damage
+   • Total damage: 320 damage
+
+
+MonkadTCG's Turn
+MonkadTCG drew (me1_2) Ivysaur.
+MonkadTCG's (sv6_25) Teal Mask Ogerpon ex used Teal Dance.
+- MonkadTCG attached (mee_1) Basic Grass Energy to (sv6_25) Teal Mask Ogerpon ex on the Bench.
+- MonkadTCG drew (sv6_143) Bug Catching Set.
+MonkadTCG's (sv6_25) Teal Mask Ogerpon ex used Teal Dance.
+- MonkadTCG attached (mee_1) Basic Grass Energy to (sv6_25) Teal Mask Ogerpon ex on the Bench.
+- MonkadTCG drew (mee_1) Basic Grass Energy.
+MonkadTCG attached (mee_1) Basic Grass Energy to (me2-5_10) Mega Meganium ex in the Active Spot.
+MonkadTCG's (me1_177) Mega Venusaur ex used Solar Transfer.
+- MonkadTCG attached (mee_1) Basic Grass Energy to (me2-5_10) Mega Meganium ex in the Active Spot.
+- MonkadTCG attached (mee_1) Basic Grass Energy to (me2-5_10) Mega Meganium ex in the Active Spot.
+MonkadTCG's (me2-5_10) Mega Meganium ex used Giant Bouquet on HaVoC_88’s (me1_77) Mega Lucario ex for 370 damage.
+- Damage breakdown:
+   • Base damage: 70 damage
+   • 6 attached Energy: 300 damage
+   • Total damage: 370 damage
+
+HaVoC_88's (me1_77) Mega Lucario ex was Knocked Out!
+- 4 cards were discarded from HaVoC_88's (me1_77) Mega Lucario ex.
+   • (mee_6) Basic Fighting Energy, (mee_6) Basic Fighting Energy, (me1_76) Riolu, (sv5_154) Maximum Belt
+MonkadTCG took 3 Prize cards.
+(me1_117) Forest of Vitality was added to MonkadTCG's hand.
+(mee_1) Basic Grass Energy was added to MonkadTCG's hand.
+(me1_119) Lillie's Determination was added to MonkadTCG's hand.
+All Prize cards taken. MonkadTCG wins.
