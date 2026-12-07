@@ -1,6 +1,6 @@
 import { it, expect, vi } from 'vitest';
-import { readFileSync } from 'node:fs';
-import { analyze, type Analysis } from '../analyze';
+import { type Analysis } from '../analyze';
+import { realLog, reviewOk } from './reviewed';
 import { winCurve, winChance, luck, keyTurns, turnSwings, halfTurns, keyTurnList } from '../summary';
 import { SAMPLE_LOG, SAMPLE_DECKLIST } from '../../sample/sampleLog';
 
@@ -9,12 +9,8 @@ import { SAMPLE_LOG, SAMPLE_DECKLIST } from '../../sample/sampleLog';
 // says so itself.
 vi.setConfig({ testTimeout: 30_000 });
 
-const run = (log: string, deck = ''): Analysis => {
-  const a = analyze(log, deck);
-  if ('error' in a) throw new Error(a.error);
-  return a;
-};
-const real1 = () => readFileSync(new URL('../../sample/realLog1.txt', import.meta.url), 'utf8');
+const run = (log: string, deck = ''): Analysis => reviewOk(log, deck);
+const real1 = () => realLog(1);
 
 it('charts one point after setup, one per half-turn, and ends at the result', () => {
   const a = run(SAMPLE_LOG);
@@ -118,7 +114,7 @@ it('lists key turns in game order with a phrase each, and the engine keeps its t
 
 it("doesn't list the user's own line again as one of the engine's", () => {
   // realLog2 turn 1: the engine scored a line leaving the same board as the user's, for the same score.
-  const a = run(readFileSync(new URL('../../sample/realLog2.txt', import.meta.url), 'utf8'));
+  const a = run(realLog(2));
   const t1 = a.reviews.find(r => r.turn === 1)!;
   expect(t1.alternatives.length).toBeGreaterThan(0);
   // The user benched Pecharunt ex and put the Darkness Energy on Munkidori. (Another board can tie it on score: Darkness on

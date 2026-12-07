@@ -4,7 +4,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import type { Analysis } from '../engine/analyze';
 import { ENGINE_VERSION, uncertainNote, type Label, type TurnReview, type Highlight } from '../engine/policy';
-import type { Luck, WinPoint, HalfTurn, KeyTurnItem } from '../engine/summary';
+import { playedSteps, type Luck, type WinPoint, type HalfTurn, type KeyTurnItem } from '../engine/summary';
 import type { LabelRecord } from '../library';
 import { HandView, LabelCard, CompareCard, type LabelInput, type LabelOpts } from './Panels';
 import { Mat } from './Mat';
@@ -13,6 +13,12 @@ import { scrollToElement } from '../viewport';
 import { RotomSays, type Mood } from './Rotom';
 import { PixelIcon } from './PixelIcon';
 import { useSolver } from '../solver/useSolver';
+import { playLine } from './lineSteps';
+
+/** How long each step of a suggested line stays on the board while it plays, and the pause before the first. */
+const STEP_MS = 1800;
+const LEAD_MS = 700;
+const reducedMotion = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 const pct = (p: number) => `${Math.round(100 * p)}%`;
 
@@ -352,16 +358,11 @@ export function TurnPage({ a, t, review, labelMode, mine, onSaveLabel, onNextUnl
   useKeepPlace(pageRef);
   useFitBoard(board);
   const go = (i: number) => { setIdx(Math.max(t.start, Math.min(t.end, i))); setView(null); };
-  useEffect(() => {
-    const h = (e: KeyboardEvent) => {
-      const tag = (e.target as Element)?.tagName?.toLowerCase();
-      if (['textarea', 'input', 'select', 'svg'].includes(tag)) return;
-      if (e.key === 'ArrowRight') go(idx + 1);
-      if (e.key === 'ArrowLeft') go(idx - 1);
-    };
-    window.addEventListener('keydown', h);
-    return () => window.removeEventListener('keydown', h);
-  });
+  // A suggested line being played on the board: the step shown (-1: the board before its first step), and whether it
+  // moves on by itself. Opening a line plays it from the start, unless the reader asked for less motion.
+  const [step, setStep] = useState(-1);
+  const [playing, setPlaying] = useState(false);
+  const openLine = (key: string | null) => { setView(key); setStep(-1); setPlaying(!!key && !reducedMotion()); };
 
   // The learned solver's chance to win for each line (docs/solver-aws.md). Shown beside the engine's rating, never
   // instead of it; absent unless the site was built with VITE_SOLVER_URL.
@@ -369,15 +370,51 @@ export function TurnPage({ a, t, review, labelMode, mine, onSaveLabel, onNextUnl
   const rows: Row[] = useMemo(() => {
     if (!review) return [];
     const alts: Row[] = review.alternatives.map((x, i) => ({ key: `e${i}`, ...lineName(x.plan), accuracy: x.accuracy, label: x.label, plan: x.plan, hl: x.highlight, solver: solver?.pWin[`e${i}`] }));
-    const yours: Row = { key: 'you', name: t.move, rest: '', accuracy: review.accuracy, label: review.label, yours: true, solver: solver?.pWin.you };
+    // Your line is named like the page (by the turn's main play) and, like the engine's lines, says what else it did.
+    const played = playedSteps(a, t);
+    const once = (s: string) => s.replace(/ ×\d+$/, '');
+    const key = played.find(p => { const s = once(p.text); return s === `Play ${t.move}` || s.endsWith(`: ${t.move}`) || s.includes(` uses ${t.move}`); });
+    const rest = played.filter(p => p !== key).map(p => p.text).join(' · ');
+    const yours: Row = { key: 'you', name: t.move, rest, accuracy: review.accuracy, label: review.label, yours: true, solver: solver?.pWin.you };
     return [yours, ...alts].sort((p, q) => (q.accuracy ?? -1) - (p.accuracy ?? -1) || (p.yours ? -1 : q.yours ? 1 : 0));
-  }, [review, t.move, solver]);
+  }, [a, t, review, solver]);
 
   const viewing = rows.find(r => r.key === view);
   // An engine line shows on the board at the start of the turn, after the draw, with its targets marked.
   const engineAt = Math.min(t.start + 2, a.snaps.length - 1);
   const snapIdx = viewing?.hl ? engineAt : idx + 1;
-  const snap = a.snaps[snapIdx];
+  // The line played out step by step from that board: the board after each step and the step's marker on the mat.
+  const linePlan = viewing?.plan;
+  const lineHl = viewing?.hl;
+  const played = useMemo(() => linePlan && lineHl ? playLine(a.snaps[engineAt], linePlan, a.user, a.opponent, lineHl, a.k) : null,
+    [linePlan, lineHl, a, engineAt]);
+  const last = (played?.length ?? 0) - 1;
+  // It stops by itself on the last step.
+  const running = !!played && playing && step < last;
+  const toStep = (i: number) => { setStep(Math.max(-1, Math.min(last, i))); setPlaying(false); };
+  useEffect(() => {
+    if (!running) return;
+    const id = setTimeout(() => setStep(s => s + 1), step < 0 ? LEAD_MS : STEP_MS);
+    return () => clearTimeout(id);
+  }, [running, step]);
+  const shown = played && step >= 0 ? played[step] : null;
+  // The arrow keys step through the turn, or through the line while one plays on the board.
+  useEffect(() => {
+    const h = (e: KeyboardEvent) => {
+      const tag = (e.target as Element)?.tagName?.toLowerCase();
+      if (['textarea', 'input', 'select', 'svg'].includes(tag)) return;
+      if (played) {
+        if (e.key === 'ArrowRight') toStep(step + 1);
+        if (e.key === 'ArrowLeft') toStep(step - 1);
+        return;
+      }
+      if (e.key === 'ArrowRight') go(idx + 1);
+      if (e.key === 'ArrowLeft') go(idx - 1);
+    };
+    window.addEventListener('keydown', h);
+    return () => window.removeEventListener('keydown', h);
+  });
+  const snap = shown?.board ?? a.snaps[snapIdx];
   const ev = a.parsed.events[idx];
   const blind = labelMode && t.mine && !!review && (!mine || editing);
   const they = a.opponent;
@@ -449,10 +486,10 @@ export function TurnPage({ a, t, review, labelMode, mine, onSaveLabel, onNextUnl
               <thead><tr><th scope="col">Line</th><th scope="col">Strategy</th><th scope="col"><span className="sr-only">View</span></th></tr></thead>
               <tbody>
                 {rows.map(r => (
-                  <LineRow key={r.key} r={r} open={view === r.key} onView={() => {
+                  <LineRow key={r.key} r={r} open={view === r.key} step={view === r.key && played ? step : undefined} onStep={toStep} onView={() => {
                     // Closing a line stays put; opening one (or your own, which shows your end of turn) goes to the board.
                     const closing = !r.yours && view === r.key;
-                    if (r.yours) go(t.end); else setView(closing ? null : r.key);
+                    if (r.yours) go(t.end); else openLine(closing ? null : r.key);
                     if (!closing) setToBoard(n => n + 1);
                   }} />
                 ))}
@@ -464,10 +501,30 @@ export function TurnPage({ a, t, review, labelMode, mine, onSaveLabel, onNextUnl
       </div>
 
       <div className="turn-board" ref={board} role="region" aria-label="Board">
-        <Mat snap={snap} user={a.user} opponent={a.opponent} k={a.k} activeNames={viewing?.hl || !ev ? [] : [ev.card, ev.target].filter(Boolean) as string[]} engine={viewing?.hl ?? null} />
+        {/* While a line plays, each step's marker stands in for the line's marks; before its first step and with no
+            steps to play, the board shows the line's marks as before. */}
+        <Mat snap={snap} user={a.user} opponent={a.opponent} k={a.k} activeNames={viewing?.hl || !ev ? [] : [ev.card, ev.target].filter(Boolean) as string[]}
+          engine={shown ? null : viewing?.hl ?? null} fx={shown?.fx ?? null} fxKey={`${view}-${step}`}
+          before={shown ? (step > 0 ? played![step - 1].board : a.snaps[engineAt]) : undefined} />
         {t.mine
-          ? snap.sides[a.user] && <HandView side={snap.sides[a.user]} inferred={a.hidden[snapIdx] ?? []} a={a} />
+          ? snap.sides[a.user] && <HandView side={snap.sides[a.user]} inferred={shown ? [] : a.hidden[snapIdx] ?? []} a={a} />
           : <p className="tray muted small">{they}'s hand: {(snap.sides[they]?.handKnown.length ?? 0) + (snap.sides[they]?.handUnknown ?? 0)} cards, hidden</p>}
+        {played ? (
+          <div className="controls line-controls">
+            <button className="icon-btn" onClick={() => toStep(-1)} aria-label="Before the line's first step"><PixelIcon name="first" /></button>
+            <button className="icon-btn" onClick={() => toStep(step - 1)} disabled={step < 0} aria-label="Previous step"><PixelIcon name="prev" /></button>
+            <div className="event-text" aria-live="polite">
+              {shown
+                ? <span><span className="step-count">Step {step + 1} of {played.length}</span> {shown.text}</span>
+                : <span className="engine-note">The engine's line from the start of the turn</span>}
+            </div>
+            <button className="icon-btn" onClick={() => { if (step >= last) { setStep(-1); setPlaying(true); } else setPlaying(!running); }}
+              aria-label={running ? 'Pause' : step >= last ? 'Play the line again' : 'Play the line'}>
+              <PixelIcon name={running ? 'pause' : step >= last ? 'replay' : 'play'} />
+            </button>
+            <button className="icon-btn" onClick={() => toStep(step + 1)} disabled={step >= last} aria-label="Next step"><PixelIcon name="next" /></button>
+          </div>
+        ) : (
         <div className="controls">
           <button className="icon-btn" onClick={() => go(t.start)} aria-label="Start of turn"><PixelIcon name="first" /></button>
           <button className="icon-btn" onClick={() => go(idx - 1)} aria-label="Previous"><PixelIcon name="prev" /></button>
@@ -475,18 +532,24 @@ export function TurnPage({ a, t, review, labelMode, mine, onSaveLabel, onNextUnl
           <button className="icon-btn" onClick={() => go(idx + 1)} aria-label="Next"><PixelIcon name="next" /></button>
           <button className="icon-btn" onClick={() => go(t.end)} aria-label="End of turn"><PixelIcon name="last" /></button>
         </div>
+        )}
       </div>
     </section>
   );
 }
 
-function LineRow({ r, open, onView }: { r: Row; open: boolean; onView: () => void }) {
+function LineRow({ r, open, onView, step, onStep }: {
+  r: Row; open: boolean; onView: () => void;
+  /** While the line plays on the board: the step shown (-1 before the first), and a way to jump to a step. */
+  step?: number; onStep?: (i: number) => void;
+}) {
   return (
     <>
       <tr className={`${r.yours ? 'yours' : ''} ${open ? 'open' : ''}`}>
         <td>
           <b className="line-name">{r.name}</b>
-          {r.yours ? <span className="muted small"> · your line</span> : r.rest && <span className="line-rest">{r.rest}</span>}
+          {r.yours && <span className="muted small"> · your line</span>}
+          {r.rest && <span className="line-rest">{r.rest}</span>}
         </td>
         <td>
           <span className="score">
@@ -501,7 +564,11 @@ function LineRow({ r, open, onView }: { r: Row; open: boolean; onView: () => voi
         </td>
       </tr>
       {open && r.plan && (
-        <tr className="plan-row"><td colSpan={3}><ol className="plan">{r.plan.map((p, i) => <li key={i}>{p.text}</li>)}</ol></td></tr>
+        <tr className="plan-row"><td colSpan={3}><ol className={step !== undefined ? 'plan playable' : 'plan'}>{r.plan.map((p, i) => step === undefined
+          ? <li key={i}>{p.text}</li>
+          : <li key={i} className={i === step ? 'current' : i < step ? 'done' : ''} aria-current={i === step ? 'step' : undefined}>
+              <button type="button" className="step-btn" onClick={() => onStep?.(i)}>{p.text}</button>
+            </li>)}</ol></td></tr>
       )}
     </>
   );

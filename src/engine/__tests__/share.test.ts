@@ -1,23 +1,14 @@
-import { it, expect, vi } from 'vitest';
-import { readFileSync } from 'node:fs';
-import { analyze, type Analysis } from '../analyze';
+import { it, expect } from 'vitest';
+import { realLog, reviewOk } from './reviewed';
 import { hashLog, type LabelRecord } from '../../library';
 import { POOL_LIMITS, POOL_ME, POOL_OPP, logKey, poolModel, prepareShare, shareKey } from '../../share';
 
-// These tests review real games: up to ~9 s each on a fast machine and ~21 s on the Amplify
-// build box (measured 2026-11-30), past Vitest's 5 s default. A test that needs longer still
-// says so itself.
-vi.setConfig({ testTimeout: 30_000 });
-
 // A real game whose players are already PlayerMe / PlayerOpp, given real-looking names. Sharing it must give back the
-// original text exactly: nothing but the two names changes.
-const original = readFileSync(new URL('../../sample/realLog1.txt', import.meta.url), 'utf8');
+// original text exactly: nothing but the two names changes. realLog2 is short (about 0.2 s to review), which is all
+// these tests need: they check what sharing does with a review, not the review itself.
+const original = realLog(2);
 const named = original.replace(/PlayerMe/g, 'Ash K').replace(/PlayerOpp/g, 'Mew');
-const analysed = (log: string, swap = false) => {
-  const a = analyze(log, '', swap);
-  if ('error' in a) throw new Error(a.error);
-  return a as Analysis;
-};
+const analysed = (log: string, swap = false) => reviewOk(log, '', swap);
 const a = analysed(named);
 const id = hashLog(named);
 const label = (seq: number, labeler: string, extra: Partial<LabelRecord> = {}): LabelRecord => ({

@@ -1,6 +1,5 @@
 import { it, expect, afterEach, vi } from 'vitest';
-import { readFileSync } from 'node:fs';
-import { analyze } from '../analyze';
+import { realLog, review } from './reviewed';
 import { buildDataset, CURRENT, features, fit, labelAt, namedLine, predict, propose, scoreOf, TERM_KEYS, TUNE, type Dataset, type TuneRow } from '../tuning';
 import { W } from '../policy';
 import { ORDINAL } from '../agreement';
@@ -79,14 +78,14 @@ it('marks a fit ready only when it beats today\'s weights on your unseen games',
 });
 
 // Real games for the dataset builder: today's engine on the three anonymised real logs.
-const games: GameRecord[] = [1, 2, 3].map(n => {
-  const log = readFileSync(new URL(`../../sample/realLog${n}.txt`, import.meta.url), 'utf8');
-  const a = analyze(log, '');
+const games: GameRecord[] = ([1, 2, 3] as const).map(n => {
+  const log = realLog(n);
+  const a = review(log);
   if ('error' in a) throw new Error(a.error);
   return normalizeGame({ id: hashLog(log), log, deck: '', swap: false, source: 'manual', addedAt: '2026-11-28T00:00:00Z', user: a.user, opponent: a.opponent, userDeck: a.userDeck, oppDeck: a.oppDeck, turns: a.reviews.length });
 });
 const turns = games.flatMap(g => {
-  const a = analyze(g.log, '');
+  const a = review(g.log);
   return 'error' in a ? [] : a.reviews.map(r => ({ g, r }));
 });
 const labelAll = (labeler: string, pick: (engine: string, i: number) => HumanLabel): LabelRecord[] =>
