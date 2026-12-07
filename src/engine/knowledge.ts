@@ -3,7 +3,7 @@
 import type { ParsedLog } from './parser';
 import type { Snapshot, Mon } from './game';
 import { pokemon, canPay, energyType, type CardIds, type PokemonCard, type Attack, type TypeLetter } from './cards';
-import { energyUnits, exactCounterKO, hpBonus, retreatTools, attachedBoosts, boostDamage, snipeAttack, effectAttack, copiesAttack, copiesTopDeckAttack, knocksOutBoth, type DamageBoost, type Snipe } from './effects';
+import { energyUnits, exactCounterKO, hpBonus, retreatTools, attachedBoosts, boostDamage, snipeAttack, effectAttack, copiesAttack, copiesTopDeckAttack, knocksOutBoth, attackDefence, type DamageBoost, type Snipe, type Stadium } from './effects';
 
 export interface AttackInfo { name: string; damages: number[]; energyAtUse: number[] }
 
@@ -117,6 +117,8 @@ export interface AttackCtx {
   lenders?: Mon[];
   /** What the top card of the attacker's deck may be: each Pokemon without a Rule Box, with its odds (Seek Inspiration). */
   topDeck?: { name: string; p: number }[];
+  /** The Stadium in play: it can switch off the defender's Abilities (Team Rocket's Watchtower). */
+  stadium?: Stadium;
 }
 
 /** "This Pokémon can use the attacks of any of your Benched Pokémon" (Mew ex's Memory Helix). */
@@ -146,6 +148,22 @@ function snipeDamage(card: PokemonCard, s: Snipe, me: Mon, ctx: AttackCtx): numb
   if (def?.w && card.ty.includes(def.w)) dmg *= 2;
   if (def?.r && card.ty.includes(def.r[0])) dmg = Math.max(0, dmg - Math.abs(def.r[1]));
   return dmg;
+}
+
+/**
+ * Damage `mon`'s attack does to ctx.defender over `hits` hits of `d` each, after the defender's own Abilities: none from an
+ * attacker they block (Mysterious Rock Inn against Pokémon ex), N less a hit (Bronze Body), and from full HP the first hit
+ * leaves it at 10 HP rather than Knocking it Out (Sturdy). Not for damage counters or Knock Outs by effect.
+ */
+function defended(k: Knowledge, mon: Mon, ctx: AttackCtx, d: number, hits = 1): number {
+  const t = ctx.defender;
+  if (!t || d <= 0) return d * hits;
+  const df = attackDefence(t, mon.name, ctx.stadium);
+  if (df.blocked) return 0;
+  const one = Math.max(0, d - df.less);
+  if (!df.sturdy || t.damage > 0 || one <= 0) return one * hits;
+  const hp = maxHp(k, t);
+  return Math.min(one, hp - 10) + one * (hits - 1);
 }
 
 /** Damage used for an attack whose effect is a Knock Out (Terminal Period): large enough that koChance is 1. */
@@ -217,7 +235,7 @@ export const hasRuleBox = (name: string) => prizeValue(name) > 1 || /^Radiant |\
  * Seek Inspiration on `mon`: for each Pokemon the top card may be, its attack that does the most to the defender (paid
  * by the copied attack, so no Energy check), used as `mon`'s own attack (its type for Weakness). Null with no odds.
  */
-function topDeckAttack(card: PokemonCard, a: Attack, mon: Mon, ctx: AttackCtx): PlannedAttack | null {
+function topDeckAttack(k: Knowledge, card: PokemonCard, a: Attack, mon: Mon, ctx: AttackCtx): PlannedAttack | null {
   if (!ctx.topDeck?.length) return null;
   const mix: NonNullable<PlannedAttack['mix']> = [];
   for (const { name, p } of ctx.topDeck) {
@@ -227,7 +245,8 @@ function topDeckAttack(card: PokemonCard, a: Attack, mon: Mon, ctx: AttackCtx): 
     for (const b of c2.at) {
       if (knocksOutBoth(b.t)) { if (ctx.defender && (!best || KO_DAMAGE > best.damage)) best = { damage: KO_DAMAGE, attack: b.n, both: true }; continue; }
       if (copiesTopDeckAttack(b.t)) continue;
-      const d = dbDamage(card, b, mon, ctx);
+      const raw = dbDamage(card, b, mon, ctx);
+      const d = raw === null ? null : defended(k, mon, ctx, raw);
       if (d !== null && d > 0 && (!best || d > best.damage)) best = { damage: d, attack: b.n };
     }
     if (best) mix.push({ p, by: name, ...best });
@@ -250,13 +269,14 @@ export function bestAttack(k: Knowledge, mon: Mon, ctx: AttackCtx = {}): Planned
       if (sn) {
         const d = snipeDamage(c, sn, mon, ctx);
         if (d === null || d <= 0) continue;
-        const dd = ctx.twice ? d * 2 : d;
+        const dd = defended(k, mon, ctx, d, ctx.twice ? 2 : 1);
+        if (dd <= 0) continue;
         if (!best || dd > best.damage) best = { name: a.n, damage: dd, cost: a.c.length, fromDb: true, text: a.t, snipe: true };
         continue;
       }
       if (ctx.snipeOnly) continue;
       if (copiesTopDeckAttack(a.t) && ctx.copied?.attack !== a.n) {
-        const t = topDeckAttack(c, a, mon, ctx);
+        const t = topDeckAttack(k, c, a, mon, ctx);
         if (t && (!best || t.damage > best.damage)) best = t;
         continue;
       }
@@ -266,7 +286,7 @@ export function bestAttack(k: Knowledge, mon: Mon, ctx: AttackCtx = {}): Planned
         continue;
       }
       if (!a.d && ctx.copied?.attack === a.n && copiesAttack(a.t)) {
-        const dc = ctx.copied.damage;
+        const dc = defended(k, mon, ctx, ctx.copied.damage);
         if (dc > 0 && (!best || dc > best.damage)) best = { name: a.n, damage: dc, cost: a.c.length, fromDb: true, text: a.t };
         continue;
       }
@@ -285,7 +305,8 @@ export function bestAttack(k: Knowledge, mon: Mon, ctx: AttackCtx = {}): Planned
       const seen = k.mons[mon.name]?.attacks[a.n];
       if (d === null && seen?.damages.length) d = Math.max(...seen.damages);
       if (d === null || d <= 0) continue;
-      if (ctx.twice) d *= 2;
+      d = defended(k, mon, ctx, d, ctx.twice ? 2 : 1);
+      if (d <= 0) continue;
       if (!best || d > best.damage) best = { name: a.n, damage: d, cost: a.c.length, fromDb: true, text: a.t };
     }
     return best;
@@ -297,7 +318,7 @@ export function bestAttack(k: Knowledge, mon: Mon, ctx: AttackCtx = {}): Planned
     const cost = Math.min(...a.energyAtUse);
     if (energyUnits(mon.energy, ctx.myBoost) < cost) continue;
     const sorted = [...a.damages].sort((x, y) => x - y);
-    const dmg = sorted[Math.floor(sorted.length / 2)];
+    const dmg = defended(k, mon, ctx, sorted[Math.floor(sorted.length / 2)]);
     if (!best || dmg > best.damage) best = { name: a.name, damage: dmg, cost, fromDb: false };
   }
   return best;
