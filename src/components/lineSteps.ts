@@ -7,6 +7,7 @@ import type { Snapshot, Side, Mon } from '../engine/game';
 import type { Highlight, PlanStep } from '../engine/policy';
 import { lookup, pokemon, trainer } from '../engine/cards';
 import { retreatFor, type Knowledge } from '../engine/knowledge';
+import { findCopy, plainStep } from '../engine/copies';
 
 export type StepKind = 'attach' | 'tool' | 'move' | 'evolve' | 'bench' | 'switch' | 'gust' | 'attack' | 'heal' | 'ability' | 'card' | 'pass';
 
@@ -35,7 +36,8 @@ let fresh = -1;
 const newMon = (name: string, seq: number): Mon => ({ uid: fresh--, name, line: [name], energy: [], tools: [], damage: 0, enteredTurn: seq });
 
 const mons = (s: Side) => [...(s.active ? [s.active] : []), ...s.bench];
-const find = (s: Side, name: string) => mons(s).find(m => m.name === name);
+/** A Pokémon a step names: plainly, or as the engine names one copy of several ("Active X", "2nd Benched X"). */
+const find = (s: Side, name: string) => findCopy(s, name);
 /** Takes a card out of the hand, if the hand shows it, so the hand under the board follows the line. */
 const fromHand = (s: Side, card: string) => {
   const i = s.handKnown.indexOf(card);
@@ -73,12 +75,16 @@ const takeEnergy = (s: Side, card: string, from: 'hand' | 'discard' | 'deck') =>
   else s.deck = Math.max(0, s.deck - 1);
 };
 
-/** Brings a Benched Pokémon up to the Active Spot; the old Active goes to the Bench in its place. */
+/**
+ * Brings a Benched Pokémon up to the Active Spot; the old Active goes to the end of the Bench, as in the engine's lines, so
+ * a later step's "2nd Benched X" means the same copy here as it did there.
+ */
 const bringUp = (s: Side, name: string): Mon | undefined => {
-  const i = s.bench.findIndex(m => m.name === name);
-  if (i < 0) return s.active?.name === name ? s.active : undefined;
-  const up = s.bench[i];
-  if (s.active) s.bench[i] = s.active; else s.bench.splice(i, 1);
+  const mon = find(s, name);
+  const i = mon ? s.bench.indexOf(mon) : -1;
+  if (i < 0) return mon;
+  const [up] = s.bench.splice(i, 1);
+  if (s.active) s.bench.push(s.active);
   s.active = up;
   return up;
 };
@@ -136,7 +142,7 @@ export function applyStep(board: Snapshot, text: string, me: string, op: string,
   // "Retreat Pidgey for Charizard ex (no Retreat Cost)".
   if ((m = t.match(/^Retreat (.+?) for (.+?)(?: \(.*\))?$/))) {
     // The Retreat Cost's Energy goes to the discard pile, unless the step says there is none.
-    const goes = my.active?.name === m[1] ? my.active : undefined;
+    const goes = my.active && find(my, m[1]) === my.active ? my.active : undefined;
     if (goes && !/no Retreat Cost/.test(t)) my.discard.push(...goes.energy.splice(0, k ? retreatFor(k, goes) : pokemon(goes.name)?.rc ?? 0));
     const up = bringUp(my, m[2]);
     return { board: b, fx: up ? { kind: 'switch', to: up.uid, label: 'Switch' } : null };
@@ -181,9 +187,10 @@ export function applyStep(board: Snapshot, text: string, me: string, op: string,
   // The Active leaves play and another moves up: "X goes back to your hand with 2 attached cards; Y moves up" (the
   // Pokémon and its cards go to the hand), "X: Teleport (it goes into your deck); Y moves up".
   if ((m = t.match(/^(.+?)(?:: .+ \(it goes into your deck\)| goes back to your hand.*); (.+) moves up$/))) {
-    const gone = my.active?.name === m[1] ? my.active : undefined;
+    const gone = my.active && find(my, m[1]) === my.active ? my.active : undefined;
     if (gone && /back to your hand/.test(t)) my.handKnown.push(gone.name, ...gone.energy, ...gone.tools);
-    const i = my.bench.findIndex(x => x.name === m![2]);
+    const up = find(my, m[2]);
+    const i = up ? my.bench.indexOf(up) : -1;
     if (!gone || i < 0) return { board: b, fx: null };
     my.active = my.bench.splice(i, 1)[0];
     return { board: b, fx: { kind: 'switch', to: my.active.uid, label: 'Switch' } };
@@ -215,10 +222,13 @@ export function applyStep(board: Snapshot, text: string, me: string, op: string,
     // (two Teal Dance steps are two Ogerpon's), with the Ability's text to tell where its Energy comes from.
     const abName = what.replace(/ (?:×\d+|\().*$/, '').trim();
     // Only a once-per-turn Ability moves on to the next copy; one usable as often as you like stays on the first.
-    const copies = mons(my).filter(x => x.name === by);
-    const abText = copies.length ? pokemon(by)?.ab?.find(x => x.n === abName)?.t : undefined;
+    // A step that names the copy ("Benched X: Ability") is that copy; a plain name falls back to the first unused one.
+    const named = plainStep(by) !== by ? find(my, by) : undefined;
+    const base = named?.name ?? by;
+    const copies = mons(my).filter(x => x.name === base);
+    const abText = copies.length ? pokemon(base)?.ab?.find(x => x.n === abName)?.t : undefined;
     const once = /once during your turn/i.test(abText ?? '');
-    const user = (once && copies.find(x => !used.has(`${x.uid}:${abName}`))) || copies[0];
+    const user = named ?? ((once && copies.find(x => !used.has(`${x.uid}:${abName}`))) || copies[0]);
     if (user && once) used.add(`${user.uid}:${abName}`);
     const cardText = user ? undefined : lookup(by)?.s === 'T' ? trainer(by)?.t : undefined;
     const source = energySource(abText ?? cardText);
@@ -234,7 +244,7 @@ export function applyStep(board: Snapshot, text: string, me: string, op: string,
       const en = part.match(/^(?:attach )?(?:(\d+) )?(.*?Energy) to (.+?)\)?$/);
       if (!en) continue;
       const to = en[3].trim();
-      const dsts = to === 'each Benched Pokémon' ? my.bench : [user && to === user.name ? user : find(my, to)].filter((x): x is Mon => !!x);
+      const dsts = to === 'each Benched Pokémon' ? my.bench : [user && (to === by || to === user.name) ? user : find(my, to)].filter((x): x is Mon => !!x);
       const dst = dsts[0];
       if (!dst) continue;
       for (const d of dsts) for (let i = 0, n = Number(en[1] ?? 1) * times; i < n; i++) { d.energy.push(en[2]); takeEnergy(my, en[2], source); }
