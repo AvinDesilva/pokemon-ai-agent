@@ -754,3 +754,70 @@ a { padding-block: 13px; }
 .deck-saves { display: flex; flex-direction: column; gap: 6px; margin-top: -6px; }
 .deck-saves select, .text-input.deck-name { flex: 1; min-width: 0; width: auto; }
 .deck-hint { margin: -6px 0 0; }
+
+/* A suggested line playing on the board, one step at a time (lineSteps.ts): the step's text is highlighted in the list,
+   and the mat shows the board after it, with a marker on the Pokémon it lands on. */
+.mat { position: relative; }
+.plan.playable { list-style: none; padding-left: 0; counter-reset: step; }
+.plan.playable li { counter-increment: step; margin: 0; }
+.step-btn { display: flex; gap: 8px; width: 100%; text-align: left; background: none; border: none; color: inherit; font: inherit; padding: 6px 8px; border-left: 3px solid transparent; transition: background .2s, border-color .2s, color .2s; cursor: pointer; }
+.step-btn::before { content: counter(step) '.'; color: var(--muted); flex: none; min-width: 1.4em; }
+.plan.playable li.done .step-btn { color: var(--muted); }
+.plan.playable li.current .step-btn { background: var(--accent-soft); border-left-color: var(--yellow); color: var(--yellow); }
+.plan.playable li.current .step-btn::before { color: var(--yellow); }
+.step-btn:hover { background: rgba(255, 255, 255, .06); }
+.step-count { color: var(--cyan); margin-right: 4px; }
+
+.mon.fx { z-index: 2; }
+.mon.fx .mon-top .stage { visibility: hidden; }
+.fx-badge { position: absolute; left: 50%; top: 2px; transform: translateX(-50%); z-index: 3; padding: 0 4px; font-size: 9px; line-height: 14px; text-transform: uppercase; white-space: nowrap; color: #10131a; background: var(--yellow); box-shadow: 0 1px 0 rgba(0,0,0,.4); animation: fx-badge .35s ease-out both; }
+.mon.big .fx-badge { font-size: 11px; line-height: 16px; }
+.mon.fx-attach, .mon.fx-move, .mon.fx-tool { animation: fx-glow 1.1s ease-out both; --fx-c: var(--cyan); }
+.mon.fx-attach .fx-badge, .mon.fx-move .fx-badge, .mon.fx-tool .fx-badge { animation-delay: .55s; background: var(--cyan); }
+.pip.new, .tool.new { animation: fx-pop .35s .6s ease-out both; box-shadow: 0 0 0 2px #fff; }
+.mon.fx-attack { animation: fx-hit .5s .45s ease-out both; --fx-c: #ff5d5d; }
+.mon.fx-attack .fx-badge { background: #ff5d5d; color: #fff; animation-delay: .5s; }
+.mon.fx-ko { animation: fx-hit .5s .45s ease-out both, fx-ko .6s 1s ease-in forwards; }
+.dmg.new { animation: fx-pop .35s .6s ease-out both; }
+.mon.fx-src-attack { animation: fx-lunge .5s ease-in-out both; box-shadow: inset 0 0 0 2px #c8c8b8, 0 0 0 3px var(--yellow); }
+.mon.fx-src-move, .mon.fx-src-attach { box-shadow: inset 0 0 0 2px #c8c8b8, 0 0 0 3px var(--muted); }
+.mon.fx-evolve { animation: fx-evolve .8s ease-out both; --fx-c: #fff; }
+.mon.fx-bench { animation: fx-enter .5s ease-out both; --fx-c: var(--yellow); box-shadow: inset 0 0 0 2px #c8c8b8, 0 0 0 3px var(--yellow); }
+.mon.fx-switch { animation: fx-up .5s ease-out both; box-shadow: inset 0 0 0 2px #c8c8b8, 0 0 0 3px var(--yellow); }
+.mon.fx-gust { animation: fx-down .5s ease-out both; box-shadow: inset 0 0 0 2px #c8c8b8, 0 0 0 3px #f06cae; }
+.mon.fx-gust .fx-badge { background: #f06cae; color: #fff; }
+.mon.fx-heal { animation: fx-glow 1s ease-out both; --fx-c: var(--best); }
+.mon.fx-heal .fx-badge { background: var(--best); }
+.mon.fx-ability { animation: fx-glow 1s ease-out both; --fx-c: #b98cff; }
+.mon.fx-ability .fx-badge { background: #b98cff; color: #fff; }
+
+.fx-fly { position: absolute; z-index: 5; width: 16px; height: 16px; margin: -8px 0 0 -8px; border-radius: 50%; box-shadow: 0 0 0 2px #fff, 0 0 12px 2px rgba(255,255,255,.6); pointer-events: none; animation: fx-fly .6s cubic-bezier(.4, 0, .2, 1) both; }
+.fx-fly.tool { border-radius: 0; color: #fff; font-size: 9px; line-height: 16px; text-align: center; }
+.fx-arrow { position: absolute; inset: 0; z-index: 4; pointer-events: none; overflow: visible; color: #ff5d5d; animation: fx-fade .4s 1.3s ease-out forwards; }
+.fx-arrow line { stroke: currentColor; stroke-width: 4; stroke-linecap: square; animation: fx-draw .45s ease-in forwards; }
+.fx-card { position: absolute; z-index: 5; left: 50%; top: 50%; transform: translate(-50%, -50%); max-width: 80%; padding: 6px 12px; text-align: center; font-size: 13.5px; color: #1d2329; background: var(--tile); box-shadow: inset 0 0 0 2px #c8c8b8, 0 0 0 3px var(--cyan), 0 6px 0 rgba(0,0,0,.35); pointer-events: none; animation: fx-card 1.6s ease-out both; }
+
+@keyframes fx-fly { from { transform: translate(0, 0) scale(.6); opacity: 0; } 15% { opacity: 1; } to { transform: translate(var(--dx), var(--dy)) scale(1); opacity: 0; } }
+@keyframes fx-fade { to { opacity: .25; } }
+@keyframes fx-draw { to { stroke-dashoffset: 0; } }
+@keyframes fx-pop { from { transform: scale(0); } 70% { transform: scale(1.5); } to { transform: scale(1); } }
+@keyframes fx-badge { from { opacity: 0; transform: translate(-50%, -4px); } to { opacity: 1; transform: translate(-50%, 0); } }
+@keyframes fx-glow { 0%, 40% { box-shadow: inset 0 0 0 2px #c8c8b8, 0 0 0 3px var(--fx-c); } 60% { box-shadow: inset 0 0 0 2px #c8c8b8, 0 0 0 3px var(--fx-c), 0 0 18px 6px var(--fx-c); } to { box-shadow: inset 0 0 0 2px #c8c8b8, 0 0 0 3px var(--fx-c); } }
+@keyframes fx-hit { 0% { transform: translateX(0); } 20% { transform: translateX(-4px); } 40% { transform: translateX(4px); } 60% { transform: translateX(-3px); } 80% { transform: translateX(2px); } to { transform: translateX(0); box-shadow: inset 0 0 0 2px #c8c8b8, 0 0 0 3px var(--fx-c); } }
+@keyframes fx-ko { to { opacity: .35; filter: grayscale(1); box-shadow: inset 0 0 0 2px #c8c8b8, 0 0 0 3px #ff5d5d; } }
+@keyframes fx-lunge { 50% { transform: translateY(-6px) scale(1.04); } }
+@keyframes fx-evolve { 0% { filter: brightness(3); transform: scale(.92); } 60% { filter: brightness(1.4); transform: scale(1.06); } to { filter: none; transform: none; box-shadow: inset 0 0 0 2px #c8c8b8, 0 0 0 3px #fff; } }
+@keyframes fx-enter { from { opacity: 0; transform: translateY(10px) scale(.8); } to { opacity: 1; transform: none; } }
+@keyframes fx-up { from { transform: translateY(24px); opacity: .3; } to { transform: none; opacity: 1; } }
+@keyframes fx-down { from { transform: translateY(-24px); opacity: .3; } to { transform: none; opacity: 1; } }
+@keyframes fx-card { from { opacity: 0; transform: translate(-50%, -30%) scale(.9); } 15% { opacity: 1; transform: translate(-50%, -50%) scale(1); } 75% { opacity: 1; } to { opacity: 0; transform: translate(-50%, -60%); } }
+
+/* Less motion: the step's marker and highlight stay, without the movement. */
+@media (prefers-reduced-motion: reduce) {
+  .mon.fx, .mon.fx-src-attack, .pip.new, .tool.new, .dmg.new, .fx-badge, .fx-card { animation: none !important; }
+  .mon.fx-ko { opacity: .5; }
+  .fx-fly { display: none; }
+  .fx-arrow, .fx-arrow line { animation: none; }
+  .fx-arrow line { stroke-dashoffset: 0 !important; }
+  .fx-card { opacity: 1; }
+}
