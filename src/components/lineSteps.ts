@@ -164,8 +164,10 @@ export function applyStep(board: Snapshot, text: string, me: string, op: string,
     return { board: b, fx: up ? { kind: 'gust', to: up.uid, label: 'Gust' } : null };
   }
 
-  // Moving Energy between your Pokémon: "Energy Switch: move Fire Energy from A to B", "...to the other A".
-  if ((m = t.match(/^(.+?): move (?:(\d+) )?(.+?) from (.+?) to (?:the other )?(.+)$/))) {
+  // Moving Energy between your Pokémon: "Energy Switch: move Fire Energy from A to B", "...to the other A", and by an
+  // Ability, which names its user first and the Ability last: "Mega Venusaur ex: move 2 Basic Grass Energy from A to B
+  // (Solar Transfer)".
+  if ((m = t.match(/^(.+?): move (?:(\d+) )?(.+?) from (.+?) to (?:the other )?(.+?)(?: \([^()]+\))?$/))) {
     const [, by, nStr, energy, fromName, toName] = m;
     const src = find(my, fromName);
     const dst = fromName === toName ? mons(my).find(x => x.name === toName && x !== src) : find(my, toName);

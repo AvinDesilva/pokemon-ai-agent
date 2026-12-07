@@ -170,6 +170,25 @@ export function moveEnergy(card: string): { count: number; basicOnly: boolean; b
   return b ? { count: b[1] ? +b[1] : 1, basicOnly: !!b[2], benchToActive: true } : null;
 }
 
+/**
+ * Abilities that move Energy between your own Pokemon as often as you like: "Move a Basic Grass Energy from 1 of your
+ * Pokémon to another of your Pokémon" (Solar Transfer), "...from 1 of your Benched Pokémon to your Active Pokémon" (Wash
+ * Out, Fire Off), "Move an Energy from 1 of your other Pokémon to this Pokémon" (Bubble Gathering). type: the only Energy
+ * type it moves, if it names one; to: where the Energy may go.
+ */
+export interface EnergyMoveAbility { ability: string; type?: TypeLetter; basicOnly: boolean; benchOnly: boolean; to: 'any' | 'active' | 'self' }
+export function energyMoveAbility(name: string): EnergyMoveAbility | null {
+  for (const a of pokemon(name)?.ab ?? []) {
+    const m = a.t.match(/^As often as you like during your turn, you may (?:use this Ability\. )?move an? (Basic )?(?:(\w+) )?Energy from 1 of your (Benched |other )?Pok[eé]mon to (another of your Pok[eé]mon|your Active Pok[eé]mon|this Pok[eé]mon)\.?$/i);
+    if (!m) continue;
+    const word = m[2]?.toLowerCase();
+    if (word && !TYPE_LETTER[word]) continue;
+    const to = /^another/i.test(m[4]) ? 'any' : /active/i.test(m[4]) ? 'active' : 'self';
+    return { ability: a.n, type: word ? TYPE_LETTER[word] : undefined, basicOnly: !!m[1], benchOnly: /benched/i.test(m[3] ?? ''), to };
+  }
+  return null;
+}
+
 /** "Your (Basic) Pokemon in play have no Retreat Cost" (Latias ex's Skyliner). */
 export function freeRetreat(board: Mon[], active: Mon, stadium: Stadium): boolean {
   for (const m of board) {
