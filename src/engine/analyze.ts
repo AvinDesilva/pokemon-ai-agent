@@ -4,6 +4,7 @@ import { buildKnowledge, archetype, type Knowledge } from './knowledge';
 import { reviewGame, type TurnReview } from './policy';
 import { parseDecklist, deckSearchEvents, type DeckEntry } from './prizes';
 import { withCardIds } from './cards';
+import { settleMootDoubts } from './worlds';
 
 export interface Analysis {
   parsed: ParsedLog;
@@ -41,6 +42,8 @@ export function analyze(log: string, decklist: string, swap = false): Analysis |
     const deck = decklist.trim() ? parseDecklist(decklist) : [];
     // In a swapped review the opponent exported the log, so the hand it names for them is theirs alone.
     const reviews = reviewGame(parsed, snaps, k, user, opponent, deck, opponent === det.user);
+    // Uncertain turns where the doubt changes nothing: the same verdict (and training row) on every board it allows.
+    settleMootDoubts(reviews, parsed, snaps, k, user, opponent, deck, opponent === det.user, firstPlayer(parsed) ?? parsed.events.find(e => e.kind === 'turn')?.player);
     const rated = reviews.flatMap(r => (r.accuracy === null ? [] : [r.accuracy]));
     const accuracy = rated.length ? Math.round(rated.reduce((a, x) => a + x, 0) / rated.length) : null;
     return {

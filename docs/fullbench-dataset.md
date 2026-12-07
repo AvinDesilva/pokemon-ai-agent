@@ -149,3 +149,12 @@ aren't applied (52 of 365).
 | uncertain (left out of training) | 734 |
 | sure and wrong by full state | 69 |
 | sure Pokémon with an unlike copy, matching fullbench | 1,010 of 1,040 (97.1%) |
+
+Many doubts change nothing, such as which of two Benched copies holds an Energy when neither attacks this turn. So each
+uncertain turn the review rates is reviewed again on every other board the doubt allows: the copies' damage, Energy
+and Tools are swapped between them from the start of the turn to its end (`src/engine/worlds.ts`). When every board
+gives the same rating and best line, the review says the verdict holds either way (`TurnReview.sameEitherWay:
+'review'`). When the training row (the win curve's board inputs and each line's terms) is the same too, the turn is
+trained on after all (`'training'`). A doubt whose twin has left play can't be swapped, so that turn stays out.
+`scripts/fullbench-eval.ts` reports the counts. On the 173 Standard test games (2026-12-07): 356 rated turns uncertain,
+129 with the same verdict either way, 76 trained on after all, 280 still left out. It adds about 1.5 s a game.

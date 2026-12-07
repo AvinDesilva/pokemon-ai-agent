@@ -458,7 +458,7 @@ export function TurnPage({ a, t, review, labelMode, mine, onSaveLabel, onNextUnl
                 ))}
               </tbody>
             </table>
-            {(review.notes.length > 0 || review.uncertain) && <ul className="notes">{review.notes.map((n, i) => <li key={i}>{n}</li>)}{review.uncertain && <li className="muted">{uncertainNote(review.uncertain)}</li>}</ul>}
+            {(review.notes.length > 0 || review.uncertain) && <ul className="notes">{review.notes.map((n, i) => <li key={i}>{n}</li>)}{review.uncertain && <li className="muted">{uncertainNote(review.uncertain, review.sameEitherWay)}</li>}</ul>}
           </>
         )}
       </div>

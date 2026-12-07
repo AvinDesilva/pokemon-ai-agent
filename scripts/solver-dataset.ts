@@ -34,8 +34,9 @@ for (const g of b.games.map(normalizeGame)) {
   for (const r of a.reviews) {
     const req = turnRequest(a, r, ENGINE_VERSION);
     if (!req) { skip('Unrated turns'); continue; }
-    // A starting board the log leaves uncertain (which same-named copy got what) isn't trained on.
-    if (r.uncertain) { skip('turns whose board is uncertain'); continue; }
+    // A starting board the log leaves uncertain (which same-named copy got what) isn't trained on, unless every board
+    // the doubt allows gives the same row (worlds.ts).
+    if (r.uncertain && r.sameEitherWay !== 'training') { skip('turns whose board is uncertain'); continue; }
     rows.push(JSON.stringify({ game: g.id, date, schema: req.schema, engineVersion: req.engineVersion, features: req.features, x: req.lines[0].x, won: winner === a.user ? 1 : 0 }));
   }
 }

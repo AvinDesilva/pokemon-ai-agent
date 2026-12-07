@@ -118,7 +118,9 @@
  *    Headbutt's discard from the opponent's deck, Expelling Tornado, Scoop Up Cyclone, Ruler's Roar (the copy just
  *    played), Sinister Surge's counters (the Pokemon it attached to), and a retreat cost the discard pile already ends
  *    with. Where Energy Switch took its Energy from, which copy took a Benched hit and which copy used an Ability that acts
- *    on itself are guesses too; and a copy whose twin left play stays uncertain.
+ *    on itself are guesses too; and a copy whose twin left play stays uncertain. An uncertain turn is reviewed again on
+ *    every board the doubt allows (worlds.ts): when they all give the same rating and best line the review says so, and
+ *    when the training row is the same too the turn is trained on after all.
  */
 export const ENGINE_VERSION = 18;
 import { type ParsedLog, type LogEvent, isUnread, turnDraw } from './parser';
@@ -172,10 +174,13 @@ export const lookParts = (d?: { reply: { prizes: number; pWin: number }; follow:
 export interface Alternative { plan: PlanStep[]; highlight: Highlight; score: number; accuracy: number; label: Label; terms: Terms; look: LookParts; raw: Raw }
 
 /** The review's line for a turn whose starting board is uncertain (TurnReview.uncertain). */
-export function uncertainNote(u: string[]): string {
+export function uncertainNote(u: string[], same?: TurnReview['sameEitherWay']): string {
   const names = [...new Set(u)].map(x => { const i = x.indexOf(': '); return i < 0 ? x : `${x.slice(0, i)}'s ${x.slice(i + 2)}`; });
   const list = names.length > 1 ? `${names.slice(0, -1).join(', ')} or ${names[names.length - 1]}` : names[0];
-  return `Board uncertain: the log doesn't say which copy of ${list} some cards or damage went to. This turn isn't used for training.`;
+  const why = `the log doesn't say which copy of ${list} some cards or damage went to`;
+  if (same === 'training') return `Board uncertain (${why}), but the rating, the best line and the training inputs are the same either way.`;
+  if (same === 'review') return `Board uncertain (${why}), but the rating and the best line are the same either way. This turn isn't used for training.`;
+  return `Board uncertain: ${why}. This turn isn't used for training.`;
 }
 
 export interface TurnReview {
@@ -212,6 +217,11 @@ export interface TurnReview {
    * board is uncertain, so the turn is flagged in the review and left out of training. Absent when the board is sure.
    */
   uncertain?: string[];
+  /**
+   * For an uncertain turn, set when every board the doubt allows gives the same rating and best line ('review'), and the
+   * same training row too ('training': the turn is trained on after all). See worlds.ts.
+   */
+  sameEitherWay?: 'review' | 'training';
 }
 
 /** The most Pokemon the "ready next turn" term counts. */
@@ -1988,7 +1998,7 @@ function publicView(snaps: Snapshot[], opp: string, oppExported: boolean): (i: n
 }
 
 /** `oppExported`: the log was exported by `opp` (a swapped review), so their hand as the log names it is private. */
-export function reviewGame(parsed: ParsedLog, snaps: Snapshot[], k0: Knowledge, user: string, opp: string, deck: DeckEntry[] = [], oppExported = false): TurnReview[] {
+export function reviewGame(parsed: ParsedLog, snaps: Snapshot[], k0: Knowledge, user: string, opp: string, deck: DeckEntry[] = [], oppExported = false, only?: Set<number>): TurnReview[] {
   const evs = parsed.events;
   const out: TurnReview[] = [];
   const headers = evs.filter(e => e.kind === 'turn');
@@ -1996,7 +2006,7 @@ export function reviewGame(parsed: ParsedLog, snaps: Snapshot[], k0: Knowledge, 
   const searches = deckSearchEvents(parsed, user);
   const oppView = publicView(snaps, opp, oppExported);
   headers.forEach((h, hi) => {
-    if (h.player !== user) return;
+    if (h.player !== user || (only && !only.has(h.idx))) return;
     // What the log taught about cards (HP limits) only up to this turn: nothing learned later may judge it.
     const k = knowledgeBefore(k0, h.idx);
     const nextH = headers[hi + 1];
