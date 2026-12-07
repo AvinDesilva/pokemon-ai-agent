@@ -6,6 +6,7 @@
 import type { Snapshot, Side, Mon } from '../engine/game';
 import type { Highlight, PlanStep } from '../engine/policy';
 import { lookup } from '../engine/cards';
+import { findCopy } from '../engine/copies';
 
 export type StepKind = 'attach' | 'tool' | 'move' | 'evolve' | 'bench' | 'switch' | 'gust' | 'attack' | 'heal' | 'ability' | 'card' | 'pass';
 
@@ -34,19 +35,24 @@ let fresh = -1;
 const newMon = (name: string, seq: number): Mon => ({ uid: fresh--, name, line: [name], energy: [], tools: [], damage: 0, enteredTurn: seq });
 
 const mons = (s: Side) => [...(s.active ? [s.active] : []), ...s.bench];
-const find = (s: Side, name: string) => mons(s).find(m => m.name === name);
+/** A Pokémon a step names: plainly, or as the engine names one copy of several ("Active X", "2nd Benched X"). */
+const find = (s: Side, name: string) => findCopy(s, name);
 /** Takes a card out of the hand, if the hand shows it, so the hand under the board follows the line. */
 const fromHand = (s: Side, card: string) => {
   const i = s.handKnown.indexOf(card);
   if (i >= 0) { s.handKnown.splice(i, 1); const p = s.handPublic?.indexOf(card) ?? -1; if (p >= 0) s.handPublic!.splice(p, 1); }
   else if (s.handUnknown > 0) s.handUnknown--;
 };
-/** Brings a Benched Pokémon up to the Active Spot; the old Active goes to the Bench in its place. */
+/**
+ * Brings a Benched Pokémon up to the Active Spot; the old Active goes to the end of the Bench, as in the engine's lines, so
+ * a later step's "2nd Benched X" means the same copy here as it did there.
+ */
 const bringUp = (s: Side, name: string): Mon | undefined => {
-  const i = s.bench.findIndex(m => m.name === name);
-  if (i < 0) return s.active?.name === name ? s.active : undefined;
-  const up = s.bench[i];
-  if (s.active) s.bench[i] = s.active; else s.bench.splice(i, 1);
+  const mon = find(s, name);
+  const i = mon ? s.bench.indexOf(mon) : -1;
+  if (i < 0) return mon;
+  const [up] = s.bench.splice(i, 1);
+  if (s.active) s.bench.push(s.active);
   s.active = up;
   return up;
 };
@@ -142,9 +148,10 @@ export function applyStep(board: Snapshot, text: string, me: string, op: string,
   // The Active leaves play and another moves up: "X goes back to your hand with 2 attached cards; Y moves up" (the
   // Pokémon and its cards go to the hand), "X: Teleport (it goes into your deck); Y moves up".
   if ((m = t.match(/^(.+?)(?:: .+ \(it goes into your deck\)| goes back to your hand.*); (.+) moves up$/))) {
-    const gone = my.active?.name === m[1] ? my.active : undefined;
+    const gone = my.active && find(my, m[1]) === my.active ? my.active : undefined;
     if (gone && /back to your hand/.test(t)) my.handKnown.push(gone.name, ...gone.energy, ...gone.tools);
-    const i = my.bench.findIndex(x => x.name === m![2]);
+    const up = find(my, m[2]);
+    const i = up ? my.bench.indexOf(up) : -1;
     if (!gone || i < 0) return { board: b, fx: null };
     my.active = my.bench.splice(i, 1)[0];
     return { board: b, fx: { kind: 'switch', to: my.active.uid, label: 'Switch' } };
