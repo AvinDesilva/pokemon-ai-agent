@@ -733,7 +733,9 @@ function bestFollowUp(me: SimSide, opp: SimSide, c: EvalCtx, gustNext: number, e
       const pm = { ...m, energy: [...m.energy, e] };
       for (const t of mons(opp)) {
         const onActive = !opp.active || opp.active.uid === t.uid;
-        const ctx = { ...atkCtx(me, opp, t, myBoost, oppBoost, c.stadium), twice: attacksTwice(m.name, c.stadium), when: 'next' as const };
+        // With counters moved onto it first, the attack lands on a Pokemon without full HP (no Sturdy, no full-HP cut).
+        const hitT = moved > 0 ? { ...t, damage: t.damage + moved } : t;
+        const ctx = { ...atkCtx(me, opp, hitT, myBoost, oppBoost, c.stadium), twice: attacksTwice(m.name, c.stadium), when: 'next' as const };
         // Their Active may have left the Active Spot by then (escape): then only a gust brings it back.
         const stay = onActive && opp.active?.uid === t.uid ? 1 - escape + escape * gustNext : 1;
         for (const { atk, reach } of attackOptions(c.k, pm, ctx, onActive, gustNext)) {
@@ -1400,8 +1402,10 @@ function generate({ start, user, opp, res, k, seq, ownTurn, canAttack, canSuppor
         const eh = abilitiesOn(m.name, stadium) ? evolveHeal(m.name) : null;
         const hurt = eh ? mons(me0).filter(x => x.damage > 0).sort((x, y) => prizeValue(y.name) * y.damage - prizeValue(x.name) * x.damage)[0] : undefined;
         if (hurt) { steps0.push({ text: `${m.name}: ${eh} (heal ${hurt.damage} from ${hurt.name})` }); hurt.damage = 0; }
+        // Punk Up may spread its Energy over any of the user's Marnie's Pokemon; the engine's line puts it all on the one
+        // that evolved, the Pokemon it powers up.
         const ie = onEvolveAttach(m.name);
-        if (!ie || ie.isAttack || !abilitiesOn(m.name, stadium) || (ie.cls && !m.name.startsWith(ie.cls))) return;
+        if (!ie || ie.isAttack || !abilitiesOn(m.name, stadium)) return;
         const pool = fetchedLeft ?? Array(expectedDeckAttach(ie)).fill(ie.type ? `Basic ${TYPE_NAME[ie.type]} Energy` : defaultEnergy);
         fetchedLeft = null;
         if (!pool.length) return;

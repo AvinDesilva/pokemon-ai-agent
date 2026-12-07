@@ -118,3 +118,18 @@ it('takes Bronze Body style damage cuts off each hit', () => {
   expect(attackDefence(mon('Mega Diancie ex'), 'Mega Absol ex', undefined).less).toBe(30);
   expect(cut).toBeLessThan(plain);
 });
+
+it('cuts a full-HP-only reduction off the first hit only, and leaves a copied attack as the log showed it', () => {
+  const steelix = mon('Steelix'); // High Density Armor: from full HP, 60 less
+  expect(attackDefence(steelix, 'Mega Absol ex', undefined)).toMatchObject({ less: 0, lessFirst: 60 });
+  expect(attackDefence({ ...steelix, damage: 10 }, 'Mega Absol ex', undefined).lessFirst).toBe(0);
+  const once = bestAttack(k, mon('Mega Absol ex', [D, D, D]), { defender: steelix })!.damage;
+  const plain = bestAttack(k, mon('Mega Absol ex', [D, D, D]), { defender: { ...steelix, damage: 10 } })!.damage;
+  expect(once).toBe(plain - 60);
+  expect(bestAttack(k, mon('Mega Absol ex', [D, D, D]), { defender: steelix, twice: true })!.damage).toBe(2 * plain - 60);
+  // Seek Inspiration copied onto a Diamond Coat defender: the 120 the log showed already has the 30 off.
+  withCardIds({ slowking: 'sv7_58' }, () => {
+    const slowking = mon('Slowking', [P, P]);
+    expect(bestAttack(k, slowking, { defender: mon('Mega Diancie ex'), copied: { attack: 'Seek Inspiration', damage: 120 } })?.damage).toBe(120);
+  });
+});

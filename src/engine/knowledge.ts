@@ -161,9 +161,10 @@ function defended(k: Knowledge, mon: Mon, ctx: AttackCtx, d: number, hits = 1): 
   const df = attackDefence(t, mon.name, ctx.stadium);
   if (df.blocked) return 0;
   const one = Math.max(0, d - df.less);
-  if (!df.sturdy || t.damage > 0 || one <= 0) return one * hits;
-  const hp = maxHp(k, t);
-  return Math.min(one, hp - 10) + one * (hits - 1);
+  const first = Math.max(0, one - df.lessFirst);
+  const rest = one * (hits - 1);
+  if (!df.sturdy || t.damage > 0 || first <= 0) return first + rest;
+  return Math.min(first, maxHp(k, t) - 10) + rest;
 }
 
 /** Damage used for an attack whose effect is a Knock Out (Terminal Period): large enough that koChance is 1. */
@@ -286,7 +287,8 @@ export function bestAttack(k: Knowledge, mon: Mon, ctx: AttackCtx = {}): Planned
         continue;
       }
       if (!a.d && ctx.copied?.attack === a.n && copiesAttack(a.t)) {
-        const dc = defended(k, mon, ctx, ctx.copied.damage);
+        // As the log showed it on this defender: its Abilities are already in it (and it may be damage counters).
+        const dc = ctx.copied.damage;
         if (dc > 0 && (!best || dc > best.damage)) best = { name: a.n, damage: dc, cost: a.c.length, fromDb: true, text: a.t };
         continue;
       }
@@ -319,6 +321,7 @@ export function bestAttack(k: Knowledge, mon: Mon, ctx: AttackCtx = {}): Planned
     if (energyUnits(mon.energy, ctx.myBoost) < cost) continue;
     const sorted = [...a.damages].sort((x, y) => x - y);
     const dmg = defended(k, mon, ctx, sorted[Math.floor(sorted.length / 2)]);
+    if (dmg <= 0) continue;
     if (!best || dmg > best.damage) best = { name: a.name, damage: dmg, cost, fromDb: false };
   }
   return best;

@@ -716,21 +716,23 @@ export const devolveItem = (card: string) => /^Devolve 1 of your evolved (?:\w+ 
  * - blocked: "Prevent all damage done to this Pokémon by attacks from your opponent's Pokémon ex" (Mysterious Rock Inn),
  *   "... Basic Pokémon ex" (Armor Tail), "... Pokémon ex and Pokémon V" (Mysterious Shield), "... Fire Pokémon" (Well-Baked
  *   Body): true when this attacker is one of them.
- * - less: "This Pokémon takes 30 less damage from attacks (after applying Weakness and Resistance)" (Bronze Body), also
- *   "If this Pokémon has full HP, it takes 60 less damage from attacks from your opponent's Pokémon" (High Density Armor).
+ * - less / lessFirst: "This Pokémon takes 30 less damage from attacks (after applying Weakness and Resistance)" (Bronze Body), also
+ *   "If this Pokémon has full HP, it takes 60 less damage from attacks from your opponent's Pokémon" (High Density Armor), which cuts only the first hit (lessFirst).
  * - sturdy: "If this Pokémon has full HP and would be Knocked Out by damage from an attack, it is not Knocked Out, and its
  *   remaining HP becomes 10" (Sturdy, Resolute Heart).
  * Abilities that hang on a coin flip, the Bench, Energy counts or other conditions are left out.
  */
-export function attackDefence(defender: Mon, attacker: string, stadium: Stadium): { blocked: boolean; less: number; sturdy: boolean } {
-  const out = { blocked: false, less: 0, sturdy: false };
+export function attackDefence(defender: Mon, attacker: string, stadium: Stadium): { blocked: boolean; less: number; lessFirst: number; sturdy: boolean } {
+  const out = { blocked: false, less: 0, lessFirst: 0, sturdy: false };
   const att = pokemon(attacker);
   for (const a of abilities(defender, stadium)) {
     const t = a.t.replace(/\s+/g, ' ').trim();
     const b = t.match(/^Prevent all damage done to this Pok[eé]mon by attacks from your opponent's (.+?)\.$/i);
     if (b && att && blockedClass(b[1], attacker, att)) out.blocked = true;
     const l = t.match(/^(If this Pok[eé]mon has full HP, it|This Pok[eé]mon) takes (\d+) less damage from attacks(?: from your opponent's Pok[eé]mon)? \(after applying Weakness and Resistance\)\.$/i);
-    if (l && (!/full HP/i.test(l[1]) || defender.damage === 0)) out.less += +l[2];
+    // The full-HP cut is for the first hit only: after it the Pokemon no longer has full HP.
+    if (l && !/full HP/i.test(l[1])) out.less += +l[2];
+    else if (l && defender.damage === 0) out.lessFirst += +l[2];
     if (/^If this Pok[eé]mon has full HP and would be Knocked Out by damage from an attack, it is not Knocked Out, and its remaining HP becomes 10\.$/i.test(t)) out.sturdy = true;
   }
   return out;
