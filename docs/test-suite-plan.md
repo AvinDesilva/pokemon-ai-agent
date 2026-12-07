@@ -42,27 +42,39 @@ removed.
 `.github/workflows/tests.yml` runs the type check, lint and `npm test` on every PR and on main. Until now the tests only
 ran in the Amplify build after a push.
 
-## Phase 2: tidying (after PRs 47 and 48 merge)
+## Phase 2: tidying (done 2026-12-07, after PRs 47 and 48 merged)
 
-These touch files those PRs edit (policy.test.ts, board-fixes.test.ts, engine-v15.test.ts), so they wait for them.
+No test lost coverage. The suite runs the same 452 tests as before; the 10 to-dos are gone.
 
-1. **Shared board builders.** `mon` / `side` / `snap` / `gen` are copied into 10 files (engine-v8, v10, v11, v13, v15,
-   v16, policy-2b, pro-scenarios, policy-absol, rules), with small drifts. Move them into one `__tests__/board.ts`.
-   Keep each file's turn and seq where a test depends on it.
-2. **Merge the duplicate.** The gust-odds-after-refresh test appears in both policy-absol.test.ts and
-   engine-v13.test.ts. Make it one `it.each` over no deck prior and a Dragapult prior.
-3. **Delete the debug dump.** policy.test.ts "reviews the sample game" only checks there are 4 reviews and prints a
-   console dump. Replace it with real checks on the sample game, or delete it. Drop the `console.log` dumps in
-   policy.test.ts and replay.test.ts.
-4. **Move the to-dos.** Move the 10 `it.todo` Phase D/E/F entries in pro-scenarios to docs/engine-evaluation-roadmap.md.
-5. **Rename the engine-vN files by subject.** Examples: engine-v13 becomes deck-priors and hidden-hand, engine-v11
-   becomes limits and draws, engine-v15 becomes counters and spread, engine-v16 becomes the effects reader. Do this with
-   `git mv` so history follows. Also fold in engine-v17-fixes from PR 48.
-6. **Label pins.** Add a one-line comment to each test that pins an engine label on a real game, saying what it guards.
-   For example, policy.test.ts "critiques the Kaleidowaltz game". A deliberate engine change then updates it knowingly.
-   Keep the pins: they are regression anchors.
-7. **Optional.** Make one `it.each` "reads every line" over every fixture log, in place of the five copies.
+1. **Shared board builders.** `src/engine/__tests__/board.ts` holds the shared pieces: `mon`, `side`, `snap`,
+   `generator`, `planText`, `k` and the Energy names. The ten files that each had a copy now use it. Where a file
+   needed other defaults, it says so in one line: 30 cards in the deck in opponent-cards and pro-scenarios, the Energy
+   already attached in spread-and-follow-up and disruption-and-destined-fight, turn 4 or 5 in mega-absol-lines and
+   pro-scenarios.
+2. **Duplicate merged.** The gust-odds-after-refresh test is now one `it.each` in opponent-cards.test.ts, run with no
+   deck type and with the Dragapult ex deck type. The copy in policy-absol.test.ts is gone.
+3. **Debug dump replaced.** policy.test.ts "reviews the sample game" now checks the players, both decks, the deck list,
+   that no line went unread, and that every turn is rated and has a plan. The `console.log` dumps in policy.test.ts and
+   replay.test.ts are gone. policy.test.ts also reuses reviews through `reviewed.ts`.
+4. **To-dos moved.** The 10 `it.todo` rows are now in docs/engine-evaluation-roadmap.md, under "Scenario tests waiting
+   on a phase".
+5. **Files renamed by subject**, with `git mv`:
 
-Phase 2 is done when the whole suite still passes with the same number of non-todo tests (less the merged duplicate and
-the debug dump), and the 22 planted bugs from the audit are caught as before. Re-run the mutation script from the audit
-(`/mnt/project-files/test-audit/mutate.py`).
+   | Was | Now |
+   |---|---|
+   | engine-v8 | attacks-and-energy-abilities |
+   | engine-v10 | mega-absol-lines |
+   | engine-v11 | format-and-comebacks |
+   | engine-v13 | opponent-cards |
+   | engine-v15 | spread-and-follow-up |
+   | engine-v16 | effect-reader |
+   | engine-v17-fixes | disruption-and-destined-fight |
+
+   New tests for an engine change go in the file for their subject, not a new file per version.
+6. **Label pins.** The engine labels pinned on real games now say why: policy.test.ts "critiques the Kaleidowaltz game"
+   and the Claw of Darkness turn in opponent-cards. They are regression anchors, kept on purpose. The label checks in
+   library and queue are people's labels, not the engine's, so they are left as they are.
+7. **Skipped:** one `it.each` for "reads every line". The five checks each sit next to the log-specific tests they
+   belong with, so moving them would scatter more than it saves.
+
+The audit's 22 planted bugs were run again after this phase: 19 are caught (16 before phase 1). The 3 left are a boundary at exactly gap 15, a weight change (weights are meant to be tuned, so no test should pin one) and kappa with one pair (no different result).

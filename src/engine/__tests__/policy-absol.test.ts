@@ -2,23 +2,10 @@
 // Jumbo Ice Cream, hand disruption, and Prize-count damage.
 import { it, expect } from 'vitest';
 import { __test } from '../policy';
-import { bestAttack, type Knowledge } from '../knowledge';
-import type { Mon, Side, Snapshot } from '../game';
+import { bestAttack } from '../knowledge';
+import { D, k, mon, side, snap, generator, planText } from './board';
 
-const k: Knowledge = { mons: {} };
-let uid = 1;
-const D = 'Basic Darkness Energy';
-const mon = (name: string, energy: string[] = [], damage = 0): Mon => ({ uid: uid++, name, line: [name], energy, tools: [], damage, enteredTurn: 0 });
-const side = (name: string, active: Mon | null, bench: Mon[] = [], extra: Partial<Side> = {}): Side => ({
-  name, active, bench, prizesLeft: 6, handKnown: [], handUnknown: 5, deck: 40, discard: [], seen: {}, prizeCardsSeen: [],
-  supporterPlayed: false, energyAttached: false, ...extra,
-});
-const snap = (me: Side, opp: Side): Snapshot => ({ eventIdx: 0, turn: 3, seq: 5, sides: { me, opp } });
-const gen = (start: Snapshot, res: string[] = []) => __test.generate({
-  start, user: 'me', opp: 'opp', res, k, seq: 5, ownTurn: 3, canAttack: true, canSupporter: true, stadium: undefined,
-  supporterGust: true, fetched: null, defaultEnergy: D, supporterFree: true,
-});
-const planText = (c: { plan: { text: string }[] }) => c.plan.map(p => p.text).join(' > ');
+const gen = generator();
 
 it('moves damage counters with Adrena-Brain to set up an exact Terminal Period Knock Out', () => {
   const start = snap(
@@ -74,19 +61,6 @@ it('heals the Active with Jumbo Ice Cream only when it has 3 or more Energy', ()
   expect(healed!.board.me.active?.damage).toBe(20);
   const two = snap(side('me', mon('Mega Absol ex', [D, D], 100)), side('opp', mon('Teal Mask Ogerpon ex')));
   expect(gen(two, ['Jumbo Ice Cream']).some(c => /Jumbo Ice Cream/.test(planText(c)))).toBe(false);
-});
-
-it('lowers their gust odds after a hand refresh, but not after Xerosic (they keep their best cards)', () => {
-  const opp = side('opp', mon('Teal Mask Ogerpon ex'), [], { handUnknown: 8, prizesLeft: 3 });
-  const base = { k, stadium: undefined, oppSeen: {}, myEnergy: [D] };
-  const none = __test.oppCtx(base, opp, [], false);
-  const red = __test.oppCtx(base, opp, [{ card: 'Special Red Card', to: 3, random: true, selfShuffle: false }], false);
-  const xero = __test.oppCtx(base, opp, [{ card: "Xerosic's Machinations", to: 3, random: false, selfShuffle: false }], false);
-  const claw = __test.oppCtx(base, opp, [], true);
-  expect(red.pGust).toBeLessThan(none.pGust);
-  expect(red.pAttach).toBeLessThan(none.pAttach);
-  expect(xero.pGust).toBe(none.pGust);
-  expect(claw.pGust).toBeLessThan(red.pGust);
 });
 
 it('scales Irritated Outburst with the Prize cards the opponent has taken', () => {

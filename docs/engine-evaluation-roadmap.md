@@ -155,6 +155,23 @@ Two more items:
    - `keyTurns` ranked by decision quality, not raw swing;
    - a "converted opponent misses" statistic.
 
+## Scenario tests waiting on a phase
+
+Rows from the pro videos (src/engine/__tests__/pro-scenarios.test.ts) that need a later phase's behaviour. When a phase
+lands, add each of its rows to that file as a test, built by hand from the narration like the others. Until 2026-12-07
+these were `it.todo` entries in the test file.
+
+- Phase D: the turns-to-win clock keeps the missed-KO floor when a smaller Knock Out leaves their only attacker standing
+- Phase E: a comeback-cost term (their chance of holding the card times what the user would lose)
+- Phase E: AzulGG R7, benching Munkidori early fed their bench-scaling damage (a "hold" bench mode)
+- Phase F: AzulGG R7, missing a Boss KO on Tatsugiri, their draw engine
+- Phase F: AzulGG R4, Petrel for a Boss's Orders to hold (search-to-hold lines, gustNext)
+- Phase E: AzulGG R3, benching Yveltal instead of keeping a slot for a second Munkidori (bench-slot value)
+- Phase E: AzulGG R6, Energy not placed so Jumbo Ice Cream could heal (heal-threshold Energy)
+- Phase F: bad matchup, discarding Punk Helmet to Trade gave up a way to win (liveWinRoutes)
+- Phase F: bad matchup, trading away his own Stadium early (Stadium parity)
+- Phase E: six tcg, Ultra Ball discarding the Grass Energy needed to retreat at 1 Prize, against an opponent out of disruption (Phase C counts their gusts and disruption left; the retention term is Phase E)
+
 ## Deferred: Monte Carlo sampling (#16)
 
 Use a small number of random samples only for chained opponent plays the Phase C counts can't answer exactly, such as draw Supporter → gust → attack. Sample only from what was knowable at the time. Revisit after Phase D.

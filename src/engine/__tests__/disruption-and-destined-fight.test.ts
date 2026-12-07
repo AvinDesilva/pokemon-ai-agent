@@ -4,18 +4,11 @@
 import { it, expect, describe } from 'vitest';
 import { __test } from '../policy';
 import { pinPrinting, withCardIds } from '../cards';
-import type { Knowledge } from '../knowledge';
 import type { Mon, Side } from '../game';
+import { P, R, k, mon, side as boardSide } from './board';
 
-const k: Knowledge = { mons: {} };
-let uid = 1;
-const R = 'Basic Fire Energy';
-const P = 'Basic Psychic Energy';
-const mon = (name: string, energy: string[] = [], damage = 0): Mon => ({ uid: uid++, name, line: [name], energy, tools: [], damage, enteredTurn: 0 });
-const side = (name: string, active: Mon | null, bench: Mon[] = [], extra: Partial<Side> = {}): Side => ({
-  name, active, bench, prizesLeft: 6, handKnown: [], handUnknown: 5, deck: 40, discard: [], seen: {}, prizeCardsSeen: [],
-  supporterPlayed: false, energyAttached: true, ...extra,
-});
+// The turn's Energy is already attached here.
+const side = (name: string, active: Mon | null, bench: Mon[] = [], extra: Partial<Side> = {}): Side => boardSide(name, active, bench, { energyAttached: true, ...extra });
 const ctx = { k, pGust: 0, pAttach: 0.85, stadium: undefined, oppSeen: {}, myEnergy: [P, R] };
 const o = (left: Record<string, number>, handKnown: string[] = []) => ({
   deck: { key: 'test', name: 'Test', main: [], combos: [], cards: left } as never, left, unknown: 20, handKnown, handUnknown: 4, shownGusts: 0, shownEnergy: 0,

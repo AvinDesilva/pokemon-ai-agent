@@ -1,7 +1,7 @@
 // Scenario tests from the pro videos (docs/engine-evaluation-roadmap.md, Phase A item 5). Each comes from a row of the
 // table "Labeled examples, with the hindsight they carry" in the research report: a decision a strong player later
 // called right or wrong. The boards are built by hand from the narration, so a test checks the direction of a verdict,
-// not its size. Behaviour a later phase adds stays it.todo and names that phase. The row the report marks as hindsight
+// not its size. Rows that wait on a later phase are listed in that roadmap ("Scenario tests waiting on a phase"). The row the report marks as hindsight
 // (AzulGG R2, not attacking with an aggressive Absol: it relies on the opponent's later top-deck) is left out.
 //
 // Sources: AzulGG's Mega Absol tournament (R2-R8), AzulGG's bad-matchup video, and six tcg's tips video.
@@ -9,26 +9,14 @@ import { describe, it, expect } from 'vitest';
 import { __test } from '../policy';
 import { comebacksTurnedOn } from '../format';
 import { DECKS } from '../decks';
-import type { Knowledge } from '../knowledge';
 import type { Mon, Side, Snapshot } from '../game';
+import { D, P, R, k, mon, side as boardSide, snap as boardSnap, generator, planText } from './board';
 
-const k: Knowledge = { mons: {} };
-let uid = 1;
-const D = 'Basic Darkness Energy';
-const R = 'Basic Fire Energy';
-const P = 'Basic Psychic Energy';
-const mon = (name: string, energy: string[] = [], damage = 0): Mon => ({ uid: uid++, name, line: [name], energy, tools: [], damage, enteredTurn: 0 });
-const side = (name: string, active: Mon | null, bench: Mon[] = [], extra: Partial<Side> = {}): Side => ({
-  name, active, bench, prizesLeft: 6, handKnown: [], handUnknown: 5, deck: 30, discard: [], seen: {}, prizeCardsSeen: [],
-  supporterPlayed: false, energyAttached: false, ...extra,
-});
-const snap = (me: Side, opp: Side): Snapshot => ({ eventIdx: 0, turn: 5, seq: 9, sides: { me, opp } });
-const gen = (start: Snapshot, res: string[] = []) => __test.generate({
-  start, user: 'me', opp: 'opp', res, k, seq: 9, ownTurn: 5, canAttack: true, canSupporter: true, stadium: undefined,
-  supporterGust: true, fetched: null, defaultEnergy: D, supporterFree: true,
-});
+// Later in the game than the other files: turn 5, half-turn 9, 30 cards in the deck.
+const side = (name: string, active: Mon | null, bench: Mon[] = [], extra: Partial<Side> = {}): Side => boardSide(name, active, bench, { deck: 30, ...extra });
+const snap = (me: Side, opp: Side) => boardSnap(me, opp, { turn: 5, seq: 9 });
+const gen = generator({ seq: 9, ownTurn: 5 });
 const ctx = (pGust = 0.5) => ({ k, pGust, pAttach: 0.85, stadium: undefined, oppSeen: {}, myEnergy: [D], seq: 9 });
-const planText = (c: { plan: { text: string }[] }) => c.plan.map(p => p.text).join(' > ');
 
 describe('six tcg: Bossed Meowth ex instead of Knocking Out the lone Dragapult ex', () => {
   // He could KO the opponent's only attacker, Dragapult ex. He feared a "four-Prize turn" (Boss's Orders on Latias ex,
@@ -62,8 +50,6 @@ describe('six tcg: Bossed Meowth ex instead of Knocking Out the lone Dragapult e
     const r = __test.bestReply(bossMeowth.board.me, bossMeowth.board.opp, ctx(1));
     expect(r.prizes).toBeLessThanOrEqual(2);
   });
-
-  it.todo('Phase D: the turns-to-win clock keeps the missed-KO floor when a smaller Knock Out leaves their only attacker standing');
 });
 
 describe('missed-KO rule: kept only when the Knock Out mattered', () => {
@@ -108,8 +94,6 @@ describe('AzulGG R2: declined Knock Outs for fear of Unfair Stamp (the report la
     expect(comebacksTurnedOn({ meBefore: 6, meAfter: 4, oppLeft: 5, myHand: 6 }, { 'Unfair Stamp': 1 }).map(c => c.card)).not.toContain('Unfair Stamp');
     expect(comebacksTurnedOn({ meBefore: 6, meAfter: 4, oppLeft: 5, myHand: 2 }, {}).map(c => c.card)).not.toContain('Unfair Stamp');
   });
-
-  it.todo('Phase E: a comeback-cost term (their chance of holding the card times what the user would lose)');
 });
 
 describe('AzulGG R8: did not check Prizes early (Prize knowledge by elimination)', () => {
@@ -195,15 +179,4 @@ describe('Bad matchup: pushed Zoroark ex Active instead of Munkidori (exposure b
     expect(risk(2, 'munk')).toBe(0);
     expect(risk(2, 'zoro')).toBe(2);
   });
-});
-
-describe('later phases', () => {
-  it.todo('Phase E: AzulGG R7, benching Munkidori early fed their bench-scaling damage (a "hold" bench mode)');
-  it.todo('Phase F: AzulGG R7, missing a Boss KO on Tatsugiri, their draw engine');
-  it.todo('Phase F: AzulGG R4, Petrel for a Boss\'s Orders to hold (search-to-hold lines, gustNext)');
-  it.todo('Phase E: AzulGG R3, benching Yveltal instead of keeping a slot for a second Munkidori (bench-slot value)');
-  it.todo('Phase E: AzulGG R6, Energy not placed so Jumbo Ice Cream could heal (heal-threshold Energy)');
-  it.todo('Phase F: bad matchup, discarding Punk Helmet to Trade gave up a way to win (liveWinRoutes)');
-  it.todo('Phase F: bad matchup, trading away his own Stadium early (Stadium parity)');
-  it.todo('Phase E: six tcg, Ultra Ball discarding the Grass Energy needed to retreat at 1 Prize, against an opponent out of disruption (Phase C counts their gusts and disruption left; the retention term is Phase E)');
 });

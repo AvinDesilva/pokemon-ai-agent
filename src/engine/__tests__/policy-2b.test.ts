@@ -3,27 +3,14 @@
 import { it, expect } from 'vitest';
 import { __test } from '../policy';
 import { analyze } from '../analyze';
-import { bestAttack, koChance, maxHp, retreatFor, type Knowledge } from '../knowledge';
+import { bestAttack, koChance, maxHp, retreatFor } from '../knowledge';
 import { withCardIds } from '../cards';
-import type { Mon, Side, Snapshot } from '../game';
+import type { Mon } from '../game';
+import { D, P, G, k, mon as boardMon, side, snap, generator, planText } from './board';
 
-const k: Knowledge = { mons: {} };
-let uid = 1;
-const D = 'Basic Darkness Energy';
-const P = 'Basic Psychic Energy';
-const G = 'Basic Grass Energy';
-const mon = (name: string, energy: string[] = [], damage = 0, tools: string[] = []): Mon => ({ uid: uid++, name, line: [name], energy, tools, damage, enteredTurn: 0 });
-const side = (name: string, active: Mon | null, bench: Mon[] = [], extra: Partial<Side> = {}): Side => ({
-  name, active, bench, prizesLeft: 6, handKnown: [], handUnknown: 5, deck: 40, discard: [], seen: {}, prizeCardsSeen: [],
-  supporterPlayed: false, energyAttached: false, ...extra,
-});
-const snap = (me: Side, opp: Side): Snapshot => ({ eventIdx: 0, turn: 3, seq: 5, sides: { me, opp } });
-type Gen = Parameters<typeof __test.generate>[0];
-const gen = (start: Snapshot, res: string[] = [], extra: Partial<Gen> = {}) => __test.generate({
-  start, user: 'me', opp: 'opp', res, k, seq: 5, ownTurn: 3, canAttack: true, canSupporter: true, stadium: undefined,
-  supporterGust: true, fetched: null, defaultEnergy: D, supporterFree: true, ...extra,
-});
-const planText = (c: { plan: { text: string }[] }) => c.plan.map(p => p.text).join(' > ');
+// A fourth argument here is the Pokemon's Tools.
+const mon = (name: string, energy: string[] = [], damage = 0, tools: string[] = []): Mon => boardMon(name, energy, damage, { tools });
+const gen = generator();
 const all = (cs: { plan: { text: string }[] }[]) => cs.map(planText).join('\n');
 
 // ---- attached cards ----------------------------------------------------------------------------------------------------
