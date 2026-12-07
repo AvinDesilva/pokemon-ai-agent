@@ -453,7 +453,9 @@ function lossFrom(opp: SimSide, me: SimSide, c: EvalCtx, when: 'now' | 'next' = 
           // An attack that Knocks Out its own attacker too (Destined Fight) gives the user that Prize card back, unless the
           // Knock Out on `t` wins them the game.
           // (The victim's value stays uncapped: a Knock Out that wins them the game is no smaller a threat for it.)
-          const self = prizeValue(t.name) >= opp.prizesLeft ? 0 : koSelfOf(o.atk);
+          // Nothing comes back when the Knock Out wins them the game: their last Prize card, or the user's last Pokemon.
+          // (A trade of both sides' last Pokemon is a tie: the Prize card back nets it to nothing.)
+          const self = prizeValue(t.name) >= opp.prizesLeft || (lastInPlay(me, t) && mons(opp).length > 1) ? 0 : koSelfOf(o.atk);
           // A trade that hands the user the game counts as the user's win, as in bestReply.
           const back = self * (self > 0 && userWinsTrade(a0, t, opp, me) ? W.win / W.prizes : Math.min(prizeValue(a0.name), me.prizesLeft));
           const l = act * pe * o.reach * (koOf(c.k, t, o.atk) * prizeValue(t.name) - back);

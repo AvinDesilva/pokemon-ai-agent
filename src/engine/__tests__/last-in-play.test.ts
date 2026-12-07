@@ -40,3 +40,16 @@ it("a line that Knocks Out their last Pokemon scores the win", () => {
   expect(ko).toBeTruthy();
   expect(__test.evalBoard(ko!.board, ctx).terms.win).toBeGreaterThan(0);
 });
+
+it("Destined Fight on the user's last Pokemon is their win, with nothing given back", async () => {
+  const { pinPrinting, withCardIds } = await import('../cards');
+  const ids = { slowking: pinPrinting('Slowking', ['Seek Inspiration'])!, annihilape: pinPrinting('Annihilape', ['Destined Fight'])! };
+  const o = { deck: { key: 't', name: 'T', main: [], combos: [], cards: { Annihilape: 2 } } as never, left: { Annihilape: 2 }, unknown: 20, handKnown: [], handUnknown: 4, shownGusts: 0, shownEnergy: 0 };
+  const me = side('me', mon('Dragapult ex', [R, P]));
+  const opp = side('opp', mon('Slowking', [P, 'Basic Water Energy']), [mon('Pidgeot ex')]);
+  const c = { ...(ctx as object), opp: o } as never;
+  const r = withCardIds(ids, () => __test.bestReply(me, opp, c));
+  expect(r.pWin).toBeCloseTo(0.1, 5);
+  expect(r.back).toBe(0);
+  expect(withCardIds(ids, () => __test.lossFrom(opp, me, c)).loss).toBeCloseTo(0.2, 5); // 2 Prize cards, nothing back
+});
