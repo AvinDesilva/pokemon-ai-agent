@@ -170,10 +170,16 @@ export function applyStep(board: Snapshot, text: string, me: string, op: string,
     return { board: b, fx: up ? { kind: 'gust', to: up.uid, label: 'Gust' } : null };
   }
 
-  // Moving Energy between your Pokémon: "Energy Switch: move Fire Energy from A to B", "...to the other A".
-  if ((m = t.match(/^(.+?): move (?:(\d+) )?(.+?) from (.+?) to (?:the other )?(.+)$/))) {
+  // Moving Energy between your Pokémon: "Energy Switch: move Fire Energy from A to B", "...to the other A", and by an
+  // Ability, which names its user first and the Ability last: "Mega Venusaur ex: move 2 Basic Grass Energy from A to B
+  // (Solar Transfer)".
+  if ((m = t.match(/^(.+?): move (?:(\d+) )?(.+?) from (.+?) to (?:the other )?(.+?)(?: \([^()]+\))?$/))) {
     const [, by, nStr, energy, fromName, toName] = m;
-    const src = find(my, fromName);
+    const holds = (x: Mon) => x.energy.some(e => e === energy || e.includes(energy.replace(/ Energy$/, '')));
+    // A step names the copy ("Benched X") when same-named Pokémon are in play; a plain name with two of them (older
+    // text) means the one that still holds that Energy (an earlier step may have emptied the first).
+    const plain = mons(my).filter(x => x.name === fromName);
+    const src = plain.length > 1 ? plain.find(holds) ?? plain[0] : find(my, fromName);
     const dst = fromName === toName ? mons(my).find(x => x.name === toName && x !== src) : find(my, toName);
     if (!src || !dst) return { board: b, fx: null };
     for (let i = 0, n = Number(nStr ?? 1); i < n; i++) {

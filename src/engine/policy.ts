@@ -132,8 +132,11 @@
  * 20 (PR #51): a Knock Out on a side's last Pokemon in play wins the game whatever the Prize cards: the line's own Knock
  *    Out, and their reply on the user's board (fixed until they attack). Not the user's follow-up: they may Bench more
  *    first. A Destined Fight trade of both sides' last Pokemon is a tie.
+ * 21: Abilities that move Energy between your own Pokemon as often as you like (Solar Transfer, Wash Out, Fire Off,
+ *    Bubble Gathering) are simulated: lines gather that Energy onto one Pokemon (all of it, or just enough for the
+ *    Active's attack), and a turn that used one is no longer unrated for it.
  */
-export const ENGINE_VERSION = 20;
+export const ENGINE_VERSION = 21;
 import { copyName, plainStep } from './copies';
 import { type ParsedLog, type LogEvent, isUnread, turnDraw } from './parser';
 import { type Snapshot, type Side, type Mon, attachSource, attackText, inferHiddenHand, visibleCounts } from './game';
@@ -148,7 +151,7 @@ import {
   type OppCards, type DeckPrior, oppCards, deckTypeOf, gustChance, pAny, energyChance, energyKinds, refreshHand, discardFromHand, wantedEnergy, oddsKey,
 } from './decks';
 import {
-  type Stadium, type Disruption, type DamageBoost, abilitiesOn, accelAbility, deckAttach, expectedDeckAttach, moveEnergy, freeRetreat, boostedTypes,
+  type Stadium, type Disruption, type DamageBoost, abilitiesOn, accelAbility, deckAttach, expectedDeckAttach, moveEnergy, energyMoveAbility, freeRetreat, boostedTypes,
   counterMove, exactCounterKO, abilitySwitch, healItem, handDisruption, attackDiscardsFromHand, energyUnits,
   isRetreatTool, toolHelps, turnBoost, boostDamage, energySearchSupporter, returnsToHand, attacksTwice,
   accelFits, onEvolveAttach, attackLock, attackShield, snipeAttack, tutor, handOnly, energyAccel, accelTargets, type Accel,
@@ -1576,17 +1579,44 @@ function generate({ start, user, opp, res, k, seq, ownTurn, canAttack, canSuppor
       // Energy from the same Pokemon to the same one.
       // Each card moves its own count (Energy Switch 1, Poppy up to 2); two single-Energy cards can move 2 together. A
       // Supporter (Poppy) needs the turn's Supporter. Up to 6 moves that switch something on, and 4 onto the Active.
+      // Abilities that move Energy as often as you like (Solar Transfer: energyMoveAbility) give an AbilityMove: Energy
+      // gathered from any number of Pokemon onto one.
       type EnergyMove = { from: number; to: number; e: string; n: number; cards: string[] };
-      const moveOpts: (EnergyMove | null)[] = [null];
+      type AbilityMove = { user: number; ability: string; to: number; parts: { from: number; e: string }[] };
+      const moveOpts: (EnergyMove | AbilityMove | null)[] = [null];
+      const boost = boostedTypes(mons(me), stadium);
+      const switchesOn = (r: Mon, e: string) => {
+        const need = counterMove(r.name)?.needType;
+        if (need && energyType(e) === need && !r.energy.some(x => energyType(x) === need)) return true;
+        // An attack it can't pay for yet that needs this type: the Energy pays it now, or with this turn's attachment or
+        // a Kaleidowaltz.
+        return !!pokemon(r.name)?.at.some(x => (x.d || exactCounterKO(x.t)) && !canPay(x.c, r.energy, boost) && (canPay(x.c, [...r.energy, e], boost) || x.c.includes(energyType(e))));
+      };
+      for (const u of mons(me)) {
+        const ab = abilitiesOn(u.name, stadium) ? energyMoveAbility(u.name) : null;
+        if (!ab) continue;
+        const movable = (e: string) => (!ab.basicOnly || /^basic /i.test(e)) && (!ab.type || energyType(e) === ab.type);
+        const targets = ab.to === 'self' ? [u] : ab.to === 'active' ? (me.active ? [me.active] : []) : mons(me);
+        for (const r of targets) {
+          const donors: Mon[] = mons(me).filter(d => d.uid !== r.uid && (!ab.benchOnly || d !== me.active));
+          const pool: AbilityMove['parts'] = donors.flatMap(d => d.energy.filter(movable).map(e => ({ from: d.uid, e })));
+          if (!pool.length) continue;
+          const toActive = r.uid === me.active?.uid;
+          if (!toActive && !pool.some(p => switchesOn(r, p.e))) continue;
+          // All of it (attacks that count Energy: Giant Bouquet), and on the Active just enough to pay for an attack it
+          // can't use yet.
+          moveOpts.push({ user: u.uid, ability: ab.ability, to: r.uid, parts: pool });
+          if (toActive) {
+            const got = [...r.energy]; const some: AbilityMove['parts'] = [];
+            for (const p of pool) {
+              if (pokemon(r.name)?.at.some(x => x.d && canPay(x.c, got, boost))) break;
+              got.push(p.e); some.push(p);
+            }
+            if (some.length && some.length < pool.length) moveOpts.push({ user: u.uid, ability: ab.ability, to: r.uid, parts: some });
+          }
+        }
+      }
       if (moveCards.length) {
-        const boost = boostedTypes(mons(me), stadium);
-        const switchesOn = (r: Mon, e: string) => {
-          const need = counterMove(r.name)?.needType;
-          if (need && energyType(e) === need && !r.energy.some(x => energyType(x) === need)) return true;
-          // An attack it can't pay for yet that needs this type: the Energy pays it now, or with this turn's attachment or
-          // a Kaleidowaltz.
-          return !!pokemon(r.name)?.at.some(x => (x.d || exactCounterKO(x.t)) && !canPay(x.c, r.energy, boost) && (canPay(x.c, [...r.energy, e], boost) || x.c.includes(energyType(e))));
-        };
         const cardSets: string[][] = [...new Set(moveCards)].map(c => [c]);
         const single = moveCards.filter(c => moveEnergy(c)!.count === 1 && !isSupporter(c));
         if (single.length >= 2) cardSets.push(single.slice(0, 2));
@@ -1610,7 +1640,26 @@ function generate({ start, user, opp, res, k, seq, ownTurn, canAttack, canSuppor
       }
       for (const base of bases) for (const mv of moveOpts) {
         const me2 = cloneSide(base.me); const plan2 = [...base.plan]; const uses2 = [...uses];
-        if (mv) {
+        if (mv && 'parts' in mv) {
+          const r = mons(me2).find(x => x.uid === mv.to); const u = mons(me2).find(x => x.uid === mv.user);
+          if (!r || !u) continue;
+          // One step per Pokemon the Energy comes off and kind of Energy, each naming the Ability (so the step names the
+          // Energy it moves: lineSteps reads it back).
+          const by = new Map<string, { from: number; e: string; n: number }>();
+          for (const p of mv.parts) {
+            const d = mons(me2).find(x => x.uid === p.from);
+            const i = d ? d.energy.indexOf(p.e) : -1;
+            if (!d || i < 0) continue;
+            d.energy.splice(i, 1); r.energy.push(p.e);
+            const key = `${d.uid}|${p.e}`; const g = by.get(key);
+            if (g) g.n++; else by.set(key, { from: d.uid, e: p.e, n: 1 });
+          }
+          if (!by.size) continue;
+          for (const { from, e, n } of by.values()) {
+            const d = mons(me2).find(x => x.uid === from)!;
+            plan2.push({ text: `${copyName(me2, u)}: move ${n > 1 ? `${n} ${e}` : e} from ${copyName(me2, d)} to ${copyName(me2, r)} (${mv.ability})` });
+          }
+        } else if (mv) {
           const d = mons(me2).find(x => x.uid === mv.from); const r = mons(me2).find(x => x.uid === mv.to);
           if (!d || !r || d.energy.filter(x => x === mv.e).length < mv.n) continue;
           for (let i = 0; i < mv.n; i++) { d.energy.splice(d.energy.indexOf(mv.e), 1); r.energy.push(mv.e); }
@@ -1819,6 +1868,7 @@ function unmodeled(e: LogEvent, evs: LogEvent[]): string | null {
   const unread = () => { for (let i = e.idx + 1; i < evs.length && evs[i].sub; i++) if (isUnread(evs[i])) return true; return false; };
   if (e.kind === 'ability' && !e.sub && e.card) {
     if (accelAbility(e.card)?.ability === e.attack) return null;
+    if (energyMoveAbility(e.card)?.ability === e.attack) return unread() ? `Engine can't simulate ${e.card}'s ${e.attack}: the log lines after it weren't recognised.` : null;
     if (e.attack && deckAttach(e.card, e.attack)?.isAttack) return null;
     if (e.attack && onEvolveAttach(e.card)?.name === e.attack) return null;
     const attackText = pokemon(e.card)?.at.find(a => a.n === e.attack)?.t;
@@ -2163,7 +2213,7 @@ export function reviewGame(parsed: ParsedLog, snaps: Snapshot[], k0: Knowledge, 
       const da = e.kind === 'attach' && e.sub && lastTop?.kind === 'ability' && lastTop.card && lastTop.attack ? deckAttach(lastTop.card, lastTop.attack) : null;
       if (da && e.card) {
         if (da.isAttack) (fetched ??= []).push(e.card); else (fetchedEvolve ??= []).push(e.card);
-      } else if (e.kind === 'attach' && e.card && (!e.sub || (lastTop?.kind === 'ability' && attachSource(lastTop) !== 'deck'))) used.push(e.card);
+      } else if (e.kind === 'attach' && e.card && (!e.sub || (lastTop?.kind === 'ability' && !['deck', 'move'].includes(attachSource(lastTop))))) used.push(e.card);
       const atkText = e.kind === 'attack' && e.card ? pokemon(e.card)?.at.find(a => a.n === e.attack)?.t : undefined;
       if (attackDiscardsFromHand(atkText)) { actualClaw = true; clawName = e.attack; }
       const before = snaps[e.idx]?.sides[user]?.active;

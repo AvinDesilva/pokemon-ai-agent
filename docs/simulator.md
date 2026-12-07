@@ -139,6 +139,25 @@ neural network choosing moves, the network, not the simulator, sets the pace.
 The scripted agents are weak (most of their games end with a deck running out), so their win rates say nothing about
 the matchup yet. They are baselines and sparring partners, not the policy.
 
+## Realism
+
+`npx tsx scripts/sim-realism.ts <prepared dir>/games.jsonl` compares the shape of real games (the fullbench dataset,
+`docs/fullbench-dataset.md`) with simulated games between the same decks. First run, 2026-12-03 (74 real games whose
+two decks we simulate, 737 in all; 1,322 simulated):
+
+| games | prizes | no Pokémon | conceded | deck-out | median turns | median first KO turn | first player won |
+|---|---|---|---|---|---|---|---|
+| real, all | 42% | 3% | 53% | 0% | 10 | 4 | 52% |
+| real, simulated pairings | 43% | 0% | 57% | 0% | 11 | 4 | 42% |
+| simulated, scripted agents | 46% | 3% | 0% | 51% | 28 | 11 | 51% |
+| simulated, random agents | 4% | 3% | 0% | 93% | 51 | 27 | 47% |
+
+Real games are decided by Prize cards (or a concession) around half-turn 10, with the first Knock Out on half-turn 4
+and essentially no deck-outs. The scripted agents take nearly three times as long, first Knock Out on half-turn 11, and
+half their games end with a deck running out: they don't set up an attacker early or press for Prizes. Win rates by
+matchup mean nothing until these numbers come close. The benchmark for an agent is this table: deck-outs near 0%,
+median turns near 10 to 11, first Knock Out near 4.
+
 ## Tests
 
 `src/sim/__tests__/sampler.test.ts`: at hundreds of decisions in whole games, a sampled world shows the player exactly
