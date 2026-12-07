@@ -77,6 +77,17 @@ it('takes each moved Energy from the copy that still has it', () => {
   expect(b.sides.me.bench.filter(m => m.name === 'Teal Mask Ogerpon ex').map(m => m.energy.length)).toEqual([0, 0]);
 });
 
+it('names which copy gives up the Energy when two share a name', () => {
+  const me = side('me', mon('Mega Meganium ex', [G, G]), [mon('Mega Venusaur ex'), mon('Teal Mask Ogerpon ex'), mon('Teal Mask Ogerpon ex', [G, G])]);
+  const cands = gen(snap(me, side('opp', mon('Mega Lucario ex', [F, F, F]))));
+  const text = cands.map(planText).find(t => /Solar Transfer/.test(t)) ?? '';
+  expect(text, cands.map(planText).join('\n')).toMatch(/move 2 Basic Grass Energy from 2nd Benched Teal Mask Ogerpon ex to Mega Meganium ex \(Solar Transfer\)/);
+  const step = text.split(' > ').find(x => /Solar Transfer/.test(x))!;
+  const after = applyStep(snap(me, side('opp', mon('Riolu'))), step, 'me', 'opp', {}).board.sides.me;
+  expect(after.active!.energy).toHaveLength(4);
+  expect(after.bench.filter(m => m.name === 'Teal Mask Ogerpon ex').map(m => m.energy.length)).toEqual([0, 0]);
+});
+
 it('rates every turn of the Solar Transfer game (2f3f707b)', () => {
   const log = readFileSync(fileURLToPath(new URL('./fixtures/solar-transfer-2f3f707b.txt', import.meta.url)), 'utf8');
   const a = analyze(log, '');

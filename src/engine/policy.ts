@@ -137,6 +137,7 @@
  *    Active's attack), and a turn that used one is no longer unrated for it.
  */
 export const ENGINE_VERSION = 21;
+import { copyName, plainStep } from './copies';
 import { type ParsedLog, type LogEvent, isUnread, turnDraw } from './parser';
 import { type Snapshot, type Side, type Mon, attachSource, attackText, inferHiddenHand, visibleCounts } from './game';
 import { type DeckEntry, deckSearchEvents } from './prizes';
@@ -988,7 +989,7 @@ function applyAccel(k: Knowledge, me: SimSide, a: Accel, pool: Record<string, nu
     m.energy.push(e); if (pool) pool[e]--;
     m.damage += 10 * a.counters;
     if (a.poisonsActive && m === me.active) m.status = 'Poisoned';
-    parts.push(`${e} to ${m.name}`);
+    parts.push(`${e} to ${copyName(me, m)}`);
   };
   const pick = (e: string, among: Mon[]) => among.filter(room).map((m, i) => ({ m, v: gain(m, e) * 10 + (m === me.active ? 5 : 0) - i * 0.01 }))
     .sort((x, y) => y.v - x.v)[0]?.m;
@@ -1400,19 +1401,19 @@ function generate({ start, user, opp, res, k, seq, ownTurn, canAttack, canSuppor
         fetchedLeft = null;
         if (!pool.length) return;
         m.energy.push(...pool);
-        steps0.push({ text: `${m.name}: ${ie.name} (${pool.length} ${pool[0]} to ${m.name})` });
+        steps0.push({ text: `${copyName(me0, m)}: ${ie.name} (${pool.length} ${pool[0]} to ${copyName(me0, m)})` });
       };
       for (const evo of evos) {
         const from = evolvesFrom(k, evo)!;
         const m = mons(me0).find(x => x.name === from && x.enteredTurn < seq);
-        if (m) { m.name = evo; m.line.push(evo); m.enteredTurn = seq; m.status = undefined; m.lock = undefined; m.shield = undefined; steps0.push({ text: `Evolve ${from} into ${evo}` }); hl0.evolved!.push(evo); onEvolve(m); }
+        if (m) { const was = copyName(me0, m); m.name = evo; m.line.push(evo); m.enteredTurn = seq; m.status = undefined; m.lock = undefined; m.shield = undefined; steps0.push({ text: `Evolve ${was} into ${evo}` }); hl0.evolved!.push(evo); onEvolve(m); }
       }
       let candies = resCount['Rare Candy'] ?? 0;
       for (const st2 of candy) {
         if (candies <= 0) break;
         const from = basicOf(k, st2)!;
         const m = mons(me0).find(x => x.name === from && x.enteredTurn < seq);
-        if (m) { m.name = st2; m.line.push(st2); m.enteredTurn = seq; m.status = undefined; m.lock = undefined; m.shield = undefined; candies--; steps0.push({ text: `Rare Candy ${from} into ${st2}` }); hl0.evolved!.push(st2); onEvolve(m); }
+        if (m) { const was = copyName(me0, m); m.name = st2; m.line.push(st2); m.enteredTurn = seq; m.status = undefined; m.lock = undefined; m.shield = undefined; candies--; steps0.push({ text: `Rare Candy ${was} into ${st2}` }); hl0.evolved!.push(st2); onEvolve(m); }
       }
     }
 
@@ -1460,13 +1461,13 @@ function generate({ start, user, opp, res, k, seq, ownTurn, canAttack, canSuppor
         uses.push(crispin!);
         const tgt = cr.attach && mons(me).find(x => x.uid === cr.attach![0])!;
         if (tgt) tgt.energy.push(cr.attach![1]);
-        const parts = [tgt ? `attach ${cr.attach![1]} to ${tgt.name}` : '', cr.hand ? `${cr.hand} to your hand` : ''].filter(Boolean);
+        const parts = [tgt ? `attach ${cr.attach![1]} to ${copyName(me, tgt)}` : '', cr.hand ? `${cr.hand} to your hand` : ''].filter(Boolean);
         plan.push({ text: `${crispin}: ${parts.join(', ')}` });
       }
       if (at) {
         const m = mons(me).find(x => x.uid === at[0])!;
         m.energy.push(at[1]); hand[at[1]]--;
-        plan.push({ text: `Attach ${at[1]} to ${m.name}` }); hl.attachTo = m.name;
+        plan.push({ text: `Attach ${at[1]} to ${copyName(me, m)}` }); hl.attachTo = m.name;
       }
       // energy-acceleration Abilities we understand (e.g. "attach a Basic Grass Energy from your hand to this Pokemon")
       const discardPool = countOf(startDiscard);
@@ -1481,7 +1482,7 @@ function generate({ start, user, opp, res, k, seq, ownTurn, canAttack, canSuppor
           const target = ab.self ? m : [me.active, ...me.bench].find(x => x && accelFits(ab, x, x !== me.active));
           if (!target) break;
           target.energy.push(en); pool[en]--;
-          plan.push({ text: `${m.name}: ${ab.ability} (${en} to ${target.name})` });
+          plan.push({ text: `${copyName(me, m)}: ${ab.ability} (${en} to ${copyName(me, target)})` });
         }
       }
       // Other Energy acceleration (energyAccel): Abilities in play, Items, and this line's Supporter.
@@ -1494,7 +1495,7 @@ function generate({ start, user, opp, res, k, seq, ownTurn, canAttack, canSuppor
           for (let i = 0; i < a.times; i++) {
             const did = applyAccel(k, me, a, poolFor(a), defaultEnergy, stadium, m);
             if (!did) break;
-            plan.push({ text: `${m.name}: ${ab.n} (${did})` });
+            plan.push({ text: `${copyName(me, m)}: ${ab.n} (${did})` });
           }
         }
       }
@@ -1516,25 +1517,25 @@ function generate({ start, user, opp, res, k, seq, ownTurn, canAttack, canSuppor
         // Asleep or Paralyzed Pokemon can't retreat (switching by card or Ability still works).
         const canRetreat = me.active.status !== 'Asleep' && me.active.status !== 'Paralyzed';
         const teleport = abilitiesOn(me.active.name, stadium) ? selfShuffleSwitch(me.active.name) : null;
-        if (switchCard) { plan.push({ text: `${switchCard}: bring up ${newA.name}` }); uses.push(switchCard); }
-        else if (canRetreat && freeRetreat(mons(me), me.active, stadium)) plan.push({ text: `Retreat ${me.active.name} for ${newA.name} (no Retreat Cost)` });
+        if (switchCard) { plan.push({ text: `${switchCard}: bring up ${copyName(me, newA)}` }); uses.push(switchCard); }
+        else if (canRetreat && freeRetreat(mons(me), me.active, stadium)) plan.push({ text: `Retreat ${copyName(me, me.active)} for ${copyName(me, newA)} (no Retreat Cost)` });
         else if (teleport && me.active.energy.length + me.active.tools.length === 0) {
           gone = true;
-          plan.push({ text: `${me.active.name}: ${teleport} (it goes into your deck); ${newA.name} moves up` });
+          plan.push({ text: `${copyName(me, me.active)}: ${teleport} (it goes into your deck); ${copyName(me, newA)} moves up` });
         } else if (chain) {
           status = chain.status;
-          plan.push({ text: `${chain.by}: ${chain.ability} brings up ${newA.name}${status ? ` (now ${status})` : ''}` });
+          plan.push({ text: `${chain.by}: ${chain.ability} brings up ${copyName(me, newA)}${status ? ` (now ${status})` : ''}` });
         } else {
           // A retreat-reducing Tool from hand (Air Balloon) goes on first when it saves Energy.
           const cost0 = retreatFor(k, me.active);
           const bal = retreatTool && !me.active.tools.length ? retreatTool : undefined;
           const cost = bal ? Math.min(cost0, retreatFor(k, { ...me.active, tools: [bal] })) : cost0;
           if (canRetreat && me.active.energy.length >= cost) {
-            if (cost < cost0) { me.active.tools.push(bal!); uses.push(bal!); plan.push({ text: `Attach ${bal} to ${me.active.name}` }); }
+            if (cost < cost0) { me.active.tools.push(bal!); uses.push(bal!); plan.push({ text: `Attach ${bal} to ${copyName(me, me.active)}` }); }
             me.active.energy.splice(0, cost);
-            plan.push({ text: `Retreat ${me.active.name} for ${newA.name}` });
+            plan.push({ text: `Retreat ${copyName(me, me.active)} for ${copyName(me, newA)}` });
           } else if (supSwitch && !uses.some(isSupporter)) {
-            plan.push({ text: `${supSwitch}: bring up ${newA.name}` }); uses.push(supSwitch);
+            plan.push({ text: `${supSwitch}: bring up ${copyName(me, newA)}` }); uses.push(supSwitch);
           } else continue;
         }
         exposed = prizeValue(newA.name) > prizeValue(me.active.name) && !me.active.status;
@@ -1656,7 +1657,7 @@ function generate({ start, user, opp, res, k, seq, ownTurn, canAttack, canSuppor
           if (!by.size) continue;
           for (const { from, e, n } of by.values()) {
             const d = mons(me2).find(x => x.uid === from)!;
-            plan2.push({ text: `${u.name}: move ${n > 1 ? `${n} ${e}` : e} from ${d.name} to ${d.name === r.name ? 'the other ' : ''}${r.name} (${mv.ability})` });
+            plan2.push({ text: `${copyName(me2, u)}: move ${n > 1 ? `${n} ${e}` : e} from ${copyName(me2, d)} to ${copyName(me2, r)} (${mv.ability})` });
           }
         } else if (mv) {
           const d = mons(me2).find(x => x.uid === mv.from); const r = mons(me2).find(x => x.uid === mv.to);
@@ -2350,7 +2351,7 @@ export function reviewGame(parsed: ParsedLog, snaps: Snapshot[], k0: Knowledge, 
       .filter(d => (d.maxOppPrizes === undefined || oppStart.prizesLeft <= d.maxOppPrizes) && (!d.needKoLastTurn || koLastTurn));
     // One line per plan, Bench steps aside (the best-scoring Bench for it), so near-copies don't crowd out a line only
     // the look-ahead tells apart.
-    const planKey = (c: Candidate) => c.plan.filter(p => !/^Bench /.test(p.text)).map(p => p.text).join('|');
+    const planKey = (c: Candidate) => c.plan.filter(p => !/^Bench /.test(p.text)).map(p => plainStep(p.text)).join('|');
     const keys = new Set<string>();
     const shortlist = cands.map(c => ({ c, one: evalBoard(c.board, ctx0).total })).sort((x, y) => y.one - x.one)
       .filter(x => !keys.has(planKey(x.c)) && !!keys.add(planKey(x.c))).slice(0, LOOK.top);
@@ -2476,7 +2477,7 @@ export function reviewGame(parsed: ParsedLog, snaps: Snapshot[], k0: Knowledge, 
     const bestRest = rest(best.e.terms, best.e.total);
     const prizesOnly = (x: { terms: Terms; total: number }) => !wins && !removesLone && rest(x.terms, x.total) >= bestRest;
     for (const x of scored.sort((p, q) => q.total - p.total)) {
-      const key = x.c.plan.map(p => p.text).join('|');
+      const key = x.c.plan.map(p => plainStep(p.text)).join('|');
       if (seenPlans.has(key) || alternatives.length >= 3) continue;
       if (x.c.board.prizesTaken < bestPrizes && top - x.total > LABEL_GAPS.inaccuracy && !prizesOnly(x)) continue;
       if (Math.abs(x.total - actual.total) < 1 && boardKey(x.c.board.me, x.c.board.opp, x.c.board.prizesTaken) === actualKey) continue;
