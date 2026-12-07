@@ -386,7 +386,7 @@ export function TurnPage({ a, t, review, labelMode, mine, onSaveLabel, onNextUnl
   // The line played out step by step from that board: the board after each step and the step's marker on the mat.
   const linePlan = viewing?.plan;
   const lineHl = viewing?.hl;
-  const played = useMemo(() => linePlan && lineHl ? playLine(a.snaps[engineAt], linePlan, a.user, a.opponent, lineHl) : null,
+  const played = useMemo(() => linePlan && lineHl ? playLine(a.snaps[engineAt], linePlan, a.user, a.opponent, lineHl, a.k) : null,
     [linePlan, lineHl, a, engineAt]);
   const last = (played?.length ?? 0) - 1;
   // It stops by itself on the last step.

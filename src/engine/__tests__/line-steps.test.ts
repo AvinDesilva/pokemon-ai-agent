@@ -79,7 +79,7 @@ describe('steps the review found misread', () => {
     const crispin = applyStep(b, 'Crispin: attach Fire Energy to Pidgey, Water Energy to your hand', 'me', 'op', {});
     expect(crispin.board.sides.me.bench[0].energy).toEqual(['Fire Energy']);
     const ab = applyStep(b, 'Charmeleon: Burn Up (Fire Energy to Charmander, Fire Energy to Pidgey)', 'me', 'op', {});
-    expect(ab.fx).toMatchObject({ kind: 'attach', from: b.sides.me.bench[1].uid, label: 'Ability' });
+    expect(ab.fx).toMatchObject({ kind: 'attach', label: 'Ability' });
     expect(ab.board.sides.me.bench[0].energy).toEqual(['Fire Energy']);
     const each = applyStep(b, 'Charmeleon: Rain (1 Fire Energy to each Benched Pokémon)', 'me', 'op', {});
     expect(each.board.sides.me.bench.map(m => m.energy.length)).toEqual([1, 1]);
@@ -143,7 +143,8 @@ describe('the hand, deck and discard follow the line', () => {
     const benched = end.bench.find(m => m.name === 'Teal Mask Ogerpon ex')!;
     expect(end.active!.energy).toEqual(['Basic Grass Energy']);
     expect(benched.energy).toEqual(['Basic Grass Energy']);
-    expect(steps[2].fx).toMatchObject({ kind: 'attach', to: end.active!.uid, from: undefined, label: 'Ability' });
+    expect(steps[2].fx).toMatchObject({ kind: 'attach', to: end.active!.uid, label: 'Ability' });
+    expect(steps[2].fx!.from).toBeUndefined();
     expect(steps[3].fx).toMatchObject({ kind: 'attach', to: benched.uid });
     // Ogerpon and 3 Energy left the hand; 2 cards were drawn.
     expect(end.handKnown).toEqual(["Boss's Orders", 'Ultra Ball']);
@@ -168,5 +169,38 @@ describe('the hand, deck and discard follow the line', () => {
     const r = applyStep(b, 'Retreat Teal Mask Ogerpon ex for Meganium', 'me', 'op', {}).board.sides.me;
     expect(r.bench[0].energy).toEqual(['Basic Grass Energy']);
     expect(r.discard).toEqual(['Basic Grass Energy']);
+  });
+});
+
+describe('second review: counts and copies', () => {
+  const base = (hand: string[], unknown = 0): Snapshot => {
+    const b = board();
+    b.sides.me.handKnown = hand; b.sides.me.handUnknown = unknown; b.sides.me.discard = [];
+    return b;
+  };
+
+  it('Infernal Reign takes its Energy from the deck, not the hand', () => {
+    const b = base(['Basic Fire Energy']);
+    b.sides.me.active!.name = 'Charizard ex';
+    const r = applyStep(b, 'Charizard ex: Infernal Reign (3 Basic Fire Energy to Charizard ex)', 'me', 'op', {}).board.sides.me;
+    expect(r.active!.energy).toHaveLength(3);
+    expect(r.handKnown).toEqual(['Basic Fire Energy']);
+    expect(r.deck).toBe(27);
+  });
+
+  it('a name that is not a Trainer never goes to the discard pile', () => {
+    const r = applyStep(base([]), "Pidgeot ex's Quick Search on Pidgeot ex", 'me', 'op', { gust: 'Pidgeot ex' }).board.sides.me;
+    expect(r.discard).toEqual([]);
+  });
+
+  it('discarding the hand counts its hidden cards; shuffling it in returns them to the deck', () => {
+    const research = applyStep(base(["Professor's Research", 'Rare Candy'], 4), "Professor's Research: draw 7 cards", 'me', 'op', {}).board.sides.me;
+    expect(research.discard).toHaveLength(6);
+    expect(research.handKnown.length + research.handUnknown).toBe(7);
+    expect(research.deck).toBe(23);
+    const youngster = applyStep(base(['Youngster', 'Rare Candy'], 3), 'Youngster: draw 5 cards', 'me', 'op', {}).board.sides.me;
+    expect(youngster.handKnown.length + youngster.handUnknown).toBe(5);
+    expect(youngster.discard).toEqual(['Youngster']);
+    expect(youngster.deck).toBe(29); // 30 + 4 shuffled in - 5 drawn
   });
 });

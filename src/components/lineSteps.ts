@@ -6,6 +6,7 @@
 import type { Snapshot, Side, Mon } from '../engine/game';
 import type { Highlight, PlanStep } from '../engine/policy';
 import { lookup, pokemon, trainer } from '../engine/cards';
+import { retreatFor, type Knowledge } from '../engine/knowledge';
 
 export type StepKind = 'attach' | 'tool' | 'move' | 'evolve' | 'bench' | 'switch' | 'gust' | 'attack' | 'heal' | 'ability' | 'card' | 'pass';
 
@@ -46,8 +47,10 @@ const fromHand = (s: Side, card: string) => {
  * put on its Pokémon by the step itself.
  */
 const playCard = (b: Snapshot, s: Side, card: string) => {
-  fromHand(s, card);
+  // Only a card: a step can name something else here ("Pidgeot ex's Ability", a Pokémon it couldn't find).
   const k = trainer(card)?.k;
+  if (!k) return;
+  fromHand(s, card);
   if (k === 'Stadium') b.stadium = { name: card, owner: s.name };
   else if (k !== 'Pokémon Tool') s.discard.push(card);
 };
@@ -59,7 +62,8 @@ const toHand = (s: Side, cards: string[], unnamed = 0) => {
 };
 /** Where an Ability or a card takes the Energy it attaches from, by its text. */
 const energySource = (text = ''): 'hand' | 'discard' | 'deck' =>
-  /from your hand/i.test(text) ? 'hand' : /discard pile/i.test(text) ? 'discard' : 'deck';
+  // "When you play this Pokémon from your hand to evolve it, ... search your deck" (Infernal Reign) is from the deck.
+  /attach[^.]*from your hand/i.test(text) ? 'hand' : /search your deck/i.test(text) ? 'deck' : /discard pile/i.test(text) ? 'discard' : 'deck';
 /** How many cards an Ability or a card draws, by its text ("draw a card", "draw 2 cards"). */
 const draws = (text = '') => { const d = text.match(/draw (a|\d+) cards?/i); return d ? (d[1] === 'a' ? 1 : Number(d[1])) : 0; };
 /** Takes one attached Energy card from wherever the step's source says. */
@@ -85,7 +89,9 @@ const bringUp = (s: Side, name: string): Mon | undefined => {
  */
 export function applyStep(board: Snapshot, text: string, me: string, op: string, hl: Highlight | undefined,
   /** The once-per-turn Abilities used so far in the line, by uid and name, so the next use is another copy's. */
-  used: Set<string> = new Set()): { board: Snapshot; fx: StepFx | null } {
+  used: Set<string> = new Set(),
+  /** The game's card knowledge, for a Retreat Cost as the engine counts it (Tools that lower it). */
+  k?: Knowledge): { board: Snapshot; fx: StepFx | null } {
   const b: Snapshot = structuredClone(board);
   const my = b.sides[me];
   const their = b.sides[op];
@@ -131,7 +137,7 @@ export function applyStep(board: Snapshot, text: string, me: string, op: string,
   if ((m = t.match(/^Retreat (.+?) for (.+?)(?: \(.*\))?$/))) {
     // The Retreat Cost's Energy goes to the discard pile, unless the step says there is none.
     const goes = my.active?.name === m[1] ? my.active : undefined;
-    if (goes && !/no Retreat Cost/.test(t)) my.discard.push(...goes.energy.splice(0, pokemon(goes.name)?.rc ?? 0));
+    if (goes && !/no Retreat Cost/.test(t)) my.discard.push(...goes.energy.splice(0, k ? retreatFor(k, goes) : pokemon(goes.name)?.rc ?? 0));
     const up = bringUp(my, m[2]);
     return { board: b, fx: up ? { kind: 'switch', to: up.uid, label: 'Switch' } : null };
   }
@@ -208,10 +214,12 @@ export function applyStep(board: Snapshot, text: string, me: string, op: string,
     // An Ability's user: of several copies with that name, the first that hasn't used this Ability yet in the line
     // (two Teal Dance steps are two Ogerpon's), with the Ability's text to tell where its Energy comes from.
     const abName = what.replace(/ (?:×\d+|\().*$/, '').trim();
+    // Only a once-per-turn Ability moves on to the next copy; one usable as often as you like stays on the first.
     const copies = mons(my).filter(x => x.name === by);
-    const user = copies.find(x => !used.has(`${x.uid}:${abName}`)) ?? copies[0];
-    const abText = user && pokemon(user.name)?.ab?.find(x => x.n === abName)?.t;
-    if (user) used.add(`${user.uid}:${abName}`);
+    const abText = copies.length ? pokemon(by)?.ab?.find(x => x.n === abName)?.t : undefined;
+    const once = /once during your turn/i.test(abText ?? '');
+    const user = (once && copies.find(x => !used.has(`${x.uid}:${abName}`))) || copies[0];
+    if (user && once) used.add(`${user.uid}:${abName}`);
     const cardText = user ? undefined : lookup(by)?.s === 'T' ? trainer(by)?.t : undefined;
     const source = energySource(abText ?? cardText);
     // Energy an Ability or a card puts on Pokémon, every part of it: "Ab (Fire Energy to B, Fire Energy to C)",
@@ -239,17 +247,25 @@ export function applyStep(board: Snapshot, text: string, me: string, op: string,
     if (searched) toHand(my, [searched[1]]);
     // Cards the Ability or card draws (Teal Dance draws one once it attached), unnamed.
     const drawn = draws(abText ?? cardText) * (abText ? times : 1);
-    if (drawn && !/discard your hand/i.test(cardText ?? '') && (first || !/attach/i.test(abText ?? cardText ?? ''))) toHand(my, [], drawn);
+    if (drawn && !/discard your hand|shuffle your hand into your deck/i.test(cardText ?? '') && (first || !/attach/i.test(abText ?? cardText ?? ''))) toHand(my, [], drawn);
     if (!user) playCard(b, my, by);
     // A Supporter that discards your hand first ("Discard your hand and draw 7 cards").
+    // Its hidden cards go too, as placeholders, so the discard count adds up.
     if (!user && /discard your hand/i.test(cardText ?? '')) {
-      my.discard.push(...my.handKnown); my.handKnown = []; my.handPublic = []; my.handUnknown = 0;
+      my.discard.push(...my.handKnown, ...Array<string>(my.handUnknown).fill('Unknown card'));
+      my.handKnown = []; my.handPublic = []; my.handUnknown = 0;
+      if (drawn) toHand(my, [], drawn);
+    }
+    // A Supporter that shuffles your hand into your deck first ("Shuffle your hand into your deck. Then, draw 6 cards").
+    if (!user && /shuffle your hand into your deck/i.test(cardText ?? '')) {
+      my.deck += my.handKnown.length + my.handUnknown;
+      my.handKnown = []; my.handPublic = []; my.handUnknown = 0;
       if (drawn) toHand(my, [], drawn);
     }
     if (first) {
-      // From the hand, the Energy flies up from the hand; otherwise from the Pokémon whose Ability moved it.
-      const from = source === 'hand' || !user || user === first ? undefined : user.uid;
-      return { board: b, fx: { kind: 'attach', from, to: first.uid, card: firstCard, label: user ? 'Ability' : 'Energy' } };
+      // The Energy comes from the hand, the deck or the discard pile, never off the Ability's user: it flies up from
+      // below the mat (moving Energy between Pokémon is a 'move' step).
+      return { board: b, fx: { kind: 'attach', to: first.uid, card: firstCard, label: user ? 'Ability' : 'Energy' } };
     }
     if (user) return { board: b, fx: { kind: 'ability', to: user.uid, label: 'Ability' } };
     return { board: b, fx: { kind: 'card', card: by, label: by } };
@@ -259,13 +275,15 @@ export function applyStep(board: Snapshot, text: string, me: string, op: string,
 }
 
 /** The line played out from the board at the start of the turn: the board after each step, with that step's marker. */
-export function playLine(start: Snapshot, plan: PlanStep[], me: string, op: string, hl?: Highlight): PlayStep[] {
+export function playLine(start: Snapshot, plan: PlanStep[], me: string, op: string, hl?: Highlight, k?: Knowledge): PlayStep[] {
   const out: PlayStep[] = [];
   let board = start;
   const used = new Set<string>();
   for (const p of plan) {
     let r: { board: Snapshot; fx: StepFx | null };
-    try { r = applyStep(board, p.text, me, op, hl, used); } catch { r = { board, fx: null }; }
+    // A step that fails leaves the board, and the Abilities marked used, as they were.
+    const tried = new Set(used);
+    try { r = applyStep(board, p.text, me, op, hl, tried, k); for (const u of tried) used.add(u); } catch { r = { board, fx: null }; }
     out.push({ text: p.text, board: r.board, fx: r.fx });
     board = r.board;
   }
