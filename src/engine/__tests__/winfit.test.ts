@@ -1,6 +1,5 @@
 import { it, expect, vi } from 'vitest';
-import { readFileSync } from 'node:fs';
-import { analyze } from '../analyze';
+import { realLog as real, reviewOk } from './reviewed';
 import { WIN_KEYS, WIN_WEIGHTS, winCurve, winCurveFeatures, winLogit, type WinKey } from '../summary';
 import {
   buildWinDataset, byWeights, endingOf, fitWin, proposeWin, reliability, scoreWin, splitByDate, WINFIT, type WinDataset, type WinGame,
@@ -12,8 +11,6 @@ import { hashLog, normalizeGame, type GameRecord } from '../../library';
 // says so itself.
 vi.setConfig({ testTimeout: 30_000 });
 
-const real = (n: number) => readFileSync(new URL(`../../sample/realLog${n}.txt`, import.meta.url), 'utf8');
-const ok = <T,>(a: T | { error: string }) => { if (a && typeof a === 'object' && 'error' in a) throw new Error(a.error); return a as T; };
 
 function rand(seed: number) {
   let h = seed >>> 0;
@@ -42,7 +39,7 @@ it('adds the new win-curve weights at 0, so the chart is unchanged until a fit i
   expect(WIN_WEIGHTS.wentFirst).toBe(0);
   expect(WIN_WEIGHTS.phase).toBe(0);
   // The features the fit reads are the boards the chart plots, before the game ended.
-  const a = ok(analyze(real(1), ''));
+  const a = reviewOk(real(1));
   const curve = winCurve(a); const feats = winCurveFeatures(a);
   for (const { seq, f } of feats) {
     const pt = curve.find(p => p.seq === seq)!;
@@ -53,15 +50,16 @@ it('adds the new win-curve weights at 0, so the chart is unchanged until a fit i
 });
 
 it('tells how a game ended', () => {
-  expect(endingOf(ok(analyze(real(1), '')))).toBe('prizes');
-  expect(endingOf(ok(analyze(real(2), '')))).toBe('conceded'); // "You conceded. PlayerOpp wins." is a win line
-  const timedOut = real(1).replace('Opponent took all of their Prize cards. PlayerOpp wins.', "Your time ran out. PlayerOpp wins.");
-  expect(endingOf(ok(analyze(timedOut, '')))).toBe('timeout');
+  expect(endingOf(reviewOk(real(1)))).toBe('prizes');
+  expect(endingOf(reviewOk(real(2)))).toBe('conceded'); // "You conceded. PlayerOpp wins." is a win line
+  const timedOut = real(2).replace('You conceded. PlayerOpp wins.', 'Your time ran out. PlayerOpp wins.');
+  expect(timedOut).not.toBe(real(2));
+  expect(endingOf(reviewOk(timedOut))).toBe('timeout');
 });
 
 it('leaves out concessions (unless asked), timeouts and games without a result', () => {
   const rec = (log: string, addedAt: string): GameRecord => {
-    const a = ok(analyze(log, ''));
+    const a = reviewOk(log);
     return normalizeGame({ id: hashLog(log), log, deck: '', swap: false, source: 'manual', addedAt, user: a.user, opponent: a.opponent, userDeck: a.userDeck, oppDeck: a.oppDeck, turns: a.reviews.length });
   };
   const lines = real(3).split('\n');
@@ -77,7 +75,7 @@ it('leaves out concessions (unless asked), timeouts and games without a result',
     expect(g.won).toBe(0); // the user lost both
     expect(g.points.length).toBeGreaterThan(2);
   }
-}, 60_000); // reviews four real games: ~9 s on a fast machine, ~21 s on the Amplify build box
+}, 60_000); // reviews four real games twice (here, and once more in buildWinDataset): ~20 s on a fast machine
 
 it('holds out the latest games by date', () => {
   const g = games(40, WIN_WEIGHTS, 1);
@@ -122,7 +120,7 @@ it('is not ready on a small library, or when today\'s weights already fit', () =
 // Review fixes.
 it('reads the ending without the players\' names (a player called "Time Lord" still wins on Prize cards)', () => {
   const renamed = real(1).replaceAll('PlayerOpp', 'Time Lord');
-  const a = ok(analyze(renamed, ''));
+  const a = reviewOk(renamed);
   expect([a.user, a.opponent]).toContain('Time Lord');
   expect(endingOf(a)).toBe('prizes');
 });
@@ -131,10 +129,10 @@ it('keeps the latest games when the library is over the cap', () => {
   const saved = WINFIT.maxGames;
   try {
     WINFIT.maxGames = 1;
-    const log = real(1);
-    const a = ok(analyze(log, ''));
+    const log = real(2); // short to review; it ended in a concession, so the dataset is asked to keep those
+    const a = reviewOk(log);
     const rec = (id: string, addedAt: string): GameRecord => normalizeGame({ id, log, deck: '', swap: false, source: 'manual', addedAt, playedOn: addedAt.slice(0, 10), user: a.user, opponent: a.opponent, userDeck: a.userDeck, oppDeck: a.oppDeck, turns: a.reviews.length });
-    const d = buildWinDataset([rec('old', '2026-01-01T00:00:00Z'), rec('new', '2026-11-01T00:00:00Z')]);
+    const d = buildWinDataset([rec('old', '2026-01-01T00:00:00Z'), rec('new', '2026-11-01T00:00:00Z')], { includeConceded: true });
     expect(d.games.map(g => g.id)).toEqual(['new']);
     expect(d.excluded['older games past the latest 1']).toBe(1);
   } finally { WINFIT.maxGames = saved; }
