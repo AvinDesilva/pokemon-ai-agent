@@ -135,8 +135,13 @@
  * 21: Abilities that move Energy between your own Pokemon as often as you like (Solar Transfer, Wash Out, Fire Off,
  *    Bubble Gathering) are simulated: lines gather that Energy onto one Pokemon (all of it, or just enough for the
  *    Active's attack), and a turn that used one is no longer unrated for it.
+ * 22: Punk Up (Marnie's Grimmsnarl ex) is simulated like Infernal Reign: its Energy from the deck, onto
+ *    Marnie's Pokemon only, so turns that used it are no longer Unrated. The defender's own Abilities count in the damage
+ *    and Knock Out odds: no damage from the attackers they block (Mysterious Rock Inn against Pokemon ex, Armor Tail,
+ *    Well-Baked Body), N less a hit (Bronze Body, Diamond Coat), and from full HP a hit leaves it at 10 HP (Sturdy,
+ *    Resolute Heart). Team Rocket's Watchtower switches them off where it applies.
  */
-export const ENGINE_VERSION = 21;
+export const ENGINE_VERSION = 22;
 import { copyName, plainStep } from './copies';
 import { type ParsedLog, type LogEvent, isUnread, turnDraw } from './parser';
 import { type Snapshot, type Side, type Mon, attachSource, attackText, inferHiddenHand, visibleCounts } from './game';
@@ -326,9 +331,9 @@ const shielded = (t: Mon, seq: number | undefined, exactKO = false) =>
   seq !== undefined && !!t.shield && t.shield.seq === seq - 1 && (!exactKO || t.shield.effects);
 
 /** Attack context for `att` hitting `t` on `def`'s side. */
-function atkCtx(att: SimSide, def: SimSide, t: Mon, attBoost: TypeLetter[], defBoost: TypeLetter[]): AttackCtx {
+function atkCtx(att: SimSide, def: SimSide, t: Mon, attBoost: TypeLetter[], defBoost: TypeLetter[], stadium: Stadium): AttackCtx {
   return {
-    defender: t, myBench: att.bench.length, oppBench: def.bench.length, myBoost: attBoost, oppBoost: defBoost, myHand: att.hand,
+    defender: t, stadium, myBench: att.bench.length, oppBench: def.bench.length, myBoost: attBoost, oppBoost: defBoost, myHand: att.hand,
     attackerTaken: Math.max(0, 6 - att.prizesLeft), defenderTaken: Math.max(0, 6 - def.prizesLeft), lenders: att.bench,
   };
 }
@@ -491,7 +496,7 @@ function lossFrom(opp: SimSide, me: SimSide, c: EvalCtx, when: 'now' | 'next' = 
     for (const t of mons(me)) {
       // A shield set on this turn holds during their next one.
       if (when === 'next' && shielded(t, c.seq === undefined ? undefined : c.seq + 1)) continue;
-      const ctx = { ...atkCtx(opp, me, t, oppBoost, myBoost), twice: attacksTwice(a0.name, c.stadium), when, topDeck: oppTopDeck(c) };
+      const ctx = { ...atkCtx(opp, me, t, oppBoost, myBoost, c.stadium), twice: attacksTwice(a0.name, c.stadium), when, topDeck: oppTopDeck(c) };
       for (const [m, pe] of [[a0, 1], [powered, pe1], ...(pw.alone ? [[pw.alone.mon, pw.alone.p]] : [])] as [Mon, number][]) {
         for (const o of attackOptions(c.k, m, ctx, me.active?.uid === t.uid, c.pGust)) {
           // An attack that Knocks Out its own attacker too (Destined Fight) gives the user that Prize card back, unless the
@@ -642,7 +647,7 @@ function bestReply(me: SimSide, opp: SimSide, c: EvalCtx): Reply {
     const pe1 = pw.p ?? c.pAttach;
     for (const t of mons(me)) {
       if (shielded(t, c.seq === undefined ? undefined : c.seq + 1)) continue;
-      const ctx = { ...atkCtx(opp, me, t, oppBoost, myBoost), twice: attacksTwice(a0.name, c.stadium), when: 'next' as const, topDeck: oppTopDeck(c) };
+      const ctx = { ...atkCtx(opp, me, t, oppBoost, myBoost, c.stadium), twice: attacksTwice(a0.name, c.stadium), when: 'next' as const, topDeck: oppTopDeck(c) };
       const onActive = me.active?.uid === t.uid;
       // The reply is one attack on one target, so it gusts at most once: well within the format's limits (format.ts).
       for (const [m, pe] of [[a0, 1], [powered, pe1], ...(pw.alone ? [[pw.alone.mon, pw.alone.p]] : [])] as [Mon, number][]) for (const { atk, reach } of attackOptions(c.k, m, ctx, onActive, c.pGust)) {
@@ -728,7 +733,9 @@ function bestFollowUp(me: SimSide, opp: SimSide, c: EvalCtx, gustNext: number, e
       const pm = { ...m, energy: [...m.energy, e] };
       for (const t of mons(opp)) {
         const onActive = !opp.active || opp.active.uid === t.uid;
-        const ctx = { ...atkCtx(me, opp, t, myBoost, oppBoost), twice: attacksTwice(m.name, c.stadium), when: 'next' as const };
+        // With counters moved onto it first, the attack lands on a Pokemon without full HP (no Sturdy, no full-HP cut).
+        const hitT = moved > 0 ? { ...t, damage: t.damage + moved } : t;
+        const ctx = { ...atkCtx(me, opp, hitT, myBoost, oppBoost, c.stadium), twice: attacksTwice(m.name, c.stadium), when: 'next' as const };
         // Their Active may have left the Active Spot by then (escape): then only a gust brings it back.
         const stay = onActive && opp.active?.uid === t.uid ? 1 - escape + escape * gustNext : 1;
         for (const { atk, reach } of attackOptions(c.k, pm, ctx, onActive, gustNext)) {
@@ -1180,7 +1187,7 @@ function strike(k: Knowledge, me: SimSide, op: SimSide, stadium: Stadium, turn: 
   const left = me.prizesLeft - takenSoFar;
   // The Active, or a Benched Pokemon a snipe can reach (Roaring Scream): whichever takes more Prize cards.
   const aim = (t: Mon, onBench: boolean) => {
-    const ctx = atkCtx(me, op, t, myB, opB);
+    const ctx = atkCtx(me, op, t, myB, opB, stadium);
     const atk = bestAttack(k, me.active!, { ...ctx, copied, attackerTaken: (ctx.attackerTaken ?? 0) + takenSoFar, turn, ...(onBench ? { benched: true, snipeOnly: true } : {}) });
     if (!atk) return null;
     // Chaos Crawler and the like: the attack does nothing to it this turn (a Knock Out by effect still works, unless the
@@ -1312,7 +1319,7 @@ function promotedAfterKo(snaps: Snapshot[], side: string, from: number, to: numb
 function oppPromote(k: Knowledge, me: SimSide, op: SimSide, stadium: Stadium, turn: DamageBoost[]): void {
   if (op.active || !op.bench.length || !me.active) return;
   const score = (t: Mon) => {
-    const ctx = atkCtx(me, op, t, boostedTypes(mons(me), stadium), boostedTypes(mons(op), stadium));
+    const ctx = atkCtx(me, op, t, boostedTypes(mons(me), stadium), boostedTypes(mons(op), stadium), stadium);
     const atk = bestAttack(k, me.active!, { ...ctx, defender: t, turn });
     const ko = atk ? koOf(k, t, atk) : 0;
     return ko * prizeValue(t.name) * 1000 - (maxHp(k, t) - t.damage);
@@ -1395,6 +1402,8 @@ function generate({ start, user, opp, res, k, seq, ownTurn, canAttack, canSuppor
         const eh = abilitiesOn(m.name, stadium) ? evolveHeal(m.name) : null;
         const hurt = eh ? mons(me0).filter(x => x.damage > 0).sort((x, y) => prizeValue(y.name) * y.damage - prizeValue(x.name) * x.damage)[0] : undefined;
         if (hurt) { steps0.push({ text: `${m.name}: ${eh} (heal ${hurt.damage} from ${hurt.name})` }); hurt.damage = 0; }
+        // Punk Up may spread its Energy over any of the user's Marnie's Pokemon; the engine's line puts it all on the one
+        // that evolved, the Pokemon it powers up.
         const ie = onEvolveAttach(m.name);
         if (!ie || ie.isAttack || !abilitiesOn(m.name, stadium)) return;
         const pool = fetchedLeft ?? Array(expectedDeckAttach(ie)).fill(ie.type ? `Basic ${TYPE_NAME[ie.type]} Energy` : defaultEnergy);

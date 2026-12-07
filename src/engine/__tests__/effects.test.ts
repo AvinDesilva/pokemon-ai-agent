@@ -1,11 +1,11 @@
 import { it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { bestAttack, type Knowledge } from '../knowledge';
+import { bestAttack, koOf, maxHp, type Knowledge } from '../knowledge';
 import {
   boostedTypes, deckAttach, moveEnergy, freeRetreat, abilitiesOn,
-  counterMove, exactCounterKO, abilitySwitch, healItem, handDisruption, attackDiscardsFromHand,
+  counterMove, exactCounterKO, abilitySwitch, healItem, handDisruption, attackDiscardsFromHand, onEvolveAttach, attackDefence,
 } from '../effects';
-import { pokemon } from '../cards';
+import { pokemon, withCardIds } from '../cards';
 import { parseLog } from '../parser';
 import { replay, inferHiddenHand, type Mon } from '../game';
 
@@ -81,4 +81,55 @@ it('reads search-a-Trainer cards (Team Rocket\'s Petrel, Team Rocket\'s Transcei
   expect(tutor("Team Rocket's Transceiver")).toEqual({ find: 'Supporter', named: 'Team Rocket' });
   expect(tutor("Boss's Orders")).toBeNull();
   expect(tutor('Cyrano')).toBeNull();
+});
+
+it("reads Punk Up's Energy from the deck, onto Marnie's Pokémon only", () => {
+  expect(deckAttach("Marnie's Grimmsnarl ex", 'Punk Up')).toMatchObject({ isAttack: false, perHeads: 5, type: 'D', to: 'any', cls: "Marnie's" });
+  expect(onEvolveAttach("Marnie's Grimmsnarl ex")?.name).toBe('Punk Up');
+});
+
+it("keeps the defender's own Abilities in the damage: Mysterious Rock Inn, Sturdy", () => {
+  const F = 'Basic Fighting Energy';
+  // Destined Rivals Crustle (sv10_12): no damage from Pokémon ex, but a Pokémon without a Rule Box still hits it.
+  withCardIds({ crustle: 'sv10_12' }, () => {
+    const inn = mon('Crustle');
+    expect(attackDefence(inn, 'Mega Absol ex', undefined)).toMatchObject({ blocked: true });
+    expect(bestAttack(k, mon('Mega Absol ex', [D, D, D]), { defender: inn })).toBeNull();
+    expect(attackDefence(inn, 'Lucario', undefined).blocked).toBe(false);
+    expect(bestAttack(k, mon('Lucario', [F, F, F]), { defender: inn })?.damage).toBeGreaterThan(0);
+  });
+  // Black Bolt Crustle (Sturdy): from full HP a big hit leaves it at 10 HP; with damage on it, the hit Knocks it Out.
+  withCardIds({ crustle: 'zsv10-5_52' }, () => {
+    const full = mon('Crustle');
+    const hp = maxHp(k, full);
+    const atk = bestAttack(k, mon('Mega Absol ex', [D, D, D]), { defender: full })!;
+    expect(atk.damage).toBe(hp - 10);
+    expect(koOf(k, full, atk)).toBe(0);
+    const hurt = { ...mon('Crustle'), damage: 10 };
+    const atk2 = bestAttack(k, mon('Mega Absol ex', [D, D, D]), { defender: hurt })!;
+    expect(atk2.damage).toBeGreaterThan(hp - 10);
+    expect(koOf(k, hurt, atk2)).toBe(1);
+  });
+});
+
+it('takes Bronze Body style damage cuts off each hit', () => {
+  const plain = bestAttack(k, mon('Mega Absol ex', [D, D, D]), { defender: mon('Pikachu') })!.damage;
+  const cut = bestAttack(k, mon('Mega Absol ex', [D, D, D]), { defender: mon('Mega Diancie ex') })!.damage;
+  expect(attackDefence(mon('Mega Diancie ex'), 'Mega Absol ex', undefined).less).toBe(30);
+  expect(cut).toBeLessThan(plain);
+});
+
+it('cuts a full-HP-only reduction off the first hit only, and leaves a copied attack as the log showed it', () => {
+  const steelix = mon('Steelix'); // High Density Armor: from full HP, 60 less
+  expect(attackDefence(steelix, 'Mega Absol ex', undefined)).toMatchObject({ less: 0, lessFirst: 60 });
+  expect(attackDefence({ ...steelix, damage: 10 }, 'Mega Absol ex', undefined).lessFirst).toBe(0);
+  const once = bestAttack(k, mon('Mega Absol ex', [D, D, D]), { defender: steelix })!.damage;
+  const plain = bestAttack(k, mon('Mega Absol ex', [D, D, D]), { defender: { ...steelix, damage: 10 } })!.damage;
+  expect(once).toBe(plain - 60);
+  expect(bestAttack(k, mon('Mega Absol ex', [D, D, D]), { defender: steelix, twice: true })!.damage).toBe(2 * plain - 60);
+  // Seek Inspiration copied onto a Diamond Coat defender: the 120 the log showed already has the 30 off.
+  withCardIds({ slowking: 'sv7_58' }, () => {
+    const slowking = mon('Slowking', [P, P]);
+    expect(bestAttack(k, slowking, { defender: mon('Mega Diancie ex'), copied: { attack: 'Seek Inspiration', damage: 120 } })?.damage).toBe(120);
+  });
 });
