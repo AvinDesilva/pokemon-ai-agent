@@ -30,11 +30,12 @@ describe('hand disruption the user survives by choice', () => {
   });
 });
 
+// (The user has a Benched Pokemon in these: a Knock Out on their last one in play wins the opponent the game.)
 describe('Destined Fight Knocks Out its own attacker too', () => {
   const ids = () => ({ slowking: pinPrinting('Slowking', ['Seek Inspiration'])!, annihilape: pinPrinting('Annihilape', ['Destined Fight'])! });
 
   it('the reply gives the Prize card for the attacker back', () => {
-    const me = side('me', mon('Dragapult ex', [R, P]));
+    const me = side('me', mon('Dragapult ex', [R, P]), [mon('Pidgeot ex')]);
     const opp = side('opp', mon('Slowking', [P, 'Basic Water Energy']), [mon('Pidgeot ex')]);
     const r = withCardIds(ids(), () => __test.bestReply(me, opp, { ...ctx, opp: o({ Annihilape: 2 }) } as never));
     expect(r.q).toBeCloseTo(0.1, 5);
@@ -52,7 +53,7 @@ describe('Destined Fight Knocks Out its own attacker too', () => {
   });
 
   it('when the trade wins the user the game, the reply is a win for the user', () => {
-    const me = side('me', mon('Dragapult ex', [R, P]), [], { prizesLeft: 1 });
+    const me = side('me', mon('Dragapult ex', [R, P]), [mon('Pidgeot ex')], { prizesLeft: 1 });
     const opp = side('opp', mon('Slowking', [P, 'Basic Water Energy']));
     const r = withCardIds(ids(), () => __test.bestReply(me, opp, { ...ctx, opp: o({ Annihilape: 2 }) } as never));
     expect(r.q).toBe(0); // they wouldn't: it hands the user the game
@@ -178,7 +179,8 @@ describe('second review', () => {
     const me = side('me', mon('Dragapult ex', [R, P]));
     const opp = side('opp', mon('Slowking', [P, 'Basic Water Energy']));
     const r = withCardIds(ids(), () => __test.bestReply(me, opp, { ...ctx, opp: o({ Annihilape: 2 }) } as never));
-    expect(r.q).toBeCloseTo(0.1, 5);
+    expect(r.q).toBe(0); // a tie: no win for either side, so not worth more than any other reply
+    expect(r.pWin).toBe(0);
     expect(r.backWin).toBe(0);
   });
 

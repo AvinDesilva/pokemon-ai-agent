@@ -129,8 +129,11 @@
  *    comes back when it wins them the game). "Their Active may leave" applies whenever it stood in front this turn, told
  *    by the Pokemon put in after a Knock Out, not by any Prize card taken. Unfair Stamp's odds are weighted by the line's
  *    chance of a Knock Out (SimBoard.koOdds), not switched on by any expected Prize card.
+ * 20 (PR #51): a Knock Out on a side's last Pokemon in play wins the game whatever the Prize cards: the line's own Knock
+ *    Out, and their reply on the user's board (fixed until they attack). Not the user's follow-up: they may Bench more
+ *    first. A Destined Fight trade of both sides' last Pokemon is a tie.
  */
-export const ENGINE_VERSION = 19;
+export const ENGINE_VERSION = 20;
 import { type ParsedLog, type LogEvent, isUnread, turnDraw } from './parser';
 import { type Snapshot, type Side, type Mon, attachSource, attackText, inferHiddenHand, visibleCounts } from './game';
 import { type DeckEntry, deckSearchEvents } from './prizes';
@@ -268,6 +271,10 @@ interface SimSide { active: Mon | null; bench: Mon[]; prizesLeft: number; hand?:
 /** `koOdds`: the chance the line Knocked Out at least one of their Pokemon (prizesTaken is an expected value, so it can't
  *  tell); undefined on the actual board, where the Prize cards taken are real. */
 interface SimBoard { me: SimSide; opp: SimSide; prizesTaken: number; koOdds?: number }
+/** `t` is the only Pokemon `side` has in play: Knocking it Out wins the game, whatever the Prize cards. */
+const lastInPlay = (side: SimSide, t: Mon) => mons(side).every(m => m.uid === t.uid);
+/** The line won the game: its last Prize card, or a sure Knock Out (0.9 or more) that left them no Pokemon in play. */
+const lineWins = (b: SimBoard) => b.me.prizesLeft <= 0.01 || (!mons(b.opp).length && koOddsOf(b) >= 0.9);
 /** The chance the turn Knocked Out one of their Pokemon (Unfair Stamp's condition). */
 const koOddsOf = (b: SimBoard) => b.koOdds ?? (b.prizesTaken > 0 ? 1 : 0);
 
@@ -486,7 +493,9 @@ function lossFrom(opp: SimSide, me: SimSide, c: EvalCtx, when: 'now' | 'next' = 
           // An attack that Knocks Out its own attacker too (Destined Fight) gives the user that Prize card back, unless the
           // Knock Out on `t` wins them the game.
           // (The victim's value stays uncapped: a Knock Out that wins them the game is no smaller a threat for it.)
-          const self = prizeValue(t.name) >= opp.prizesLeft ? 0 : koSelfOf(o.atk);
+          // Nothing comes back when the Knock Out wins them the game: their last Prize card, or the user's last Pokemon.
+          // (A trade of both sides' last Pokemon is a tie: the Prize card back nets it to nothing.)
+          const self = prizeValue(t.name) >= opp.prizesLeft || (lastInPlay(me, t) && mons(opp).length > 1) ? 0 : koSelfOf(o.atk);
           // A trade that hands the user the game counts as the user's win, as in bestReply.
           const back = self * (self > 0 && userWinsTrade(a0, t, opp, me) ? W.win / W.prizes : Math.min(prizeValue(a0.name), me.prizesLeft));
           const l = act * pe * o.reach * (koOf(c.k, t, o.atk) * prizeValue(t.name) - back);
@@ -564,7 +573,7 @@ function evalBoard(b: SimBoard, c: EvalCtx): { total: number; terms: Terms; raw:
   }
   const terms: Terms = {
     prizes: W.prizes * b.prizesTaken,
-    win: W.win * (b.me.prizesLeft <= 0.01 ? 1 : 0),
+    win: W.win * (lineWins(b) ? 1 : 0),
     reply: 0,
     followUp: 0,
     exposure: W.exposure * threat.loss,
@@ -635,12 +644,15 @@ function bestReply(me: SimSide, opp: SimSide, c: EvalCtx): Reply {
       for (const [m, pe] of [[a0, 1], [powered, pe1], ...(pw.alone ? [[pw.alone.mon, pw.alone.p]] : [])] as [Mon, number][]) for (const { atk, reach } of attackOptions(c.k, m, ctx, onActive, c.pGust)) {
         const q = act * pe * reach * koOf(c.k, t, atk);
         const pv = prizeValue(t.name);
-        const wins = pv >= opp.prizesLeft;
+        const wins = pv >= opp.prizesLeft || lastInPlay(me, t);
+        // A trade of both sides' last Pokemon in play (Destined Fight) leaves neither with one: no win for them either.
+        const tie = lastInPlay(me, t) && mons(opp).length === 1 ? act * pe * reach * koSelfOf(atk) : 0;
+        const pWin = wins ? q - tie : 0;
         const self = wins ? 0 : act * pe * reach * koSelfOf(atk);
         const pvBack = Math.min(prizeValue(a0.name), me.prizesLeft);
         const backWin = !wins && userWinsTrade(a0, t, opp, me) ? self : 0;
-        const score = q * (wins ? W.win / W.prizes : pv) - (backWin ? backWin * W.win / W.prizes : self * pvBack);
-        if (score > best.score) best = { score, q, prizes: q * Math.min(pv, opp.prizesLeft), pWin: wins ? q : 0, self, back: self * pvBack, backWin, a0, attacker: m, target: t, dmg: atk.damage };
+        const score = (wins ? pWin * W.win / W.prizes : q * pv) - (backWin ? backWin * W.win / W.prizes : self * pvBack);
+        if (score > best.score) best = { score, q, prizes: q * Math.min(pv, opp.prizesLeft), pWin, self, back: self * pvBack, backWin, a0, attacker: m, target: t, dmg: atk.damage };
       }
     }
   }
@@ -745,6 +757,7 @@ function bestFollowUp(me: SimSide, opp: SimSide, c: EvalCtx, gustNext: number, e
     seen.add(key);
     if (seen.size > 4) break;
     const pv = Math.min(prizeValue(o.t.name), me.prizesLeft);
+    // (Not their last Pokemon in play: they will likely Bench more on the turn between, which the look-ahead doesn't play.)
     const pWin = pv >= me.prizesLeft ? o.w * o.koP : 0;
     const prizes = o.w * o.koP * pv;
     let loss3 = 0;
@@ -768,7 +781,7 @@ export interface LookDetail { reply: Reply; follow: FollowUp }
 
 /** Two more turns played out from the end of this one. Replaces the one-turn "exposure" estimate. */
 function lookAhead(b: SimBoard, c: EvalCtx, gustNext: number): { reply: number; followUp: number; exposure: number; detail?: LookDetail } {
-  if (b.me.prizesLeft <= 0.01) return { reply: 0, followUp: 0, exposure: 0 };
+  if (lineWins(b)) return { reply: 0, followUp: 0, exposure: 0 };
   const r = bestReply(b.me, b.opp, c);
   // Their board after their turn: the attacker in front with its new Energy.
   const theirs = (s: SimSide, ko: boolean) => {
@@ -2313,7 +2326,7 @@ export function reviewGame(parsed: ParsedLog, snaps: Snapshot[], k0: Knowledge, 
     const gap = Math.max(0, best.e.total - actual.total);
     let label: Label = labelFor(gap);
     const rank = (l: Label) => ['Best', 'Good', 'Inaccuracy', 'Mistake'].indexOf(l);
-    const wins = !!best.c && best.c.board.me.prizesLeft <= 0;
+    const wins = !!best.c && lineWins(best.c.board);
     const lone = best.c ? onlyAttacker(k, cloneSide(start.sides[opp]), stadium, ctx0.opp) : undefined;
     const removesLone = !!lone && !!best.c && !mons(best.c.board.opp).some(m => m.uid === lone.uid);
     if (best.c && best.c.koP >= 0.9 && prizesTaken === 0) {
