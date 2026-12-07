@@ -119,7 +119,7 @@ it('finds the winning Boss on Lillie\'s Clefairy ex and Claw of Darkness (f8381d
   const cands = gen(start, ["Team Rocket's Watchtower", "Team Rocket's Petrel", D, D, 'Psyduck', "Boss's Orders", 'Meowth ex']);
   const win = cands.find(c => c.board.me.prizesLeft <= 0);
   expect(win, cands.slice(0, 5).map(planText).join('\n')).toBeDefined();
-  expect(planText(win!)).toMatch(/Retreat Munkidori for Mega Absol ex \(no Retreat Cost\).*Boss's Orders on Lillie's Clefairy ex.*Claw of Darkness for 200 on Lillie's Clefairy ex, Knocking it Out/);
+  expect(planText(win!)).toMatch(/Retreat Active Munkidori for Mega Absol ex \(no Retreat Cost\).*Boss's Orders on Lillie's Clefairy ex.*Claw of Darkness for 200 on Lillie's Clefairy ex, Knocking it Out/);
   // The line the engine ranks first wins too (it may add free Adrena-Brain moves on the way).
   const top = best(cands);
   expect(top.board.me.prizesLeft).toBeLessThanOrEqual(0);

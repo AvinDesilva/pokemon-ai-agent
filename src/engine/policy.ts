@@ -129,8 +129,12 @@
  *    comes back when it wins them the game). "Their Active may leave" applies whenever it stood in front this turn, told
  *    by the Pokemon put in after a Knock Out, not by any Prize card taken. Unfair Stamp's odds are weighted by the line's
  *    chance of a Knock Out (SimBoard.koOdds), not switched on by any expected Prize card.
+ * 20 (PR #51): a Knock Out on a side's last Pokemon in play wins the game whatever the Prize cards: the line's own Knock
+ *    Out, and their reply on the user's board (fixed until they attack). Not the user's follow-up: they may Bench more
+ *    first. A Destined Fight trade of both sides' last Pokemon is a tie.
  */
-export const ENGINE_VERSION = 19;
+export const ENGINE_VERSION = 20;
+import { copyName, plainStep } from './copies';
 import { type ParsedLog, type LogEvent, isUnread, turnDraw } from './parser';
 import { type Snapshot, type Side, type Mon, attachSource, attackText, inferHiddenHand, visibleCounts } from './game';
 import { type DeckEntry, deckSearchEvents } from './prizes';
@@ -268,6 +272,10 @@ interface SimSide { active: Mon | null; bench: Mon[]; prizesLeft: number; hand?:
 /** `koOdds`: the chance the line Knocked Out at least one of their Pokemon (prizesTaken is an expected value, so it can't
  *  tell); undefined on the actual board, where the Prize cards taken are real. */
 interface SimBoard { me: SimSide; opp: SimSide; prizesTaken: number; koOdds?: number }
+/** `t` is the only Pokemon `side` has in play: Knocking it Out wins the game, whatever the Prize cards. */
+const lastInPlay = (side: SimSide, t: Mon) => mons(side).every(m => m.uid === t.uid);
+/** The line won the game: its last Prize card, or a sure Knock Out (0.9 or more) that left them no Pokemon in play. */
+const lineWins = (b: SimBoard) => b.me.prizesLeft <= 0.01 || (!mons(b.opp).length && koOddsOf(b) >= 0.9);
 /** The chance the turn Knocked Out one of their Pokemon (Unfair Stamp's condition). */
 const koOddsOf = (b: SimBoard) => b.koOdds ?? (b.prizesTaken > 0 ? 1 : 0);
 
@@ -486,7 +494,9 @@ function lossFrom(opp: SimSide, me: SimSide, c: EvalCtx, when: 'now' | 'next' = 
           // An attack that Knocks Out its own attacker too (Destined Fight) gives the user that Prize card back, unless the
           // Knock Out on `t` wins them the game.
           // (The victim's value stays uncapped: a Knock Out that wins them the game is no smaller a threat for it.)
-          const self = prizeValue(t.name) >= opp.prizesLeft ? 0 : koSelfOf(o.atk);
+          // Nothing comes back when the Knock Out wins them the game: their last Prize card, or the user's last Pokemon.
+          // (A trade of both sides' last Pokemon is a tie: the Prize card back nets it to nothing.)
+          const self = prizeValue(t.name) >= opp.prizesLeft || (lastInPlay(me, t) && mons(opp).length > 1) ? 0 : koSelfOf(o.atk);
           // A trade that hands the user the game counts as the user's win, as in bestReply.
           const back = self * (self > 0 && userWinsTrade(a0, t, opp, me) ? W.win / W.prizes : Math.min(prizeValue(a0.name), me.prizesLeft));
           const l = act * pe * o.reach * (koOf(c.k, t, o.atk) * prizeValue(t.name) - back);
@@ -564,7 +574,7 @@ function evalBoard(b: SimBoard, c: EvalCtx): { total: number; terms: Terms; raw:
   }
   const terms: Terms = {
     prizes: W.prizes * b.prizesTaken,
-    win: W.win * (b.me.prizesLeft <= 0.01 ? 1 : 0),
+    win: W.win * (lineWins(b) ? 1 : 0),
     reply: 0,
     followUp: 0,
     exposure: W.exposure * threat.loss,
@@ -635,12 +645,15 @@ function bestReply(me: SimSide, opp: SimSide, c: EvalCtx): Reply {
       for (const [m, pe] of [[a0, 1], [powered, pe1], ...(pw.alone ? [[pw.alone.mon, pw.alone.p]] : [])] as [Mon, number][]) for (const { atk, reach } of attackOptions(c.k, m, ctx, onActive, c.pGust)) {
         const q = act * pe * reach * koOf(c.k, t, atk);
         const pv = prizeValue(t.name);
-        const wins = pv >= opp.prizesLeft;
+        const wins = pv >= opp.prizesLeft || lastInPlay(me, t);
+        // A trade of both sides' last Pokemon in play (Destined Fight) leaves neither with one: no win for them either.
+        const tie = lastInPlay(me, t) && mons(opp).length === 1 ? act * pe * reach * koSelfOf(atk) : 0;
+        const pWin = wins ? q - tie : 0;
         const self = wins ? 0 : act * pe * reach * koSelfOf(atk);
         const pvBack = Math.min(prizeValue(a0.name), me.prizesLeft);
         const backWin = !wins && userWinsTrade(a0, t, opp, me) ? self : 0;
-        const score = q * (wins ? W.win / W.prizes : pv) - (backWin ? backWin * W.win / W.prizes : self * pvBack);
-        if (score > best.score) best = { score, q, prizes: q * Math.min(pv, opp.prizesLeft), pWin: wins ? q : 0, self, back: self * pvBack, backWin, a0, attacker: m, target: t, dmg: atk.damage };
+        const score = (wins ? pWin * W.win / W.prizes : q * pv) - (backWin ? backWin * W.win / W.prizes : self * pvBack);
+        if (score > best.score) best = { score, q, prizes: q * Math.min(pv, opp.prizesLeft), pWin, self, back: self * pvBack, backWin, a0, attacker: m, target: t, dmg: atk.damage };
       }
     }
   }
@@ -745,6 +758,7 @@ function bestFollowUp(me: SimSide, opp: SimSide, c: EvalCtx, gustNext: number, e
     seen.add(key);
     if (seen.size > 4) break;
     const pv = Math.min(prizeValue(o.t.name), me.prizesLeft);
+    // (Not their last Pokemon in play: they will likely Bench more on the turn between, which the look-ahead doesn't play.)
     const pWin = pv >= me.prizesLeft ? o.w * o.koP : 0;
     const prizes = o.w * o.koP * pv;
     let loss3 = 0;
@@ -768,7 +782,7 @@ export interface LookDetail { reply: Reply; follow: FollowUp }
 
 /** Two more turns played out from the end of this one. Replaces the one-turn "exposure" estimate. */
 function lookAhead(b: SimBoard, c: EvalCtx, gustNext: number): { reply: number; followUp: number; exposure: number; detail?: LookDetail } {
-  if (b.me.prizesLeft <= 0.01) return { reply: 0, followUp: 0, exposure: 0 };
+  if (lineWins(b)) return { reply: 0, followUp: 0, exposure: 0 };
   const r = bestReply(b.me, b.opp, c);
   // Their board after their turn: the attacker in front with its new Energy.
   const theirs = (s: SimSide, ko: boolean) => {
@@ -972,7 +986,7 @@ function applyAccel(k: Knowledge, me: SimSide, a: Accel, pool: Record<string, nu
     m.energy.push(e); if (pool) pool[e]--;
     m.damage += 10 * a.counters;
     if (a.poisonsActive && m === me.active) m.status = 'Poisoned';
-    parts.push(`${e} to ${m.name}`);
+    parts.push(`${e} to ${copyName(me, m)}`);
   };
   const pick = (e: string, among: Mon[]) => among.filter(room).map((m, i) => ({ m, v: gain(m, e) * 10 + (m === me.active ? 5 : 0) - i * 0.01 }))
     .sort((x, y) => y.v - x.v)[0]?.m;
@@ -1384,19 +1398,19 @@ function generate({ start, user, opp, res, k, seq, ownTurn, canAttack, canSuppor
         fetchedLeft = null;
         if (!pool.length) return;
         m.energy.push(...pool);
-        steps0.push({ text: `${m.name}: ${ie.name} (${pool.length} ${pool[0]} to ${m.name})` });
+        steps0.push({ text: `${copyName(me0, m)}: ${ie.name} (${pool.length} ${pool[0]} to ${copyName(me0, m)})` });
       };
       for (const evo of evos) {
         const from = evolvesFrom(k, evo)!;
         const m = mons(me0).find(x => x.name === from && x.enteredTurn < seq);
-        if (m) { m.name = evo; m.line.push(evo); m.enteredTurn = seq; m.status = undefined; m.lock = undefined; m.shield = undefined; steps0.push({ text: `Evolve ${from} into ${evo}` }); hl0.evolved!.push(evo); onEvolve(m); }
+        if (m) { const was = copyName(me0, m); m.name = evo; m.line.push(evo); m.enteredTurn = seq; m.status = undefined; m.lock = undefined; m.shield = undefined; steps0.push({ text: `Evolve ${was} into ${evo}` }); hl0.evolved!.push(evo); onEvolve(m); }
       }
       let candies = resCount['Rare Candy'] ?? 0;
       for (const st2 of candy) {
         if (candies <= 0) break;
         const from = basicOf(k, st2)!;
         const m = mons(me0).find(x => x.name === from && x.enteredTurn < seq);
-        if (m) { m.name = st2; m.line.push(st2); m.enteredTurn = seq; m.status = undefined; m.lock = undefined; m.shield = undefined; candies--; steps0.push({ text: `Rare Candy ${from} into ${st2}` }); hl0.evolved!.push(st2); onEvolve(m); }
+        if (m) { const was = copyName(me0, m); m.name = st2; m.line.push(st2); m.enteredTurn = seq; m.status = undefined; m.lock = undefined; m.shield = undefined; candies--; steps0.push({ text: `Rare Candy ${was} into ${st2}` }); hl0.evolved!.push(st2); onEvolve(m); }
       }
     }
 
@@ -1444,13 +1458,13 @@ function generate({ start, user, opp, res, k, seq, ownTurn, canAttack, canSuppor
         uses.push(crispin!);
         const tgt = cr.attach && mons(me).find(x => x.uid === cr.attach![0])!;
         if (tgt) tgt.energy.push(cr.attach![1]);
-        const parts = [tgt ? `attach ${cr.attach![1]} to ${tgt.name}` : '', cr.hand ? `${cr.hand} to your hand` : ''].filter(Boolean);
+        const parts = [tgt ? `attach ${cr.attach![1]} to ${copyName(me, tgt)}` : '', cr.hand ? `${cr.hand} to your hand` : ''].filter(Boolean);
         plan.push({ text: `${crispin}: ${parts.join(', ')}` });
       }
       if (at) {
         const m = mons(me).find(x => x.uid === at[0])!;
         m.energy.push(at[1]); hand[at[1]]--;
-        plan.push({ text: `Attach ${at[1]} to ${m.name}` }); hl.attachTo = m.name;
+        plan.push({ text: `Attach ${at[1]} to ${copyName(me, m)}` }); hl.attachTo = m.name;
       }
       // energy-acceleration Abilities we understand (e.g. "attach a Basic Grass Energy from your hand to this Pokemon")
       const discardPool = countOf(startDiscard);
@@ -1465,7 +1479,7 @@ function generate({ start, user, opp, res, k, seq, ownTurn, canAttack, canSuppor
           const target = ab.self ? m : [me.active, ...me.bench].find(x => x && accelFits(ab, x, x !== me.active));
           if (!target) break;
           target.energy.push(en); pool[en]--;
-          plan.push({ text: `${m.name}: ${ab.ability} (${en} to ${target.name})` });
+          plan.push({ text: `${copyName(me, m)}: ${ab.ability} (${en} to ${copyName(me, target)})` });
         }
       }
       // Other Energy acceleration (energyAccel): Abilities in play, Items, and this line's Supporter.
@@ -1478,7 +1492,7 @@ function generate({ start, user, opp, res, k, seq, ownTurn, canAttack, canSuppor
           for (let i = 0; i < a.times; i++) {
             const did = applyAccel(k, me, a, poolFor(a), defaultEnergy, stadium, m);
             if (!did) break;
-            plan.push({ text: `${m.name}: ${ab.n} (${did})` });
+            plan.push({ text: `${copyName(me, m)}: ${ab.n} (${did})` });
           }
         }
       }
@@ -1500,25 +1514,25 @@ function generate({ start, user, opp, res, k, seq, ownTurn, canAttack, canSuppor
         // Asleep or Paralyzed Pokemon can't retreat (switching by card or Ability still works).
         const canRetreat = me.active.status !== 'Asleep' && me.active.status !== 'Paralyzed';
         const teleport = abilitiesOn(me.active.name, stadium) ? selfShuffleSwitch(me.active.name) : null;
-        if (switchCard) { plan.push({ text: `${switchCard}: bring up ${newA.name}` }); uses.push(switchCard); }
-        else if (canRetreat && freeRetreat(mons(me), me.active, stadium)) plan.push({ text: `Retreat ${me.active.name} for ${newA.name} (no Retreat Cost)` });
+        if (switchCard) { plan.push({ text: `${switchCard}: bring up ${copyName(me, newA)}` }); uses.push(switchCard); }
+        else if (canRetreat && freeRetreat(mons(me), me.active, stadium)) plan.push({ text: `Retreat ${copyName(me, me.active)} for ${copyName(me, newA)} (no Retreat Cost)` });
         else if (teleport && me.active.energy.length + me.active.tools.length === 0) {
           gone = true;
-          plan.push({ text: `${me.active.name}: ${teleport} (it goes into your deck); ${newA.name} moves up` });
+          plan.push({ text: `${copyName(me, me.active)}: ${teleport} (it goes into your deck); ${copyName(me, newA)} moves up` });
         } else if (chain) {
           status = chain.status;
-          plan.push({ text: `${chain.by}: ${chain.ability} brings up ${newA.name}${status ? ` (now ${status})` : ''}` });
+          plan.push({ text: `${chain.by}: ${chain.ability} brings up ${copyName(me, newA)}${status ? ` (now ${status})` : ''}` });
         } else {
           // A retreat-reducing Tool from hand (Air Balloon) goes on first when it saves Energy.
           const cost0 = retreatFor(k, me.active);
           const bal = retreatTool && !me.active.tools.length ? retreatTool : undefined;
           const cost = bal ? Math.min(cost0, retreatFor(k, { ...me.active, tools: [bal] })) : cost0;
           if (canRetreat && me.active.energy.length >= cost) {
-            if (cost < cost0) { me.active.tools.push(bal!); uses.push(bal!); plan.push({ text: `Attach ${bal} to ${me.active.name}` }); }
+            if (cost < cost0) { me.active.tools.push(bal!); uses.push(bal!); plan.push({ text: `Attach ${bal} to ${copyName(me, me.active)}` }); }
             me.active.energy.splice(0, cost);
-            plan.push({ text: `Retreat ${me.active.name} for ${newA.name}` });
+            plan.push({ text: `Retreat ${copyName(me, me.active)} for ${copyName(me, newA)}` });
           } else if (supSwitch && !uses.some(isSupporter)) {
-            plan.push({ text: `${supSwitch}: bring up ${newA.name}` }); uses.push(supSwitch);
+            plan.push({ text: `${supSwitch}: bring up ${copyName(me, newA)}` }); uses.push(supSwitch);
           } else continue;
         }
         exposed = prizeValue(newA.name) > prizeValue(me.active.name) && !me.active.status;
@@ -2287,7 +2301,7 @@ export function reviewGame(parsed: ParsedLog, snaps: Snapshot[], k0: Knowledge, 
       .filter(d => (d.maxOppPrizes === undefined || oppStart.prizesLeft <= d.maxOppPrizes) && (!d.needKoLastTurn || koLastTurn));
     // One line per plan, Bench steps aside (the best-scoring Bench for it), so near-copies don't crowd out a line only
     // the look-ahead tells apart.
-    const planKey = (c: Candidate) => c.plan.filter(p => !/^Bench /.test(p.text)).map(p => p.text).join('|');
+    const planKey = (c: Candidate) => c.plan.filter(p => !/^Bench /.test(p.text)).map(p => plainStep(p.text)).join('|');
     const keys = new Set<string>();
     const shortlist = cands.map(c => ({ c, one: evalBoard(c.board, ctx0).total })).sort((x, y) => y.one - x.one)
       .filter(x => !keys.has(planKey(x.c)) && !!keys.add(planKey(x.c))).slice(0, LOOK.top);
@@ -2313,7 +2327,7 @@ export function reviewGame(parsed: ParsedLog, snaps: Snapshot[], k0: Knowledge, 
     const gap = Math.max(0, best.e.total - actual.total);
     let label: Label = labelFor(gap);
     const rank = (l: Label) => ['Best', 'Good', 'Inaccuracy', 'Mistake'].indexOf(l);
-    const wins = !!best.c && best.c.board.me.prizesLeft <= 0;
+    const wins = !!best.c && lineWins(best.c.board);
     const lone = best.c ? onlyAttacker(k, cloneSide(start.sides[opp]), stadium, ctx0.opp) : undefined;
     const removesLone = !!lone && !!best.c && !mons(best.c.board.opp).some(m => m.uid === lone.uid);
     if (best.c && best.c.koP >= 0.9 && prizesTaken === 0) {
@@ -2413,7 +2427,7 @@ export function reviewGame(parsed: ParsedLog, snaps: Snapshot[], k0: Knowledge, 
     const bestRest = rest(best.e.terms, best.e.total);
     const prizesOnly = (x: { terms: Terms; total: number }) => !wins && !removesLone && rest(x.terms, x.total) >= bestRest;
     for (const x of scored.sort((p, q) => q.total - p.total)) {
-      const key = x.c.plan.map(p => p.text).join('|');
+      const key = x.c.plan.map(p => plainStep(p.text)).join('|');
       if (seenPlans.has(key) || alternatives.length >= 3) continue;
       if (x.c.board.prizesTaken < bestPrizes && top - x.total > LABEL_GAPS.inaccuracy && !prizesOnly(x)) continue;
       if (Math.abs(x.total - actual.total) < 1 && boardKey(x.c.board.me, x.c.board.opp, x.c.board.prizesTaken) === actualKey) continue;
