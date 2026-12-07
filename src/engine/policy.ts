@@ -106,12 +106,14 @@
  *    Their hand disruption next turn (Judge; Unfair Stamp only after the line's Knock Out) can take away a gust the user
  *    holds: the follow-up's gust odds mix keeping it with redrawing one.
  *    The follow-up's Knock Out no longer counts the target's damage twice (pressure now and the Knock Out).
- *    Review fixes (same version): a disruption that lets the user choose what to keep (Xerosic's Machinations) no longer
- *    takes away the gust they hold; Destined Fight drawn by Seek Inspiration gives the user the Prize card for the
- *    attacker it Knocks Out too (the threat and their reply net it off); and "their Active may leave" applies whenever
- *    it stood in front this turn, told by the Pokemon put in after a Knock Out, not by any Prize card taken.
+ * 19 (18 is PR #47's; renumber whichever lands later): review fixes to 17. A disruption that lets the user choose what to
+ *    keep (Xerosic's Machinations) no longer takes away the gust they hold. Destined Fight drawn by Seek Inspiration
+ *    gives the user the Prize card for the attacker it Knocks Out too (threat, reply and follow-up net it off; nothing
+ *    comes back when it wins them the game). "Their Active may leave" applies whenever it stood in front this turn, told
+ *    by the Pokemon put in after a Knock Out, not by any Prize card taken. Unfair Stamp's odds are weighted by the line's
+ *    chance of a Knock Out (SimBoard.koOdds), not switched on by any expected Prize card.
  */
-export const ENGINE_VERSION = 17;
+export const ENGINE_VERSION = 19;
 import { type ParsedLog, type LogEvent, isUnread, turnDraw } from './parser';
 import { type Snapshot, type Side, type Mon, attachSource, attackText, inferHiddenHand, visibleCounts } from './game';
 import { type DeckEntry, deckSearchEvents } from './prizes';
