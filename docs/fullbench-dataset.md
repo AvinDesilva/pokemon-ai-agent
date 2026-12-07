@@ -164,3 +164,11 @@ On the 173 Standard test games (2026-12-07), of 356 rated uncertain turns: 77 sa
 verdict but a different training row, 125 a different verdict, 24 not checked (twin left play with no line to rebuild
 it from, or more than 24 boards). The row differences are real ones (whether the Active can attack, the Energy lead, the
 reply threat), so those turns stay out of training.
+
+Then (2026-12-07) every other pick among unlike copies got replay worlds too, as attachments and Evolutions have:
+which copy moved up to the Active Spot, used an Ability, took a Benched hit, gave up Energy Switch's Energy, or a line
+named by name alone (`choose` in game.ts). A world is judged only by the lines it can't explain about the picked
+Pokémon's family, against the board with earlier moved picks applied. Board check: uncertain turn starts 734 -> 665,
+copy match 1,145 of 1,182 (96.9%), sure-and-wrong 87 (the new ones were all wrong before too, just uncertain). Test
+games: 323 rated uncertain turns, 206 same verdict either way, 233 still out of training (was 279); board fixes
+193 -> 176.

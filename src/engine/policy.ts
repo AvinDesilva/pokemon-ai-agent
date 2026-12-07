@@ -120,7 +120,9 @@
  *    with. Where Energy Switch took its Energy from, which copy took a Benched hit and which copy used an Ability that acts
  *    on itself are guesses too; and a copy whose twin left play stays uncertain. An uncertain turn is reviewed again on
  *    every board the doubt allows (worlds.ts): when they all give the same rating and best line the review says so, and
- *    when the training row is the same too the turn is trained on after all.
+ *    when the training row is the same too the turn is trained on after all. Every other pick among unlike copies (which
+ *    copy moved up to the Active Spot, used an Ability, took a Benched hit, gave up Energy Switch's Energy, or a line named
+ *    by name alone) is replayed on each other copy too, judged only by lines about that Pokemon's family.
  */
 export const ENGINE_VERSION = 18;
 import { type ParsedLog, type LogEvent, isUnread, turnDraw } from './parser';
