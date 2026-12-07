@@ -82,6 +82,7 @@ export function applyStep(board: Snapshot, text: string, me: string, op: string,
     const mon = find(my, from);
     if (!mon) return { board: b, fx: null };
     mon.name = into; mon.line = [...mon.line, into]; mon.enteredTurn = b.seq;
+    mon.status = undefined; mon.lock = undefined; mon.shield = undefined;
     fromHand(my, into);
     if (t.startsWith('Rare Candy')) fromHand(my, 'Rare Candy');
     return { board: b, fx: { kind: 'evolve', to: mon.uid, label: 'Evolve' } };
@@ -105,8 +106,9 @@ export function applyStep(board: Snapshot, text: string, me: string, op: string,
   // An attack: "Charizard ex uses Burning Darkness for 180 on Pidgeot ex, Knocking it Out", and Festival Lead's second.
   const atk = t.match(/^(.+?) uses (.+)$/);
   const again = t.match(/^Festival Lead: attacks again with (.+)$/);
-  if ((atk && find(my, atk[1])) || again) {
-    const attacker = atk ? find(my, atk[1])! : (hl?.attacker ? find(my, hl.attacker) : my.active ?? undefined);
+  if (atk || again) {
+    // An attacker not on the board (an earlier step it couldn't read) falls back to the line's attacker or the Active.
+    const attacker = (atk && find(my, atk[1])) || (hl?.attacker && find(my, hl.attacker)) || my.active || undefined;
     const rest = atk ? atk[2] : again![1];
     const named = rest.match(/ on (.+?)(?: \(on the Bench\))?(?:,|$)/)?.[1] ?? rest.match(/Knocks Out (.+?) \(/)?.[1];
     const target = (named && find(their, named)) || (hl?.target && find(their, hl.target)) || their.active || undefined;
@@ -137,11 +139,22 @@ export function applyStep(board: Snapshot, text: string, me: string, op: string,
     return { board: b, fx: { kind: 'move', from: src.uid, to: dst.uid, card: energy, label: 'Move' } };
   }
 
+  // The Active leaves play and another moves up: "X goes back to your hand with 2 attached cards; Y moves up" (the
+  // Pokémon and its cards go to the hand), "X: Teleport (it goes into your deck); Y moves up".
+  if ((m = t.match(/^(.+?)(?:: .+ \(it goes into your deck\)| goes back to your hand.*); (.+) moves up$/))) {
+    const gone = my.active?.name === m[1] ? my.active : undefined;
+    if (gone && /back to your hand/.test(t)) my.handKnown.push(gone.name, ...gone.energy, ...gone.tools);
+    const i = my.bench.findIndex(x => x.name === m![2]);
+    if (!gone || i < 0) return { board: b, fx: null };
+    my.active = my.bench.splice(i, 1)[0];
+    return { board: b, fx: { kind: 'switch', to: my.active.uid, label: 'Switch' } };
+  }
+
   // Switching your own Active: "Switch: bring up X", "A: Ability brings up X", "...; X moves up".
   if ((m = t.match(/(?:: bring up | brings up )(.+?)(?: \(.*\))?$/) ?? t.match(/; (.+) moves up$/))) {
-    const by = t.split(':')[0];
     const up = bringUp(my, m[1]);
-    if (!find(my, by)) fromHand(my, by);
+    const by = t.includes(':') ? t.split(':')[0] : '';
+    if (by && !find(my, by)) fromHand(my, by);
     return { board: b, fx: up ? { kind: 'switch', to: up.uid, label: 'Switch' } : null };
   }
 
@@ -150,22 +163,36 @@ export function applyStep(board: Snapshot, text: string, me: string, op: string,
     const mon = find(my, m[2].trim());
     if (!mon) return { board: b, fx: null };
     mon.damage = m[1] === 'all damage' ? 0 : Math.max(0, mon.damage - Number(m[1]));
+    if (/its Energy goes to your hand/.test(t)) { my.handKnown.push(...mon.energy); mon.energy = []; }
     const by = t.split(':')[0];
     if (!find(my, by)) fromHand(my, by);
     return { board: b, fx: { kind: 'heal', to: mon.uid, label: 'Heal' } };
   }
 
   // An Ability or a card that names its user: "A: Ability (2 Fire Energy to B)", "Crispin: ...", "Ultra Ball: search...".
-  if ((m = t.match(/^(.+?)(?: ×\d+)?: (.+)$/))) {
+  if ((m = t.match(/^(.+?): (.+)$/))) {
     const [, by, what] = m;
     const user = find(my, by);
-    // Energy an Ability or a card puts on a Pokémon: "(Fire Energy to B)", "(2 Fire Energy to B)", "1 Fire Energy to each Benched Pokémon".
-    const en = what.match(/\((?:(\d+) )?([^()]*?Energy) to ([^,)]+)/);
-    const dst = en ? find(my, en[3].trim()) : undefined;
-    if (en && dst) {
-      for (let i = 0, n = Number(en[1] ?? 1); i < n; i++) dst.energy.push(en[2]);
+    // Energy an Ability or a card puts on Pokémon, every part of it: "Ab (Fire Energy to B, Fire Energy to C)",
+    // "Elesa: Psychic Energy to B, Psychic Energy to C", "Crispin: attach Fire Energy to B, ...", "(2 Fire Energy to B)",
+    // and Psychic Embrace's "Ab ×3 (Psychic Energy to B, 6 damage counters)": 3 Energy and 60 damage.
+    const times = Number(what.match(/ ×(\d+)/)?.[1] ?? 1);
+    let first: Mon | undefined, firstCard = '';
+    for (const part of what.replace(/^[^(]*\(/, '').split(/,\s*/)) {
+      const en = part.match(/^(?:attach )?(?:(\d+) )?(.*?Energy) to (.+?)\)?$/);
+      if (!en) continue;
+      const to = en[3].trim();
+      const dsts = to === 'each Benched Pokémon' ? my.bench : [find(my, to)].filter((x): x is Mon => !!x);
+      const dst = dsts[0];
+      if (!dst) continue;
+      for (const d of dsts) for (let i = 0, n = Number(en[1] ?? 1) * times; i < n; i++) d.energy.push(en[2]);
+      const counters = what.match(/(\d+) damage counters/);
+      if (counters && !first) dst.damage += 10 * Number(counters[1]);
+      if (!first) { first = dst; firstCard = en[2]; }
+    }
+    if (first) {
       if (!user) fromHand(my, by);
-      return { board: b, fx: { kind: 'attach', from: user?.uid, to: dst.uid, card: en[2], label: user ? 'Ability' : 'Energy' } };
+      return { board: b, fx: { kind: 'attach', from: user?.uid, to: first.uid, card: firstCard, label: user ? 'Ability' : 'Energy' } };
     }
     if (user) return { board: b, fx: { kind: 'ability', to: user.uid, label: 'Ability' } };
     fromHand(my, by);

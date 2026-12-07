@@ -501,7 +501,7 @@ export function TurnPage({ a, t, review, labelMode, mine, onSaveLabel, onNextUnl
         <Mat snap={snap} user={a.user} opponent={a.opponent} k={a.k} activeNames={viewing?.hl || !ev ? [] : [ev.card, ev.target].filter(Boolean) as string[]}
           engine={shown ? null : viewing?.hl ?? null} fx={shown?.fx ?? null} fxKey={`${view}-${step}`} />
         {t.mine
-          ? snap.sides[a.user] && <HandView side={snap.sides[a.user]} inferred={a.hidden[snapIdx] ?? []} a={a} />
+          ? snap.sides[a.user] && <HandView side={snap.sides[a.user]} inferred={shown ? [] : a.hidden[snapIdx] ?? []} a={a} />
           : <p className="tray muted small">{they}'s hand: {(snap.sides[they]?.handKnown.length ?? 0) + (snap.sides[they]?.handUnknown ?? 0)} cards, hidden</p>}
         {played ? (
           <div className="controls line-controls">

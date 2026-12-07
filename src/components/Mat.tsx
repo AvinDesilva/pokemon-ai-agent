@@ -126,12 +126,14 @@ function FxLayer({ fx, mat }: { fx: StepFx; mat: React.RefObject<HTMLDivElement 
     const box = mat.current;
     const to = fx.to !== undefined ? box?.querySelector<HTMLElement>(`[data-uid="${fx.to}"]`) : null;
     if (!box || !to) return;
+    // Measured from the mat's padding box, where its absolutely placed markers sit (inside its border).
     const r0 = box.getBoundingClientRect();
-    const c = (el: Element) => { const r = el.getBoundingClientRect(); return { x: r.left - r0.left + r.width / 2, y: r.top - r0.top + r.height / 2 }; };
+    const ox = r0.left + box.clientLeft, oy = r0.top + box.clientTop;
+    const c = (el: Element) => { const r = el.getBoundingClientRect(); return { x: r.left - ox + r.width / 2, y: r.top - oy + r.height / 2 }; };
     const end = c(to);
     const src = fx.from !== undefined ? box.querySelector(`[data-uid="${fx.from}"]`) : null;
-    // With no Pokémon to start from, an Energy comes from your hand: below the middle of your side of the mat.
-    const start = src ? c(src) : { x: r0.width / 2, y: r0.height + 12 };
+    // With no Pokémon to start from, an Energy comes from your hand: the bottom edge of the mat, inside it (it's clipped).
+    const start = src ? c(src) : { x: box.clientWidth / 2, y: box.clientHeight - 10 };
     if (fly.current) {
       const st = fly.current.style;
       st.left = `${start.x}px`; st.top = `${start.y}px`;
@@ -141,8 +143,8 @@ function FxLayer({ fx, mat }: { fx: StepFx; mat: React.RefObject<HTMLDivElement 
     const svg = arrow.current;
     const line = svg?.querySelector('line');
     if (svg && line) {
-      svg.setAttribute('viewBox', `0 0 ${r0.width} ${r0.height}`);
-      svg.setAttribute('width', `${r0.width}`); svg.setAttribute('height', `${r0.height}`);
+      svg.setAttribute('viewBox', `0 0 ${box.clientWidth} ${box.clientHeight}`);
+      svg.setAttribute('width', `${box.clientWidth}`); svg.setAttribute('height', `${box.clientHeight}`);
       line.setAttribute('x1', `${start.x}`); line.setAttribute('y1', `${start.y}`);
       line.setAttribute('x2', `${end.x}`); line.setAttribute('y2', `${end.y}`);
       const len = `${Math.hypot(end.x - start.x, end.y - start.y)}`;
