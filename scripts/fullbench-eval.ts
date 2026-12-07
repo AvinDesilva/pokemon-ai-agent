@@ -17,7 +17,7 @@ const save = opt('--save'), baseline = opt('--baseline');
 const dir = args.find(a => !a.startsWith('--') && a !== save && a !== baseline);
 if (!dir) { console.error('Usage: npx tsx scripts/fullbench-eval.ts <prepared dir> [--save f] [--baseline f]'); process.exit(1); }
 
-interface GameScore { error?: string; unread: number; rated: number; unrated: number; fixes: number; winnerOk: boolean; labels: Record<string, number> }
+interface GameScore { error?: string; unread: number; rated: number; unrated: number; fixes: number; winnerOk: boolean; labels: Record<string, number>; uncertain?: number; sameReview?: number; sameTraining?: number }
 interface Run { engineVersion: number; games: Record<string, GameScore> }
 
 const ids = JSON.parse(readFileSync(join(dir, 'splits', 'engine-test.json'), 'utf8')) as string[];
@@ -29,7 +29,7 @@ const winners = new Map(readFileSync(join(dir, 'games.jsonl'), 'utf8').trim().sp
 
 const run: Run = { engineVersion: ENGINE_VERSION, games: {} };
 for (const id of ids) {
-  const a = tryAnalyze(readFileSync(join(dir, 'logs', `${id}.txt`), 'utf8'), '', false);
+  const a = tryAnalyze(readFileSync(join(dir, 'logs', `${id}.txt`), 'utf8'), '', false, { checkWorlds: true });
   if ('error' in a) { run.games[id] = { error: a.error, unread: 0, rated: 0, unrated: 0, fixes: 0, winnerOk: false, labels: {} }; continue; }
   const h = logHealth(a);
   const labels: Record<string, number> = {};
@@ -37,18 +37,24 @@ for (const id of ids) {
   run.games[id] = {
     unread: h.unread.length, rated: h.turns - h.unrated.length, unrated: h.unrated.length, fixes: h.fixes.length,
     winnerOk: (a.winner === 'Player' ? 'player' : 'opponent') === winners.get(id), labels,
+    // Rated turns whose board is uncertain, and those where every board the doubt allows gives the same verdict (and the
+    // same training row): only the rest are left out of training for it.
+    uncertain: a.reviews.filter(r => r.uncertain && r.label !== 'Unrated').length,
+    sameReview: a.reviews.filter(r => r.sameEitherWay).length,
+    sameTraining: a.reviews.filter(r => r.sameEitherWay === 'training').length,
   };
 }
 
 const total = (r: Run, which: 'standard' | 'old' = 'standard') => {
   const g = Object.entries(r.games).filter(([id]) => outOfFormat.has(id) === (which === 'old')).map(([, s]) => s);
-  const sum = (k: 'unread' | 'rated' | 'unrated' | 'fixes') => g.reduce((x, s) => x + s[k], 0);
+  const sum = (k: 'unread' | 'rated' | 'unrated' | 'fixes' | 'uncertain' | 'sameReview' | 'sameTraining') => g.reduce((x, s) => x + (s[k] ?? 0), 0);
   const labels: Record<string, number> = {};
   for (const s of g) for (const [k, v] of Object.entries(s.labels)) labels[k] = (labels[k] ?? 0) + v;
   return {
     games: g.length, errors: g.filter(s => s.error).length, winnerWrong: g.filter(s => !s.winnerOk).length,
     unreadLines: sum('unread'), ratedTurns: sum('rated'), unratedTurns: sum('unrated'),
-    unratedShare: +(sum('unrated') / Math.max(1, sum('rated') + sum('unrated'))).toFixed(3), boardFixes: sum('fixes'), labels,
+    unratedShare: +(sum('unrated') / Math.max(1, sum('rated') + sum('unrated'))).toFixed(3), boardFixes: sum('fixes'),
+    uncertainTurns: sum('uncertain'), sameEitherWay: sum('sameReview'), uncertainLeftOutOfTraining: sum('uncertain') - sum('sameTraining'), labels,
   };
 };
 

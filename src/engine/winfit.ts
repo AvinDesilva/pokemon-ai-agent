@@ -96,7 +96,7 @@ export function buildWinDataset(games: GameRecord[], opts: { includeConceded?: b
     endings[ending]++;
     if (ending === 'timeout') { countUp(excluded, 'games that ended on time'); continue; }
     if (ending === 'conceded' && !opts.includeConceded) { countUp(excluded, 'games that ended in a concession'); continue; }
-    const points = winCurveFeatures(a).map(p => p.f);
+    const points = winCurveFeatures(a, { sureOnly: true }).map(p => p.f);
     if (!points.length) { countUp(excluded, 'games with no board to read'); continue; }
     out.push({ id: g.id, date: g.playedOn ?? g.addedAt.slice(0, 10), addedAt: g.addedAt, won: winner === a.user ? 1 : 0, ending, points });
   }

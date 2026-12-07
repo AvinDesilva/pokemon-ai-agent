@@ -60,7 +60,7 @@ Opponent evolved Abra to Kadabra on the Bench.
 Opponent's Kadabra used Psychic Draw.
 - Opponent drew 2 cards.
 Opponent's Dusclops used Cursed Blast.
-- Opponent put 5 damage counters on Opponent's Budew.
+- Opponent put 5 damage counters on Player's Budew.
 Player's Budew was Knocked Out!
 Opponent's Dusclops was Knocked Out!
 - Duskull was discarded from Opponent's Dusclops.
@@ -93,7 +93,7 @@ Player attached Basic Darkness Energy to Munkidori on the Bench.
 Player's Munkidori used Adrena-Brain.
 - Player moved a damage counter from Player's Dragapult ex to Player's Kadabra.
 Player's Dragapult ex used Phantom Dive on Opponent's Budew for 200 damage.
-- Player put 6 damage counters on Player's Duskull.
+- Player put 6 damage counters on Opponent's Duskull.
 Opponent's Budew was Knocked Out!
 Opponent's Duskull was Knocked Out!
 Player took 2 Prize cards.

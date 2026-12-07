@@ -1,0 +1,180 @@
+// Uncertain turns (TurnReview.uncertain) where the doubt changes nothing.
+//
+// The log sometimes never says which of two unlike copies got an Energy, a hit or an Evolution, so the replay's board
+// is one of several. For each such turn the review is run again on every other board the doubt allows. When every board
+// gives the same rating and the same best line, the review is sure of its verdict (`sameEitherWay: 'review'`); when the
+// training row is the same too (the win curve's board inputs and each line's terms), the turn is trained on after all
+// (`'training'`).
+//
+// The other boards, for each doubted Pokemon and the copies it was confused with (Snapshot.unsureTwins):
+// - a twin still in play, of the same line (same name, or one has evolved since): the two swap damage, Energy and Tools;
+// - a twin of another name (where Energy Switch took its Energy from): one Energy moves between them, either way;
+// - a twin that has left play: this one takes the state the twin had when it left, plus what has happened to this one
+//   since (the twin may have left with this one's cards, and this one kept the twin's).
+// Each board is the turn's start changed that way, and every later snapshot of the turn keeps the same change.
+import type { ParsedLog } from './parser';
+import type { Mon, Snapshot } from './game';
+import type { Knowledge } from './knowledge';
+import type { DeckEntry } from './prizes';
+import { reviewGame, type TurnReview } from './policy';
+import { winFeatures, WIN_KEYS } from './summary';
+
+/** Most boards tried per turn; a turn whose doubt allows more stays uncertain. */
+const MAX_WORLDS = 24;
+
+export interface MonState { damage: number; energy: string[]; tools: string[] }
+/** One other board: the start-of-turn state each changed Pokemon (by uid) has in it. */
+export type World = Map<number, MonState>;
+
+const stateOf = (m: Mon): MonState => ({ damage: m.damage, energy: [...m.energy], tools: [...m.tools] });
+const allMons = (s: Snapshot): Mon[] => Object.values(s.sides).flatMap(sd => (sd.active ? [sd.active, ...sd.bench] : [...sd.bench]));
+const sameLine = (a: { name: string; line: string[] }, b: { name: string; line: string[] }) =>
+  a.name === b.name || a.line.includes(b.line[0]) || b.line.includes(a.line[0]);
+
+/** a with the cards b has and c lacks added, and those c has and b lacks taken away (as multisets): a + (b - c). */
+function shift(a: string[], b: string[], c: string[]): string[] {
+  const out = [...a];
+  const left = [...c];
+  const added: string[] = [];
+  for (const x of b) { const i = left.indexOf(x); if (i >= 0) left.splice(i, 1); else added.push(x); }
+  for (const x of left) { const i = out.indexOf(x); if (i >= 0) out.splice(i, 1); }
+  return [...out, ...added];
+}
+/** `to` with what changed from `was` to `now` applied. */
+const shifted = (to: MonState, now: MonState, was: MonState): MonState => ({
+  damage: Math.max(0, to.damage + now.damage - was.damage),
+  energy: shift(to.energy, now.energy, was.energy),
+  tools: shift(to.tools, now.tools, was.tools),
+});
+
+function orders<T>(a: T[]): T[][] {
+  if (a.length <= 1) return [a];
+  return a.flatMap((x, i) => orders([...a.slice(0, i), ...a.slice(i + 1)]).map(p => [x, ...p]));
+}
+
+/**
+ * The other boards a turn's doubt allows (see the top of this file), given the snapshots and the index of the turn's
+ * start; null when there are too many or the doubt can't be rebuilt.
+ */
+export function otherWorlds(snaps: Snapshot[], at: number): World[] | null {
+  const start = snaps[at];
+  const twins = start.unsureTwins ?? {};
+  const inPlay = new Map(allMons(start).map(m => [m.uid, m]));
+  const owner = new Map(Object.values(start.sides).flatMap(sd => (sd.active ? [sd.active, ...sd.bench] : sd.bench).map(m => [m.uid, sd.name] as [number, string])));
+  const doubted = new Set(start.unsure ?? []);
+  // The doubted Pokemon in play, grouped with every copy they were confused with.
+  const seen = new Set<number>();
+  const groups: number[][] = [];
+  for (const k of Object.keys(twins)) {
+    const u = Number(k);
+    if (seen.has(u) || !inPlay.has(u) || !doubted.has(`${owner.get(u)}: ${inPlay.get(u)!.name}`)) continue;
+    const g: number[] = [];
+    const todo = [u];
+    while (todo.length) {
+      const x = todo.pop()!;
+      if (seen.has(x)) continue;
+      seen.add(x);
+      g.push(x);
+      for (const y of twins[x] ?? []) if (!seen.has(y)) todo.push(y);
+    }
+    groups.push(g);
+  }
+  if (!groups.length) return null;
+  const perGroup: World[][] = [];
+  for (const g of groups) {
+    const here = g.filter(u => inPlay.has(u)).map(u => inPlay.get(u)!);
+    const gone = g.filter(u => !inPlay.has(u));
+    const opts: World[] = [];
+    // Copies of one line swap their states, in every order.
+    const lines: Mon[][] = [];
+    for (const m of here) { const l = lines.find(x => sameLine(x[0], m)); if (l) l.push(m); else lines.push([m]); }
+    for (const l of lines) {
+      if (l.length < 2) continue;
+      if (l.length > 4) return null;
+      for (const o of orders(l)) if (o.some((m, i) => m.uid !== l[i].uid)) opts.push(new Map(l.map((m, i) => [m.uid, stateOf(o[i])])));
+    }
+    // Copies of other names: one Energy moves from either to the other.
+    for (const a of here) for (const b of here) {
+      if (a.uid === b.uid || sameLine(a, b)) continue;
+      for (const e of new Set(a.energy)) {
+        const from = stateOf(a), to = stateOf(b);
+        from.energy.splice(from.energy.indexOf(e), 1);
+        to.energy.push(e);
+        opts.push(new Map([[a.uid, from], [b.uid, to]]));
+      }
+    }
+    // A twin that left play: the state it had when it left, plus what has happened to this one since.
+    for (const u of gone) {
+      let k = at - 1;
+      while (k >= 0 && !allMons(snaps[k]).some(m => m.uid === u)) k--;
+      if (k < 0) return null;
+      const twin = allMons(snaps[k]).find(m => m.uid === u)!;
+      for (const m of here) {
+        if (!sameLine(twin, m)) continue;
+        const then = allMons(snaps[k]).find(x => x.uid === m.uid);
+        if (!then) continue;
+        opts.push(new Map([[m.uid, shifted(stateOf(twin), stateOf(m), stateOf(then))]]));
+      }
+    }
+    if (!opts.length) return null;
+    perGroup.push(opts);
+  }
+  // Every mix of the groups' boards (each group may also keep the replay's own).
+  let worlds: World[] = [new Map()];
+  for (const opts of perGroup) {
+    worlds = worlds.flatMap(w => [w, ...opts.map(o => new Map([...w, ...o]))]);
+    if (worlds.length > MAX_WORLDS + 1) return null;
+  }
+  return worlds.filter(w => w.size);
+}
+
+/**
+ * snaps with `world` (start-of-turn states as at snapshot `at`) applied to snapshots from..to: each changed Pokemon keeps
+ * what happens to it after `at`, and before it the change stands as is.
+ */
+export function applyWorld(snaps: Snapshot[], world: World, from: number, to: number, at = from): Snapshot[] {
+  const out = snaps.slice();
+  const base = new Map(allMons(snaps[at]).map(m => [m.uid, stateOf(m)]));
+  for (let i = from; i <= Math.min(to, out.length - 1); i++) {
+    const s = structuredClone(out[i]);
+    for (const m of allMons(s)) {
+      const alt = world.get(m.uid), was = base.get(m.uid);
+      if (alt && was) Object.assign(m, shifted(alt, stateOf(m), was));
+    }
+    out[i] = s;
+  }
+  return out;
+}
+
+const round = (x: number) => Math.round(x * 1000) / 1000;
+/** What a training row reads for a turn (src/solver/encode.ts): the board's win-curve inputs and each line's terms. */
+function trainingRow(snaps: Snapshot[], r: TurnReview, user: string, opp: string, first?: string): string {
+  const f = snaps[Math.min(r.startEvent, snaps.length - 1)];
+  const w = f ? winFeatures(f, user, opp, user, first) : null;
+  const lines = [{ terms: r.actualTerms, look: r.actualLook }, ...r.alternatives.map(a => ({ terms: a.terms, look: a.look }))];
+  return JSON.stringify([WIN_KEYS.map(k => round(w?.[k] ?? 0)), lines.map(l => [
+    Object.entries(l.terms ?? {}).sort().map(([k, v]) => [k, round(v as number)]),
+    Object.entries(l.look ?? {}).sort().map(([k, v]) => [k, round(v as number)]),
+  ])]);
+}
+
+/** Marks each uncertain review whose verdict (and training row) is the same on every board the doubt allows. */
+export function settleMootDoubts(reviews: TurnReview[], parsed: ParsedLog, snaps: Snapshot[], k: Knowledge, user: string, opp: string, deck: DeckEntry[], oppExported: boolean, first?: string): void {
+  for (const r of reviews) {
+    if (!r.uncertain || r.label === 'Unrated') continue;
+    const worlds = otherWorlds(snaps, r.startEvent + 1);
+    if (!worlds?.length) continue;
+    const plan = r.plan.map(p => p.text).join('|');
+    const row = trainingRow(snaps, r, user, opp, first);
+    let sameRow = true;
+    let same = true;
+    for (const w of worlds) {
+      // The training row reads the snapshot before the turn's first (r.startEvent), so the change starts there.
+      const alt = applyWorld(snaps, w, r.startEvent, r.endEvent + 1, r.startEvent + 1);
+      const rv = reviewGame(parsed, alt, k, user, opp, deck, oppExported, new Set([r.startEvent]))[0];
+      if (!rv || rv.label !== r.label || rv.plan.map(p => p.text).join('|') !== plan) { same = false; break; }
+      if (sameRow && trainingRow(alt, rv, user, opp, first) !== row) sameRow = false;
+    }
+    if (same) r.sameEitherWay = sameRow ? 'training' : 'review';
+  }
+}

@@ -89,10 +89,10 @@ Player's Turn
 Player drew Dreepy.
 Player played Torchic to the Bench.
 Risky Ruins was activated.
-- Player put 2 damage counters on Opponent's Torchic.
+- Player put 2 damage counters on Player's Torchic.
 Player played Dreepy to the Bench.
 Risky Ruins was activated.
-- Player put 2 damage counters on Opponent's Dreepy.
+- Player put 2 damage counters on Player's Dreepy.
 Player attached Basic Psychic Energy to Dreepy on the Bench.
 Player's Chi-Yu used Allure.
 - Player drew 2 cards.
@@ -119,8 +119,8 @@ Player's Dreepy is now in the Active Spot.
 Opponent retreated Budew to the Bench.
 - Opponent's Dragapult ex is now in the Active Spot.
 Opponent's Dragapult ex used Phantom Dive on Player's Dreepy for 200 damage.
-- Opponent put a damage counter on Opponent's Torchic.
-- Opponent put 5 damage counters on Opponent's Dreepy.
+- Opponent put a damage counter on Player's Torchic.
+- Opponent put 5 damage counters on Player's Dreepy.
 Player's Dreepy was Knocked Out!
 - Basic Psychic Energy was discarded from Player's Dreepy.
 Player's Dreepy was Knocked Out!
@@ -135,10 +135,10 @@ Player played Night Stretcher.
 - Player moved Player's Dreepy to their hand.
 Player played Dreepy to the Bench.
 Risky Ruins was activated.
-- Player put 2 damage counters on Opponent's Dreepy.
+- Player put 2 damage counters on Player's Dreepy.
 Player played Dreepy to the Bench.
 Risky Ruins was activated.
-- Player put 2 damage counters on Opponent's Dreepy.
+- Player put 2 damage counters on Player's Dreepy.
 Player played Poké Pad.
 - Player drew Budew.
 - Player shuffled their deck.

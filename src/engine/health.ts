@@ -1,5 +1,5 @@
 // Log checks for Phase 3b: what in a game the engine couldn't read or rate, and whether a deck's labels can be trusted yet.
-import { tryAnalyze, type Analysis } from './analyze';
+import { tryAnalyze, type Analysis, type AnalyzeOptions } from './analyze';
 import { type EventKind, isUnread } from './parser';
 import { lookup, nameKey, idMatch } from './cards';
 import type { BoardFix } from './game';
@@ -87,12 +87,12 @@ export function deckReadiness(games: { deck: string; health: LogHealth }[]): Dec
 // One entry per game: a new deck list or Swap replaces the game's entry instead of adding one.
 const cache = new Map<string, { key: string; a: Analysis | { error: string } }>();
 /** analyze() for a saved game, memoised: the review is deterministic for a given log, deck list and swap. */
-export function analyzeSaved(g: { id: string; log: string; deck: string; swap: boolean }) {
-  const key = `${g.swap}|${g.deck}`;
+export function analyzeSaved(g: { id: string; log: string; deck: string; swap: boolean }, opts: AnalyzeOptions = {}) {
+  const key = `${g.swap}|${g.deck}|${!!opts.checkWorlds}`;
   const hit = cache.get(g.id);
   if (hit?.key === key) return hit.a;
   // A saved game that breaks the engine shows as an error for that game, not a crash of the screen listing it.
-  const a = tryAnalyze(g.log, g.deck ?? '', !!g.swap);
+  const a = tryAnalyze(g.log, g.deck ?? '', !!g.swap, opts);
   cache.set(g.id, { key, a });
   return a;
 }

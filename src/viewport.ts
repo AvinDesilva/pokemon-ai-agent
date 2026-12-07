@@ -60,3 +60,37 @@ export function watchViewports(): () => void {
     window.removeEventListener('focusout', later);
   };
 }
+
+/**
+ * The section after `from` on the page: its next sibling with something on screen, or its parent's, and so on up, that
+ * starts below `from` and below `below` (a distance from the top of the screen). Hidden elements (a screen reader's
+ * status line, an empty box), fixed or sticky ones (bars, toasts), ones laid out beside `from`, and sections already
+ * scrolled up to the top are passed over. It stays inside a dialog, which the window's scroll doesn't move. Undefined
+ * when nothing follows.
+ */
+export function nextSection(from: Element, below = -Infinity): Element | undefined {
+  const after = from.getBoundingClientRect().bottom - 1;
+  for (let at: Element | null = from; at && at !== document.body && at.tagName !== 'DIALOG'; at = at.parentElement) {
+    for (let el = at.nextElementSibling; el; el = el.nextElementSibling) {
+      const r = el.getBoundingClientRect();
+      if (r.height <= 1 || r.width <= 1 || r.top < after || r.top <= below) continue;
+      const style = getComputedStyle(el);
+      if (style.visibility === 'hidden' || style.position === 'fixed' || style.position === 'sticky') continue;
+      return el;
+    }
+  }
+  return undefined;
+}
+
+/** Scrolls the window down so the section after `from` sits just under the top bar (if the page has one). */
+export function scrollToNextSection(from: Element) {
+  if (from.closest('dialog')) return;
+  // The top bar (the site menu, or a game's players) stays on screen over the page: land the section just below it.
+  const bar = Math.max(0, ...[...document.querySelectorAll('.topbar')].map(b => b.getBoundingClientRect().bottom));
+  const gap = 12;
+  const el = nextSection(from, bar + gap + 4);
+  if (!el) return;
+  const top = Math.max(0, el.getBoundingClientRect().top + window.scrollY - bar - gap);
+  const smooth = !matchMedia('(prefers-reduced-motion: reduce)').matches;
+  window.scrollTo({ top, left: window.scrollX, behavior: smooth ? 'smooth' : 'auto' });
+}
