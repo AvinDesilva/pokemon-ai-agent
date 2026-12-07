@@ -144,7 +144,8 @@ it('renders the summary, key turns and a turn page, hiding the engine while labe
   const played = playedSteps(a, t).map(s => s.text);
   expect(played.some(s => / uses Miracle Force on Charmander/.test(s))).toBe(true);
   const yourRow = page.slice(page.indexOf('<tr class="yours'), page.indexOf('</tr>', page.indexOf('<tr class="yours')));
-  if (played.length > 1) expect(yourRow).toContain('line-rest');
+  expect(played.length).toBeGreaterThan(1);
+  expect(yourRow).toContain('line-rest');
   // Title, then suggested lines, then the lines, then the board.
   const at = (x: string) => page.indexOf(x);
   expect(at('page-title')).toBeLessThan(at('Suggested lines'));

@@ -371,8 +371,9 @@ export function TurnPage({ a, t, review, labelMode, mine, onSaveLabel, onNextUnl
     const alts: Row[] = review.alternatives.map((x, i) => ({ key: `e${i}`, ...lineName(x.plan), accuracy: x.accuracy, label: x.label, plan: x.plan, hl: x.highlight, solver: solver?.pWin[`e${i}`] }));
     // Your line is named like the page (by the turn's main play) and, like the engine's lines, says what else it did.
     const played = playedSteps(a, t);
-    const named = lineName(played);
-    const rest = !played.length ? '' : named.name === t.move ? named.rest : played.map(p => p.text).join(' · ');
+    const once = (s: string) => s.replace(/ ×\d+$/, '');
+    const key = played.find(p => { const s = once(p.text); return s === `Play ${t.move}` || s.endsWith(`: ${t.move}`) || s.includes(` uses ${t.move}`); });
+    const rest = played.filter(p => p !== key).map(p => p.text).join(' · ');
     const yours: Row = { key: 'you', name: t.move, rest, accuracy: review.accuracy, label: review.label, yours: true, solver: solver?.pWin.you };
     return [yours, ...alts].sort((p, q) => (q.accuracy ?? -1) - (p.accuracy ?? -1) || (p.yours ? -1 : q.yours ? 1 : 0));
   }, [a, t, review, solver]);

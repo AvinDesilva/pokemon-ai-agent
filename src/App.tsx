@@ -185,7 +185,7 @@ function PasteScreen({ onAnalyze, onSave, libraryCount, initialLog, initialDeck,
       <div className="row gap wrap">
         <button className="btn ghost" onClick={paste}>Paste from clipboard</button>
         {/* The box keeps the last log reviewed; this empties it for the next game (and leaves the deck list). */}
-        <button className="btn ghost" disabled={!log} onClick={() => { setLog(''); logBox.current?.focus(); }}>Clear</button>
+        <button className="btn ghost" disabled={!log} aria-label="Clear the battle log" onClick={() => { setLog(''); logBox.current?.focus(); }}>Clear</button>
         <button className="btn ghost" onClick={() => { setLog(DEMO_LOG); setDeck(DEMO_DECKLIST); }}>Load sample game</button>
       </div>
       <label className="field">
@@ -194,7 +194,7 @@ function PasteScreen({ onAnalyze, onSave, libraryCount, initialLog, initialDeck,
       </label>
       <div className="row gap wrap">
         {/* Empties the deck list for a different deck, as Clear above does for the log (the log stays). */}
-        <button className="btn ghost" disabled={!deck} onClick={() => { setDeck(''); deckBox.current?.focus(); }}>Clear</button>
+        <button className="btn ghost" disabled={!deck} aria-label="Clear the deck list" onClick={() => { setDeck(''); deckBox.current?.focus(); }}>Clear</button>
       </div>
       {decks && <DeckPicker {...decks} list={deck} onPick={setDeck} />}
       {deck.trim() && !deckOk && <p className="error">I can't read any cards in that deck list. Copy it with the export button in TCG Live's deck builder.</p>}

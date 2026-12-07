@@ -473,17 +473,19 @@ select, .text-input { font-size: 13.5px; padding: 6px 10px; border-radius: 0; bo
   clip-path: var(--px-corners); font-size: 18px; line-height: 1.45;
 }
 /* The blinking arrow under the text, as in the games.
-   Tapping it brings the next part of the page into view; the button is larger than the arrow, for a finger. */
+   Tapping it brings the next part of the page into view; the button is larger than the arrow, for a finger, but stays
+   inside the box's bottom padding so it never covers the text. */
 .rotom-next {
-  position: absolute; left: 50%; bottom: 4px; transform: translateX(-50%); width: 44px; height: 28px;
+  position: absolute; left: 50%; bottom: 2px; transform: translateX(-50%); width: 44px; height: 22px;
   padding: 0; border: 0; background: none; cursor: pointer; -webkit-tap-highlight-color: transparent;
 }
 .rotom-next::before {
-  content: ''; position: absolute; left: 50%; bottom: 10px; transform: translateX(-50%);
+  content: ''; position: absolute; left: 50%; bottom: 12px; transform: translateX(-50%);
   border-top: 8px solid #fff; border-left: 6px solid transparent; border-right: 6px solid transparent;
   animation: rotom-blink 1s steps(1) infinite;
 }
-.rotom-next:hover::before, .rotom-next:focus-visible::before { animation: none; border-top-color: var(--cyan); }
+span.rotom-next { pointer-events: none; }
+button.rotom-next:hover::before, .rotom-next:focus-visible::before { animation: none; border-top-color: var(--cyan); }
 .rotom-next:focus-visible { outline: 2px solid var(--cyan); outline-offset: -2px; }
 @keyframes rotom-blink { 50% { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .rotom-next::before { animation: none; } }

@@ -349,9 +349,10 @@ export function playedSteps(a: Analysis, t: HalfTurn): { text: string }[] {
     const out: { text: string }[] = [];
     for (const e of a.parsed.events.slice(t.start + 1, t.end + 1)) {
       if (e.player !== t.player) continue;
-      if (e.sub && !['playToSpot', 'attach', 'evolve'].includes(e.kind)) continue;
+      if (e.sub && !['playToSpot', 'drawToBench', 'attach', 'evolve'].includes(e.kind)) continue;
       const step = (() => {
         switch (e.kind) {
+          case 'drawToBench':
           case 'playToSpot': return e.spot === 'bench' ? `Bench ${e.card}` : `Put ${e.card} in the Active Spot`;
           case 'playStadium': return `Play ${e.card}`;
           case 'playTrainer': return `Play ${e.card}`;
