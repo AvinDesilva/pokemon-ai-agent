@@ -4,6 +4,7 @@ import { bestAttack } from '../knowledge';
 import { handOnly, energyAccel, accelTargets, counterPlace, boardAttack, effectAttack, moveEnergy, deckAttach, megaFullHeal, devolveItem, copiesAttack } from '../effects';
 import { pokemon, trainer, pinPrinting, withCardIds } from '../cards';
 import { parseLog } from '../parser';
+import type { Mon } from '../game';
 import { k, mon } from './board';
 
 // The printing that has the move (Metang with Metal Maker, not the newest Metang).

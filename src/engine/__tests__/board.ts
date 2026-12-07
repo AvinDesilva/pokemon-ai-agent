@@ -38,7 +38,7 @@ export const generator = (defaults: Partial<GenArgs> = {}) =>
   (start: Snapshot, res: string[] = [], extra: Partial<GenArgs> = {}) => __test.generate({
     start, user: 'me', opp: 'opp', res, k, seq: 5, ownTurn: 3, canAttack: true, canSupporter: true, stadium: undefined,
     supporterGust: true, fetched: null, defaultEnergy: D, supporterFree: true, ...defaults, ...extra,
-  });
+  } as GenArgs);
 
 /** A candidate's plan as one line of text. */
 export const planText = (c: { plan: { text: string }[] }) => c.plan.map(p => p.text).join(' > ');

@@ -48,9 +48,10 @@ No test lost coverage. The suite runs the same 452 tests as before; the 10 to-do
 
 1. **Shared board builders.** `src/engine/__tests__/board.ts` holds the shared pieces: `mon`, `side`, `snap`,
    `generator`, `planText`, `k` and the Energy names. The ten files that each had a copy now use it. Where a file
-   needed other defaults, it says so in one line: 30 cards in the deck in opponent-cards and pro-scenarios, the Energy
-   already attached in spread-and-follow-up and disruption-and-destined-fight, turn 4 or 5 in mega-absol-lines and
-   pro-scenarios.
+   needed other defaults, it says so in one line next to them: for example 30 cards in the deck (opponent-cards,
+   pro-scenarios), the Energy already attached (spread-and-follow-up, disruption-and-destined-fight, last-in-play,
+   copies), no unknown hand cards (copies), turn 4 or 5 (mega-absol-lines, pro-scenarios). Check the file's own `side`
+   before relying on the shared defaults.
 2. **Duplicate merged.** The gust-odds-after-refresh test is now one `it.each` in opponent-cards.test.ts, run with no
    deck type and with the Dragapult ex deck type. The copy in policy-absol.test.ts is gone.
 3. **Debug dump replaced.** policy.test.ts "reviews the sample game" now checks the players, both decks, the deck list,
@@ -76,5 +77,11 @@ No test lost coverage. The suite runs the same 452 tests as before; the 10 to-do
    library and queue are people's labels, not the engine's, so they are left as they are.
 7. **Skipped:** one `it.each` for "reads every line". The five checks each sit next to the log-specific tests they
    belong with, so moving them would scatter more than it saves.
+
+8. **Test files are type-checked.** tsconfig.app.json leaves `__tests__` out, and Vitest strips types without checking
+   them, so a test could stop type-checking unseen. `tsconfig.tests.json` checks them, and the Tests workflow runs it.
+   It found 10 errors, all fixed: a missing `Mon` import, `false` passed where a number is expected (evalDeep's
+   gustNext, the same at run time as 0), casts that hid a type, and an untyped build script (now
+   scripts/tcgdex-shape.d.mts).
 
 The audit's 22 planted bugs were run again after this phase: 19 are caught (16 before phase 1). The 3 left are a boundary at exactly gap 15, a weight change (weights are meant to be tuned, so no test should pin one) and kappa with one pair (no different result).

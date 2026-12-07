@@ -72,7 +72,7 @@ it('moves Energy with Energy Switch onto a Benched attacker before Kaleidowaltz 
 });
 
 const W_ = 'Basic Water Energy';
-const deep = (c: ReturnType<typeof gen>[number]) => __test.evalDeep(c.board, ctx, false).total;
+const deep = (c: ReturnType<typeof gen>[number]) => __test.evalDeep(c.board, ctx, 0).total;
 const best = (cands: ReturnType<typeof gen>) => cands.reduce((a, c) => (deep(c) > deep(a) ? c : a));
 
 it('takes the Knock Out and uses the free Adrena-Brain too (787451b6 turn 4)', () => {

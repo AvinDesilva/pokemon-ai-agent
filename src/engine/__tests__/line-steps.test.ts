@@ -5,7 +5,7 @@ import { applyStep, playLine } from '../../components/lineSteps';
 let uid = 1;
 const mon = (name: string, extra: Partial<Mon> = {}): Mon => ({ uid: uid++, name, line: [name], energy: [], tools: [], damage: 0, enteredTurn: 0, ...extra });
 const side = (name: string, active: Mon, bench: Mon[], hand: string[] = []): Side =>
-  ({ name, active, bench, prizesLeft: 6, handKnown: hand, handUnknown: 0, deck: 30, discard: [] } as Side);
+  ({ name, active, bench, prizesLeft: 6, handKnown: hand, handUnknown: 0, deck: 30, discard: [], seen: {}, prizeCardsSeen: [], supporterPlayed: false, energyAttached: false });
 const board = (): Snapshot => ({
   eventIdx: 0, turn: 3, seq: 5, turnPlayer: 'me',
   sides: {

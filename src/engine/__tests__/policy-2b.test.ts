@@ -77,8 +77,8 @@ it('attaches Hero\'s Cape to an Active that would otherwise be Knocked Out, and 
   const none = cands.find(c => !c.uses.length);
   expect(cape, all(cands)).toBeDefined();
   const ctx = { k, pGust: 0.3, pAttach: 0.85, stadium: undefined, oppSeen: {}, myEnergy: [P] };
-  const a = __test.evalDeep(cape!.board, ctx, false);
-  const b = __test.evalDeep(none!.board, ctx, false);
+  const a = __test.evalDeep(cape!.board, ctx, 0);
+  const b = __test.evalDeep(none!.board, ctx, 0);
   expect(a.terms.reply).toBeGreaterThan(b.terms.reply);
   // Each Pokemon can have only 1 Pokemon Tool attached (rulebook p. 44).
   const tooled = snap(side('me', mon('Munkidori', [P], 0, ['Vitality Band'])), side('opp', mon('Pidgey')));
