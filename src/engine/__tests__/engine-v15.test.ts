@@ -130,7 +130,8 @@ describe("the opponent's cards next turn", () => {
 
   it('Seek Inspiration: Slowking attacks with what the top card may be, Destined Fight included', () => {
     const me = side('me', mon('Dragapult ex', [R, P]));
-    const opp = side('opp', mon('Slowking', [P, 'Basic Water Energy']));
+    // A Benched Pokemon too: a trade with their last Pokemon in play would hand the user the game (engine 17 review fix).
+    const opp = side('opp', mon('Slowking', [P, 'Basic Water Energy']), [mon('Pidgeot ex')]);
     // Two cards are named Slowking: the log's moves pick Seek Inspiration's (fullbench.gg logs carry no ids).
     const ids = { slowking: pinPrinting('Slowking', ['Seek Inspiration'])!, annihilape: pinPrinting('Annihilape', ['Destined Fight'])! };
     expect(ids.slowking).toBeTruthy();
@@ -147,9 +148,9 @@ describe("the opponent's cards next turn", () => {
   });
 
   it('hand disruption: Unfair Stamp only after a Knock Out; a Judge in hand is certain', () => {
-    expect(__test.oppDisruption(o({ 'Unfair Stamp': 1 }), 4, false).p).toBe(0);
-    expect(__test.oppDisruption(o({ 'Unfair Stamp': 1 }), 4, true).p).toBeGreaterThan(0);
-    const judge = __test.oppDisruption(o({}, ['Judge']), 4, false);
+    expect(__test.oppDisruption(o({ 'Unfair Stamp': 1 }), 4, 0).p).toBe(0);
+    expect(__test.oppDisruption(o({ 'Unfair Stamp': 1 }), 4, 1).p).toBeGreaterThan(0);
+    const judge = __test.oppDisruption(o({}, ['Judge']), 4, 0);
     expect(judge).toEqual({ p: 1, draws: 4 });
   });
 });
