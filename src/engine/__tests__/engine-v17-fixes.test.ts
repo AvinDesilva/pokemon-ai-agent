@@ -23,10 +23,10 @@ const o = (left: Record<string, number>, handKnown: string[] = []) => ({
 
 describe('hand disruption the user survives by choice', () => {
   it("Xerosic's Machinations doesn't count: the user keeps the gust they hold", () => {
-    expect(__test.oppDisruption(o({}, ["Xerosic's Machinations"]), 4, false)).toEqual({ p: 0, draws: 0 });
-    expect(__test.oppDisruption(o({ "Xerosic's Machinations": 2 }), 4, false).p).toBe(0);
+    expect(__test.oppDisruption(o({}, ["Xerosic's Machinations"]), 4, 0)).toEqual({ p: 0, draws: 0 });
+    expect(__test.oppDisruption(o({ "Xerosic's Machinations": 2 }), 4, 0).p).toBe(0);
     // A random one still does.
-    expect(__test.oppDisruption(o({}, ["Xerosic's Machinations", 'Judge']), 4, false)).toEqual({ p: 1, draws: 4 });
+    expect(__test.oppDisruption(o({}, ["Xerosic's Machinations", 'Judge']), 4, 0)).toEqual({ p: 1, draws: 4 });
   });
 });
 
@@ -128,5 +128,37 @@ describe('Destined Fight review follow-ups', () => {
     const keep = withCardIds(ids(), () => __test.bestFollowUp(me1old, op1old, c, 0));
     expect(keep.target).toBe('Slowking');
     expect(gone.target).not.toBe('Slowking');
+  });
+});
+
+describe("Unfair Stamp's Knock Out condition", () => {
+  it('weights its odds by the chance the turn Knocked Out a Pokemon, not by any expected Prize card', () => {
+    const full = __test.oppDisruption(o({}, ['Unfair Stamp']), 4, 1);
+    const some = __test.oppDisruption(o({}, ['Unfair Stamp']), 4, 0.3);
+    expect(full.p).toBe(1);
+    expect(some.p).toBeCloseTo(0.3, 5);
+    expect(some.draws).toBe(2);
+    expect(__test.oppDisruption(o({}, ['Unfair Stamp']), 4, 0).p).toBe(0);
+  });
+
+  it("a line's chance of a Knock Out: an attack's by its odds, none without one", () => {
+    const mon2 = (name: string, energy: string[] = [], damage = 0) => mon(name, energy, damage);
+    const start = { eventIdx: 0, turn: 3, seq: 5, sides: {
+      me: side('me', mon2('Dragapult ex', [R, P])),
+      opp: side('opp', mon2('Pidgeot ex'), [mon2('Dreepy', [], 10)]),
+    } };
+    const cands = __test.generate({
+      start, user: 'me', opp: 'opp', res: [], k, seq: 5, ownTurn: 3, canAttack: true, canSupporter: true, stadium: undefined,
+      supporterGust: true, fetched: null, defaultEnergy: P, supporterFree: true,
+    } as never);
+    for (const c of cands) {
+      const odds = c.board.koOdds ?? 0;
+      expect(odds).toBeGreaterThanOrEqual(0);
+      expect(odds).toBeLessThanOrEqual(1);
+      if (c.board.prizesTaken <= 0) expect(odds).toBe(0);
+      else expect(odds).toBeGreaterThanOrEqual(Math.min(1, c.board.prizesTaken / 2) - 1e-9);
+    }
+    // Phantom Dive's counters Knock Out the Benched Dreepy for sure.
+    expect(cands.some(c => /Dreepy \(Knocked Out\)/.test(c.plan.map(p => p.text).join(' ')) && c.board.koOdds === 1)).toBe(true);
   });
 });

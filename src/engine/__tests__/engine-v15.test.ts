@@ -148,9 +148,9 @@ describe("the opponent's cards next turn", () => {
   });
 
   it('hand disruption: Unfair Stamp only after a Knock Out; a Judge in hand is certain', () => {
-    expect(__test.oppDisruption(o({ 'Unfair Stamp': 1 }), 4, false).p).toBe(0);
-    expect(__test.oppDisruption(o({ 'Unfair Stamp': 1 }), 4, true).p).toBeGreaterThan(0);
-    const judge = __test.oppDisruption(o({}, ['Judge']), 4, false);
+    expect(__test.oppDisruption(o({ 'Unfair Stamp': 1 }), 4, 0).p).toBe(0);
+    expect(__test.oppDisruption(o({ 'Unfair Stamp': 1 }), 4, 1).p).toBeGreaterThan(0);
+    const judge = __test.oppDisruption(o({}, ['Judge']), 4, 0);
     expect(judge).toEqual({ p: 1, draws: 4 });
   });
 });

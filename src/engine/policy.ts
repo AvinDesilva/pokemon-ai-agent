@@ -227,7 +227,11 @@ const isSwitch = (c: string) => /switch your active pok[eé]mon with 1 of your b
 /** hand: cards in hand, where it matters (Powerful Hand) and is known. */
 /** `promoted`: the uid of the Active this side put in after a Knock Out during the turn (it didn't stand in front). */
 interface SimSide { active: Mon | null; bench: Mon[]; prizesLeft: number; hand?: number; promoted?: number }
-interface SimBoard { me: SimSide; opp: SimSide; prizesTaken: number }
+/** `koOdds`: the chance the line Knocked Out at least one of their Pokemon (prizesTaken is an expected value, so it can't
+ *  tell); undefined on the actual board, where the Prize cards taken are real. */
+interface SimBoard { me: SimSide; opp: SimSide; prizesTaken: number; koOdds?: number }
+/** The chance the turn Knocked Out one of their Pokemon (Unfair Stamp's condition). */
+const koOddsOf = (b: SimBoard) => b.koOdds ?? (b.prizesTaken > 0 ? 1 : 0);
 
 const cloneSide = (s: Side | SimSide): SimSide => ({
   active: s.active ? structuredClone(s.active) : null, bench: structuredClone(s.bench), prizesLeft: s.prizesLeft,
@@ -284,18 +288,19 @@ function atkCtx(att: SimSide, def: SimSide, t: Mon, attBoost: TypeLetter[], defB
  * Odds the opponent plays a hand-disruption card on the user next turn that gives them a random new hand (Judge,
  * Unfair Stamp, Iono...), and the hand the user is left with if they do: each such card they hold (known) or may draw
  * (their copies left among the unknown cards; without a deck type, none but those they hold), allowed by its condition
- * (Unfair Stamp needs a Knock Out this turn; a Prize limit counts the user's Prize cards left). `draws`: the user's new
+ * (Unfair Stamp needs a Knock Out this turn, so its odds are weighted by `koOdds`, the chance of one; a Prize limit
+ * counts the user's Prize cards left). `draws`: the user's new
  * hand, weighted by each card's odds. Only one of them is played (one Supporter a turn). A disruption that lets the user
  * choose what to keep (Xerosic's Machinations: discard down to 3) doesn't count: they keep the gust they hold.
  */
-export function oppDisruption(o: OppCards | undefined, userPrizes: number, koThisTurn: boolean): { p: number; draws: number } {
+export function oppDisruption(o: OppCards | undefined, userPrizes: number, koOdds: number): { p: number; draws: number } {
   if (!o) return { p: 0, draws: 0 };
   const names = new Set([...o.handKnown, ...(o.deck ? Object.keys(o.left) : [])]);
   let none = 1; let w = 0; let drawsW = 0;
   for (const card of names) {
     const d = handDisruption(card);
-    if (!d || !d.random || (d.needKoLastTurn && !koThisTurn) || (d.maxOppPrizes !== undefined && userPrizes > d.maxOppPrizes)) continue;
-    const p = o.handKnown.includes(card) ? 1 : pAny(o.unknown, o.left[card] ?? 0, o.handUnknown + 1);
+    if (!d || !d.random || (d.maxOppPrizes !== undefined && userPrizes > d.maxOppPrizes)) continue;
+    const p = (o.handKnown.includes(card) ? 1 : pAny(o.unknown, o.left[card] ?? 0, o.handUnknown + 1)) * (d.needKoLastTurn ? koOdds : 1);
     if (p <= 0) continue;
     none *= 1 - p; w += p;
     drawsW += p * (d.to === 'prizes' ? userPrizes : d.to);
@@ -1155,7 +1160,8 @@ function countersToKO(k: Knowledge, m: Mon, n: number): number | null {
   return null;
 }
 
-interface Spread { op: SimSide; taken: number; text: string; target?: string }
+/** `koOdds`: the chance its counters Knock Out at least one Pokemon. */
+interface Spread { op: SimSide; taken: number; text: string; target?: string; koOdds: number }
 
 /**
  * Ways to place an attack's "N damage counters on your opponent's (Benched) Pokemon in any way you like" (Phantom Dive),
@@ -1166,7 +1172,7 @@ interface Spread { op: SimSide; taken: number; text: string; target?: string }
  */
 function spreadVariants(k: Knowledge, op: SimSide, sp: { n: number; benchOnly: boolean }, left: number, atkName = 'The attack'): Spread[] {
   const targets = [...op.bench, ...(!sp.benchOnly && op.active ? [op.active] : [])];
-  if (!targets.length) return [{ op: cloneSide(op), taken: 0, text: `${atkName}: no Benched Pokémon to put damage counters on` }];
+  if (!targets.length) return [{ op: cloneSide(op), taken: 0, text: `${atkName}: no Benched Pokémon to put damage counters on`, koOdds: 0 }];
   const weight = (m: Mon) => prizeValue(m.name) * Math.min(1, (m.damage + sp.n * 10) / maxHp(k, m));
   const byWeight = [...targets].sort((a, b) => weight(b) - weight(a));
   const plans: Map<number, number>[] = [];
@@ -1194,7 +1200,7 @@ function spreadVariants(k: Knowledge, op: SimSide, sp: { n: number; benchOnly: b
     if (seen.has(key)) continue;
     seen.add(key);
     const o = cloneSide(op);
-    let taken = 0; let target: string | undefined;
+    let taken = 0; let target: string | undefined; let none = 1;
     const parts: string[] = [];
     for (const [u, c] of plan) {
       const t = mons(o).find(x => x.uid === u)!;
@@ -1203,13 +1209,14 @@ function spreadVariants(k: Knowledge, op: SimSide, sp: { n: number; benchOnly: b
       let part = `${c} on ${t.name}`;
       if (p >= 0.5) {
         taken += p * Math.min(prizeValue(t.name), Math.max(0, left - taken));
+        none *= 1 - p;
         if (o.active?.uid === u) o.active = null; else o.bench = o.bench.filter(x => x.uid !== u);
         part += p >= 0.9 ? ' (Knocked Out)' : ' (likely Knocked Out)';
         target = t.name;
       }
       parts.push(part);
     }
-    out.push({ op: o, taken, target, text: `${atkName}: ${sp.n} damage counters, ${parts.join(', ')}` });
+    out.push({ op: o, taken, target, text: `${atkName}: ${sp.n} damage counters, ${parts.join(', ')}`, koOdds: 1 - none });
     if (out.length >= SPREAD_MAX) break;
   }
   return out;
@@ -1292,13 +1299,14 @@ function generate({ start, user, opp, res, k, seq, ownTurn, canAttack, canSuppor
 
   // Two lines that leave the same board: keep the one that spends fewer cards (attaching to Munkidori, not attaching to
   // Mega Audino ex and then moving it over with Energy Switch).
-  const push = (me: SimSide, op: SimSide, plan: PlanStep[], hl: Highlight, koP: number, taken: number, uses: string[], claw = false) => {
+  /** `koOdds`: the chance the line Knocks Out at least one of their Pokemon (see SimBoard). */
+  const push = (me: SimSide, op: SimSide, plan: PlanStep[], hl: Highlight, koP: number, taken: number, uses: string[], claw = false, koOdds = taken > 0 ? 1 : 0) => {
     checkup(me); checkup(op);
     const key = boardKey(me, op, taken);
     const at = seenBoards.get(key);
     if (at !== undefined && (out[at].uses.length < uses.length || (out[at].uses.length === uses.length && out[at].plan.length <= plan.length))) return;
     me.prizesLeft -= taken;
-    const c = { board: { me, opp: op, prizesTaken: taken }, plan, hl, koP, uses, claw, supporterFree };
+    const c = { board: { me, opp: op, prizesTaken: taken, koOdds }, plan, hl, koP, uses, claw, supporterFree };
     if (at !== undefined) out[at] = c; else { seenBoards.set(key, out.length); out.push(c); }
   };
 
@@ -1589,10 +1597,13 @@ function generate({ start, user, opp, res, k, seq, ownTurn, canAttack, canSuppor
             if (handIfNothing !== undefined) me4.hand = Math.max(0, handIfNothing - uses4.length - (hl4.benched?.length ?? 0) - (hl4.evolved?.length ?? 0) - (at ? 1 : 0));
             if (tb) { uses4.push(tb); plan4.push({ text: `${tb}: attacks do ${turn[0].amount} more damage this turn${BOOST_VS[turn[0].vs]}` }); }
             let koP = 0; let taken = cv.taken; let claw = false; let ret: 'must' | 'may' | null = null;
+            // The chance no Pokemon of theirs is Knocked Out: the counters' Knock Outs are certain, an attack's by its odds.
+            let noKo = cv.taken > 0 ? 0 : 1;
             const first = canAtk ? strike(k, me4, op4, stadium, turn, taken, seq, copied) : null;
             if (!tb && first && first.koP >= 0.9) koWithout = true;
             if (first) {
               koP = first.koP; taken += first.taken; claw = first.claw; ret = returnsToHand(first.atkText);
+              if (first.taken > 0) noKo *= 1 - first.koP;
               hl4.attacker = me4.active!.name; hl4.target = first.target;
               plan4.push({ text: first.text });
               // Festival Lead: attack again, on a new Active the opponent picks if the first attack Knocked Out theirs.
@@ -1601,6 +1612,7 @@ function generate({ start, user, opp, res, k, seq, ownTurn, canAttack, canSuppor
                 const second = strike(k, me4, op4, stadium, turn, taken, seq, copied);
                 if (second) {
                   koP = Math.max(koP, second.koP); taken += second.taken; claw ||= second.claw;
+                  if (second.taken > 0) noKo *= 1 - second.koP;
                   plan4.push({ text: `Festival Lead: ${second.text.replace(/^.+? uses /, 'attacks again with ')}` }); hl4.target = second.target;
                 }
               }
@@ -1614,7 +1626,7 @@ function generate({ start, user, opp, res, k, seq, ownTurn, canAttack, canSuppor
                 const me5 = cloneSide(me4); const back = me5.active!;
                 const [nb] = me5.bench.splice(i, 1); me5.active = nb;
                 const n = back.energy.length + back.tools.length + back.line.length - 1;
-                push(me5, cloneSide(op4), [...plan4, { text: `${back.name} goes back to your hand${n ? ` with ${n} attached card${n > 1 ? 's' : ''}` : ''}; ${nb.name} moves up` }], hl4, koP, taken, uses4, claw);
+                push(me5, cloneSide(op4), [...plan4, { text: `${back.name} goes back to your hand${n ? ` with ${n} attached card${n > 1 ? 's' : ''}` : ''}; ${nb.name} moves up` }], hl4, koP, taken, uses4, claw, 1 - noKo);
               }
               if (ret === 'must') continue;
             }
@@ -1622,11 +1634,11 @@ function generate({ start, user, opp, res, k, seq, ownTurn, canAttack, canSuppor
             const sp = first ? spreadCounters(first.atkText) : null;
             if (sp && first) {
               for (const v of spreadVariants(k, op4, sp, me4.prizesLeft - taken, first.atkName)) {
-                push(cloneSide(me4), v.op, [...plan4, { text: v.text }], { ...hl4 }, koP, taken + v.taken, uses4, claw);
+                push(cloneSide(me4), v.op, [...plan4, { text: v.text }], { ...hl4 }, koP, taken + v.taken, uses4, claw, 1 - noKo * (1 - v.koOdds));
               }
               continue;
             }
-            push(me4, op4, plan4, hl4, koP, taken, uses4, claw);
+            push(me4, op4, plan4, hl4, koP, taken, uses4, claw, 1 - noKo);
           }
           }
         }
@@ -2193,14 +2205,14 @@ export function reviewGame(parsed: ParsedLog, snaps: Snapshot[], k0: Knowledge, 
     const gustKept = (cards: string[]) => (cards.some(isGust) ? 1 : pDrawGust);
     // Their hand disruption next turn (Judge, Unfair Stamp after a Knock Out): the user's hand goes back into the deck
     // and they draw `draws` cards plus the turn's draw, so a gust they held is only as likely as drawing one again.
-    const disrupted = (g: number, kept: string[], o: OppCards | undefined, prizesLeft: number, ko: boolean) => {
+    const disrupted = (g: number, kept: string[], o: OppCards | undefined, prizesLeft: number, ko: number) => {
       const dis = oppDisruption(o, prizesLeft, ko);
       if (dis.p <= 0) return g;
       const after = ownGustOdds(gustsLeft + kept.filter(isGust).length, unknownEnd + kept.length, Math.round(dis.draws) + 1);
       return (1 - dis.p) * g + dis.p * after;
     };
     const gustNext = (cards: string[], board?: SimBoard, o?: OppCards) =>
-      disrupted(gustKept(cards), cards, o, board?.me.prizesLeft ?? meEnd.prizesLeft, (board?.prizesTaken ?? prizesTaken) > 0);
+      disrupted(gustKept(cards), cards, o, board?.me.prizesLeft ?? meEnd.prizesLeft, board ? koOddsOf(board) : prizesTaken > 0 ? 1 : 0);
     /** After a line's own hand shuffle (Judge, Unfair Stamp): the hand it kept goes back into the deck, and the user
      *  draws the card's count now plus one next turn. */
     const gustAfterShuffle = (d: Disruption, kept: string[]) => {
