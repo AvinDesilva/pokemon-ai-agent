@@ -1,6 +1,5 @@
 import { it, expect, vi } from 'vitest';
-import { readFileSync } from 'node:fs';
-import { analyze } from '../analyze';
+import { realLog, reviewOk } from './reviewed';
 import { SAMPLE_LOG, SAMPLE_DECKLIST } from '../../sample/sampleLog';
 
 // These tests review real games: up to ~9 s each on a fast machine and ~21 s on the Amplify
@@ -8,41 +7,32 @@ import { SAMPLE_LOG, SAMPLE_DECKLIST } from '../../sample/sampleLog';
 // says so itself.
 vi.setConfig({ testTimeout: 30_000 });
 
-function dump(name: string, log: string, deck = '') {
-  const a = analyze(log, deck);
-  if ('error' in a) throw new Error(a.error);
-  console.log(`== ${name}: user=${a.user} (${a.userDeck}) vs ${a.opponent} (${a.oppDeck}) conf=${a.confidence} winner=${a.winner} acc=${a.accuracy}`);
-  console.log('unknown:', a.parsed.events.filter(e => e.kind === 'unknown').map(e => e.raw));
-  for (const t of a.reviews) {
-    console.log(`T${t.turn}`, t.label, t.gap, `(you ${t.actualScore} / engine ${t.engineScore})`, '|', t.plan.map(x => x.text).join(' > '), '::', t.reason, '|', t.notes.join(' '));
-    if (t.inferred.length) console.log('   inferred in hand:', t.inferred.join(', '));
+it('reviews the sample game with its deck list: both decks, every turn rated', () => {
+  const a = reviewOk(SAMPLE_LOG, SAMPLE_DECKLIST);
+  expect([a.user, a.opponent, a.winner]).toEqual(['AshK', 'RivalM', 'RivalM']);
+  expect(a.userDeck).toMatch(/Gardevoir ex/);
+  expect(a.oppDeck).toMatch(/Charizard ex/);
+  expect(a.deck.length).toBeGreaterThan(10); // the deck list was read
+  expect(a.parsed.events.filter(e => e.kind === 'unknown').map(e => e.raw)).toEqual([]);
+  expect(a.reviews.map(r => r.turn)).toEqual([1, 2, 3, 4]);
+  for (const r of a.reviews) {
+    expect(r.label).not.toBe('Unrated');
+    expect(r.plan.length).toBeGreaterThan(0);
   }
-  return a;
-}
-
-it('reviews the sample game', () => {
-  const a = dump('sample', SAMPLE_LOG, SAMPLE_DECKLIST);
-  expect(a.reviews.length).toBe(4);
 });
 
 it('reviews the real log', () => {
-  const a = dump('real', readFileSync(new URL('../../sample/realLog1.txt', import.meta.url), 'utf8'));
+  const a = reviewOk(realLog(1));
   expect(a.user).toBe('PlayerMe');
   expect(a.winner).toBe('PlayerOpp');
   const last = a.snaps[a.snaps.length - 1];
-  for (const n of [a.user, a.opponent]) {
-    const s = last.sides[n];
-    console.log(n, 'prizes', s.prizesLeft, 'deck', s.deck, 'hand', s.handKnown, '+', s.handUnknown, 'active', s.active?.name, s.active?.energy.length, 'bench', s.bench.map(b => `${b.name}(${b.energy.length}e,${b.damage})`).join(', '));
-    console.log(' seen', JSON.stringify(s.seen));
-  }
   expect(last.sides[a.opponent].prizesLeft).toBe(0);
   expect(last.sides[a.user].prizesLeft).toBe(2);
 });
 
 it('never calls a turn Best when it could not simulate what the user did', () => {
-  for (const log of [SAMPLE_LOG, readFileSync(new URL('../../sample/realLog1.txt', import.meta.url), 'utf8')]) {
-    const a = analyze(log, '');
-    if ('error' in a) throw new Error(a.error);
+  for (const log of [SAMPLE_LOG, realLog(1)]) {
+    const a = reviewOk(log);
     for (const r of a.reviews) {
       if (r.notes.some(n => /can't simulate|database/.test(n))) expect(r.label).not.toBe('Best');
       expect(r.label === 'Unrated').toBe(r.accuracy === null);
@@ -51,8 +41,9 @@ it('never calls a turn Best when it could not simulate what the user did', () =>
 });
 
 it('critiques the Kaleidowaltz game (realLog1)', () => {
-  const a = analyze(readFileSync(new URL('../../sample/realLog1.txt', import.meta.url), 'utf8'), '');
-  if ('error' in a) throw new Error(a.error);
+  // Pins the engine's labels and lines on a real game on purpose: a regression anchor. An engine change that moves them
+  // on purpose updates them here, saying why.
+  const a = reviewOk(realLog(1));
   const [t1, , , t4] = a.reviews;
   // Kaleidowaltz is simulated now: the engine prefers powering up Mega Audino ex over loading a Grass-weak Mega Absol ex.
   expect(t1.notes.join(' ')).not.toMatch(/Kaleidowaltz/);

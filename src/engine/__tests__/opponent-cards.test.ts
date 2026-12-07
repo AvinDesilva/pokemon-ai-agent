@@ -10,25 +10,17 @@ import { parseLog } from '../parser';
 import { replay, revealsFound } from '../game';
 import { analyze } from '../analyze';
 import { withCardIds } from '../cards';
-import type { Knowledge } from '../knowledge';
 import type { Mon, Side } from '../game';
+import { D, P, R, k, mon, side as boardSide } from './board';
 
 // These tests review real games: up to ~9 s each on a fast machine and ~21 s on the Amplify
 // build box (measured 2026-11-30), past Vitest's 5 s default. A test that needs longer still
 // says so itself.
 vi.setConfig({ testTimeout: 30_000 });
 
-const k: Knowledge = { mons: {} };
-let uid = 1;
-const R = 'Basic Fire Energy';
-const P = 'Basic Psychic Energy';
-const D = 'Basic Darkness Energy';
 const BOSS = "Boss's Orders";
-const mon = (name: string, energy: string[] = [], damage = 0): Mon => ({ uid: uid++, name, line: [name], energy, tools: [], damage, enteredTurn: 0 });
-const side = (name: string, active: Mon | null, bench: Mon[] = [], extra: Partial<Side> = {}): Side => ({
-  name, active, bench, prizesLeft: 6, handKnown: [], handUnknown: 5, deck: 30, discard: [], seen: {}, prizeCardsSeen: [],
-  supporterPlayed: false, energyAttached: false, ...extra,
-});
+// 30 cards in the deck here, not the shared 40: these odds are worked out by hand against it.
+const side = (name: string, active: Mon | null, bench: Mon[] = [], extra: Partial<Side> = {}): Side => boardSide(name, active, bench, { deck: 30, ...extra });
 const dragapult = DECKS.find(d => d.key === 'dragapult')!;
 
 describe('deck type, from the Pokemon shown before the turn', () => {
@@ -233,16 +225,20 @@ describe('the Energy their attacker actually lacks', () => {
 
 describe("oppCtx with their card counts", () => {
   const base = { k, stadium: undefined, oppSeen: {}, myEnergy: [D] };
-  it('keeps the old directions: a refresh lowers their odds, Xerosic does not, a claw takes the gust', () => {
-    const opp = side('opp', mon('Teal Mask Ogerpon ex'), [], { handUnknown: 8, prizesLeft: 3 });
-    const none = __test.oppCtx(base, opp, [], false, dragapult);
-    const red = __test.oppCtx(base, opp, [{ card: 'Special Red Card', to: 3, random: true, selfShuffle: false }], false, dragapult);
-    const xero = __test.oppCtx(base, opp, [{ card: "Xerosic's Machinations", to: 3, random: false, selfShuffle: false }], false, dragapult);
-    expect(red.pGust).toBeLessThan(none.pGust);
-    expect(red.pAttach).toBeLessThan(none.pAttach);
-    expect(xero.pGust).toBe(none.pGust);
-    expect(__test.oppCtx(base, opp, [], true, dragapult).pGust).toBeLessThan(red.pGust);
-  });
+  // Once in policy-absol.test.ts too, without a deck type: one test now, with and without.
+  it.each([['no deck type', null], ['the Dragapult ex deck type', dragapult]] as const)(
+    'keeps the old directions with %s: a refresh lowers their odds, Xerosic (they keep their best cards) does not, a claw takes the gust',
+    (_, deck) => {
+      const opp = side('opp', mon('Teal Mask Ogerpon ex'), [], { handUnknown: 8, prizesLeft: 3 });
+      const none = __test.oppCtx(base, opp, [], false, deck);
+      const red = __test.oppCtx(base, opp, [{ card: 'Special Red Card', to: 3, random: true, selfShuffle: false }], false, deck);
+      const xero = __test.oppCtx(base, opp, [{ card: "Xerosic's Machinations", to: 3, random: false, selfShuffle: false }], false, deck);
+      expect(red.pGust).toBeLessThan(none.pGust);
+      expect(red.pAttach).toBeLessThan(none.pAttach);
+      expect(xero.pGust).toBe(none.pGust);
+      expect(__test.oppCtx(base, opp, [], true, deck).pGust).toBeLessThan(red.pGust);
+    },
+  );
 
   it('lets a claw choose among the cards they were known to hold (none after a random new hand)', () => {
     const opp = side('opp', mon('Dragapult ex'), [], { handKnown: [BOSS, 'Judge', BOSS] });
@@ -344,7 +340,7 @@ describe('Claw of Darkness: the discard, judged end to end on a real game', () =
     // Without the search, the log names nothing in their hand that matters, and the turn is Good.
     const plain = turn10(log);
     expect(plain.notes.some(n => /could have discarded/.test(n))).toBe(false);
-    expect(plain.label).toBe('Good');
+    expect(plain.label).toBe('Good'); // an engine label pinned on a real game, on purpose: change it only with a reason
   });
 });
 

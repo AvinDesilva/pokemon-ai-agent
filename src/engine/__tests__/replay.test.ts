@@ -20,6 +20,5 @@ describe('sample log', () => {
     expect(last.sides.AshK.prizeCardsSeen).toEqual(['Super Rod']);
     expect(last.sides.RivalM.active?.name).toBe('Charizard ex');
     expect(last.sides.RivalM.bench.map(b => b.name)).toContain('Pidgeot ex');
-    console.log(JSON.stringify(last.sides.AshK, null, 1).slice(0, 1500));
   });
 });

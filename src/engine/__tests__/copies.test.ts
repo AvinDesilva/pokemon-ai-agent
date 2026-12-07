@@ -4,24 +4,13 @@ import { it, expect, describe } from 'vitest';
 import { __test } from '../policy';
 import { copyName, findCopy } from '../copies';
 import { playLine } from '../../components/lineSteps';
-import type { Knowledge } from '../knowledge';
-import type { Mon, Side, Snapshot } from '../game';
+import type { Mon, Side } from '../game';
+import { D, G, mon, side as boardSide, snap, generator } from './board';
 
-const k: Knowledge = { mons: {} };
-let uid = 1;
-const G = 'Basic Grass Energy';
-const D = 'Basic Darkness Energy';
 const OG = 'Teal Mask Ogerpon ex';
-const mon = (name: string, energy: string[] = [], damage = 0): Mon => ({ uid: uid++, name, line: [name], energy, tools: [], damage, enteredTurn: 0 });
-const side = (name: string, active: Mon | null, bench: Mon[] = [], extra: Partial<Side> = {}): Side => ({
-  name, active, bench, prizesLeft: 6, handKnown: [], handUnknown: 0, deck: 40, discard: [], seen: {}, prizeCardsSeen: [],
-  supporterPlayed: false, energyAttached: true, ...extra,
-});
-const snap = (me: Side, opp: Side): Snapshot => ({ eventIdx: 0, turn: 3, seq: 5, sides: { me, opp } });
-const gen = (start: Snapshot, res: string[] = []) => __test.generate({
-  start, user: 'me', opp: 'opp', res, k, seq: 5, ownTurn: 3, canAttack: true, canSupporter: true, stadium: undefined,
-  supporterGust: true, fetched: null, defaultEnergy: G, supporterFree: true,
-});
+// No unknown hand cards, and the turn's Energy already attached.
+const side = (name: string, active: Mon | null, bench: Mon[] = [], extra: Partial<Side> = {}): Side => boardSide(name, active, bench, { handUnknown: 0, energyAttached: true, ...extra });
+const gen = generator({ defaultEnergy: G });
 
 describe('naming one copy of several', () => {
   const a = mon(OG); const b1 = mon(OG); const b2 = mon(OG); const other = mon('Genesect');

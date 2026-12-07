@@ -1,13 +1,12 @@
 // Engine 16: effects that no longer leave a turn Unrated (see the version note in policy.ts).
 import { it, expect } from 'vitest';
-import { bestAttack, type Knowledge } from '../knowledge';
-import { handOnly, energyAccel, accelTargets, counterPlace, boardAttack, effectAttack, moveEnergy, deckAttach, megaFullHeal, devolveItem, copiesAttack, type Mon } from '../effects';
+import { bestAttack } from '../knowledge';
+import { handOnly, energyAccel, accelTargets, counterPlace, boardAttack, effectAttack, moveEnergy, deckAttach, megaFullHeal, devolveItem, copiesAttack } from '../effects';
 import { pokemon, trainer, pinPrinting, withCardIds } from '../cards';
 import { parseLog } from '../parser';
+import type { Mon } from '../game';
+import { k, mon } from './board';
 
-const k: Knowledge = { mons: {} };
-let uid = 1;
-const mon = (name: string, energy: string[] = [], damage = 0): Mon => ({ uid: uid++, name, line: [name], energy, tools: [], damage, enteredTurn: 0 });
 // The printing that has the move (Metang with Metal Maker, not the newest Metang).
 const printing = (card: string, move: string) => { const pin = pinPrinting(card, [move]); return withCardIds(pin ? { [card.toLowerCase()]: pin } : {}, () => pokemon(card)!); };
 const ab = (card: string, name: string) => printing(card, name).ab!.find(a => a.n === name)!.t;

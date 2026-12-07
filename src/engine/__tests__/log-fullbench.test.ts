@@ -1,5 +1,5 @@
 import { it, expect } from 'vitest';
-import { analyze, type Analysis } from '../analyze';
+import { analyze } from '../analyze';
 import { parseLog } from '../parser';
 import { isFullbenchLog } from '../fullbenchReader';
 
@@ -47,7 +47,7 @@ it('reads a converted fullbench replay with the fullbench reader, and every line
 });
 
 it('adds the extra damage to the board and takes the card put on top of the deck out of the hand', () => {
-  const a = analyze(fullbench, '') as Analysis;
+  const a = analyze(fullbench, '');
   if ('error' in a) throw new Error(a.error);
   const last = a.snaps[a.snaps.length - 1];
   expect(last.sides.Opponent.active?.damage).toBe(30);        // Goliath's Punch's damage to itself
@@ -104,7 +104,7 @@ Opponent's Dragapult ex used Phantom Dive on Player's Dreepy for 200 damage.
 `;
 
 it("puts Phantom Dive's counters on the other player's Pokemon, and takes Dudunsparce off after Run Away Draw", () => {
-  const a = analyze(board, '') as Analysis;
+  const a = analyze(board, '');
   if ('error' in a) throw new Error(a.error);
   const last = a.snaps[a.snaps.length - 1];
   // The line names the attacker's side, and both players have a Benched Drakloak, but Phantom Dive only hits the

@@ -10,7 +10,7 @@ Player drew 7 cards for the opening hand.
 Opponent drew 7 cards for the opening hand.
 `;
 const run = (body: string) => {
-  const a = analyze(head + body, '') as Analysis;
+  const a = analyze(head + body, '');
   if ('error' in a) throw new Error(a.error);
   return a;
 };
