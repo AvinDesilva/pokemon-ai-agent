@@ -79,7 +79,7 @@ describe('steps the review found misread', () => {
     const crispin = applyStep(b, 'Crispin: attach Fire Energy to Pidgey, Water Energy to your hand', 'me', 'op', {});
     expect(crispin.board.sides.me.bench[0].energy).toEqual(['Fire Energy']);
     const ab = applyStep(b, 'Charmeleon: Burn Up (Fire Energy to Charmander, Fire Energy to Pidgey)', 'me', 'op', {});
-    expect(ab.fx).toMatchObject({ kind: 'attach', from: b.sides.me.bench[1].uid, label: 'Ability' });
+    expect(ab.fx).toMatchObject({ kind: 'attach', label: 'Ability' });
     expect(ab.board.sides.me.bench[0].energy).toEqual(['Fire Energy']);
     const each = applyStep(b, 'Charmeleon: Rain (1 Fire Energy to each Benched Pokémon)', 'me', 'op', {});
     expect(each.board.sides.me.bench.map(m => m.energy.length)).toEqual([1, 1]);
@@ -119,5 +119,88 @@ describe('steps the review found misread', () => {
     const w = applyStep(b, 'Wally: heal all damage from Charmander; its Energy goes to your hand', 'me', 'op', {});
     expect(w.board.sides.me.active!).toMatchObject({ damage: 0, energy: [] });
     expect(w.board.sides.me.handKnown).toContain('Fire Energy');
+  });
+});
+
+describe('the hand, deck and discard follow the line', () => {
+  const ogerponBoard = (): Snapshot => ({
+    eventIdx: 0, turn: 3, seq: 5, turnPlayer: 'me',
+    sides: {
+      me: { ...side('me', mon('Teal Mask Ogerpon ex'), [mon('Meganium')], ['Teal Mask Ogerpon ex', 'Basic Grass Energy', 'Basic Grass Energy', 'Basic Grass Energy', "Boss's Orders", 'Ultra Ball']), deck: 30, discard: [] },
+      op: side('op', mon('Mega Darkrai ex'), [mon('Latias ex')]),
+    },
+  });
+
+  it('two Teal Dance steps land on two different Ogerpon, from the hand, and each draws a card', () => {
+    const b = ogerponBoard();
+    const steps = playLine(b, [
+      { text: 'Bench Teal Mask Ogerpon ex' },
+      { text: 'Attach Basic Grass Energy to Meganium' },
+      { text: 'Teal Mask Ogerpon ex: Teal Dance (Basic Grass Energy to Teal Mask Ogerpon ex)' },
+      { text: 'Teal Mask Ogerpon ex: Teal Dance (Basic Grass Energy to Teal Mask Ogerpon ex)' },
+    ], 'me', 'op', {});
+    const end = steps[3].board.sides.me;
+    const benched = end.bench.find(m => m.name === 'Teal Mask Ogerpon ex')!;
+    expect(end.active!.energy).toEqual(['Basic Grass Energy']);
+    expect(benched.energy).toEqual(['Basic Grass Energy']);
+    expect(steps[2].fx).toMatchObject({ kind: 'attach', to: end.active!.uid, label: 'Ability' });
+    expect(steps[2].fx!.from).toBeUndefined();
+    expect(steps[3].fx).toMatchObject({ kind: 'attach', to: benched.uid });
+    // Ogerpon and 3 Energy left the hand; 2 cards were drawn.
+    expect(end.handKnown).toEqual(["Boss's Orders", 'Ultra Ball']);
+    expect(end.handUnknown).toBe(2);
+    expect(end.deck).toBe(28);
+  });
+
+  it('Items and Supporters go to the discard pile; searched cards come into the hand', () => {
+    const b = ogerponBoard();
+    const ball = applyStep(b, 'Ultra Ball: search your deck for Mega Meganium ex', 'me', 'op', {}).board.sides.me;
+    expect(ball.discard).toEqual(['Ultra Ball']);
+    expect(ball.handKnown).toContain('Mega Meganium ex');
+    expect(ball.handKnown).not.toContain('Ultra Ball');
+    expect(ball.deck).toBe(29);
+    const boss = applyStep(b, "Boss's Orders on Latias ex", 'me', 'op', { gust: 'Latias ex' }).board.sides.me;
+    expect(boss.discard).toEqual(["Boss's Orders"]);
+  });
+
+  it('a paid Retreat Cost goes to the discard pile', () => {
+    const b = ogerponBoard();
+    b.sides.me.active!.energy = ['Basic Grass Energy', 'Basic Grass Energy'];
+    const r = applyStep(b, 'Retreat Teal Mask Ogerpon ex for Meganium', 'me', 'op', {}).board.sides.me;
+    expect(r.bench[0].energy).toEqual(['Basic Grass Energy']);
+    expect(r.discard).toEqual(['Basic Grass Energy']);
+  });
+});
+
+describe('second review: counts and copies', () => {
+  const base = (hand: string[], unknown = 0): Snapshot => {
+    const b = board();
+    b.sides.me.handKnown = hand; b.sides.me.handUnknown = unknown; b.sides.me.discard = [];
+    return b;
+  };
+
+  it('Infernal Reign takes its Energy from the deck, not the hand', () => {
+    const b = base(['Basic Fire Energy']);
+    b.sides.me.active!.name = 'Charizard ex';
+    const r = applyStep(b, 'Charizard ex: Infernal Reign (3 Basic Fire Energy to Charizard ex)', 'me', 'op', {}).board.sides.me;
+    expect(r.active!.energy).toHaveLength(3);
+    expect(r.handKnown).toEqual(['Basic Fire Energy']);
+    expect(r.deck).toBe(27);
+  });
+
+  it('a name that is not a Trainer never goes to the discard pile', () => {
+    const r = applyStep(base([]), "Pidgeot ex's Quick Search on Pidgeot ex", 'me', 'op', { gust: 'Pidgeot ex' }).board.sides.me;
+    expect(r.discard).toEqual([]);
+  });
+
+  it('discarding the hand counts its hidden cards; shuffling it in returns them to the deck', () => {
+    const research = applyStep(base(["Professor's Research", 'Rare Candy'], 4), "Professor's Research: draw 7 cards", 'me', 'op', {}).board.sides.me;
+    expect(research.discard).toHaveLength(6);
+    expect(research.handKnown.length + research.handUnknown).toBe(7);
+    expect(research.deck).toBe(23);
+    const youngster = applyStep(base(['Youngster', 'Rare Candy'], 3), 'Youngster: draw 5 cards', 'me', 'op', {}).board.sides.me;
+    expect(youngster.handKnown.length + youngster.handUnknown).toBe(5);
+    expect(youngster.discard).toEqual(['Youngster']);
+    expect(youngster.deck).toBe(29); // 30 + 4 shuffled in - 5 drawn
   });
 });

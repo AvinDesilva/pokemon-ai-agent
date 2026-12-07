@@ -76,20 +76,22 @@ function Prizes({ side }: { side: Side }) {
   );
 }
 
-function Counters({ side }: { side: Side }) {
+function Counters({ side, before }: { side: Side; before?: Side }) {
   const hand = side.handKnown.length + side.handUnknown;
+  // While a line plays, a count the step changed flashes: keyed by its value, so it plays each time it changes.
+  const tick = (now: number, then: number | undefined) => (before && then !== now ? 'tick' : undefined);
   return (
     <div className="counters">
       {/* The player's name, shown here in place of the half's label when the board is fitted to a pinned column. */}
       <span className="who">{side.name}</span>
-      <span title="Cards in deck (approximate)"><b>{Math.max(0, side.deck)}</b>deck</span>
-      <span title="Cards in hand"><b>{hand}</b>hand</span>
-      <span title="Cards in discard pile"><b>{side.discard.length}</b>discard</span>
+      <span title="Cards in deck (approximate)"><b key={`d${side.deck}`} className={tick(side.deck, before?.deck)}>{Math.max(0, side.deck)}</b>deck</span>
+      <span title="Cards in hand"><b key={`h${hand}`} className={tick(hand, before && before.handKnown.length + before.handUnknown)}>{hand}</b>hand</span>
+      <span title="Cards in discard pile"><b key={`x${side.discard.length}`} className={tick(side.discard.length, before?.discard.length)}>{side.discard.length}</b>discard</span>
     </div>
   );
 }
 
-function Half({ side, k, mine, marks, isTurn }: { side: Side; k: Knowledge; mine: boolean; marks: Marks; isTurn: boolean }) {
+function Half({ side, k, mine, marks, isTurn, before }: { side: Side; k: Knowledge; mine: boolean; marks: Marks; isTurn: boolean; before?: Side }) {
   const bench = (
     <div className="bench">
       {side.bench.map(m => <MonCard key={monKey(m, marks)} mon={m} k={k} marks={marks} mine={mine} />)}
@@ -102,7 +104,7 @@ function Half({ side, k, mine, marks, isTurn }: { side: Side; k: Knowledge; mine
       <div className="active-wrap">
         {side.active ? <MonCard key={monKey(side.active, marks)} mon={side.active} k={k} big marks={marks} mine={mine} /> : <div className="slot big" />}
       </div>
-      <Counters side={side} />
+      <Counters side={side} before={before} />
     </div>
   );
   return (
@@ -167,10 +169,12 @@ function FxLayer({ fx, mat }: { fx: StepFx; mat: React.RefObject<HTMLDivElement 
   return null;
 }
 
-export function Mat({ snap, user, opponent, k, activeNames, engine, fx = null, fxKey = '' }: {
+export function Mat({ snap, user, opponent, k, activeNames, engine, fx = null, fxKey = '', before }: {
   snap: Snapshot; user: string; opponent: string; k: Knowledge; activeNames: string[]; engine: Highlight | null;
   /** A suggested line's step being played back, with a key that changes each step. */
   fx?: StepFx | null; fxKey?: string;
+  /** The board before that step, so the counts it changed can flash. */
+  before?: Snapshot;
 }) {
   const marks: Marks = { active: new Set(activeNames), engine, fx, fxKey };
   const mat = useRef<HTMLDivElement>(null);
@@ -178,12 +182,12 @@ export function Mat({ snap, user, opponent, k, activeNames, engine, fx = null, f
     <div className={fx ? 'mat playing' : 'mat'} ref={mat}>
       {fx?.kind === 'card' && <div key={fxKey} className="fx-card" aria-hidden>{fx.card}</div>}
       {fx && <FxLayer key={fxKey} fx={fx} mat={mat} />}
-      <Half side={snap.sides[opponent]} k={k} mine={false} marks={marks} isTurn={snap.turnPlayer === opponent} />
+      <Half side={snap.sides[opponent]} k={k} mine={false} marks={marks} isTurn={snap.turnPlayer === opponent} before={before?.sides[opponent]} />
       <div className="midline">
         <span className="turn-chip">{snap.turn === 0 ? 'Setup' : `Turn ${snap.turn}`}</span>
         {snap.stadium ? <span className="stadium" title={`Played by ${snap.stadium.owner}`}>{snap.stadium.name}</span> : <span className="stadium empty">No Stadium</span>}
       </div>
-      <Half side={snap.sides[user]} k={k} mine marks={marks} isTurn={snap.turnPlayer === user} />
+      <Half side={snap.sides[user]} k={k} mine marks={marks} isTurn={snap.turnPlayer === user} before={before?.sides[user]} />
     </div>
   );
 }
