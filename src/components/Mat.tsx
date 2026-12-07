@@ -3,8 +3,12 @@ import type { Knowledge } from '../engine/knowledge';
 import { prizeValue, stageOf, hpEstimate } from '../engine/knowledge';
 import type { Highlight } from '../engine/policy';
 import { energyColor } from './energy';
+import type { StepFx } from './lineSteps';
+import { useLayoutEffect, useRef } from 'react';
 
-interface Marks { active: Set<string>; engine: Highlight | null }
+interface Marks { active: Set<string>; engine: Highlight | null; fx: StepFx | null; fxKey: string }
+/** A card's key: the card a step lands on is drawn afresh each step, so its marker plays again. */
+const monKey = (m: Mon, marks: Marks) => marks.fx && (marks.fx.to === m.uid || marks.fx.from === m.uid) ? `${m.uid}-${marks.fxKey}` : m.uid;
 
 function tagsFor(name: string, engine: Highlight | null, mine: boolean): string[] {
   if (!engine) return [];
@@ -26,9 +30,18 @@ function MonCard({ mon, k, big, marks, mine }: { mon: Mon; k: Knowledge; big?: b
   const pv = prizeValue(mon.name, k.ids);
   const hp = hpEstimate(k, mon.name);
   const tags = tagsFor(mon.name, marks.engine, mine);
-  const cls = ['mon', big ? 'big' : '', marks.active.has(mon.name) ? 'pulse' : '', tags.length ? 'engine' : ''].join(' ');
+  // A suggested line's step being played: the Pokémon it lands on, and the one it starts from.
+  const fx = marks.fx;
+  const fxTo = fx?.to === mon.uid ? fx : null;
+  const fxFrom = fx?.from === mon.uid && fx.to !== mon.uid ? fx : null;
+  const cls = ['mon', big ? 'big' : '', marks.active.has(mon.name) ? 'pulse' : '', tags.length ? 'engine' : '',
+    fxTo ? `fx fx-${fxTo.kind}${fxTo.ko ? ' fx-ko' : ''}` : '', fxFrom ? `fx-src fx-src-${fxFrom.kind}` : ''].join(' ');
+  // The Energy (or Tool) the step added is the last one on the card: it pops in as the flying marker lands.
+  const newPip = fxTo && (fxTo.kind === 'attach' || fxTo.kind === 'move') ? mon.energy.length - 1 : -1;
+  const newTool = fxTo?.kind === 'tool' ? mon.tools.length - 1 : -1;
   return (
-    <div className={cls} title={mon.line.join(' → ')}>
+    <div className={cls} title={mon.line.join(' → ')} data-uid={mon.uid}>
+      {fxTo && <span className="fx-badge" aria-hidden>{fxTo.label}{fxTo.damage ? ` ${fxTo.damage}` : ''}</span>}
       {/* The engine's marks (attack, target, gust...) take the stage's place, so the Prize value beside it stays in view:
           it's what a target or gust is judged by. */}
       <div className="mon-top">
@@ -42,11 +55,11 @@ function MonCard({ mon, k, big, marks, mine }: { mon: Mon; k: Knowledge; big?: b
           the damage covering the name. */}
       <div className="mon-foot">
         <div className="pips">
-          {mon.energy.map((e, i) => <span key={i} className="pip" style={{ background: energyColor(e) }} title={e} />)}
-          {mon.tools.map((t, i) => <span key={'t' + i} className="tool" title={t}>T</span>)}
+          {mon.energy.map((e, i) => <span key={i} className={i === newPip ? 'pip new' : 'pip'} style={{ background: energyColor(e) }} title={e} />)}
+          {mon.tools.map((t, i) => <span key={'t' + i} className={i === newTool ? 'tool new' : 'tool'} title={t}>T</span>)}
         </div>
         {mon.damage > 0 && (
-          <div className="dmg" title={`HP ${hp.known === 'guess' ? 'guess' : 'estimate'}: ~${hp.hp}`}>
+          <div className={fxTo?.kind === 'attack' ? 'dmg new' : 'dmg'} title={`HP ${hp.known === 'guess' ? 'guess' : 'estimate'}: ~${hp.hp}`}>
             {mon.damage}
           </div>
         )}
@@ -79,7 +92,7 @@ function Counters({ side }: { side: Side }) {
 function Half({ side, k, mine, marks, isTurn }: { side: Side; k: Knowledge; mine: boolean; marks: Marks; isTurn: boolean }) {
   const bench = (
     <div className="bench">
-      {side.bench.map(m => <MonCard key={m.uid} mon={m} k={k} marks={marks} mine={mine} />)}
+      {side.bench.map(m => <MonCard key={monKey(m, marks)} mon={m} k={k} marks={marks} mine={mine} />)}
       {Array.from({ length: Math.max(0, 5 - side.bench.length) }, (_, i) => <div key={'e' + i} className="slot" />)}
     </div>
   );
@@ -87,7 +100,7 @@ function Half({ side, k, mine, marks, isTurn }: { side: Side; k: Knowledge; mine
     <div className="active-row">
       <Prizes side={side} />
       <div className="active-wrap">
-        {side.active ? <MonCard mon={side.active} k={k} big marks={marks} mine={mine} /> : <div className="slot big" />}
+        {side.active ? <MonCard key={monKey(side.active, marks)} mon={side.active} k={k} big marks={marks} mine={mine} /> : <div className="slot big" />}
       </div>
       <Counters side={side} />
     </div>
@@ -100,12 +113,71 @@ function Half({ side, k, mine, marks, isTurn }: { side: Side; k: Knowledge; mine
   );
 }
 
-export function Mat({ snap, user, opponent, k, activeNames, engine }: {
+/**
+ * The marker that travels across the mat for a step: an Energy flying onto a Pokémon (from your hand, or from the
+ * Pokémon it moves off), or an arrow from the attacker to its target. Measured from the cards on the mat once they're
+ * laid out; it is drawn afresh each step (keyed by the step) so the same kind of step plays again.
+ */
+function FxLayer({ fx, mat }: { fx: StepFx; mat: React.RefObject<HTMLDivElement | null> }) {
+  const fly = useRef<HTMLSpanElement>(null);
+  const arrow = useRef<SVGSVGElement>(null);
+  // Measured before the browser paints, and set on the marker directly: it starts hidden and its animation runs once placed.
+  useLayoutEffect(() => {
+    const box = mat.current;
+    const to = fx.to !== undefined ? box?.querySelector<HTMLElement>(`[data-uid="${fx.to}"]`) : null;
+    if (!box || !to) return;
+    // Measured from the mat's padding box, where its absolutely placed markers sit (inside its border).
+    const r0 = box.getBoundingClientRect();
+    const ox = r0.left + box.clientLeft, oy = r0.top + box.clientTop;
+    const c = (el: Element) => { const r = el.getBoundingClientRect(); return { x: r.left - ox + r.width / 2, y: r.top - oy + r.height / 2 }; };
+    const end = c(to);
+    const src = fx.from !== undefined ? box.querySelector(`[data-uid="${fx.from}"]`) : null;
+    // With no Pokémon to start from, an Energy comes from your hand: the bottom edge of the mat, inside it (it's clipped).
+    const start = src ? c(src) : { x: box.clientWidth / 2, y: box.clientHeight - 10 };
+    if (fly.current) {
+      const st = fly.current.style;
+      st.left = `${start.x}px`; st.top = `${start.y}px`;
+      st.setProperty('--dx', `${end.x - start.x}px`); st.setProperty('--dy', `${end.y - start.y}px`);
+      st.visibility = 'visible';
+    }
+    const svg = arrow.current;
+    const line = svg?.querySelector('line');
+    if (svg && line) {
+      svg.setAttribute('viewBox', `0 0 ${box.clientWidth} ${box.clientHeight}`);
+      svg.setAttribute('width', `${box.clientWidth}`); svg.setAttribute('height', `${box.clientHeight}`);
+      line.setAttribute('x1', `${start.x}`); line.setAttribute('y1', `${start.y}`);
+      line.setAttribute('x2', `${end.x}`); line.setAttribute('y2', `${end.y}`);
+      const len = `${Math.hypot(end.x - start.x, end.y - start.y)}`;
+      line.style.strokeDasharray = len; line.style.strokeDashoffset = len;
+      svg.style.visibility = 'visible';
+    }
+  }, [fx, mat]);
+  if (fx.kind === 'attach' || fx.kind === 'move' || fx.kind === 'tool') {
+    const tool = fx.kind === 'tool';
+    return <span ref={fly} className={`fx-fly ${tool ? 'tool' : ''}`} style={{ visibility: 'hidden', background: tool ? '#374151' : energyColor(fx.card ?? '') }} aria-hidden>{tool ? 'T' : ''}</span>;
+  }
+  if (fx.kind === 'attack' && fx.from !== undefined) {
+    return (
+      <svg ref={arrow} className="fx-arrow" style={{ visibility: 'hidden' }} aria-hidden>
+        <defs><marker id="fx-head" markerWidth="6" markerHeight="6" refX="3" refY="3" orient="auto"><path d="M0,0 L6,3 L0,6 z" fill="currentColor" /></marker></defs>
+        <line markerEnd="url(#fx-head)" />
+      </svg>
+    );
+  }
+  return null;
+}
+
+export function Mat({ snap, user, opponent, k, activeNames, engine, fx = null, fxKey = '' }: {
   snap: Snapshot; user: string; opponent: string; k: Knowledge; activeNames: string[]; engine: Highlight | null;
+  /** A suggested line's step being played back, with a key that changes each step. */
+  fx?: StepFx | null; fxKey?: string;
 }) {
-  const marks: Marks = { active: new Set(activeNames), engine };
+  const marks: Marks = { active: new Set(activeNames), engine, fx, fxKey };
+  const mat = useRef<HTMLDivElement>(null);
   return (
-    <div className="mat">
+    <div className={fx ? 'mat playing' : 'mat'} ref={mat}>
+      {fx?.kind === 'card' && <div key={fxKey} className="fx-card" aria-hidden>{fx.card}</div>}
+      {fx && <FxLayer key={fxKey} fx={fx} mat={mat} />}
       <Half side={snap.sides[opponent]} k={k} mine={false} marks={marks} isTurn={snap.turnPlayer === opponent} />
       <div className="midline">
         <span className="turn-chip">{snap.turn === 0 ? 'Setup' : `Turn ${snap.turn}`}</span>
