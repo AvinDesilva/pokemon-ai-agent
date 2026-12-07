@@ -1321,7 +1321,8 @@ function generate({ start, user, opp, res, k, seq, ownTurn, canAttack, canSuppor
   /** `koOdds`: the chance the line Knocks Out at least one of their Pokemon (see SimBoard). */
   const push = (me: SimSide, op: SimSide, plan: PlanStep[], hl: Highlight, koP: number, taken: number, uses: string[], claw = false, koOdds = taken > 0 ? 1 : 0) => {
     checkup(me); checkup(op);
-    const key = boardKey(me, op, taken);
+    // (koOdds too: two lines can leave the same board with a different chance of a Knock Out, which Unfair Stamp reads.)
+    const key = `${boardKey(me, op, taken)}#${koOdds.toFixed(3)}`;
     const at = seenBoards.get(key);
     if (at !== undefined && (out[at].uses.length < uses.length || (out[at].uses.length === uses.length && out[at].plan.length <= plan.length))) return;
     me.prizesLeft -= taken;
