@@ -162,3 +162,29 @@ describe("Unfair Stamp's Knock Out condition", () => {
     expect(cands.some(c => /Dreepy \(Knocked Out\)/.test(c.plan.map(p => p.text).join(' ')) && c.board.koOdds === 1)).toBe(true);
   });
 });
+
+describe('second review', () => {
+  const ids = () => ({ slowking: pinPrinting('Slowking', ['Seek Inspiration'])!, annihilape: pinPrinting('Annihilape', ['Destined Fight'])! });
+
+  it('the threat agrees with the reply: a trade that wins the user the game is no threat', () => {
+    const me = side('me', mon('Dragapult ex', [R, P]), [mon('Dreepy')], { prizesLeft: 1 });
+    const opp = side('opp', mon('Slowking', [P, 'Basic Water Energy']), [mon('Pidgeot ex')]);
+    const c = { ...ctx, opp: o({ Annihilape: 2 }) } as never;
+    expect(withCardIds(ids(), () => __test.bestReply(me, opp, c)).q).toBe(0);
+    expect(withCardIds(ids(), () => __test.lossFrom(opp, me, c)).loss).toBe(0);
+  });
+
+  it("trading their last Pokemon for the user's last is no win for the user", () => {
+    const me = side('me', mon('Dragapult ex', [R, P]));
+    const opp = side('opp', mon('Slowking', [P, 'Basic Water Energy']));
+    const r = withCardIds(ids(), () => __test.bestReply(me, opp, { ...ctx, opp: o({ Annihilape: 2 }) } as never));
+    expect(r.q).toBeCloseTo(0.1, 5);
+    expect(r.backWin).toBe(0);
+  });
+
+  it('counts a Knock Out under even odds in the chance of one', () => {
+    const odds = __test.spreadVariants(k, side('opp', mon('Pidgeot ex'), [mon('Dreepy', [], 0)]), { n: 7, benchOnly: true }, 6, 'Phantom Dive');
+    expect(odds.every(v => v.koOdds >= 0 && v.koOdds <= 1)).toBe(true);
+    expect(odds.some(v => v.koOdds === 1)).toBe(true); // 7 counters on 70-HP Dreepy
+  });
+});

@@ -224,8 +224,7 @@ export const labelFor = (gap: number): Label => (gap <= LABEL_GAPS.best ? 'Best'
 const gustText = (c: string) => trainer(c)?.t ?? '';
 const isSwitch = (c: string) => /switch your active pok[eé]mon with 1 of your benched/i.test(trainer(c)?.t ?? '') || ['Switch', 'Switch Cart', 'Escape Rope'].includes(c);
 
-/** hand: cards in hand, where it matters (Powerful Hand) and is known. */
-/** `promoted`: the uid of the Active this side put in after a Knock Out during the turn (it didn't stand in front). */
+/** hand: cards in hand, where it matters (Powerful Hand) and is known. `promoted`: the uid of the Active this side put in after a Knock Out during the turn (it didn't stand in front). */
 interface SimSide { active: Mon | null; bench: Mon[]; prizesLeft: number; hand?: number; promoted?: number }
 /** `koOdds`: the chance the line Knocked Out at least one of their Pokemon (prizesTaken is an expected value, so it can't
  *  tell); undefined on the actual board, where the Prize cards taken are real. */
@@ -448,7 +447,9 @@ function lossFrom(opp: SimSide, me: SimSide, c: EvalCtx, when: 'now' | 'next' = 
           // An attack that Knocks Out its own attacker too (Destined Fight) gives the user that Prize card back, unless the
           // Knock Out on `t` wins them the game.
           // (The victim's value stays uncapped: a Knock Out that wins them the game is no smaller a threat for it.)
-          const back = prizeValue(t.name) >= opp.prizesLeft ? 0 : koSelfOf(o.atk) * Math.min(prizeValue(a0.name), me.prizesLeft);
+          const self = prizeValue(t.name) >= opp.prizesLeft ? 0 : koSelfOf(o.atk);
+          // A trade that hands the user the game counts as the user's win, as in bestReply.
+          const back = self * (self > 0 && userWinsTrade(a0, t, opp, me) ? W.win / W.prizes : Math.min(prizeValue(a0.name), me.prizesLeft));
           const l = act * pe * o.reach * (koOf(c.k, t, o.atk) * prizeValue(t.name) - back);
           if (l > best.loss) best = { loss: l, by: a0.name, dmg: o.atk.damage, victim: t.name };
         }
@@ -567,6 +568,15 @@ export function ownGustOdds(gusts: number, unknown: number, draws = 1): number {
  *  takes for it, and the odds that wins them the game. All 0 when the attack wins the opponent the game. */
 interface Reply { q: number; prizes: number; pWin: number; self: number; back: number; backWin: number; a0?: Mon; attacker?: Mon; target?: Mon; dmg: number }
 
+/**
+ * A trade (Destined Fight Knocks Out both Actives) that wins the user the game: the attacker's Prize cards are their last,
+ * or it was the opponent's last Pokemon in play while the user still has one after losing `t` (with neither left, it's
+ * no win for either).
+ */
+function userWinsTrade(a0: Mon, t: Mon, opp: SimSide, me: SimSide): boolean {
+  return prizeValue(a0.name) >= me.prizesLeft || (mons(opp).length === 1 && mons(me).some(m => m.uid !== t.uid));
+}
+
 /** The opponent's best attack next turn, by expected Prize cards taken (a winning KO counts most), less what it gives
  *  back when it Knocks Out its own attacker too. */
 function bestReply(me: SimSide, opp: SimSide, c: EvalCtx): Reply {
@@ -589,8 +599,7 @@ function bestReply(me: SimSide, opp: SimSide, c: EvalCtx): Reply {
         const wins = pv >= opp.prizesLeft;
         const self = wins ? 0 : act * pe * reach * koSelfOf(atk);
         const pvBack = Math.min(prizeValue(a0.name), me.prizesLeft);
-        // The user wins on their last Prize card, or when the attacker was the opponent's last Pokemon in play.
-        const backWin = !wins && (pvBack >= me.prizesLeft || mons(opp).length === 1) ? self : 0;
+        const backWin = !wins && userWinsTrade(a0, t, opp, me) ? self : 0;
         const score = q * (wins ? W.win / W.prizes : pv) - (backWin ? backWin * W.win / W.prizes : self * pvBack);
         if (score > best.score) best = { score, q, prizes: q * Math.min(pv, opp.prizesLeft), pWin: wins ? q : 0, self, back: self * pvBack, backWin, a0, attacker: m, target: t, dmg: atk.damage };
       }
@@ -1206,10 +1215,10 @@ function spreadVariants(k: Knowledge, op: SimSide, sp: { n: number; benchOnly: b
       const t = mons(o).find(x => x.uid === u)!;
       const p = koChance(k, t, c * 10);
       t.damage += c * 10;
+      none *= 1 - p;
       let part = `${c} on ${t.name}`;
       if (p >= 0.5) {
         taken += p * Math.min(prizeValue(t.name), Math.max(0, left - taken));
-        none *= 1 - p;
         if (o.active?.uid === u) o.active = null; else o.bench = o.bench.filter(x => x.uid !== u);
         part += p >= 0.9 ? ' (Knocked Out)' : ' (likely Knocked Out)';
         target = t.name;
@@ -1603,7 +1612,7 @@ function generate({ start, user, opp, res, k, seq, ownTurn, canAttack, canSuppor
             if (!tb && first && first.koP >= 0.9) koWithout = true;
             if (first) {
               koP = first.koP; taken += first.taken; claw = first.claw; ret = returnsToHand(first.atkText);
-              if (first.taken > 0) noKo *= 1 - first.koP;
+              noKo *= 1 - first.koP;
               hl4.attacker = me4.active!.name; hl4.target = first.target;
               plan4.push({ text: first.text });
               // Festival Lead: attack again, on a new Active the opponent picks if the first attack Knocked Out theirs.
@@ -1612,7 +1621,7 @@ function generate({ start, user, opp, res, k, seq, ownTurn, canAttack, canSuppor
                 const second = strike(k, me4, op4, stadium, turn, taken, seq, copied);
                 if (second) {
                   koP = Math.max(koP, second.koP); taken += second.taken; claw ||= second.claw;
-                  if (second.taken > 0) noKo *= 1 - second.koP;
+                  noKo *= 1 - second.koP;
                   plan4.push({ text: `Festival Lead: ${second.text.replace(/^.+? uses /, 'attacks again with ')}` }); hl4.target = second.target;
                 }
               }
