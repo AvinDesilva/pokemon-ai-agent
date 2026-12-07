@@ -49,13 +49,17 @@ export function prizeCandidates(deck: DeckEntry[], me: Side, marked: Record<stri
   const seen: Record<string, number> = {};
   for (const [n, c] of Object.entries(visibleCounts(me, stadium))) seen[norm(n)] = (seen[norm(n)] ?? 0) + c;
   const prizesLeft = me.prizesLeft;
-  const markedTotal = Object.values(marked).reduce((a, b) => a + b, 0);
   const pool = Math.max(1, me.deck + prizesLeft);
+  // A mark counts only while the card has an unseen copy to hold it: marks made at an earlier deck search outlast copies
+  // that have since come out of the Prizes, and those Prizes are free again.
+  const counts = deck.map(d => {
+    const unacc = Math.max(0, d.count - (seen[norm(d.name)] ?? 0));
+    return { d, unacc, mk: Math.min(marked[d.name] ?? 0, unacc) };
+  });
+  const markedTotal = Math.min(prizesLeft, counts.reduce((a, c) => a + c.mk, 0));
   const freePrizes = Math.max(0, prizesLeft - markedTotal);
   const freePool = Math.max(1, pool - markedTotal);
-  const list = deck.map(d => {
-    const unacc = Math.max(0, d.count - (seen[norm(d.name)] ?? 0));
-    const mk = Math.min(marked[d.name] ?? 0, unacc);
+  const list = counts.map(({ d, unacc, mk }) => {
     const rest = unacc - mk;
     const p = freePrizes / freePool;
     return {

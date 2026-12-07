@@ -1,16 +1,11 @@
-import { it, expect, vi } from 'vitest';
-import { readFileSync } from 'node:fs';
+import { it, expect } from 'vitest';
+import { realLog } from './reviewed';
 import { answersBy, labelMap, modelsUsed, newAnswers, offerRecheck, progress, readGold, type CalibrationAnswer, type GoldGame } from '../../calibration';
 import { analyzePool } from '../../share';
 import type { HumanLabel, LabelRecord } from '../../library';
 
-// These tests review real games: up to ~9 s each on a fast machine and ~21 s on the Amplify
-// build box (measured 2026-11-30), past Vitest's 5 s default. A test that needs longer still
-// says so itself.
-vi.setConfig({ testTimeout: 30_000 });
-
-// A real game, already anonymised (PlayerMe / PlayerOpp): what a gold game's log looks like.
-const log = readFileSync(new URL('../../sample/realLog1.txt', import.meta.url), 'utf8');
+// A real game, already anonymised (PlayerMe / PlayerOpp): what a gold game's log looks like. realLog2 is short to review.
+const log = realLog(2);
 const game = (id: string, createdAt: string, l = log): GoldGame => ({ id, log: l, deck: '', active: true, createdAt });
 const gold = readGold([game('b', '2026-11-29T02:00:00Z'), game('a', '2026-11-29T01:00:00Z'), game('bad', '2026-11-29T03:00:00Z', 'not a log')]);
 const first = gold[0];

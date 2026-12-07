@@ -95,4 +95,21 @@ describe('Teal Dance from two Teal Mask Ogerpon ex', () => {
     expect(end.bench[0].uid).toBe(b2.uid);
     expect(end.bench[0].energy).toEqual([G]);
   });
+
+  it('reads "Retreat Active X" (paying its Retreat Cost) and takes each Teal Dance Energy from the hand', () => {
+    const a = mon(OG, [G, G]); const b = mon(OG);
+    const me = side('me', a, [b], { handKnown: [G, G] });
+    const steps = playLine(snap(me, side('opp', mon('Mega Darkrai ex'))), [
+      { text: `Active ${OG}: Teal Dance (${G} to Active ${OG})` },
+      { text: `Benched ${OG}: Teal Dance (${G} to Benched ${OG})` },
+      { text: `Retreat Active ${OG} for Benched ${OG}` },
+    ], 'me', 'opp', {});
+    const after = steps[1].board.sides.me;
+    expect(after.active!.energy).toEqual([G, G, G]);
+    expect(after.bench[0].energy).toEqual([G]);
+    expect(after.handKnown).toEqual([]);
+    const end = steps[2].board.sides.me;
+    expect(end.active!.uid).toBe(b.uid);
+    expect(end.bench[0].energy.length).toBeLessThan(3); // the Retreat Cost went to the discard pile
+  });
 });
