@@ -151,10 +151,16 @@ aren't applied (52 of 365).
 | sure Pokémon with an unlike copy, matching fullbench | 1,010 of 1,040 (97.1%) |
 
 Many doubts change nothing, such as which of two Benched copies holds an Energy when neither attacks this turn. So each
-uncertain turn the review rates is reviewed again on every other board the doubt allows: the copies' damage, Energy
-and Tools are swapped between them from the start of the turn to its end (`src/engine/worlds.ts`). When every board
-gives the same rating and best line, the review says the verdict holds either way (`TurnReview.sameEitherWay:
-'review'`). When the training row (the win curve's board inputs and each line's terms) is the same too, the turn is
-trained on after all (`'training'`). A doubt whose twin has left play can't be swapped, so that turn stays out.
-`scripts/fullbench-eval.ts` reports the counts. On the 173 Standard test games (2026-12-07): 356 rated turns uncertain,
-129 with the same verdict either way, 76 trained on after all, 280 still left out. It adds about 1.5 s a game.
+uncertain turn the review rates can be reviewed again on every other board the doubt allows (`src/engine/worlds.ts`,
+`analyze(..., { checkWorlds: true })`; the dataset and eval scripts turn it on, the app doesn't, as it can triple a
+review's time). The other boards, for each doubted Pokémon and the copies it was confused with (`Snapshot.unsureTwins`):
+copies of one line (same name, or one evolved since) swap damage, Energy and Tools; Pokémon of other names (Energy
+Switch's source) move one Energy either way; a copy whose twin left play takes the state the twin had when it left, plus
+what has happened to it since. When every board gives the same rating and best line, the review says the verdict holds
+either way (`TurnReview.sameEitherWay: 'review'`). When the training row (the win curve's board inputs and each line's
+terms) is the same too, the turn is trained on after all (`'training'`).
+
+On the 173 Standard test games (2026-12-07), of 356 rated uncertain turns: 77 same either way (trained on), 130 same
+verdict but a different training row, 125 a different verdict, 24 not checked (twin left play with no line to rebuild
+it from, or more than 24 boards). The row differences are real ones (whether the Active can attack, the Energy lead, the
+reply threat), so those turns stay out of training.

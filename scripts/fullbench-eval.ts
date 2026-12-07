@@ -29,7 +29,7 @@ const winners = new Map(readFileSync(join(dir, 'games.jsonl'), 'utf8').trim().sp
 
 const run: Run = { engineVersion: ENGINE_VERSION, games: {} };
 for (const id of ids) {
-  const a = tryAnalyze(readFileSync(join(dir, 'logs', `${id}.txt`), 'utf8'), '', false);
+  const a = tryAnalyze(readFileSync(join(dir, 'logs', `${id}.txt`), 'utf8'), '', false, { checkWorlds: true });
   if ('error' in a) { run.games[id] = { error: a.error, unread: 0, rated: 0, unrated: 0, fixes: 0, winnerOk: false, labels: {} }; continue; }
   const h = logHealth(a);
   const labels: Record<string, number> = {};

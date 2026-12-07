@@ -24,7 +24,8 @@ const rows: string[] = [];
 const skipped: Record<string, number> = {};
 const skip = (why: string) => { skipped[why] = (skipped[why] ?? 0) + 1; };
 for (const g of b.games.map(normalizeGame)) {
-  const a = analyzeSaved(g);
+  // Each uncertain turn is checked on every board its doubt allows: one whose row is the same either way is kept.
+  const a = analyzeSaved(g, { checkWorlds: true });
   if ('error' in a) { skip("games the engine couldn't read"); continue; }
   const winner = a.winner ?? g.winner;
   if (!winner) { skip('games with no result'); continue; }

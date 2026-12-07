@@ -73,6 +73,8 @@ export interface Snapshot {
    * is listed, the board is uncertain: shown as such in the review and kept out of training.
    */
   unsure?: string[];
+  /** For each doubted Pokemon (by uid), the copies it may have been confused with, in play or not. */
+  unsureTwins?: Record<number, number[]>;
 }
 
 let uidSeq = 1;
@@ -384,6 +386,7 @@ function replayOnce(parsed: ParsedLog, hints: AttachHints, settled: Set<number> 
     ev = e;
     s.fixes = undefined;
     s.unsure = undefined;
+    s.unsureTwins = undefined;
     picks = [];
     s.eventIdx = e.idx;
     const me = side(e.player);
@@ -999,6 +1002,7 @@ function replayOnce(parsed: ParsedLog, hints: AttachHints, settled: Set<number> 
         if (!unlike && !gone) { unsure.delete(m.uid); unsureBy.delete(m.uid); unsureWith.delete(m.uid); continue; }
         const label = `${sd.name}: ${m.name}`;
         if (!s.unsure?.includes(label)) (s.unsure ??= []).push(label);
+        (s.unsureTwins ??= {})[m.uid] = [...(unsureWith.get(m.uid) ?? [])];
       }
     }
     snaps.push(s);
