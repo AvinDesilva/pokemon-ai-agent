@@ -207,6 +207,9 @@ export function koOf(k: Knowledge, t: Mon, atk: PlannedAttack): number {
   return atk.ko ? 1 : koChance(k, t, atk.damage);
 }
 
+/** Odds `atk` Knocks Out the attacker too (Destined Fight drawn by Seek Inspiration): its `both` outcomes. */
+export const koSelfOf = (atk: PlannedAttack): number => atk.mix?.reduce((n, o) => n + (o.both ? o.p : 0), 0) ?? 0;
+
 /** A Pokemon with a Rule Box (ex, V, VMAX, VSTAR, GX, Radiant, Prism Star...): more than one Prize card, or so named. */
 export const hasRuleBox = (name: string) => prizeValue(name) > 1 || /^Radiant |\bex\b|\bV(MAX|STAR|-UNION)?\b|\bGX\b|◇|Prism Star/i.test(name);
 
