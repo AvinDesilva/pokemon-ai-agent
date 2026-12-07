@@ -337,3 +337,37 @@ export function keyTurnList(a: Analysis, curve: WinPoint[]): KeyTurnItem[] {
   ];
   return items.sort((x, y) => x.review.seq - y.review.seq);
 }
+
+/**
+ * What the player actually did on a half-turn, as steps worded like the engine's lines ("Bench X", "Attach E to X",
+ * "Evolve X into Y", "X uses Attack on Y"), in the order first played (a step repeated shows once, with ×n). The review page shows them under "your line" so a player
+ * can set what they did beside the engine's lines. Draws, searches and shuffles are left out, as the engine's lines leave
+ * them out; Pokémon put into play by a card's effect (an Energy moved by Energy Switch, a Rare Candy evolution) stay in.
+ */
+export function playedSteps(a: Analysis, t: HalfTurn): { text: string }[] {
+  return withCardIds(a.parsed.cardIds, () => {
+    const out: { text: string }[] = [];
+    for (const e of a.parsed.events.slice(t.start + 1, t.end + 1)) {
+      if (e.player !== t.player) continue;
+      if (e.sub && !['playToSpot', 'attach', 'evolve'].includes(e.kind)) continue;
+      const step = (() => {
+        switch (e.kind) {
+          case 'playToSpot': return e.spot === 'bench' ? `Bench ${e.card}` : `Put ${e.card} in the Active Spot`;
+          case 'playStadium': return `Play ${e.card}`;
+          case 'playTrainer': return `Play ${e.card}`;
+          case 'attach': return `Attach ${e.card} to ${e.target}`;
+          case 'evolve': return `Evolve ${e.from} into ${e.card}`;
+          case 'retreat': return `Retreat ${e.card}`;
+          case 'ability': return pokemon(e.card ?? '')?.at.some(x => x.n === e.attack) ? `${e.card} uses ${e.attack}` : `${e.card}: ${e.attack}`;
+          case 'attack': return `${e.card} uses ${e.attack} on ${e.target} for ${e.damage} damage`;
+          default: return undefined;
+        }
+      })();
+      if (step) out.push({ text: step });
+    }
+    // A step done more than once (an Energy attached three times by an Ability) shows once, with how many times.
+    const times = new Map<string, number>();
+    for (const s of out) times.set(s.text, (times.get(s.text) ?? 0) + 1);
+    return [...times].map(([text, n]) => ({ text: n > 1 ? `${text} ×${n}` : text }));
+  });
+}

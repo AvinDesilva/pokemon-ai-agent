@@ -118,7 +118,7 @@ it('gives the About page a contents that links to every section, and says the si
 it('renders the summary, key turns and a turn page, hiding the engine while labeling', async () => {
   const { SummaryPage, KeyTurnsPage, TurnPage } = await import('../../components/Summary');
   const { analyze } = await import('../analyze');
-  const { winCurve, luck, halfTurns, keyTurnList } = await import('../summary');
+  const { winCurve, luck, halfTurns, keyTurnList, playedSteps } = await import('../summary');
   const a = analyze(SAMPLE_LOG, '');
   if ('error' in a) throw new Error(a.error);
   const curve = winCurve(a);
@@ -140,6 +140,11 @@ it('renders the summary, key turns and a turn page, hiding the engine while labe
   expect(page).toContain('You used Miracle Force on Charmander');
   expect(page).toContain('Suggested lines');
   expect(page).toContain('your line');
+  // Your line says what you did, worded like the engine's lines, so the two can be compared.
+  const played = playedSteps(a, t).map(s => s.text);
+  expect(played.some(s => / uses Miracle Force on Charmander/.test(s))).toBe(true);
+  const yourRow = page.slice(page.indexOf('<tr class="yours'), page.indexOf('</tr>', page.indexOf('<tr class="yours')));
+  if (played.length > 1) expect(yourRow).toContain('line-rest');
   // Title, then suggested lines, then the lines, then the board.
   const at = (x: string) => page.indexOf(x);
   expect(at('page-title')).toBeLessThan(at('Suggested lines'));

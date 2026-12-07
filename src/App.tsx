@@ -127,6 +127,7 @@ function PasteScreen({ onAnalyze, onSave, libraryCount, initialLog, initialDeck,
   footer: React.ReactNode;
 }) {
   const logBox = useRef<HTMLTextAreaElement>(null);
+  const deckBox = useRef<HTMLTextAreaElement>(null);
   // Back from signing in, the boxes hold what they held when the player left (DRAFT), not the last game reviewed.
   const [log, setLog] = useState(() => draft?.log ?? initialLog);
   const [deck, setDeck] = useState(() => draft?.deck ?? initialDeck);
@@ -189,8 +190,12 @@ function PasteScreen({ onAnalyze, onSave, libraryCount, initialLog, initialDeck,
       </div>
       <label className="field">
         <span>Your deck list</span>
-        <textarea value={deck} onChange={e => setDeck(e.target.value)} autoFocus={openDeck} required aria-invalid={!!deck.trim() && !deckOk} placeholder={'Export from TCG Live deck builder, e.g.\nPokémon: 16\n4 Ralts SVI 84\n...'} rows={6} spellCheck={false} />
+        <textarea ref={deckBox} value={deck} onChange={e => setDeck(e.target.value)} autoFocus={openDeck} required aria-invalid={!!deck.trim() && !deckOk} placeholder={'Export from TCG Live deck builder, e.g.\nPokémon: 16\n4 Ralts SVI 84\n...'} rows={6} spellCheck={false} />
       </label>
+      <div className="row gap wrap">
+        {/* Empties the deck list for a different deck, as Clear above does for the log (the log stays). */}
+        <button className="btn ghost" disabled={!deck} onClick={() => { setDeck(''); deckBox.current?.focus(); }}>Clear</button>
+      </div>
       {decks && <DeckPicker {...decks} list={deck} onPick={setDeck} />}
       {deck.trim() && !deckOk && <p className="error">I can't read any cards in that deck list. Copy it with the export button in TCG Live's deck builder.</p>}
       {/* Also by the buttons, so the error shows where the user tapped even when Rotom's box is scrolled away. */}

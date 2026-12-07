@@ -60,3 +60,30 @@ export function watchViewports(): () => void {
     window.removeEventListener('focusout', later);
   };
 }
+
+/**
+ * The section after `from` on the page that starts below `below` (a distance from the top of the screen): its next
+ * sibling with something on screen, or its parent's, and so on up. Hidden elements (a screen reader's status line, an
+ * empty box) and sections already scrolled up to the top are passed over. Undefined when nothing follows.
+ */
+export function nextSection(from: Element, below = 0): Element | undefined {
+  for (let at: Element | null = from; at && at !== document.body; at = at.parentElement) {
+    for (let el = at.nextElementSibling; el; el = el.nextElementSibling) {
+      const r = el.getBoundingClientRect();
+      if (r.height > 1 && r.width > 1 && r.top > below && getComputedStyle(el).visibility !== 'hidden') return el;
+    }
+  }
+  return undefined;
+}
+
+/** Scrolls the window down so the section after `from` sits just under the top bar (if the page has one). */
+export function scrollToNextSection(from: Element) {
+  // The top bar (the site menu, or a game's players) stays on screen over the page: land the section just below it.
+  const bar = Math.max(0, ...[...document.querySelectorAll('.topbar')].map(b => b.getBoundingClientRect().bottom));
+  const gap = 12;
+  const el = nextSection(from, bar + gap + 4);
+  if (!el) return;
+  const top = Math.max(0, el.getBoundingClientRect().top + window.scrollY - bar - gap);
+  const smooth = !matchMedia('(prefers-reduced-motion: reduce)').matches;
+  window.scrollTo({ top, left: window.scrollX, behavior: smooth ? 'smooth' : 'auto' });
+}

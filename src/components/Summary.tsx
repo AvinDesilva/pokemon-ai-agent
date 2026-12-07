@@ -4,7 +4,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import type { Analysis } from '../engine/analyze';
 import { ENGINE_VERSION, type Label, type TurnReview, type Highlight } from '../engine/policy';
-import type { Luck, WinPoint, HalfTurn, KeyTurnItem } from '../engine/summary';
+import { playedSteps, type Luck, type WinPoint, type HalfTurn, type KeyTurnItem } from '../engine/summary';
 import type { LabelRecord } from '../library';
 import { HandView, LabelCard, CompareCard, type LabelInput, type LabelOpts } from './Panels';
 import { Mat } from './Mat';
@@ -369,9 +369,13 @@ export function TurnPage({ a, t, review, labelMode, mine, onSaveLabel, onNextUnl
   const rows: Row[] = useMemo(() => {
     if (!review) return [];
     const alts: Row[] = review.alternatives.map((x, i) => ({ key: `e${i}`, ...lineName(x.plan), accuracy: x.accuracy, label: x.label, plan: x.plan, hl: x.highlight, solver: solver?.pWin[`e${i}`] }));
-    const yours: Row = { key: 'you', name: t.move, rest: '', accuracy: review.accuracy, label: review.label, yours: true, solver: solver?.pWin.you };
+    // Your line is named like the page (by the turn's main play) and, like the engine's lines, says what else it did.
+    const played = playedSteps(a, t);
+    const named = lineName(played);
+    const rest = !played.length ? '' : named.name === t.move ? named.rest : played.map(p => p.text).join(' · ');
+    const yours: Row = { key: 'you', name: t.move, rest, accuracy: review.accuracy, label: review.label, yours: true, solver: solver?.pWin.you };
     return [yours, ...alts].sort((p, q) => (q.accuracy ?? -1) - (p.accuracy ?? -1) || (p.yours ? -1 : q.yours ? 1 : 0));
-  }, [review, t.move, solver]);
+  }, [a, t, review, solver]);
 
   const viewing = rows.find(r => r.key === view);
   // An engine line shows on the board at the start of the turn, after the draw, with its targets marked.
@@ -486,7 +490,8 @@ function LineRow({ r, open, onView }: { r: Row; open: boolean; onView: () => voi
       <tr className={`${r.yours ? 'yours' : ''} ${open ? 'open' : ''}`}>
         <td>
           <b className="line-name">{r.name}</b>
-          {r.yours ? <span className="muted small"> · your line</span> : r.rest && <span className="line-rest">{r.rest}</span>}
+          {r.yours && <span className="muted small"> · your line</span>}
+          {r.rest && <span className="line-rest">{r.rest}</span>}
         </td>
         <td>
           <span className="score">
