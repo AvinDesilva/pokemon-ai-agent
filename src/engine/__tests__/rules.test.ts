@@ -4,27 +4,20 @@ import { it, expect, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { analyze } from '../analyze';
 import { __test } from '../policy';
-import { bestAttack, prizeValue, isBasicPokemon, type Knowledge } from '../knowledge';
-import type { Mon, Side, Snapshot } from '../game';
+import { bestAttack, prizeValue, isBasicPokemon } from '../knowledge';
+import type { Mon, Side } from '../game';
+import { D, F, G, k, mon as boardMon, side, snap, generator } from './board';
 
 // These tests review real games: up to ~9 s each on a fast machine and ~21 s on the Amplify
 // build box (measured 2026-11-30), past Vitest's 5 s default. A test that needs longer still
 // says so itself.
 vi.setConfig({ testTimeout: 30_000 });
 
-const k: Knowledge = { mons: {} };
-let uid = 1;
-const D = 'Basic Darkness Energy'; const F = 'Basic Fighting Energy'; const G = 'Basic Grass Energy';
-const mon = (name: string, energy: string[] = [], extra: Partial<Mon> = {}): Mon => ({ uid: uid++, name, line: [name], energy, tools: [], damage: 0, enteredTurn: 0, ...extra });
-const side = (name: string, active: Mon | null, bench: Mon[] = []): Side => ({
-  name, active, bench, prizesLeft: 6, handKnown: [], handUnknown: 5, deck: 40, discard: [], seen: {}, prizeCardsSeen: [],
-  supporterPlayed: false, energyAttached: false,
-});
-const gen = (me: Side, opp: Side, res: string[], o: { ownTurn?: number; seq?: number; canAttack?: boolean } = {}) => __test.generate({
-  start: { eventIdx: 0, turn: 1, seq: o.seq ?? 5, sides: { me, opp } } as Snapshot, user: 'me', opp: 'opp', res, k,
-  seq: o.seq ?? 5, ownTurn: o.ownTurn ?? 3, canAttack: o.canAttack ?? true, canSupporter: true, stadium: undefined,
-  supporterGust: true, fetched: null, defaultEnergy: G, supporterFree: true,
-});
+// Here the third argument is the rest of the Pokemon (its damage, when it entered play, its status).
+const mon = (name: string, energy: string[] = [], extra: Partial<Mon> = {}): Mon => boardMon(name, energy, 0, extra);
+const genG = generator({ defaultEnergy: G });
+const gen = (me: Side, opp: Side, res: string[], o: { ownTurn?: number; seq?: number; canAttack?: boolean } = {}) =>
+  genG(snap(me, opp, { turn: 1, seq: o.seq ?? 5 }), res, { seq: o.seq ?? 5, ownTurn: o.ownTurn ?? 3, canAttack: o.canAttack ?? true });
 const plans = (cs: { plan: { text: string }[] }[]) => cs.map(c => c.plan.map(p => p.text).join(' > '));
 const realLog = () => readFileSync(new URL('../../sample/realLog1.txt', import.meta.url), 'utf8');
 

@@ -4,25 +4,12 @@ import { it, expect, describe } from 'vitest';
 import { __test } from '../policy';
 import { spreadCounters } from '../effects';
 import { pinPrinting, withCardIds } from '../cards';
-import type { Knowledge } from '../knowledge';
-import type { Mon, Side, Snapshot } from '../game';
+import type { Mon, Side } from '../game';
+import { D, P, R, k, mon, side as boardSide, snap, generator, planText } from './board';
 
-const k: Knowledge = { mons: {} };
-let uid = 1;
-const R = 'Basic Fire Energy';
-const P = 'Basic Psychic Energy';
-const D = 'Basic Darkness Energy';
-const mon = (name: string, energy: string[] = [], damage = 0): Mon => ({ uid: uid++, name, line: [name], energy, tools: [], damage, enteredTurn: 0 });
-const side = (name: string, active: Mon | null, bench: Mon[] = [], extra: Partial<Side> = {}): Side => ({
-  name, active, bench, prizesLeft: 6, handKnown: [], handUnknown: 5, deck: 40, discard: [], seen: {}, prizeCardsSeen: [],
-  supporterPlayed: false, energyAttached: true, ...extra,
-});
-const snap = (me: Side, opp: Side): Snapshot => ({ eventIdx: 0, turn: 3, seq: 5, sides: { me, opp } });
-const gen = (start: Snapshot, res: string[] = []) => __test.generate({
-  start, user: 'me', opp: 'opp', res, k, seq: 5, ownTurn: 3, canAttack: true, canSupporter: true, stadium: undefined,
-  supporterGust: true, fetched: null, defaultEnergy: P, supporterFree: true,
-});
-const planText = (c: { plan: { text: string }[] }) => c.plan.map(p => p.text).join(' > ');
+// The turn's Energy is already attached here.
+const side = (name: string, active: Mon | null, bench: Mon[] = [], extra: Partial<Side> = {}): Side => boardSide(name, active, bench, { energyAttached: true, ...extra });
+const gen = generator({ defaultEnergy: P });
 const ctx = { k, pGust: 0, pAttach: 0.85, stadium: undefined, oppSeen: {}, myEnergy: [P, R] };
 
 describe('spread attacks', () => {

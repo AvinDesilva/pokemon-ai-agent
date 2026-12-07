@@ -2,30 +2,16 @@
 // 787451b6 vs Mega Feraligatr ex / Mega Greninja ex). Each board below is the one a review turn started from.
 import { it, expect } from 'vitest';
 import { __test } from '../policy';
-import type { Knowledge } from '../knowledge';
 import { withCardIds } from '../cards';
 import { analyze } from '../analyze';
-import type { Mon, Side, Snapshot } from '../game';
+import type { Side, Snapshot } from '../game';
+import { D, P, k, mon, side, snap as boardSnap, generator, planText, type GenArgs } from './board';
 
-const k: Knowledge = { mons: {} };
-let uid = 1;
-const D = 'Basic Darkness Energy';
-const P = 'Basic Psychic Energy';
-const mon = (name: string, energy: string[] = [], damage = 0, extra: Partial<Mon> = {}): Mon =>
-  ({ uid: uid++, name, line: [name], energy, tools: [], damage, enteredTurn: 0, ...extra });
-const side = (name: string, active: Mon | null, bench: Mon[] = [], extra: Partial<Side> = {}): Side => ({
-  name, active, bench, prizesLeft: 6, handKnown: [], handUnknown: 5, deck: 40, discard: [], seen: {}, prizeCardsSeen: [],
-  supporterPlayed: false, energyAttached: false, ...extra,
-});
 const SEQ = 7;
-const snap = (me: Side, opp: Side, stadium?: Snapshot['stadium']): Snapshot => ({ eventIdx: 0, turn: 4, seq: SEQ, sides: { me, opp }, stadium });
-type GenExtra = Partial<Parameters<typeof __test.generate>[0]>;
-const gen = (start: Snapshot, res: string[] = [], extra: GenExtra = {}) => __test.generate({
-  start, user: 'me', opp: 'opp', res, k, seq: SEQ, ownTurn: 4, canAttack: true, canSupporter: true, stadium: start.stadium,
-  supporterGust: true, fetched: null, fetchedEvolve: null, defaultEnergy: D, supporterFree: true, myEnergy: [D, P], ...extra,
-});
+const snap = (me: Side, opp: Side, stadium?: Snapshot['stadium']) => boardSnap(me, opp, { turn: 4, seq: SEQ, stadium });
+const genAt = generator({ seq: SEQ, ownTurn: 4, fetchedEvolve: null, myEnergy: [D, P] });
+const gen = (start: Snapshot, res: string[] = [], extra: Partial<GenArgs> = {}) => genAt(start, res, { stadium: start.stadium, ...extra });
 const ctx = { k, pGust: 0.3, pAttach: 0.85, stadium: undefined, oppSeen: {}, myEnergy: [D, P], seq: SEQ };
-const planText = (c: { plan: { text: string }[] }) => c.plan.map(p => p.text).join(' > ');
 const score = (c: ReturnType<typeof gen>[number]) => __test.evalBoard(c.board, ctx).total;
 
 it('spreads Kaleidowaltz Energy to what each Pokemon can use (f8381da0 turn 3)', () => {
@@ -86,7 +72,7 @@ it('moves Energy with Energy Switch onto a Benched attacker before Kaleidowaltz 
 });
 
 const W_ = 'Basic Water Energy';
-const deep = (c: ReturnType<typeof gen>[number]) => __test.evalDeep(c.board, ctx, false).total;
+const deep = (c: ReturnType<typeof gen>[number]) => __test.evalDeep(c.board, ctx, 0).total;
 const best = (cands: ReturnType<typeof gen>) => cands.reduce((a, c) => (deep(c) > deep(a) ? c : a));
 
 it('takes the Knock Out and uses the free Adrena-Brain too (787451b6 turn 4)', () => {
