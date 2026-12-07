@@ -24,7 +24,8 @@ const rows: string[] = [];
 const skipped: Record<string, number> = {};
 const skip = (why: string) => { skipped[why] = (skipped[why] ?? 0) + 1; };
 for (const g of b.games.map(normalizeGame)) {
-  const a = analyzeSaved(g);
+  // Each uncertain turn is checked on every board its doubt allows: one whose row is the same either way is kept.
+  const a = analyzeSaved(g, { checkWorlds: true });
   if ('error' in a) { skip("games the engine couldn't read"); continue; }
   const winner = a.winner ?? g.winner;
   if (!winner) { skip('games with no result'); continue; }
@@ -34,6 +35,9 @@ for (const g of b.games.map(normalizeGame)) {
   for (const r of a.reviews) {
     const req = turnRequest(a, r, ENGINE_VERSION);
     if (!req) { skip('Unrated turns'); continue; }
+    // A starting board the log leaves uncertain (which same-named copy got what) isn't trained on, unless every board
+    // the doubt allows gives the same row (worlds.ts).
+    if (r.uncertain && r.sameEitherWay !== 'training') { skip('turns whose board is uncertain'); continue; }
     rows.push(JSON.stringify({ game: g.id, date, schema: req.schema, engineVersion: req.engineVersion, features: req.features, x: req.lines[0].x, won: winner === a.user ? 1 : 0 }));
   }
 }

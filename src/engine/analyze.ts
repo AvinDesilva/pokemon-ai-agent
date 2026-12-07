@@ -4,6 +4,7 @@ import { buildKnowledge, archetype, type Knowledge } from './knowledge';
 import { reviewGame, type TurnReview } from './policy';
 import { parseDecklist, deckSearchEvents, type DeckEntry } from './prizes';
 import { withCardIds } from './cards';
+import { settleMootDoubts } from './worlds';
 
 export interface Analysis {
   parsed: ParsedLog;
@@ -25,7 +26,13 @@ export interface Analysis {
   firstPlayer?: string;
 }
 
-export function analyze(log: string, decklist: string, swap = false): Analysis | { error: string } {
+/**
+ * checkWorlds: review each uncertain turn again on every board its doubt allows (worlds.ts; marks sameEitherWay). It can
+ * take several times as long as the review itself, so the app leaves it off and the dataset and eval scripts turn it on.
+ */
+export interface AnalyzeOptions { checkWorlds?: boolean }
+
+export function analyze(log: string, decklist: string, swap = false, opts: AnalyzeOptions = {}): Analysis | { error: string } {
   const parsed = parseLog(log);
   if (parsed.players.length < 2 || !parsed.events.some(e => e.kind === 'turn')) {
     return { error: "This doesn't look like a TCG Live battle log. Copy it from the Battle Log screen after a match (the export button at the top right), then paste it here." };
@@ -41,6 +48,8 @@ export function analyze(log: string, decklist: string, swap = false): Analysis |
     const deck = decklist.trim() ? parseDecklist(decklist) : [];
     // In a swapped review the opponent exported the log, so the hand it names for them is theirs alone.
     const reviews = reviewGame(parsed, snaps, k, user, opponent, deck, opponent === det.user);
+    // Uncertain turns where the doubt changes nothing: the same verdict (and training row) on every board it allows.
+    if (opts.checkWorlds) settleMootDoubts(reviews, parsed, snaps, k, user, opponent, deck, opponent === det.user, firstPlayer(parsed) ?? parsed.events.find(e => e.kind === 'turn')?.player);
     const rated = reviews.flatMap(r => (r.accuracy === null ? [] : [r.accuracy]));
     const accuracy = rated.length ? Math.round(rated.reduce((a, x) => a + x, 0) / rated.length) : null;
     return {
@@ -60,9 +69,9 @@ export const REVIEW_FAILED = 'The review failed on this game';
  * analyze, but a log that makes the engine throw comes back as an error for that log instead of crashing the screen
  * showing it.
  */
-export function tryAnalyze(log: string, decklist: string, swap = false): Analysis | { error: string } {
+export function tryAnalyze(log: string, decklist: string, swap = false, opts: AnalyzeOptions = {}): Analysis | { error: string } {
   try {
-    return analyze(log, decklist, swap);
+    return analyze(log, decklist, swap, opts);
   } catch (e) {
     return { error: `${REVIEW_FAILED}: ${e instanceof Error ? e.message : String(e)}` };
   }

@@ -213,7 +213,18 @@ export function effectText(name: string, effect?: string): string {
   if (!c) return '';
   if (c.s === 'T' || c.s === 'E') return c.t ?? '';
   const a = c.ab?.find(x => x.n === effect) ?? c.at.find(x => x.n === effect);
-  return (a && 't' in a ? a.t : '') ?? '';
+  if (a) return ('t' in a ? a.t : '') ?? '';
+  // An attack this Pokemon copied (Mew ex's Genome Hacking, Seek Inspiration): the text of the card that has it.
+  return effect ? copiedText(effect) : '';
+}
+
+let moveText: Map<string, string> | undefined;
+function copiedText(move: string): string {
+  if (!moveText) {
+    moveText = new Map();
+    for (const c of DB.cards) if (c.s === 'P') for (const x of [...c.at, ...(c.ab ?? [])]) if ('t' in x && x.t && !moveText.has(x.n)) moveText.set(x.n, x.t);
+  }
+  return moveText.get(move) ?? '';
 }
 
 export const dbInfo = { cards: DB.cards.length };
