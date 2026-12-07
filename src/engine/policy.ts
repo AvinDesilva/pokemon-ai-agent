@@ -1642,21 +1642,21 @@ function generate({ start, user, opp, res, k, seq, ownTurn, canAttack, canSuppor
         if (mv && 'parts' in mv) {
           const r = mons(me2).find(x => x.uid === mv.to); const u = mons(me2).find(x => x.uid === mv.user);
           if (!r || !u) continue;
-          // One step per Pokemon the Energy comes off, each naming the Ability.
-          const by = new Map<number, string[]>();
+          // One step per Pokemon the Energy comes off and kind of Energy, each naming the Ability (so the step names the
+          // Energy it moves: lineSteps reads it back).
+          const by = new Map<string, { from: number; e: string; n: number }>();
           for (const p of mv.parts) {
             const d = mons(me2).find(x => x.uid === p.from);
             const i = d ? d.energy.indexOf(p.e) : -1;
             if (!d || i < 0) continue;
             d.energy.splice(i, 1); r.energy.push(p.e);
-            by.set(d.uid, [...(by.get(d.uid) ?? []), p.e]);
+            const key = `${d.uid}|${p.e}`; const g = by.get(key);
+            if (g) g.n++; else by.set(key, { from: d.uid, e: p.e, n: 1 });
           }
           if (!by.size) continue;
-          for (const [from, es] of by) {
+          for (const { from, e, n } of by.values()) {
             const d = mons(me2).find(x => x.uid === from)!;
-            const e = es[0]; const same = es.every(x => x === e);
-            const what = same ? (es.length > 1 ? `${es.length} ${e}` : e) : `${es.length} Energy`;
-            plan2.push({ text: `${u.name}: move ${what} from ${d.name} to ${d.name === r.name ? 'the other ' : ''}${r.name} (${mv.ability})` });
+            plan2.push({ text: `${u.name}: move ${n > 1 ? `${n} ${e}` : e} from ${d.name} to ${d.name === r.name ? 'the other ' : ''}${r.name} (${mv.ability})` });
           }
         } else if (mv) {
           const d = mons(me2).find(x => x.uid === mv.from); const r = mons(me2).find(x => x.uid === mv.to);
@@ -2212,7 +2212,7 @@ export function reviewGame(parsed: ParsedLog, snaps: Snapshot[], k0: Knowledge, 
       const da = e.kind === 'attach' && e.sub && lastTop?.kind === 'ability' && lastTop.card && lastTop.attack ? deckAttach(lastTop.card, lastTop.attack) : null;
       if (da && e.card) {
         if (da.isAttack) (fetched ??= []).push(e.card); else (fetchedEvolve ??= []).push(e.card);
-      } else if (e.kind === 'attach' && e.card && (!e.sub || (lastTop?.kind === 'ability' && attachSource(lastTop) !== 'deck'))) used.push(e.card);
+      } else if (e.kind === 'attach' && e.card && (!e.sub || (lastTop?.kind === 'ability' && !['deck', 'move'].includes(attachSource(lastTop))))) used.push(e.card);
       const atkText = e.kind === 'attack' && e.card ? pokemon(e.card)?.at.find(a => a.n === e.attack)?.t : undefined;
       if (attackDiscardsFromHand(atkText)) { actualClaw = true; clawName = e.attack; }
       const before = snaps[e.idx]?.sides[user]?.active;

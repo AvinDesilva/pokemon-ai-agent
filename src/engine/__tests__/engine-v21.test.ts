@@ -66,6 +66,17 @@ it('plays a Solar Transfer step on the mat', () => {
   expect(after.bench.find(m => m.name === 'Teal Mask Ogerpon ex')!.energy).toHaveLength(0);
 });
 
+it('takes each moved Energy from the copy that still has it', () => {
+  // Two Benched Ogerpon each give one Grass Energy: two identical steps, one from each.
+  const me = side('me', mon('Mega Meganium ex'), [mon('Mega Venusaur ex'), mon('Teal Mask Ogerpon ex', [G]), mon('Teal Mask Ogerpon ex', [G])]);
+  const step = 'Mega Venusaur ex: move Basic Grass Energy from Teal Mask Ogerpon ex to Mega Meganium ex (Solar Transfer)';
+  let b = snap(me, side('opp', mon('Riolu')));
+  b = applyStep(b, step, 'me', 'opp', {}).board;
+  b = applyStep(b, step, 'me', 'opp', {}).board;
+  expect(b.sides.me.active!.energy).toEqual([G, G]);
+  expect(b.sides.me.bench.filter(m => m.name === 'Teal Mask Ogerpon ex').map(m => m.energy.length)).toEqual([0, 0]);
+});
+
 it('rates every turn of the Solar Transfer game (2f3f707b)', () => {
   const log = readFileSync(fileURLToPath(new URL('./fixtures/solar-transfer-2f3f707b.txt', import.meta.url)), 'utf8');
   const a = analyze(log, '');
@@ -80,4 +91,7 @@ it('rates every turn of the Solar Transfer game (2f3f707b)', () => {
   expect(h.unrated.filter(u => u.reasons.some(x => /Solar Transfer/.test(x)))).toEqual([]);
   expect(a.reviews.find(r => r.turn === 3)!.accuracy).not.toBeNull();
   expect(a.reviews.find(r => r.turn === 4)!.accuracy).not.toBeNull();
+  // Energy that Solar Transfer moved isn't counted as cards from the hand: turn 4 had 5 Basic Grass Energy to play, not
+  // 7 (the 2 it moved onto Mega Meganium ex).
+  expect(a.reviews.find(r => r.turn === 4)!.resources.filter(c => c === G)).toHaveLength(5);
 });

@@ -169,7 +169,9 @@ export function applyStep(board: Snapshot, text: string, me: string, op: string,
   // (Solar Transfer)".
   if ((m = t.match(/^(.+?): move (?:(\d+) )?(.+?) from (.+?) to (?:the other )?(.+?)(?: \([^()]+\))?$/))) {
     const [, by, nStr, energy, fromName, toName] = m;
-    const src = find(my, fromName);
+    const holds = (x: Mon) => x.energy.some(e => e === energy || e.includes(energy.replace(/ Energy$/, '')));
+    // Two Pokémon with the same name: the one that still holds that Energy (an earlier step may have emptied the first).
+    const src = mons(my).filter(x => x.name === fromName).find(holds) ?? find(my, fromName);
     const dst = fromName === toName ? mons(my).find(x => x.name === toName && x !== src) : find(my, toName);
     if (!src || !dst) return { board: b, fx: null };
     for (let i = 0, n = Number(nStr ?? 1); i < n; i++) {
