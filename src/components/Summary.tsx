@@ -3,7 +3,7 @@
 // to move between pages.
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import type { Analysis } from '../engine/analyze';
-import { ENGINE_VERSION, type Label, type TurnReview, type Highlight } from '../engine/policy';
+import { ENGINE_VERSION, uncertainNote, type Label, type TurnReview, type Highlight } from '../engine/policy';
 import { playedSteps, type Luck, type WinPoint, type HalfTurn, type KeyTurnItem } from '../engine/summary';
 import type { LabelRecord } from '../library';
 import { HandView, LabelCard, CompareCard, type LabelInput, type LabelOpts } from './Panels';
@@ -495,7 +495,7 @@ export function TurnPage({ a, t, review, labelMode, mine, onSaveLabel, onNextUnl
                 ))}
               </tbody>
             </table>
-            {review.notes.length > 0 && <ul className="notes">{review.notes.map((n, i) => <li key={i}>{n}</li>)}</ul>}
+            {(review.notes.length > 0 || review.uncertain) && <ul className="notes">{review.notes.map((n, i) => <li key={i}>{n}</li>)}{review.uncertain && <li className="muted">{uncertainNote(review.uncertain, review.sameEitherWay)}</li>}</ul>}
           </>
         )}
       </div>

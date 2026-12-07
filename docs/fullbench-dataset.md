@@ -48,6 +48,9 @@ dc (discard by name), prizes }`, a Pokémon `{ id, n, d (damage), e (energy), t 
 - The uploader wins 59%: people upload more of their wins, and some uploaders play one deck a lot (Mew Box, Slowking).
   Opponent decks are the less biased sample of the ladder.
 - No set ids: the converter leaves cards as names, and the engine looks them up by name.
+- Damage-counter owners: fullbench's "X put N damage counters on X's P." names the placer's side even when P is the
+  other player's (1,216 of 1,711 such lines, in 288 games). The converter takes the owner from the step's hit effect,
+  which names the Pokémon by id (fixed 2026-12-04; the logs from before are in prepared-before-owner-fix-2026-12-04.tar.gz).
 
 ## The fullbench reader
 fullbench words some steps its own way, so a converted log is read by its own reader, `src/engine/fullbenchReader.ts`:
@@ -93,3 +96,79 @@ first (`--raw` skips that) and counts turn starts where any Pokémon's name or d
 |---|---:|---:|
 | engine v14 | 532 | 522 |
 | engine v15 (PR #45) | 225 | 159 |
+| engine v18 | | 139 |
+
+It also grades the full state, as the review sees it: a Pokémon counts as right when one of fullbench's Pokémon on that
+side has the same name, damage, Energy and Tools (copies alike in all of that are interchangeable, so which one the log
+meant doesn't matter). fullbench gets one more thing wrong here, and the script corrects it: Handheld Fan moves an Energy
+off the Attacking Pokémon, but fullbench only adds it to the Benched one (13 of 13 in the test games; it applies every
+other Energy move both ways).
+
+The log often doesn't say which of two same-named copies something went to ("attached Basic Grass Energy to Teal Mask
+Ogerpon ex on the Bench" with two on the Bench). fullbench's pick there is a guess as well: for Benched copies alike in
+everything it gives the Energy to the first one 575 times out of 659. So the replay marks such a board uncertain
+(`Snapshot.unsure`, `TurnReview.uncertain`) while the copies differ and no later line has settled which is which (a
+Knock Out list settles it when attachments were all that was in doubt). The review says so on the turn, and the training
+sets (scripts/solver-dataset.ts, the win curve fit) leave those boards out. Copies picked among stay twins after one
+of them evolves, so the doubt carries over to the evolved Pokémon.
+
+To settle an Energy or Tool attached to one of several unlike Benched copies, the replay plays the game again with it on
+each other copy (`replay` in game.ts). Some later lines can only be explained by one world: a retreat cost or Knock Out
+list a copy doesn't hold, an Energy discarded from a copy that lacks it, an attack the Active's Energy can't pay, an
+Ability that needs Energy no copy has. When the other worlds explain fewer of those lines, the pick is settled; when one
+other world explains more, the Energy moves there; when they tie, the pick stays a guess and the board stays uncertain.
+An Ability that attaches "to this Pokémon" (Teal Dance) puts the card on the copy that used it, so those aren't picks at
+all. On the test games, of the 185 attachments left that could go to either of two unlike copies: 57 confirmed, 18 moved,
+110 nothing in the log decides. Which of several copies evolved is settled the same way, after leaving out copies
+played this turn (they can't evolve).
+
+| engine v18, 1,974 turn starts | first cut | Bench Energy replayed | and Evolutions |
+|---|---:|---:|---:|
+| wrong by full state | 606 | 545 | 556 |
+| uncertain (left out of training) | 566 | 642 | 580 |
+| sure and wrong by full state | 204 | 151 | 173 |
+| sure Pokémon with an unlike copy, matching fullbench | 1,034 of 1,097 (94.3%) | 1,067 of 1,128 (94.6%) | 1,126 of 1,194 (94.3%) |
+
+Uncertain boards went up at first because the doubt now survives an Evolution (it was dropped before, which hid real
+errors). Settling Evolutions then makes more boards sure, and some of them disagree with fullbench. In the ones read by
+hand the log sides with the replay: fullbench evolved the first copy, and a later Knock Out list shows the Energy was on
+the other one (a Slowking in DN4M3Tkl_NJPJ2rA, an Alakazam in h-hFADzhZP4HuZH0). So "sure and wrong" partly counts
+fullbench's own guesses.
+
+Going through the sure disagreements that were left (2026-12-06: 173 turn starts, 61 first causes) found reader bugs
+(Crashing Headbutt, Expelling Tornado, Scoop Up Cyclone, Ruler's Roar, Sinister Surge, a retreat cost skipped), choices
+the replay didn't flag (Energy Switch's source, Benched hits on copies, which copy used an Ability, a twin that left play),
+and three more fullbench errors, now corrected in the check: Sacred Ash takes a same-named Pokémon out of play (it
+shuffles from the discard pile), Scoop Up Cyclone's Pokémon stays in play, and some "moved N damage counters" lines
+aren't applied (52 of 365).
+
+| engine v18 after that | |
+|---|---:|
+| wrong by name and damage | 139 |
+| wrong by full state | 532 |
+| uncertain (left out of training) | 734 |
+| sure and wrong by full state | 69 |
+| sure Pokémon with an unlike copy, matching fullbench | 1,010 of 1,040 (97.1%) |
+
+Many doubts change nothing, such as which of two Benched copies holds an Energy when neither attacks this turn. So each
+uncertain turn the review rates can be reviewed again on every other board the doubt allows (`src/engine/worlds.ts`,
+`analyze(..., { checkWorlds: true })`; the dataset and eval scripts turn it on, the app doesn't, as it can triple a
+review's time). The other boards, for each doubted Pokémon and the copies it was confused with (`Snapshot.unsureTwins`):
+copies of one line (same name, or one evolved since) swap damage, Energy and Tools; Pokémon of other names (Energy
+Switch's source) move one Energy either way; a copy whose twin left play takes the state the twin had when it left, plus
+what has happened to it since. When every board gives the same rating and best line, the review says the verdict holds
+either way (`TurnReview.sameEitherWay: 'review'`). When the training row (the win curve's board inputs and each line's
+terms) is the same too, the turn is trained on after all (`'training'`).
+
+On the 173 Standard test games (2026-12-07), of 356 rated uncertain turns: 77 same either way (trained on), 130 same
+verdict but a different training row, 125 a different verdict, 24 not checked (twin left play with no line to rebuild
+it from, or more than 24 boards). The row differences are real ones (whether the Active can attack, the Energy lead, the
+reply threat), so those turns stay out of training.
+
+Then (2026-12-07) every other pick among unlike copies got replay worlds too, as attachments and Evolutions have:
+which copy moved up to the Active Spot, used an Ability, took a Benched hit, gave up Energy Switch's Energy, or a line
+named by name alone (`choose` in game.ts). A world is judged only by the lines it can't explain about the picked
+Pokémon's family, against the board with earlier moved picks applied. Board check: uncertain turn starts 734 -> 665,
+copy match 1,145 of 1,182 (96.9%), sure-and-wrong 87 (the new ones were all wrong before too, just uncertain). Test
+games: 323 rated uncertain turns, 206 same verdict either way, 233 still out of training (was 279); board fixes
+193 -> 176.
