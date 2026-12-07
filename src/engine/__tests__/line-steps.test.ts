@@ -121,3 +121,52 @@ describe('steps the review found misread', () => {
     expect(w.board.sides.me.handKnown).toContain('Fire Energy');
   });
 });
+
+describe('the hand, deck and discard follow the line', () => {
+  const ogerponBoard = (): Snapshot => ({
+    eventIdx: 0, turn: 3, seq: 5, turnPlayer: 'me',
+    sides: {
+      me: { ...side('me', mon('Teal Mask Ogerpon ex'), [mon('Meganium')], ['Teal Mask Ogerpon ex', 'Basic Grass Energy', 'Basic Grass Energy', 'Basic Grass Energy', "Boss's Orders", 'Ultra Ball']), deck: 30, discard: [] },
+      op: side('op', mon('Mega Darkrai ex'), [mon('Latias ex')]),
+    },
+  });
+
+  it('two Teal Dance steps land on two different Ogerpon, from the hand, and each draws a card', () => {
+    const b = ogerponBoard();
+    const steps = playLine(b, [
+      { text: 'Bench Teal Mask Ogerpon ex' },
+      { text: 'Attach Basic Grass Energy to Meganium' },
+      { text: 'Teal Mask Ogerpon ex: Teal Dance (Basic Grass Energy to Teal Mask Ogerpon ex)' },
+      { text: 'Teal Mask Ogerpon ex: Teal Dance (Basic Grass Energy to Teal Mask Ogerpon ex)' },
+    ], 'me', 'op', {});
+    const end = steps[3].board.sides.me;
+    const benched = end.bench.find(m => m.name === 'Teal Mask Ogerpon ex')!;
+    expect(end.active!.energy).toEqual(['Basic Grass Energy']);
+    expect(benched.energy).toEqual(['Basic Grass Energy']);
+    expect(steps[2].fx).toMatchObject({ kind: 'attach', to: end.active!.uid, from: undefined, label: 'Ability' });
+    expect(steps[3].fx).toMatchObject({ kind: 'attach', to: benched.uid });
+    // Ogerpon and 3 Energy left the hand; 2 cards were drawn.
+    expect(end.handKnown).toEqual(["Boss's Orders", 'Ultra Ball']);
+    expect(end.handUnknown).toBe(2);
+    expect(end.deck).toBe(28);
+  });
+
+  it('Items and Supporters go to the discard pile; searched cards come into the hand', () => {
+    const b = ogerponBoard();
+    const ball = applyStep(b, 'Ultra Ball: search your deck for Mega Meganium ex', 'me', 'op', {}).board.sides.me;
+    expect(ball.discard).toEqual(['Ultra Ball']);
+    expect(ball.handKnown).toContain('Mega Meganium ex');
+    expect(ball.handKnown).not.toContain('Ultra Ball');
+    expect(ball.deck).toBe(29);
+    const boss = applyStep(b, "Boss's Orders on Latias ex", 'me', 'op', { gust: 'Latias ex' }).board.sides.me;
+    expect(boss.discard).toEqual(["Boss's Orders"]);
+  });
+
+  it('a paid Retreat Cost goes to the discard pile', () => {
+    const b = ogerponBoard();
+    b.sides.me.active!.energy = ['Basic Grass Energy', 'Basic Grass Energy'];
+    const r = applyStep(b, 'Retreat Teal Mask Ogerpon ex for Meganium', 'me', 'op', {}).board.sides.me;
+    expect(r.bench[0].energy).toEqual(['Basic Grass Energy']);
+    expect(r.discard).toEqual(['Basic Grass Energy']);
+  });
+});

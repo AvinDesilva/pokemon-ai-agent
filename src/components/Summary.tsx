@@ -504,7 +504,8 @@ export function TurnPage({ a, t, review, labelMode, mine, onSaveLabel, onNextUnl
         {/* While a line plays, each step's marker stands in for the line's marks; before its first step and with no
             steps to play, the board shows the line's marks as before. */}
         <Mat snap={snap} user={a.user} opponent={a.opponent} k={a.k} activeNames={viewing?.hl || !ev ? [] : [ev.card, ev.target].filter(Boolean) as string[]}
-          engine={shown ? null : viewing?.hl ?? null} fx={shown?.fx ?? null} fxKey={`${view}-${step}`} />
+          engine={shown ? null : viewing?.hl ?? null} fx={shown?.fx ?? null} fxKey={`${view}-${step}`}
+          before={shown ? (step > 0 ? played![step - 1].board : a.snaps[engineAt]) : undefined} />
         {t.mine
           ? snap.sides[a.user] && <HandView side={snap.sides[a.user]} inferred={shown ? [] : a.hidden[snapIdx] ?? []} a={a} />
           : <p className="tray muted small">{they}'s hand: {(snap.sides[they]?.handKnown.length ?? 0) + (snap.sides[they]?.handUnknown ?? 0)} cards, hidden</p>}

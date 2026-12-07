@@ -5,7 +5,7 @@
 // changing what the engine stores. A step this can't read still plays: its text is highlighted with no marker.
 import type { Snapshot, Side, Mon } from '../engine/game';
 import type { Highlight, PlanStep } from '../engine/policy';
-import { lookup } from '../engine/cards';
+import { lookup, pokemon, trainer } from '../engine/cards';
 
 export type StepKind = 'attach' | 'tool' | 'move' | 'evolve' | 'bench' | 'switch' | 'gust' | 'attack' | 'heal' | 'ability' | 'card' | 'pass';
 
@@ -41,6 +41,34 @@ const fromHand = (s: Side, card: string) => {
   if (i >= 0) { s.handKnown.splice(i, 1); const p = s.handPublic?.indexOf(card) ?? -1; if (p >= 0) s.handPublic!.splice(p, 1); }
   else if (s.handUnknown > 0) s.handUnknown--;
 };
+/**
+ * Plays a Trainer from the hand: an Item or a Supporter goes to the discard pile, a Stadium into play. A Pokémon Tool is
+ * put on its Pokémon by the step itself.
+ */
+const playCard = (b: Snapshot, s: Side, card: string) => {
+  fromHand(s, card);
+  const k = trainer(card)?.k;
+  if (k === 'Stadium') b.stadium = { name: card, owner: s.name };
+  else if (k !== 'Pokémon Tool') s.discard.push(card);
+};
+/** Cards drawn or searched out: they leave the deck for the hand (named when the step names them). */
+const toHand = (s: Side, cards: string[], unnamed = 0) => {
+  s.handKnown.push(...cards);
+  s.handUnknown += unnamed;
+  s.deck = Math.max(0, s.deck - cards.length - unnamed);
+};
+/** Where an Ability or a card takes the Energy it attaches from, by its text. */
+const energySource = (text = ''): 'hand' | 'discard' | 'deck' =>
+  /from your hand/i.test(text) ? 'hand' : /discard pile/i.test(text) ? 'discard' : 'deck';
+/** How many cards an Ability or a card draws, by its text ("draw a card", "draw 2 cards"). */
+const draws = (text = '') => { const d = text.match(/draw (a|\d+) cards?/i); return d ? (d[1] === 'a' ? 1 : Number(d[1])) : 0; };
+/** Takes one attached Energy card from wherever the step's source says. */
+const takeEnergy = (s: Side, card: string, from: 'hand' | 'discard' | 'deck') => {
+  if (from === 'hand') fromHand(s, card);
+  else if (from === 'discard') { const i = s.discard.indexOf(card); if (i >= 0) s.discard.splice(i, 1); }
+  else s.deck = Math.max(0, s.deck - 1);
+};
+
 /** Brings a Benched Pokémon up to the Active Spot; the old Active goes to the Bench in its place. */
 const bringUp = (s: Side, name: string): Mon | undefined => {
   const i = s.bench.findIndex(m => m.name === name);
@@ -55,7 +83,9 @@ const bringUp = (s: Side, name: string): Mon | undefined => {
  * Applies one step to a copy of the board and says what it did. me/op: the two sides' names; hl: the line's marks, which
  * name an attack's target when the text doesn't.
  */
-export function applyStep(board: Snapshot, text: string, me: string, op: string, hl: Highlight | undefined): { board: Snapshot; fx: StepFx | null } {
+export function applyStep(board: Snapshot, text: string, me: string, op: string, hl: Highlight | undefined,
+  /** The once-per-turn Abilities used so far in the line, by uid and name, so the next use is another copy's. */
+  used: Set<string> = new Set()): { board: Snapshot; fx: StepFx | null } {
   const b: Snapshot = structuredClone(board);
   const my = b.sides[me];
   const their = b.sides[op];
@@ -84,7 +114,7 @@ export function applyStep(board: Snapshot, text: string, me: string, op: string,
     mon.name = into; mon.line = [...mon.line, into]; mon.enteredTurn = b.seq;
     mon.status = undefined; mon.lock = undefined; mon.shield = undefined;
     fromHand(my, into);
-    if (t.startsWith('Rare Candy')) fromHand(my, 'Rare Candy');
+    if (t.startsWith('Rare Candy')) playCard(b, my, 'Rare Candy');
     return { board: b, fx: { kind: 'evolve', to: mon.uid, label: 'Evolve' } };
   }
 
@@ -99,6 +129,9 @@ export function applyStep(board: Snapshot, text: string, me: string, op: string,
 
   // "Retreat Pidgey for Charizard ex (no Retreat Cost)".
   if ((m = t.match(/^Retreat (.+?) for (.+?)(?: \(.*\))?$/))) {
+    // The Retreat Cost's Energy goes to the discard pile, unless the step says there is none.
+    const goes = my.active?.name === m[1] ? my.active : undefined;
+    if (goes && !/no Retreat Cost/.test(t)) my.discard.push(...goes.energy.splice(0, pokemon(goes.name)?.rc ?? 0));
     const up = bringUp(my, m[2]);
     return { board: b, fx: up ? { kind: 'switch', to: up.uid, label: 'Switch' } : null };
   }
@@ -120,7 +153,7 @@ export function applyStep(board: Snapshot, text: string, me: string, op: string,
 
   // A gust: "Boss's Orders on Pidgeot ex" brings one of their Benched Pokémon up.
   if ((m = t.match(/^(.+?) on (.+)$/)) && (hl?.gust === m[2] || their.bench.some(x => x.name === m![2]))) {
-    fromHand(my, m[1]);
+    if (!find(my, m[1])) playCard(b, my, m[1]);
     const up = bringUp(their, m[2]);
     return { board: b, fx: up ? { kind: 'gust', to: up.uid, label: 'Gust' } : null };
   }
@@ -135,7 +168,7 @@ export function applyStep(board: Snapshot, text: string, me: string, op: string,
       const j = src.energy.findIndex(e => e === energy || e.includes(energy.replace(/ Energy$/, '')));
       dst.energy.push(j >= 0 ? src.energy.splice(j, 1)[0] : energy);
     }
-    if (!find(my, by)) fromHand(my, by);
+    if (!find(my, by)) playCard(b, my, by);
     return { board: b, fx: { kind: 'move', from: src.uid, to: dst.uid, card: energy, label: 'Move' } };
   }
 
@@ -154,7 +187,7 @@ export function applyStep(board: Snapshot, text: string, me: string, op: string,
   if ((m = t.match(/(?:: bring up | brings up )(.+?)(?: \(.*\))?$/) ?? t.match(/; (.+) moves up$/))) {
     const up = bringUp(my, m[1]);
     const by = t.includes(':') ? t.split(':')[0] : '';
-    if (by && !find(my, by)) fromHand(my, by);
+    if (by && !find(my, by)) playCard(b, my, by);
     return { board: b, fx: up ? { kind: 'switch', to: up.uid, label: 'Switch' } : null };
   }
 
@@ -165,37 +198,60 @@ export function applyStep(board: Snapshot, text: string, me: string, op: string,
     mon.damage = m[1] === 'all damage' ? 0 : Math.max(0, mon.damage - Number(m[1]));
     if (/its Energy goes to your hand/.test(t)) { my.handKnown.push(...mon.energy); mon.energy = []; }
     const by = t.split(':')[0];
-    if (!find(my, by)) fromHand(my, by);
+    if (!find(my, by)) playCard(b, my, by);
     return { board: b, fx: { kind: 'heal', to: mon.uid, label: 'Heal' } };
   }
 
   // An Ability or a card that names its user: "A: Ability (2 Fire Energy to B)", "Crispin: ...", "Ultra Ball: search...".
   if ((m = t.match(/^(.+?): (.+)$/))) {
     const [, by, what] = m;
-    const user = find(my, by);
+    // An Ability's user: of several copies with that name, the first that hasn't used this Ability yet in the line
+    // (two Teal Dance steps are two Ogerpon's), with the Ability's text to tell where its Energy comes from.
+    const abName = what.replace(/ (?:×\d+|\().*$/, '').trim();
+    const copies = mons(my).filter(x => x.name === by);
+    const user = copies.find(x => !used.has(`${x.uid}:${abName}`)) ?? copies[0];
+    const abText = user && pokemon(user.name)?.ab?.find(x => x.n === abName)?.t;
+    if (user) used.add(`${user.uid}:${abName}`);
+    const cardText = user ? undefined : lookup(by)?.s === 'T' ? trainer(by)?.t : undefined;
+    const source = energySource(abText ?? cardText);
     // Energy an Ability or a card puts on Pokémon, every part of it: "Ab (Fire Energy to B, Fire Energy to C)",
     // "Elesa: Psychic Energy to B, Psychic Energy to C", "Crispin: attach Fire Energy to B, ...", "(2 Fire Energy to B)",
-    // and Psychic Embrace's "Ab ×3 (Psychic Energy to B, 6 damage counters)": 3 Energy and 60 damage.
+    // and Psychic Embrace's "Ab ×3 (Psychic Energy to B, 6 damage counters)": 3 Energy and 60 damage. An Ability that
+    // attaches to "this Pokémon" names its own user, so Energy for that name lands on the user.
     const times = Number(what.match(/ ×(\d+)/)?.[1] ?? 1);
     let first: Mon | undefined, firstCard = '';
     for (const part of what.replace(/^[^(]*\(/, '').split(/,\s*/)) {
+      const toHandPart = part.match(/^(.+?) to your hand\)?$/);
+      if (toHandPart) { toHand(my, [toHandPart[1]]); continue; }
       const en = part.match(/^(?:attach )?(?:(\d+) )?(.*?Energy) to (.+?)\)?$/);
       if (!en) continue;
       const to = en[3].trim();
-      const dsts = to === 'each Benched Pokémon' ? my.bench : [find(my, to)].filter((x): x is Mon => !!x);
+      const dsts = to === 'each Benched Pokémon' ? my.bench : [user && to === user.name ? user : find(my, to)].filter((x): x is Mon => !!x);
       const dst = dsts[0];
       if (!dst) continue;
-      for (const d of dsts) for (let i = 0, n = Number(en[1] ?? 1) * times; i < n; i++) d.energy.push(en[2]);
+      for (const d of dsts) for (let i = 0, n = Number(en[1] ?? 1) * times; i < n; i++) { d.energy.push(en[2]); takeEnergy(my, en[2], source); }
       const counters = what.match(/(\d+) damage counters/);
       if (counters && !first) dst.damage += 10 * Number(counters[1]);
       if (!first) { first = dst; firstCard = en[2]; }
     }
+    // "Ultra Ball: search your deck for X" puts X in the hand.
+    const searched = what.match(/search your deck for (.+)$/);
+    if (searched) toHand(my, [searched[1]]);
+    // Cards the Ability or card draws (Teal Dance draws one once it attached), unnamed.
+    const drawn = draws(abText ?? cardText) * (abText ? times : 1);
+    if (drawn && !/discard your hand/i.test(cardText ?? '') && (first || !/attach/i.test(abText ?? cardText ?? ''))) toHand(my, [], drawn);
+    if (!user) playCard(b, my, by);
+    // A Supporter that discards your hand first ("Discard your hand and draw 7 cards").
+    if (!user && /discard your hand/i.test(cardText ?? '')) {
+      my.discard.push(...my.handKnown); my.handKnown = []; my.handPublic = []; my.handUnknown = 0;
+      if (drawn) toHand(my, [], drawn);
+    }
     if (first) {
-      if (!user) fromHand(my, by);
-      return { board: b, fx: { kind: 'attach', from: user?.uid, to: first.uid, card: firstCard, label: user ? 'Ability' : 'Energy' } };
+      // From the hand, the Energy flies up from the hand; otherwise from the Pokémon whose Ability moved it.
+      const from = source === 'hand' || !user || user === first ? undefined : user.uid;
+      return { board: b, fx: { kind: 'attach', from, to: first.uid, card: firstCard, label: user ? 'Ability' : 'Energy' } };
     }
     if (user) return { board: b, fx: { kind: 'ability', to: user.uid, label: 'Ability' } };
-    fromHand(my, by);
     return { board: b, fx: { kind: 'card', card: by, label: by } };
   }
 
@@ -206,9 +262,10 @@ export function applyStep(board: Snapshot, text: string, me: string, op: string,
 export function playLine(start: Snapshot, plan: PlanStep[], me: string, op: string, hl?: Highlight): PlayStep[] {
   const out: PlayStep[] = [];
   let board = start;
+  const used = new Set<string>();
   for (const p of plan) {
     let r: { board: Snapshot; fx: StepFx | null };
-    try { r = applyStep(board, p.text, me, op, hl); } catch { r = { board, fx: null }; }
+    try { r = applyStep(board, p.text, me, op, hl, used); } catch { r = { board, fx: null }; }
     out.push({ text: p.text, board: r.board, fx: r.fx });
     board = r.board;
   }

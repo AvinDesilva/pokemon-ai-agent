@@ -821,9 +821,13 @@ a { padding-block: 13px; }
 @keyframes fx-down { from { transform: translateY(-24px); opacity: .3; } to { transform: none; opacity: 1; } }
 @keyframes fx-card { from { opacity: 0; transform: translate(-50%, -30%) scale(.9); } 15% { opacity: 1; transform: translate(-50%, -50%) scale(1); } 75% { opacity: 1; } to { opacity: 0; transform: translate(-50%, -60%); } }
 
+/* A count (deck, hand, discard) that a step changed flashes as the step plays. */
+.counters b.tick { display: inline-block; animation: fx-count .7s .5s ease-out both; }
+@keyframes fx-count { from { transform: scale(1.6); color: #fff; text-shadow: 0 0 8px var(--yellow); } to { transform: none; } }
+
 /* Less motion: the step's marker and highlight stay, without the movement. */
 @media (prefers-reduced-motion: reduce) {
-  .mon.fx, .mon.fx-src-attack, .pip.new, .tool.new, .dmg.new, .fx-badge, .fx-card { animation: none !important; }
+  .counters b.tick, .mon.fx, .mon.fx-src-attack, .pip.new, .tool.new, .dmg.new, .fx-badge, .fx-card { animation: none !important; }
   .mon.fx-ko { opacity: .5; }
   .fx-fly { display: none; }
   .fx-arrow, .fx-arrow line { animation: none; }
