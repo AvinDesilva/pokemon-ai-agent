@@ -35,7 +35,7 @@ describe('Destined Fight Knocks Out its own attacker too', () => {
 
   it('the reply gives the Prize card for the attacker back', () => {
     const me = side('me', mon('Dragapult ex', [R, P]));
-    const opp = side('opp', mon('Slowking', [P, 'Basic Water Energy']));
+    const opp = side('opp', mon('Slowking', [P, 'Basic Water Energy']), [mon('Pidgeot ex')]);
     const r = withCardIds(ids(), () => __test.bestReply(me, opp, { ...ctx, opp: o({ Annihilape: 2 }) } as never));
     expect(r.q).toBeCloseTo(0.1, 5);
     expect(r.prizes).toBeCloseTo(0.2, 5); // 2 Prize cards for Dragapult ex, 1 time in 10
@@ -88,5 +88,45 @@ describe('which Active was put in after a Knock Out (the actual board)', () => {
     // A Benched Knock Out leaves the Active where it stood.
     const bench = [snapOf(side('opp', a, [b, c])), snapOf(side('opp', a, [c]))];
     expect(__test.promotedAfterKo(bench, 'opp', 0, 1)).toBeUndefined();
+  });
+});
+
+describe('Destined Fight review follow-ups', () => {
+  const ids = () => ({ slowking: pinPrinting('Slowking', ['Seek Inspiration'])!, annihilape: pinPrinting('Annihilape', ['Destined Fight'])! });
+
+  it('gives nothing back when the Knock Out wins them the game', () => {
+    const me = side('me', mon('Dragapult ex', [R, P]));
+    const opp = side('opp', mon('Slowking', [P, 'Basic Water Energy']), [mon('Dreepy')], { prizesLeft: 2 });
+    const c = { ...ctx, opp: o({ Annihilape: 2 }) } as never;
+    const r = withCardIds(ids(), () => __test.bestReply(me, opp, c));
+    expect(r.pWin).toBeCloseTo(0.1, 5);
+    expect(r.back).toBe(0);
+    expect(withCardIds(ids(), () => __test.lossFrom(opp, me, c)).loss).toBeCloseTo(0.2, 5); // 2 Prize cards, nothing back
+  });
+
+  it('a trade with their last Pokemon in play wins the user the game', () => {
+    const me = side('me', mon('Dragapult ex', [R, P]), [mon('Dreepy')]);
+    const opp = side('opp', mon('Slowking', [P, 'Basic Water Energy']));
+    const r = withCardIds(ids(), () => __test.bestReply(me, opp, { ...ctx, opp: o({ Annihilape: 2 }) } as never));
+    expect(r.q).toBe(0); // they wouldn't
+  });
+
+  it("the follow-up after the trade doesn't Knock Out their attacker a second time", () => {
+    const me = { ...side('me', mon('Dragapult ex', [R, P]), [mon('Dragapult ex', [R, P])]), hand: 5 };
+    const slow = mon('Slowking', [P, 'Basic Water Energy']);
+    const opp = side('opp', slow, [mon('Pidgeot ex')]);
+    const c = { ...ctx, opp: o({ Annihilape: 2 }) } as never;
+    const board = { me: __test.cloneSide(me), opp: __test.cloneSide(opp), prizesTaken: 0 };
+    const d = withCardIds(ids(), () => __test.evalDeep(board, c, 0)).detail!;
+    expect(d.reply.self).toBeCloseTo(d.reply.q, 5); // every Knock Out here is Destined Fight
+    // Branch 1 is the board with both Actives gone (they promote Pidgeot ex) and the user one Prize card further.
+    const me1 = __test.cloneSide(me); me1.active = null; me1.prizesLeft -= 1;
+    const op1 = __test.cloneSide(opp); op1.active = op1.bench.shift()!;
+    const gone = withCardIds(ids(), () => __test.bestFollowUp(me1, op1, c, 0));
+    // Not the old answer, which let the follow-up Knock Out Slowking (1 Prize card) in branch 1.
+    const op1old = __test.cloneSide(opp); const me1old = __test.cloneSide(me); me1old.active = null;
+    const keep = withCardIds(ids(), () => __test.bestFollowUp(me1old, op1old, c, 0));
+    expect(keep.target).toBe('Slowking');
+    expect(gone.target).not.toBe('Slowking');
   });
 });

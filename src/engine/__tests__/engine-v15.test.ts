@@ -130,7 +130,8 @@ describe("the opponent's cards next turn", () => {
 
   it('Seek Inspiration: Slowking attacks with what the top card may be, Destined Fight included', () => {
     const me = side('me', mon('Dragapult ex', [R, P]));
-    const opp = side('opp', mon('Slowking', [P, 'Basic Water Energy']));
+    // A Benched Pokemon too: a trade with their last Pokemon in play would hand the user the game (engine 17 review fix).
+    const opp = side('opp', mon('Slowking', [P, 'Basic Water Energy']), [mon('Pidgeot ex')]);
     // Two cards are named Slowking: the log's moves pick Seek Inspiration's (fullbench.gg logs carry no ids).
     const ids = { slowking: pinPrinting('Slowking', ['Seek Inspiration'])!, annihilape: pinPrinting('Annihilape', ['Destined Fight'])! };
     expect(ids.slowking).toBeTruthy();

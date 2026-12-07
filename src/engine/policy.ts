@@ -440,8 +440,10 @@ function lossFrom(opp: SimSide, me: SimSide, c: EvalCtx, when: 'now' | 'next' = 
       const ctx = { ...atkCtx(opp, me, t, oppBoost, myBoost), twice: attacksTwice(a0.name, c.stadium), when, topDeck: oppTopDeck(c) };
       for (const [m, pe] of [[a0, 1], [powered, pe1], ...(pw.alone ? [[pw.alone.mon, pw.alone.p]] : [])] as [Mon, number][]) {
         for (const o of attackOptions(c.k, m, ctx, me.active?.uid === t.uid, c.pGust)) {
-          // An attack that Knocks Out its own attacker too (Destined Fight) gives the user that Prize card back.
-          const back = koSelfOf(o.atk) * Math.min(prizeValue(a0.name), me.prizesLeft);
+          // An attack that Knocks Out its own attacker too (Destined Fight) gives the user that Prize card back, unless the
+          // Knock Out on `t` wins them the game.
+          // (The victim's value stays uncapped: a Knock Out that wins them the game is no smaller a threat for it.)
+          const back = prizeValue(t.name) >= opp.prizesLeft ? 0 : koSelfOf(o.atk) * Math.min(prizeValue(a0.name), me.prizesLeft);
           const l = act * pe * o.reach * (koOf(c.k, t, o.atk) * prizeValue(t.name) - back);
           if (l > best.loss) best = { loss: l, by: a0.name, dmg: o.atk.damage, victim: t.name };
         }
@@ -556,14 +558,14 @@ export function ownGustOdds(gusts: number, unknown: number, draws = 1): number {
   return 1 - choose(Math.max(0, unknown - gusts), k) / choose(unknown, k);
 }
 
-/** `back`/`backWin`: the Prize cards the user takes when the attack Knocks Out its own attacker too (Destined Fight), and
- *  the odds that wins them the game (when it doesn't win the opponent theirs at the same time). */
-interface Reply { q: number; prizes: number; pWin: number; back: number; backWin: number; a0?: Mon; attacker?: Mon; target?: Mon; dmg: number }
+/** `self`: the odds the attack Knocks Out its own attacker too (Destined Fight); `back`/`backWin`: the Prize cards the user
+ *  takes for it, and the odds that wins them the game. All 0 when the attack wins the opponent the game. */
+interface Reply { q: number; prizes: number; pWin: number; self: number; back: number; backWin: number; a0?: Mon; attacker?: Mon; target?: Mon; dmg: number }
 
 /** The opponent's best attack next turn, by expected Prize cards taken (a winning KO counts most), less what it gives
  *  back when it Knocks Out its own attacker too. */
 function bestReply(me: SimSide, opp: SimSide, c: EvalCtx): Reply {
-  let best: Reply & { score: number } = { score: 0, q: 0, prizes: 0, pWin: 0, back: 0, backWin: 0, dmg: 0 };
+  let best: Reply & { score: number } = { score: 0, q: 0, prizes: 0, pWin: 0, self: 0, back: 0, backWin: 0, dmg: 0 };
   const oppBoost = boostedTypes(mons(opp), c.stadium);
   const myBoost = boostedTypes(mons(me), c.stadium);
   for (const a0 of mons(opp)) {
@@ -580,11 +582,12 @@ function bestReply(me: SimSide, opp: SimSide, c: EvalCtx): Reply {
         const q = act * pe * reach * koOf(c.k, t, atk);
         const pv = prizeValue(t.name);
         const wins = pv >= opp.prizesLeft;
-        const self = act * pe * reach * koSelfOf(atk);
+        const self = wins ? 0 : act * pe * reach * koSelfOf(atk);
         const pvBack = Math.min(prizeValue(a0.name), me.prizesLeft);
-        const backWin = !wins && pvBack >= me.prizesLeft ? self : 0;
+        // The user wins on their last Prize card, or when the attacker was the opponent's last Pokemon in play.
+        const backWin = !wins && (pvBack >= me.prizesLeft || mons(opp).length === 1) ? self : 0;
         const score = q * (wins ? W.win / W.prizes : pv) - (backWin ? backWin * W.win / W.prizes : self * pvBack);
-        if (score > best.score) best = { score, q, prizes: q * Math.min(pv, opp.prizesLeft), pWin: wins ? q : 0, back: self * pvBack, backWin, a0, attacker: m, target: t, dmg: atk.damage };
+        if (score > best.score) best = { score, q, prizes: q * Math.min(pv, opp.prizesLeft), pWin: wins ? q : 0, self, back: self * pvBack, backWin, a0, attacker: m, target: t, dmg: atk.damage };
       }
     }
   }
@@ -734,7 +737,29 @@ function lookAhead(b: SimBoard, c: EvalCtx, gustNext: number): { reply: number; 
   if (r.q > 0 && r.pWin < r.q) {
     const me1 = cloneSide(b.me);
     if (me1.active?.uid === r.target!.uid) me1.active = null; else me1.bench = me1.bench.filter(x => x.uid !== r.target!.uid);
-    if (mons(me1).length) f1 = bestFollowUp(me1, theirs(b.opp, true), c, gustNext);
+    if (mons(me1).length) {
+      const keep = bestFollowUp(me1, theirs(b.opp, true), c, gustNext);
+      // Destined Fight: by the odds it Knocked Out their attacker too, it is gone (they promote) and the user has taken its
+      // Prize card; when that won the user the game, nothing follows (the reply counts the win).
+      const s = r.self > 0 ? Math.min(1, r.self / r.q) : 0;
+      f1 = keep;
+      if (s > 0) {
+        let gone: FollowUp = { prizes: 0, pWin: 0, loss3: 0, value: 0 };
+        if (!r.backWin) {
+          const o = theirs(b.opp, true);
+          if (o.active?.uid === r.a0!.uid) o.active = null; else o.bench = o.bench.filter(x => x.uid !== r.a0!.uid);
+          if (!o.active && o.bench.length) {
+            const i = o.bench.reduce((bi, m, j) => (maxHp(c.k, m) - m.damage > maxHp(c.k, o.bench[bi]) - o.bench[bi].damage ? j : bi), 0);
+            [o.active] = o.bench.splice(i, 1);
+          }
+          const me2 = cloneSide(me1);
+          me2.prizesLeft -= r.back / r.self;
+          if (mons(o).length) gone = bestFollowUp(me2, o, c, gustNext);
+        }
+        const mix1 = (k: 'prizes' | 'pWin' | 'loss3') => (1 - s) * keep[k] + s * gone[k];
+        f1 = { ...keep, prizes: mix1('prizes'), pWin: mix1('pWin'), loss3: mix1('loss3') };
+      }
+    }
   }
   // Branch 2: no Knock Out. With no attack to make, their Active may retreat or switch out of a Knock Out: the one that
   // stood in front this turn, not one they promote after a Knock Out (they chose it already, see theirs). Its Energy
