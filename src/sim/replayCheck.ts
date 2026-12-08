@@ -15,6 +15,7 @@ import { replay, type Mon as ReaderMon, type Side, type Snapshot } from '../engi
 import { allKeys, cardByKey, nameKey } from '../engine/cards';
 import './cards';
 import './cards2';
+import './aliases';
 import { unsupported } from './cards';
 import { DECKS } from './decks';
 import { ABILITIES, card, hpOf, mainOptions, monName, nameOf, step } from './engine';
@@ -78,12 +79,37 @@ export function keyFor(name: string): string | undefined {
   return keyByName.get(nameKey(name));
 }
 
+let keysByName: Map<string, string[]> | undefined;
+/**
+ * The printing whose attacks and Abilities include the ones the log used (Chi-Yu: Allure is on one printing, Whirling
+ * Envy on another; the log names only "Chi-Yu"). The simulator deck's printing first, then the newest.
+ */
+export function printingFor(name: string, moves: Iterable<string> = []): string | undefined {
+  const want = [...moves];
+  const first = keyFor(name);
+  if (!want.length) return first;
+  if (!keysByName) {
+    keysByName = new Map();
+    for (const k of allKeys()) { const c = cardByKey(k); if (c) keysByName.set(nameKey(c.n), [...(keysByName.get(nameKey(c.n)) ?? []), k]); }
+  }
+  const hits = (k: string) => {
+    const c = cardByKey(k) as { at?: { n: string }[]; ab?: { n: string }[] } | undefined;
+    const names = new Set([...(c?.at ?? []), ...(c?.ab ?? [])].map(x => x.n));
+    return want.filter(m => names.has(m)).length;
+  };
+  // The printing with the most of the moves used (Mew ex's Memory Helix uses a Benched Koraidon ex's attack, which no
+  // Mew ex printing has); the first printing on a tie.
+  let best = first, most = first ? hits(first) : -1;
+  for (const k of keysByName.get(nameKey(name)) ?? []) { const h = hits(k); if (h > most) { best = k; most = h; } }
+  return best;
+}
+
 /**
  * A 60-card list for one side of a real game: every card the log showed (the floor, scripts/fullbench-prep.ts), filled
  * up with the simulator deck's list for the cards the log didn't show. Fill cards go first when the floor and the list
  * together are over 60, the ones with the most fill copies first.
  */
-export function deckFor(simDeck: string, floor: Record<string, number>, pins: Record<string, string> = {}): { keys: string[]; unknown: string[] } {
+export function deckFor(simDeck: string, floor: Record<string, number>, pins: Record<string, string> = {}, used: Map<string, Set<string>> = new Map()): { keys: string[]; unknown: string[] } {
   const base = DECKS[simDeck];
   if (!base) throw new Error(`No simulator deck ${simDeck}`);
   const keys: string[] = [];
@@ -91,7 +117,7 @@ export function deckFor(simDeck: string, floor: Record<string, number>, pins: Re
   const have = new Map<string, number>();
   for (const [name, n] of Object.entries(floor)) {
     const pin = pins[nameKey(name)];
-    const k = pin?.startsWith('=') ? pin.slice(1) : keyFor(name);
+    const k = pin?.startsWith('=') ? pin.slice(1) : printingFor(name, used.get(nameKey(name)));
     if (!k) { unknown.push(name); continue; }
     for (let i = 0; i < n; i++) keys.push(k);
     have.set(nameKey(cardByKey(k)!.n), n);
@@ -175,7 +201,16 @@ export function checkGame(input: CheckInput): CheckResult {
   const snaps = replay(parsed);
   const snapAt = new Map<number, Snapshot>(snaps.map(sn => [sn.eventIdx, sn]));
   // fullbench prints no set ids; the reader pins each Pokémon to the printing with the moves the log used (pinPrinting).
-  const decks = [deckFor(input.simDecks[0], input.floors[0], parsed.cardIds), deckFor(input.simDecks[1], input.floors[1], parsed.cardIds)];
+  // The attacks and Abilities each side used, by Pokémon: they pick the printing where a name has several.
+  const used = [new Map<string, Set<string>>(), new Map<string, Set<string>>()];
+  for (const e of parsed.events) {
+    const q = pid(e.player);
+    if (q === undefined || !e.card || !e.attack || !['attack', 'ability'].includes(e.kind)) continue;
+    const m = used[q], k = nameKey(e.card);
+    if (!m.has(k)) m.set(k, new Set());
+    m.get(k)!.add(e.attack);
+  }
+  const decks = [deckFor(input.simDecks[0], input.floors[0], parsed.cardIds, used[0]), deckFor(input.simDecks[1], input.floors[1], parsed.cardIds, used[1])];
   const res: CheckResult = {
     id: input.id, actions: 0, totalActions: parsed.events.filter(e => !e.sub && !PASSIVE.has(e.kind) && e.kind !== 'turn' && e.seq > 0).length,
     swaps: 0, unsupported: unsupported([...decks[0].keys, ...decks[1].keys]),
@@ -342,7 +377,11 @@ class Replayer {
   /** Before an action: the cards its lines show drawn, or attached or taken from the top of the deck, go on top. */
   stackFor(end: number) {
     const w = this.ev.slice(this.i, end);
-    const textOf = (x: LogEvent) => (x.kind === 'ability' && x.card ? (cardByKey(keyFor(x.card) ?? '') as { ab?: { n: string; t: string }[] } | undefined)?.ab?.find(a => a.n === x.attack)?.t ?? '' : '');
+    const textOf = (x: LogEvent) => {
+      const c = x.card ? cardByKey(keyFor(x.card) ?? '') as { ab?: { n: string; t: string }[]; t?: string } | undefined : undefined;
+      if (x.kind === 'ability') return c?.ab?.find(a => a.n === x.attack)?.t ?? '';
+      return x.kind === 'playTrainer' ? c?.t ?? '' : '';
+    };
     const fromTop = w.some(x => /top \d+ cards of your deck/i.test(textOf(x)));
     for (const p of [0, 1] as PlayerId[]) {
       const names: string[] = [];
@@ -351,6 +390,8 @@ class Replayer {
         if (x.kind === 'draw' && x.card) names.push(x.card);
         else if (x.kind === 'drawHidden' && x.cards?.length) names.push(...x.cards);
         else if (fromTop && (x.kind === 'attach' || x.kind === 'addedToHand' || x.kind === 'draw') && x.card) names.push(x.card);
+        // Explorer's Guidance: the log names the looked-at cards that were discarded.
+        else if (fromTop && x.sub && x.kind === 'discard' && x.cards?.length) names.push(...x.cards);
         // A shuffle puts everything back at random: draws after it can't be set up now.
         if (x.kind === 'shuffleHand' || (x.kind === 'shuffleN' && x.count && x.count > 1)) break;
       }
@@ -385,7 +426,10 @@ class Replayer {
   }
   /** How far a state's board is from the reader's at the last event caught up with (unmatched Pokémon). */
   distance(s: GameState): number {
-    const sn = this.snaps.get(this.lastEvent);
+    // Through the Knock Out lines right after the action: which copy got the counters shows when one of them is gone.
+    let at = this.lastEvent;
+    while (at + 1 < this.ev.length && (this.ev[at + 1].kind === 'ko' || (this.ev[at + 1].sub && this.ev[at + 1].kind === 'discardedFromMon'))) at++;
+    const sn = this.snaps.get(at) ?? this.snaps.get(this.lastEvent);
     if (!sn) return 0;
     let d = 0;
     for (const { real, sim } of this.boards(s, sn)) {
@@ -753,8 +797,8 @@ class Replayer {
   }
 
   /**
-   * A random discard from the hand (Mega Excadrill ex's Undermine) that the log names: the simulator's random pick is
-   * swapped for the named cards, where those were hidden in the hand. Counted as swaps.
+   * Hidden cards discarded that the log names (Mega Excadrill ex's Undermine: the top 2 of the deck): the simulator's
+   * cards are swapped for the named ones, wherever those were hidden. Counted as swaps.
    */
   fixDiscards(before: number[]) {
     const s = this.s;
@@ -771,11 +815,12 @@ class Replayer {
       for (const u of wrong) {
         const n = left[0];
         if (n === undefined) break;
-        if (!pl.hand.some(x => nameOf(s, x) === n && !pl.shown.includes(x))) this.toHand(q, n);
-        const h = pl.hand.findIndex(x => nameOf(s, x) === n && !pl.shown.includes(x));
-        if (h < 0) continue;
+        // The named card, wherever hidden (Undermine discards the top of the deck; a hand discard, the hand).
+        const zone = [pl.deck, pl.prizes, pl.hand].find(z => z.some(x => nameOf(s, x) === n && !(z === pl.hand && pl.shown.includes(x))));
+        if (!zone) continue;
+        const h = zone.findIndex(x => nameOf(s, x) === n && !(zone === pl.hand && pl.shown.includes(x)));
         const d = pl.discard.indexOf(u);
-        [pl.discard[d], pl.hand[h]] = [pl.hand[h], u];
+        [pl.discard[d], zone[h]] = [zone[h], u];
         left.shift();
         this.res.swaps++;
       }
@@ -888,6 +933,16 @@ class Replayer {
       const name = again?.kind === 'ability' ? this.ev[ai + 1]?.attack ?? this.ev.slice(ai + 1).find(x => x.kind === 'attack')?.attack : again?.attack;
       const j = again ? labels.indexOf(`Attack again: ${name}`) : -1;
       if (j >= 0) { idx = [j]; this.i = ai; this.open(this.actionEnd(ai)); this.res.actions++; } else idx = [labels.length - 1];
+    } else if (/the rest are discarded/.test(ch.prompt) && this.window.some(x => x.kind === 'discard' && x.cards?.length)) {
+      // Explorer's Guidance: the log names the discarded cards; the ones kept are the others (drawn face down).
+      const gone = this.window.filter(x => x.kind === 'discard').flatMap(x => x.cards ?? []);
+      const keep = labels.map((_, j) => j).filter(j => {
+        const k = gone.indexOf(baseName(labels[j]));
+        if (k < 0) return true;
+        gone.splice(k, 1);
+        return false;
+      });
+      idx = keep.slice(0, ch.max);
     } else {
       // Search, discard, target...: the options the lines name, as many as the question allows.
       // Only the lines of the question's own sort: a discard question reads the discard lines, a search the cards found...

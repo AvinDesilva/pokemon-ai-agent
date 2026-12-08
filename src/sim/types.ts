@@ -31,6 +31,8 @@ export interface Mon {
   shieldTurn?: number;
   /** "This Pokémon takes 30 less damage from attacks" during this game turn (Protect Charge). */
   guardTurn?: number;
+  /** How much less damage Protect Charge takes (30 unless the card says otherwise). */
+  guardBy?: number;
   /** "During your next turn, this Pokémon can't use <attack>" (Impact Blow): the attack and the game turn. */
   lockAttack?: [string, number];
   /** The game turn it last took damage from an opponent's attack (Lillie's Pearl). */

@@ -200,6 +200,23 @@ cards not simulated yet (Tera Orb, Jamming Tower, Punk Helmet, Prime Catcher, Du
 Prism Energy, Moltres, Chi-Yu, Mega Zeraora ex, Dudunsparce ex and others), and board differences that are mostly
 which copy got an Energy or counters when the log doesn't say.
 
+Second run, after tracing every stop to a cause (fullbench_battle_logs/sim-rules-check/causes.md): 30 of 61 to the
+end, 70% of actions. About half of the first stops were bugs: Risky Ruins hit Stage 1 Pokémon; Phantom Dive could hit
+a Pokémon under Spherical Shield; same-named attacks shared one effect (Alakazam's Psychic did Rabsca's 30 per Energy,
+not 50; these effects now read their numbers from the card's text); the reader put a second Risky Ruins hit and
+Phantom Dive's per-line counters on the wrong copy; and harness bugs in following the log. Added: Tera Orb, Dusk Ball,
+Ethan's Adventure, Explorer's Guidance, Prime Catcher, Hero's Cape, Maximum Belt, Jamming Tower (Tools off,
+`toolIs`), Restart, Teleportation Burst, Fighting Wings, Tenacious Tail, Destructive Drill, Thunderous Fist, Zepto Turn.
+
+**Older cards by their text** (`src/sim/aliases.ts`): an attack, Ability, Trainer or Special Energy the simulator
+doesn't know by name plays as a simulated one whose text is the same once the card's own name is taken out (attacks
+also match on damage, or on the kind of damage, "30+" vs "30", for effects that don't work it out themselves).
+A name with several wordings is linked only when every wording maps to the same effect. `ALIASES` lists them (206).
+Older-set cards real decks use but the card data lacked are imported with their text by
+`node scripts/import-legacy-ptcg.mjs` (pokemon-tcg-data Sword & Shield and Sun & Moon sets).
+`node scripts/audit-cards-ptcg.mjs` compares every printing's HP, types, attacks, Weakness and Resistance with
+pokemon-tcg-data.
+
 ## Tests
 
 `src/sim/__tests__/sampler.test.ts`: at hundreds of decisions in whole games, a sampled world shows the player exactly

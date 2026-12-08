@@ -143,7 +143,10 @@
  * 23: card data: Weakness and Resistance for the Black Bolt and White Flare Pokemon (the TCGdex data left them out, so
  *    damage against Genesect ex, Zekrom ex and the rest ignored them). The reader puts counters an attack can only
  *    place on the Bench (Phantom Dive) on the Benched copy when a same-named copy is Active. Both found by the
- *    simulator rules check (src/sim/replayCheck.ts).
+ *    simulator rules check (src/sim/replayCheck.ts). Also found by it: Risky Ruins on a second same-named Benched
+ *    Pokemon hit the first copy; "1 counter on Dreepy", then "5 on Dreepy" in one Phantom Dive are two copies; card
+ *    names with a doubled space matched nothing; 36 older-set cards real decks use were missing from the card data
+ *    (scripts/import-legacy-ptcg.mjs).
  */
 export const ENGINE_VERSION = 23;
 import { copyName, plainStep } from './copies';
