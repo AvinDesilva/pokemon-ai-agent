@@ -116,11 +116,13 @@ defineCont('roar2', (s, [p, uid]: [PlayerId, number], picks) => {
   const look = takeTop(s, p, 4);
   const options = distinct(s, look.filter(u => isBasicEnergy(card(s, u))));
   if (!options.length) { toBottom(s, p, look); return; }
-  ask(s, { player: p, kind: 'energy', prompt: "Ruler's Roar: attach which Basic Energy?", options, cont: { fn: 'roar3', d: [p, uid, look] } });
+  // The looked-at cards aren't revealed, so finding one is optional (rules: a player may fail to find a card in a search
+  // the opponent can't check). The rules check caught this: real players sometimes attach nothing.
+  ask(s, { player: p, kind: 'energy', prompt: "Ruler's Roar: attach which Basic Energy?", options, min: 0, max: 1, cont: { fn: 'roar3', d: [p, uid, look] } });
 });
 defineCont('roar3', (s, [p, uid, look]: [PlayerId, number, number[]], picks) => {
-  const e = picks![0][0];
-  findMon(s, p, uid)!.energy.push(e);
+  const e = picks![0]?.[0];
+  if (e !== undefined) findMon(s, p, uid)!.energy.push(e);
   toBottom(s, p, look.filter(u => u !== e));
 });
 

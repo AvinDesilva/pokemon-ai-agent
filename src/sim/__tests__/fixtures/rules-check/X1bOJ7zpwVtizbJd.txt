@@ -1,0 +1,104 @@
+Setup
+Player chose tails for the opening coin flip.
+Opponent won the coin toss.
+Opponent decided to go first.
+Player drew 7 cards for the opening hand.
+Opponent drew 7 cards for the opening hand.
+Player played Munkidori to the Active Spot.
+Opponent played Fezandipiti ex to the Active Spot.
+
+Opponent's Turn
+Opponent drew a card.
+Opponent played N's Zorua to the Bench.
+Opponent played Buddy-Buddy Poffin.
+- Opponent drew 2 cards and played them to the Bench.
+   • Budew, N's Zorua
+- Opponent shuffled their deck.
+Opponent attached Basic Darkness Energy to N's Zorua on the Bench.
+Opponent ended their turn.
+
+Player's Turn
+Player drew Meowth ex.
+Player played Buddy-Buddy Poffin.
+- Player drew 2 cards and played them to the Bench.
+   • Dreepy, Budew
+- Player shuffled their deck.
+Player played Meowth ex to the Bench.
+Player's Meowth ex used Last-Ditch Catch.
+- Player drew Lillie's Determination.
+- Player shuffled their deck.
+Player played Lillie's Determination.
+- Player shuffled 5 cards into their deck.
+   • Crispin, Crispin, Dragapult ex, Unfair Stamp, Ultra Ball
+- Player drew 8 cards.
+   • Drakloak, Dragapult ex, Basic Psychic Energy, Ultra Ball, Poké Pad, Buddy-Buddy Poffin, Drakloak, Poké Pad
+Player played Buddy-Buddy Poffin.
+- Player drew 2 cards and played them to the Bench.
+   • Dreepy, Dunsparce
+- Player shuffled their deck.
+Player played Poké Pad.
+- Player drew Dudunsparce.
+- Player shuffled their deck.
+Player attached Basic Psychic Energy to Munkidori in the Active Spot.
+Player retreated Munkidori to the Bench.
+- Basic Psychic Energy was discarded from Player's Munkidori.
+- Player's Budew is now in the Active Spot.
+Player's Budew used Itchy Pollen on Opponent's Fezandipiti ex for 10 damage.
+
+Opponent's Turn
+Opponent drew a card.
+Opponent attached Binding Mochi to N's Zorua on the Bench.
+Opponent ended their turn.
+
+Player's Turn
+Player drew Buddy-Buddy Poffin.
+Player evolved Dreepy to Drakloak on the Bench.
+Player evolved Dreepy to Drakloak on the Bench.
+Player evolved Dunsparce to Dudunsparce on the Bench.
+Player's Drakloak used Recon Directive.
+- Player drew Lillie's Clefairy ex.
+Player's Drakloak used Recon Directive.
+- Player drew Rosa's Encouragement.
+Player played Dudunsparce.
+- Player drew 3 cards.
+   • Crushing Hammer, Basic Fire Energy, Dreepy
+- Player shuffled 2 cards into their deck.
+   • Dudunsparce, Dunsparce
+Player played Crushing Hammer.
+- Player flipped a coin and it landed on heads.
+- Basic Darkness Energy was discarded from Opponent's N's Zorua.
+Player played Ultra Ball.
+- Player discarded 2 cards.
+   • Buddy-Buddy Poffin, Lillie's Clefairy ex
+- Player drew Dragapult ex.
+- Player shuffled their deck.
+Player's Budew used Itchy Pollen on Opponent's Fezandipiti ex for 10 damage.
+
+Opponent's Turn
+Opponent drew a card.
+Opponent ended their turn.
+
+Player's Turn
+Player drew Lillie's Determination.
+Player's Drakloak used Recon Directive.
+- Player drew Basic Darkness Energy.
+Player attached Basic Fire Energy to Drakloak on the Bench.
+Player's Drakloak used Recon Directive.
+- Player drew Dudunsparce ex.
+Player played Lillie's Determination.
+- Player shuffled 7 cards into their deck.
+   • Dragapult ex, Poké Pad, Rosa's Encouragement, Dreepy, Dragapult ex, Basic Darkness Energy, Dudunsparce ex
+- Player drew 8 cards.
+   • Dragapult ex, Dreepy, Basic Psychic Energy, Dreepy, Night Stretcher, Night Stretcher, Judge, Dragapult ex
+Player played Dreepy to the Bench.
+Player's Budew used Itchy Pollen on Opponent's Fezandipiti ex for 10 damage.
+
+Opponent's Turn
+Opponent drew a card.
+Opponent ended their turn.
+
+Player's Turn
+Player drew Crispin.
+Player's Drakloak used Recon Directive.
+- Player drew Basic Darkness Energy.
+Opponent conceded. Player wins.

@@ -140,8 +140,12 @@
  *    and Knock Out odds: no damage from the attackers they block (Mysterious Rock Inn against Pokemon ex, Armor Tail,
  *    Well-Baked Body), N less a hit (Bronze Body, Diamond Coat), and from full HP a hit leaves it at 10 HP (Sturdy,
  *    Resolute Heart). Team Rocket's Watchtower switches them off where it applies.
+ * 23: card data: Weakness and Resistance for the Black Bolt and White Flare Pokemon (the TCGdex data left them out, so
+ *    damage against Genesect ex, Zekrom ex and the rest ignored them). The reader puts counters an attack can only
+ *    place on the Bench (Phantom Dive) on the Benched copy when a same-named copy is Active. Both found by the
+ *    simulator rules check (src/sim/replayCheck.ts).
  */
-export const ENGINE_VERSION = 22;
+export const ENGINE_VERSION = 23;
 import { copyName, plainStep } from './copies';
 import { type ParsedLog, type LogEvent, isUnread, turnDraw } from './parser';
 import { type Snapshot, type Side, type Mon, attachSource, attackText, inferHiddenHand, visibleCounts } from './game';

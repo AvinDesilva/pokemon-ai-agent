@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { DECKS, determinise, newGame, observe, randomAgent, scriptedAgent, step, unsupported, type GameState } from '../index';
 import { cardsOf } from '../engine';
-import { hpOf, newMon, retreatCost, run } from '../engine';
+import { hpOf, mainOptions, newMon, retreatCost, run } from '../engine';
 import type { Mon } from '../types';
 
 const DECK_NAMES = ['festival', 'kangaskhanRayquaza', 'alakazam', 'excadrill', 'kangaskhanOgerpon'];
@@ -232,5 +232,25 @@ describe('rules for the new cards', () => {
     pick(s, 'Play Special Red Card');
     expect(s.p[1].hand).toHaveLength(3);
     expect([...s.p[1].deck.slice(-5)].sort()).toEqual([...hand].sort());
+  });
+});
+
+describe('rules the rules check caught', () => {
+  it("Ruler's Roar may find no Energy: the looked-at cards aren't revealed", () => {
+    const s = board({ a: ['me01-104'], b: ['me01-54'], hand: ['me06-84'], deckTop: [R, R, 'sv07-135', 'sv07-135'], deckA: DECKS.kangaskhanRayquaza });
+    const deck = s.p[0].deck.length;
+    pick(s, 'Bench Mega Rayquaza ex');
+    step(s, [s.pending!.options.findIndex(o => /yes/i.test(o.label))]);
+    expect(s.pending!.min).toBe(0);
+    step(s, []);
+    expect(s.p[0].bench[0].energy).toEqual([]);
+    expect(s.p[0].deck).toHaveLength(deck); // all four went to the bottom
+  });
+
+  it('Glass Trumpet counts Terapagos ex as a Tera Pokémon', () => {
+    const s = board({ a: ['me01-104'], b: ['me01-54'], benchA: [['sv07-128'], ['me03-62']], hand: ['sv07-135'], deckA: DECKS.kangaskhanRayquaza });
+    s.p[0].discard.push(s.keys.push(R) - 1);
+    s.pending!.options = mainOptions(s);
+    expect(labels(s)).toContain('Play Glass Trumpet');
   });
 });

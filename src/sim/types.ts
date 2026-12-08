@@ -124,4 +124,10 @@ export interface GameState {
   /** Turn limit: past it the game is a draw (a guard against agents that never attack). */
   maxTurns: number;
   log?: string[];
+  /**
+   * Coin flips to use instead of random ones (true = heads), taken in order: the rules check (replayCheck.ts) replays a
+   * real game's flips this way. `coinsShort` counts flips asked for once the list was empty.
+   */
+  coins?: boolean[];
+  coinsShort?: number;
 }

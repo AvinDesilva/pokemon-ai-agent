@@ -55,8 +55,11 @@ export const stadiumIs = (s: GameState, name: string) => !!s.stadium && nameOf(s
 /** Whether a player has a Pokémon in play with this Ability, and it works. */
 export const abilityInPlay = (s: GameState, p: PlayerId, ability: string) =>
   inPlay(s.p[p]).some(m => (monCard(s, m).ab ?? []).some(a => a.n === ability) && abilitiesWork(s, m));
-/** Tera Pokémon (the card data doesn't mark them; these are the ones in the simulator's decks). */
-export const TERA = new Set(['Teal Mask Ogerpon ex', 'Wellspring Mask Ogerpon ex']);
+/**
+ * Tera Pokémon (the card data doesn't mark them, so the list is by name). Terapagos ex was missing until the rules check
+ * caught Glass Trumpet played with Terapagos ex as the only Tera Pokémon.
+ */
+export const TERA = new Set(['Teal Mask Ogerpon ex', 'Wellspring Mask Ogerpon ex', 'Hearthflame Mask Ogerpon ex', 'Cornerstone Mask Ogerpon ex', 'Terapagos ex']);
 /** Future Pokémon (Initialization spares them). */
 export const FUTURE = new Set(['Iron Thorns ex', 'Iron Leaves ex']);
 /** How many Pokémon a player's Bench holds: 8 with Area Zero Underdepths and a Tera Pokémon in play, else 5. */
@@ -72,7 +75,13 @@ export function rand(s: GameState): number {
   t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
   return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
 }
-export const flip = (s: GameState) => rand(s) < 0.5;
+export function flip(s: GameState): boolean {
+  if (s.coins) {
+    if (s.coins.length) return s.coins.shift()!;
+    s.coinsShort = (s.coinsShort ?? 0) + 1;
+  }
+  return rand(s) < 0.5;
+}
 export function shuffle(s: GameState, a: number[]) {
   for (const pl of s.p) if (pl.deck === a) { pl.bottom = []; pl.top = []; }
   for (let i = a.length - 1; i > 0; i--) {

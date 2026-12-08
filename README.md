@@ -47,7 +47,9 @@ Re-import when a new set comes out, or when a game's log check lists cards that 
 a new set's details over a few weeks, and leaves some reprints blank. Until then the build fills blank fields (Trainer text,
 evolves-from, stage) from another printing of the same name, then from the previous `cards.json` (same card number and name;
 `--fallback file` uses another build). It lists every fill and warns about anything still blank. `scripts/card-fixes.json`
-corrects its known errors, and the build says when a fix is no longer needed. Cards are keyed by TCGdex set id and number
+corrects its known errors, and the build says when a fix is no longer needed. TCGdex has no Weakness or Resistance for
+any Black Bolt or White Flare Pokémon (`sv10.5b`, `sv10.5w`): `node scripts/fill-weakness-ptcg.mjs` fills them from
+pokemon-tcg-data after an import, and later imports keep them as blank-field fills. Cards are keyed by TCGdex set id and number
 (`sv06-25`, `me02.5-172`). `idToKey` in `src/engine/cards.ts` maps log ids (`sv6_25`, `me2-5_172`) onto that. A log's
 set code is the set's official release code lowercased (`SV6-5` → `sv6-5`). Most follow a pattern, and `LOG_SETS` lists
 the rest: Black Bolt (`zsv10-5`), White Flare (`rsv10-5`) and the promo sets (`svbsp`, `mebsp`). 30th Celebration's
