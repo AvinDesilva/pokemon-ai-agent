@@ -71,7 +71,7 @@ happened to work out.
 6. **Draws with unknown results (gap 2).** The same averaging values a draw Supporter by what it *could* find. A line
    that plays Research is scored as its average over hands, not as the one hand you got. An engine line that plays a
    draw Supporter you didn't play becomes possible for the first time (today `generate` can't value one). That is a
-   real label change: it can make "you should have played Research instead of Boss" a valid verdict.
+   real label change once a review sample agrees: it can make "you should have played Research instead of Boss" a valid verdict.
 7. **Safe-first (gap 4).** This needs no extra machinery. Ultra Ball's discard is a commitment and Nest Ball's search is
    a reveal, so step 4 already finds that Nest Ball → draw → Ultra Ball beats the reverse. The note names the card to
    play first.
