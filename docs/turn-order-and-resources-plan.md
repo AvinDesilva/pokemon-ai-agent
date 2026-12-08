@@ -82,8 +82,35 @@ happened to work out.
 - **Coin flips** are already averaged where the engine models them. No change.
 - **Draws the log never names**, such as a hidden hand refresh on a line you didn't play, are modelled only by the
   sampled hands, which is correct.
-- **Deep chains** (draw → search → draw → attach) can blow up the tree. Cap reveals at 2 per turn. With more than
-  2, judge only the first 2, and say so in the note.
+- **Deep chains** (draw → search → draw → attach) are handled by searching deeper only while it pays (next section),
+  not by a fixed limit.
+
+### How deep to look: deepen until the verdict stops changing
+
+Avin chose (2026-12-08) not to fix a number of reveals. The engine looks as deep as is worthwhile and stops when going
+deeper no longer changes the outcome. This is iterative deepening:
+
+1. **Depth 1.** Sample hands only at the turn's first reveal. Every later reveal is valued the way it is today, with
+   the cards it really found. Work out the order verdict: the best order, the value of waiting, and the note.
+2. **Depth d+1.** Also sample at the next reveal, inside each hand from depth d. Work out the verdict again.
+3. **Stop** when both hold between depth d and d+1:
+   - the verdict is the same: the same best order, and the note would say the same thing;
+   - the value of waiting moved by no more than 15 points. That is the Best gap (`LABEL_GAPS.best`), the smallest
+     difference the engine already treats as meaningful.
+4. **Stop anyway** at the turn's last reveal (nothing deeper exists), or when the turn's time budget runs out. Then
+   the note says the verdict comes from the depth reached, and the review records that the turn was cut short.
+
+Every review records the depth it stopped at. Step 1's eval reports how deep turns go: how many stop at depth 1, 2, 3
+and more, and how many hit the time budget. If most turns stop by depth 3, that confirms Avin's guess that deeper
+search rarely changes anything.
+
+Deeper levels multiply the work, so they get cheaper samples:
+- **Merge equal hands.** Two sampled hands that hold the same useful cards (the cards some line can use) give the same
+  answer, so they are scored once and weighted by how often they came up. Most hands collapse into a few groups.
+- **Fewer samples deeper down.** K = 16 at the first reveal, then 8, then 4.
+- **Exact odds where one card decides**, as in `ownGustOdds`, instead of sampling.
+- **Skip what can't matter.** A reveal after the last commitment of the turn can't change an order verdict, so the
+  engine doesn't search below it.
 
 ## Part 2: what you leave for next turn (gaps 3 and 5)
 
@@ -163,7 +190,8 @@ Measurements on each PR:
 
 These are guesses until step 0 measures the patterns.
 - **Part 1, as notes:** no label change. Notes on a sizeable share of turns, since most turns play a draw or search card.
-- **Part 1, the draw-Supporter line (step 6):** the first real label change. Some turns move from Best to Good or
+- **Part 1, the draw-Supporter line (step 6):** notes at first, then the first real label change once a review sample
+  agrees. Some turns move from Best to Good or
   Inaccuracy where a draw Supporter beat the attack you made. A few Mistakes move the other way, where your draw
   Supporter whiffed but was the right play.
 - **Part 2:** a small shift. It mostly separates lines that tie today, such as which of two Switch cards to keep, or
@@ -172,8 +200,10 @@ These are guesses until step 0 measures the patterns.
 
 ## Cost and speed
 
-- **Part 1:** a turn with a reveal runs the shortlist K times per reveal, so up to 2K. At K = 16 that is up to
-  32 times the current cost on those turns.
+- **Part 1:** depth 1 runs the shortlist once per distinct sampled hand, at most K = 16 times. Each deeper level
+  multiplies that by its own sample count (8, then 4) before equal hands are merged. Without merging, depth 3 would be
+  up to 16 × 8 × 4 = 512 times the current cost on that turn. Merging equal hands and stopping early should keep
+  most turns far below that. Step 1 measures the real cost before any deeper level is switched on in the app.
   - Mitigations: sample only turns where a commitment comes before a reveal. Use exact odds where one card decides.
     Reuse results across samples that draw the same useful cards. Make it opt-in in the app, like
     `analyze({ checkWorlds })`, and on by default in `fullbench-eval` and the dataset scripts.
@@ -186,16 +216,17 @@ These are guesses until step 0 measures the patterns.
 | Step | PR | What | Changes labels? |
 |---|---|---|---|
 | 0 | script only | Measure how often each gap happens in training games | No |
-| 1 | engine +1 | Turn script (commit/reveal tags) + sampled hands, with the order note only | No |
-| 2 | engine +1 | Draw-Supporter lines the engine can propose (step 6), plus safe-first notes | Yes |
+| 1 | engine +1 | Turn script (commit/reveal tags), sampled hands with deepening, the order note only, depth report | No |
+| 2 | engine +1 | Draw-Supporter lines the engine can propose (step 6), plus safe-first notes | Notes first; labels after review |
 | 3 | engine +1 | Next-turn outs (Part 2, items 1 to 3, 5), replacing the gust-only odds | Small |
 | 4 | engine +1 | `orderGap` and `retention` as weight-0 terms for the tuner | No |
 | 5 | later | Rollout cross-check with the simulator, once the rules check and card coverage allow | No |
 
 Step 0 takes about a day. Each later step is roughly a week, including the eval and a review sample.
 
-## Questions for Avin
+## Decisions (Avin, 2026-12-08)
 
-1. Should order verdicts ever change a label, or stay notes until stronger players have checked a sample?
-   Recommendation: notes first, labels after a review sample agrees.
-2. Is the 2-reveal cap acceptable for the first version?
+1. **Order verdicts are notes only** until stronger players have checked a sample and agree. Only then can `orderGap`
+   be fitted and change labels. This plan applies the same rule to the draw-Supporter lines in step 2, since they come
+   from the same sampled hands.
+2. **No fixed limit on reveals.** The engine deepens until the verdict stops changing (see "How deep to look").
