@@ -669,14 +669,20 @@ function replayOnce(parsed: ParsedLog, hints: AttachHints, settled: Set<number> 
         // one is a guess when there are several.
         if (unhit.length > 1) spread = choose(lastTop?.kind === 'attack' && unhit[0] === tgtSide?.active ? unhit.slice(1) : unhit, spread, 'hit');
         // "Attach it to 1 of your Benched ... Pokémon ... place 2 damage counters on that Pokémon" (Sinister Surge).
-        const onThat = e.sub && lastTop?.card && /damage counters? on that pok[eé]mon/i.test(effectText(lastTop.card, lastTop.attack))
+        // Not a Stadium's trigger: Risky Ruins' text says "on that Pokémon" too, and meant the last Pokemon an Energy went
+        // to (a second Applin benched under Risky Ruins put both hits on the first; the rules check caught it).
+        const onThat = e.sub && lastTop?.card && !stadiumBenchTrigger(e, cur, prevEv) && /damage counters? on that pok[eé]mon/i.test(effectText(lastTop.card, lastTop.attack))
           && tgtSide ? allMons(tgtSide).find(m => m.uid === lastAttachUid && m.name === e.target) : undefined;
         // Counters an attack puts only on the Bench ("Put 6 damage counters on your opponent's Benched Pokémon": Phantom
         // Dive) go on a Benched copy, never the Active one of the same name (found by the simulator's rules check).
         const benchOnly = e.sub && e.player && !spread && !onThat && lastTop?.kind === 'attack' && lastTop.card && tgtSide && e.target
           && /counters? on (?:1 of )?your opponent's Benched Pok[eé]mon/i.test(effectText(lastTop.card, lastTop.attack))
           ? tgtSide.bench.filter(m => m.name === e.target) : [];
-        const benched = benchOnly.length > 1 ? choose(benchOnly, benchOnly[0], 'hit') : benchOnly[0];
+        // Each line is one Pokemon's counters ("a damage counter on Dreepy", then "5 damage counters on Dreepy": two Dreepy).
+        const unhitBench = benchOnly.filter(m => !hit.uids.has(m.uid));
+        const pool = unhitBench.length ? unhitBench : benchOnly;
+        const benched = pool.length > 1 ? choose(pool, pool[0], 'hit') : pool[0];
+        if (benched) hit.uids.add(benched.uid);
         const mon = onThat ?? spread ?? benched ?? (fresh && stadiumBenchTrigger(e, cur, prevEv) ? fresh : tgtSide && e.target ? findMon(tgtSide, e.target) : undefined);
         if (mon && e.sub && !e.player) hit.uids.add(mon.uid);
         if (mon && owner !== e.targetOwner) fix(owner!, 'owner', `The log puts ${e.target}'s damage counters on ${e.targetOwner}'s side, but the ${e.target} is ${owner}'s.`);

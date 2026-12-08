@@ -244,7 +244,8 @@ export function putOnBench(s: GameState, p: PlayerId, uid: number, fromHand: boo
   pl.bench.push(m);
   const c = card(s, uid) as PokemonCard;
   log(s, `benches ${c.n}`);
-  if (s.stadium && nameOf(s, s.stadium.uid) === 'Risky Ruins' && s.phase === 'main' && s.cur === p && c.ty !== 'D') m.dmg += 20;
+  // Risky Ruins: Basic Pokémon only (Talonflame ex's Excited Dive benches a Stage 1; the rules check caught it).
+  if (s.stadium && nameOf(s, s.stadium.uid) === 'Risky Ruins' && s.phase === 'main' && s.cur === p && c.ty !== 'D' && c.st === 0) m.dmg += 20;
   if (fromHand && abilitiesWork(s, m)) {
     for (const ab of c.ab ?? []) ABILITIES[ab.n]?.onBench?.(s, p, pl.bench.length - 1);
   }

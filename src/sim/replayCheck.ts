@@ -17,7 +17,7 @@ import './cards';
 import './cards2';
 import { unsupported } from './cards';
 import { DECKS } from './decks';
-import { ABILITIES, card, mainOptions, monName, nameOf, step } from './engine';
+import { ABILITIES, card, hpOf, mainOptions, monName, nameOf, step } from './engine';
 import { newGame } from './engine';
 import type { Choice, GameState, Mon, PlayerId } from './types';
 
@@ -257,12 +257,12 @@ class Replayer {
     return undefined;
   }
   /** Makes sure player p's deck holds a card named `name` (a Prize card swapped in); returns its uid. */
-  toDeck(p: PlayerId, name: string): number | undefined {
+  toDeck(p: PlayerId, name: string, keep: number[] = []): number | undefined {
     const pl = this.s.p[p];
-    const has = pl.deck.find(u => nameOf(this.s, u) === name);
+    const has = pl.deck.find(u => nameOf(this.s, u) === name && !keep.includes(u));
     if (has !== undefined) return has;
     const busy = this.offered();
-    const k = pl.deck.findIndex(u => !busy.includes(u));
+    const k = pl.deck.findIndex(u => !busy.includes(u) && !keep.includes(u));
     if (k < 0) return undefined;
     // From the Prize cards, or from the hand if the opponent hasn't seen it there.
     for (const zone of [pl.prizes, pl.hand]) {
@@ -295,7 +295,13 @@ class Replayer {
     const optionUids = ch.options.map(o => o.v[0]);
     const wantU = zones.flatMap(z => z).find(u => nameOf(s, u) === name && !optionUids.includes(u) && locate(u) !== 'public');
     if (wantU === undefined) return false;
-    const k = ch.options.findIndex((o, j) => !picked.includes(j) && nameOf(s, o.v[0]) !== name && !this.mentions.some(m => m.name === nameOf(s, o.v[0]))
+    // An option the lines still need can't go; a spare copy can (two N's Zorua offered, one named, Budew wanted).
+    const spare = (j: number) => {
+      const n = nameOf(s, ch.options[j].v[0]);
+      const offered = ch.options.filter((o, i) => !picked.includes(i) && nameOf(s, o.v[0]) === n).length;
+      return offered > this.mentions.filter(m => m.name === n).length;
+    };
+    const k = ch.options.findIndex((o, j) => !picked.includes(j) && nameOf(s, o.v[0]) !== name && spare(j)
       && locate(o.v[0]) !== 'public' && (DISCARDS.has(ch.kind) || kindOf(o.v[0]) === kindOf(wantU)));
     if (k < 0) return false;
     const out = ch.options[k].v[0];
@@ -305,9 +311,12 @@ class Replayer {
     lw[0][lw[1]] = out;
     if (lo !== 'aside') lo[0][lo[1]] = wantU;
     // Questions and work in progress that hold the swapped-out card (the cards looked at) hold the new one.
+    // A continuation's data is the player, or [player, ...]: card ids sit after it. Swapping the player too turned
+    // player 0 into a card id whenever card 0 was the one swapped out.
     const swap = (x: unknown): unknown => (x === out ? wantU : Array.isArray(x) ? x.map(swap) : x);
-    ch.cont.d = swap(ch.cont.d);
-    for (const c of s.stack) c.d = swap(c.d);
+    const swapData = (d: unknown) => (Array.isArray(d) ? [d[0], ...d.slice(1).map(swap)] : d);
+    ch.cont.d = swapData(ch.cont.d);
+    for (const c of s.stack) c.d = swapData(c.d);
     for (const o of ch.options) if (o.v.includes(out)) { o.v = o.v.map(x => (x === out ? wantU : x)); o.label = o.label.replace(nameOf(s, out), name); }
     this.res.swaps++;
     return true;
@@ -369,7 +378,8 @@ class Replayer {
         `${n} ${d}dmg ${e.length}E${e.length ? `(${e.map(x => x.replace(/^Basic | Energy$/g, '')).sort().join(',')})` : ''}${t ? ' T' : ''}`;
       // The Active is marked, so which copy is Active counts too.
       const real = [side?.active, ...(side?.bench ?? [])].filter((m): m is ReaderMon => !!m).map(m => (m === side?.active ? '*' : '') + desc(m.name, m.damage, m.energy, m.tools.length)).sort();
-      const sim = [pl.active, ...pl.bench].filter((m): m is Mon => !!m).map(m => (m === pl.active ? '*' : '') + desc(monName(s, m), m.dmg, m.energy.map(u => nameOf(s, u)), m.tool === null ? 0 : 1)).sort();
+      // Where the log never said which Pokémon moved up, the reader has no Active: which one is Active isn't compared.
+      const sim = [pl.active, ...pl.bench].filter((m): m is Mon => !!m).map(m => (m === pl.active && (!side || side.active) ? '*' : '') + desc(monName(s, m), m.dmg, m.energy.map(u => nameOf(s, u)), m.tool === null ? 0 : 1)).sort();
       return { real, sim };
     });
   }
@@ -386,13 +396,27 @@ class Replayer {
     return d;
   }
   /** Of several options that fit the log (copies of one Pokémon), the one whose result is closest to the reader's board. */
+  /**
+   * The distance once the card's next questions are answered too, at their best: Energy Switch asks for the Energy
+   * first and the Pokémon second, and the log names only where it went.
+   */
+  ahead(c: GameState, depth: number): number {
+    const ch = c.pending;
+    if (!depth || !ch || ch.kind === 'main' || ch.player !== this.s.pending?.player || ch.max !== 1 || ch.options.length > 10) return this.distance(c);
+    let d = Infinity;
+    for (let k = 0; k < ch.options.length; k++) {
+      const n = structuredClone(c);
+      try { step(n, [k]); d = Math.min(d, this.ahead(n, depth - 1)); } catch { /* not a legal answer */ }
+    }
+    return d;
+  }
   best(cands: number[]): number {
     if (cands.length <= 1) return cands[0] ?? -1;
     let bestK = cands[0], bestD = Infinity;
     for (const k of cands) {
       const c = structuredClone(this.s);
       let d: number;
-      try { step(c, [k]); d = this.distance(c); } catch { d = Infinity; }
+      try { step(c, [k]); d = this.ahead(c, 2); } catch { d = Infinity; }
       this.s.log?.push(`  trial ${this.s.pending?.options[k]?.label}: ${d}`);
       if (d < bestD) { bestD = d; bestK = k; }
     }
@@ -486,8 +510,17 @@ class Replayer {
    * card...). An Ability that triggers on the move ("when you play this Pokémon from your hand onto your Bench", on
    * evolving) is logged as its own line after it, and belongs to it.
    */
+  /**
+   * A coin flip of its own followed by the Confusion counters: an attack the Confused Pokémon tried and failed, which
+   * the log doesn't name.
+   */
+  confusedTry(i: number): boolean {
+    const x = this.ev[i], n = this.ev[i + 1];
+    return !!x && !x.sub && flipsOf(x).length === 1 && n?.kind === 'damageCounters' && n.attack === 'Confused' && n.targetOwner === x.player;
+  }
+
   actionEnd(from: number): number {
-    const skip = (j: number) => { while (j < this.ev.length && !loneSwitch(this.ev[j]) && (this.ev[j].sub || (PASSIVE.has(this.ev[j].kind) && this.ev[j].kind !== 'draw' && this.ev[j].kind !== 'drawHidden'))) j++; return j; };
+    const skip = (j: number) => { while (j < this.ev.length && !loneSwitch(this.ev[j]) && !this.confusedTry(j) && (this.ev[j].sub || (PASSIVE.has(this.ev[j].kind) && this.ev[j].kind !== 'draw' && this.ev[j].kind !== 'drawHidden'))) j++; return j; };
     let j = skip(from + 1);
     const e = this.ev[from];
     for (;;) {
@@ -567,7 +600,8 @@ class Replayer {
     // Lines the main menu passes over: draws, info, and lines the board check covers.
     // A switch line of its own on the mover's side is an Ability the log didn't name (Subjugating Chains shows only
     // "X was switched with Y to become the Active Pokémon.").
-    const unnamed = (x: LogEvent) => loneSwitch(x) && pid(x.owner) === s.cur && ch.options.some(o => o.label.startsWith('Use '));
+    const confusedTry = (i: number) => this.confusedTry(i);
+    const unnamed = (x: LogEvent) => (loneSwitch(x) && pid(x.owner) === s.cur && ch.options.some(o => o.label.startsWith('Use '))) || confusedTry(x.idx);
     while (this.i < this.ev.length && (this.ev[this.i].sub || PASSIVE.has(this.ev[this.i].kind)) && !unnamed(this.ev[this.i])) { this.lastEvent = this.i; this.i++; }
     if (this.i >= this.ev.length) return;
     const e = this.ev[this.i];
@@ -576,11 +610,33 @@ class Replayer {
     const p = s.cur;
     const all = (pred: (label: string) => boolean) => ch.options.flatMap((o, k) => (pred(o.label) ? [k] : []));
     const refresh = () => { ch.options = mainOptions(s); };
-    const need = (name: string) => this.toHand(p, name) ?? this.stop('missing card', e, `${name} isn't in ${SIDES[p]}'s simulated deck`);
+    const need = (name: string, keep: number[] = []) => this.toHand(p, name, keep) ?? this.stop('missing card', e, `${name} isn't in ${SIDES[p]}'s simulated deck`);
     /** Takes the action: the options that fit, the closest to the reader's board after the whole action. */
     const choose = (cands: number[], end = this.actionEnd(this.i)) => {
       const unsup = this.unsupportedFor(e);
       if (unsup) this.stop('unsupported', e, unsup, ch);
+      // Cards the action takes from the deck (drawn, searched, attached from it) are in the deck: the simulator may have
+      // dealt them to the hand or the Prize cards (Crispin found no Psychic Energy, all three sat hidden in the hand).
+      const text = e.card && keyFor(e.card) ? JSON.stringify(cardByKey(keyFor(e.card)!) ?? '') : '';
+      if (['playTrainer', 'ability', 'attack'].includes(e.kind) && /your deck/i.test(text)) {
+        const keep: number[] = [];
+        for (const x of this.ev.slice(this.i + 1, end)) {
+          if (!x.sub || pid(x.player) !== p || !['draw', 'attach', 'drawToBench', 'drawManyToBench'].includes(x.kind)) continue;
+          for (const n of x.kind === 'attach' ? [x.card] : [x.card, ...(x.cards ?? [])]) {
+            if (!n) continue;
+            const u = this.toDeck(p, n, keep);
+            if (u !== undefined) keep.push(u);
+          }
+        }
+      }
+      // The card played is the copy the opponent saw (a searched Fire Energy), not a hidden one of the same name: the
+      // hidden one stays hidden, and can still be what a later search finds.
+      const pl = s.p[p];
+      for (const k of cands) for (const u of ch.options[k].v) {
+        if (!pl.hand.includes(u) || pl.shown.includes(u)) continue;
+        const j = pl.shown.findIndex(v => v !== u && pl.hand.includes(v) && nameOf(s, v) === nameOf(s, u));
+        if (j >= 0) pl.shown[j] = u;
+      }
       if (!cands.length) {
         const unsup = this.unsupportedFor(e);
         const a = s.p[p].active;
@@ -590,7 +646,9 @@ class Replayer {
       this.stackFor(end);
       this.open(end);
       this.res.actions++;
+      const before = s.p.map(x => x.discard.length);
       this.pick([this.best(cands)]);
+      this.fixDiscards(before);
     };
     if (e.kind === 'turn') {
       // A turn that ended with no line ("didn't take an action in time").
@@ -646,7 +704,11 @@ class Replayer {
         const end = this.actionEnd(this.i);
         // An Ability that attaches from the hand (Teal Dance) needs the card there.
         const ab = (keyFor(e.card ?? '') && (cardByKey(keyFor(e.card!)!) as { ab?: { n: string; t: string }[] }).ab?.find(a => a.n === name)) || undefined;
-        if (ab && /from your hand/i.test(ab.t)) for (const x of this.ev.slice(this.i + 1, end)) if (x.sub && x.kind === 'attach' && pid(x.player) === p) need(x.card!);
+        if (ab && /from your hand/i.test(ab.t)) {
+          // One card in the hand per attach line: two Fire Energy attached need two in the hand (Golden Flame).
+          const keep: number[] = [];
+          for (const x of this.ev.slice(this.i + 1, end)) if (x.sub && x.kind === 'attach' && pid(x.player) === p) keep.push(need(x.card!, keep));
+        }
         if (e.kind === 'ability' && ab && /hand/i.test(ab.t) && !all(l => l.startsWith(`Use ${name} (${e.card} (`)).length) need(e.card!); // an Ability used from the hand
         refresh();
         let k = all(l => l.startsWith(`Use ${name} (${e.card} (`) || l === `Use ${name} (${e.card} in your hand)`);
@@ -654,10 +716,15 @@ class Replayer {
         // The log attacks with a same-named copy the reader put on the Bench (it couldn't tell which copy moved up):
         // the copy that can attack is the Active.
         if (!k.length && e.kind === 'attack' && this.activeCopy(p, name)) { refresh(); k = all(l => l === `Attack: ${name}`); }
+        if (e.kind === 'attack') this.defenderCopy(p, e, end);
         choose(k, end);
         return;
       }
       case 'retreat': choose(all(l => l === 'Retreat')); return;
+      case 'info': // a failed attack while Confused (confusedTry): any attack, it doesn't happen
+        if (confusedTry(this.i)) { this.res.unnamedAbilities = (this.res.unnamedAbilities ?? 0) + 1; choose(all(l => l.startsWith('Attack: ')).slice(0, 1)); return; }
+        this.stop('not offered', e, `the check doesn't know how to replay this line`, ch);
+        return;
       case 'switch': this.res.unnamedAbilities = (this.res.unnamedAbilities ?? 0) + 1; choose(all(l => l.startsWith('Use '))); return;
       default:
         this.stop('not offered', e, `the check doesn't know how to replay a "${e.kind}" line`, ch);
@@ -683,6 +750,58 @@ class Replayer {
       return true;
     }
     return false;
+  }
+
+  /**
+   * A random discard from the hand (Mega Excadrill ex's Undermine) that the log names: the simulator's random pick is
+   * swapped for the named cards, where those were hidden in the hand. Counted as swaps.
+   */
+  fixDiscards(before: number[]) {
+    const s = this.s;
+    for (const q of [0, 1] as PlayerId[]) {
+      const pl = s.p[q];
+      const want = this.window.filter(x => x.kind === 'discard' && pid(x.player) === q).flatMap(x => x.cards ?? (x.card ? [x.card] : []));
+      if (!want.length) continue;
+      const w0 = this.window[0];
+      if (w0 && pid(w0.player) === q && w0.kind === 'playTrainer' && w0.card) want.push(w0.card); // the card played
+      const fresh = pl.discard.slice(before[q]);
+      const left = [...want];
+      const wrong: number[] = [];
+      for (const u of fresh) { const k = left.indexOf(nameOf(s, u)); if (k >= 0) left.splice(k, 1); else wrong.push(u); }
+      for (const u of wrong) {
+        const n = left[0];
+        if (n === undefined) break;
+        if (!pl.hand.some(x => nameOf(s, x) === n && !pl.shown.includes(x))) this.toHand(q, n);
+        const h = pl.hand.findIndex(x => nameOf(s, x) === n && !pl.shown.includes(x));
+        if (h < 0) continue;
+        const d = pl.discard.indexOf(u);
+        [pl.discard[d], pl.hand[h]] = [pl.hand[h], u];
+        left.shift();
+        this.res.swaps++;
+      }
+    }
+  }
+
+  /**
+   * The log Knocks Out the defending Pokémon with damage that only a same-named Benched copy's damage adds up to: that
+   * copy is the Active one (the log never said which copy moved up). Swapped like activeCopy.
+   */
+  defenderCopy(p: PlayerId, e: LogEvent, end: number) {
+    const s = this.s, q = (1 - p) as PlayerId, pl = s.p[q], a = pl.active;
+    if (!a || !e.damage || monName(s, a) !== e.target) return;
+    const ko = this.ev.slice(this.i + 1, end).some(x => x.kind === 'ko' && pid(x.owner) === q && x.card === e.target);
+    const dies = (m: Mon) => m.dmg + e.damage! >= hpOf(s, m);
+    if (!ko || dies(a)) return;
+    const m = pl.bench.find(b => monName(s, b) === e.target && dies(b));
+    if (m) [a.energy, m.energy, a.tool, m.tool, a.dmg, m.dmg] = [m.energy, a.energy, m.tool, a.tool, m.dmg, a.dmg];
+    else {
+      // The damage was on the copy that evolved into it: the log never said which Drakloak became Dragapult ex.
+      const under = new Set(a.stack.map(u => nameOf(s, u)));
+      const pre = pl.bench.find(b => under.has(monName(s, b)) && b.dmg > a.dmg && a.dmg + (b.dmg - a.dmg) + e.damage! >= hpOf(s, a));
+      if (!pre) return;
+      [a.dmg, pre.dmg] = [pre.dmg, a.dmg];
+    }
+    this.res.copySyncs = (this.res.copySyncs ?? 0) + 1;
   }
 
   unsupportedFor(e: LogEvent): string | undefined {
@@ -726,9 +845,19 @@ class Replayer {
     if (ch.kind === 'promote' || ch.kind === 'retreatTo') {
       // The new Active: the next "is now in the Active Spot" line for that player.
       const from = this.window.length ? this.i - this.window.length : this.i;
-      const j = this.ev.findIndex((x, jj) => jj >= from && x.kind === 'nowActive' && pid(x.player) === ch.player);
-      const n = j >= 0 ? this.ev[j].card! : undefined;
-      if (j >= this.i) { this.i = j + 1; this.lastEvent = j; }
+      // Without that line (a promotion fullbench didn't log), the first line that shows the player's Active: a retreat,
+      // an attack, or an attach or evolve "in the Active Spot". A later line's "now in the Active Spot" came after a switch.
+      const activeName = (x: LogEvent): string | undefined => {
+        if (x.kind === 'attack' && !x.sub && pid(x.targetOwner) === ch.player && pid(x.player) !== ch.player) return x.target; // the defender
+        if (pid(x.player ?? x.owner) !== ch.player) return undefined;
+        if (x.kind === 'nowActive' || (x.kind === 'retreat' && !x.sub) || (x.kind === 'attack' && !x.sub)) return x.card;
+        if (/in the Active Spot/.test(x.raw)) return x.kind === 'attach' ? x.target : x.kind === 'evolve' ? x.from : undefined;
+        return undefined;
+      };
+      const j = this.ev.findIndex((x, jj) => jj >= from && x !== this.window[0] && activeName(x) !== undefined);
+      const n = j >= 0 ? activeName(this.ev[j]) : undefined;
+      const jn = j >= 0 && this.ev[j].kind === 'nowActive' ? j : -1;
+      if (jn >= this.i) { this.i = jn + 1; this.lastEvent = jn; }
       if (!n || takeName(n) < 0) this.stop('no option', this.ev[j] ?? e, `the new Active Pokémon: ${n ?? 'no line names it'}`, ch);
     } else if (ch.kind === 'yesno') {
       // "Use <Ability>?": yes if the log shows it used. Other questions: yes if the action did more than its first line.
@@ -744,6 +873,10 @@ class Replayer {
       const score = labels.map(l => [...words(l)].filter(w => said.has(w)).length);
       const j = chose ? score.indexOf(Math.max(...score)) : -1;
       idx = [j >= 0 ? j : 0];
+    } else if (ch.kind === 'crispinHand') {
+      // Crispin: the card drawn is the one for the hand (the other is attached).
+      const drawn = this.window.find(x => (x.kind === 'draw' || x.kind === 'addedToHand') && x.card && labels.includes(x.card))?.card;
+      idx = [Math.max(0, drawn ? labels.indexOf(drawn) : 0)];
     } else if (ch.kind === 'count') {
       const mv = this.window.find(x => x.kind === 'moveCounters' || (x.kind === 'damageCounters' && x.count));
       const j = labels.indexOf(String(mv?.count ?? ''));
@@ -768,10 +901,16 @@ class Replayer {
       }
       if (idx.length < ch.min) {
         const named = this.window.slice(1).flatMap(namesOf);
-        const hidden = this.window.some(x => ['drawHidden', 'cardAddedHidden'].includes(x.kind) || (x.kind === 'discard' && !x.cards?.length));
+        // Cards put face down on top of the deck (Ciphermaniac's Codebreaking) are never named either.
+        const hidden = /on top\b/i.test(ch.prompt) || this.window.some(x => ['drawHidden', 'cardAddedHidden'].includes(x.kind) || (x.kind === 'discard' && !x.cards?.length));
         if (!named.length && !hidden && ch.kind !== 'discard') this.stop('no option', e, `the simulator must pick ${ch.min} but the log shows none picked`, ch);
-        if (ch.kind === 'search') this.stop('no option', e, `the log's choice isn't among the options (it names ${named.join(', ')})`, ch);
-        for (let j = 0; idx.length < ch.min && j < labels.length; j++) if (!idx.includes(j)) idx.push(j);
+        if (ch.kind === 'search' && named.length) this.stop('no option', e, `the log's choice isn't among the options (it names ${named.join(', ')})`, ch);
+        // A pick the log doesn't show (a face-down discard): the cards the player doesn't play later first, so a hidden
+        // discard doesn't throw away the Ultra Ball the log plays three turns on.
+        const later = new Map<string, number>();
+        for (const x of this.ev.slice(this.i)) if (pid(x.player) === ch.player && !x.sub && x.card) later.set(x.card, (later.get(x.card) ?? 0) + 1);
+        const order = labels.map((_, j) => j).filter(j => !idx.includes(j)).sort((a, b) => (later.get(baseName(labels[a])) ?? 0) - (later.get(baseName(labels[b])) ?? 0));
+        for (const j of order) if (idx.length < ch.min) idx.push(j);
       }
     }
     this.pick(idx);
