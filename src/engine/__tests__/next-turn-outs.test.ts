@@ -47,6 +47,25 @@ describe('a switching card for a Benched attacker', () => {
     // The old look-ahead gave it half a chance.
     expect(follow(me(), 0)).toBeCloseTo(1.5, 5);
   });
+  it("needs no card when an Ability in play switches it in (Pecharunt ex's Subjugating Chains, Darkness only)", () => {
+    const withChains = (attacker: string, energy: string[]) =>
+      follow(side('me', mon('Pidgey'), [mon(attacker, energy), mon('Pecharunt ex')]), { gust: 0, energy: { [P]: 1, [R]: 1 }, switch: 0 });
+    expect(withChains('Mega Gengar ex', ['Basic Darkness Energy', 'Basic Darkness Energy'])).toBeCloseTo(3, 5);
+    expect(withChains('Dragapult ex', [R, P])).toBeCloseTo(0, 5);
+  });
+});
+
+describe('cards the game never showed, without a deck list', () => {
+  it('fills the unknown cards the shown ones leave unexplained, like the shown ones (4 copies at most)', () => {
+    // 10 unknown cards, 2 of them shown ones left in the deck; the 8 others split by the 8 + 2 + 2 + 4 = 16 copies shown.
+    const pool = __test.withUnshown({ [P]: 2 }, { [P]: 8, Switch: 2, Iono: 2, 'Rare Candy': 4 }, 10);
+    expect(pool[P]).toBeCloseTo(2 + 4, 5);
+    expect(pool.Switch).toBeCloseTo(1, 5);
+    expect(pool.Iono).toBeCloseTo(1, 5);
+    expect(pool['Rare Candy'] ?? 0).toBe(0); // all 4 shown already
+    // Nothing to fill when the pool explains every unknown card.
+    expect(__test.withUnshown({ [P]: 3 }, { [P]: 8 }, 3)).toEqual({ [P]: 3 });
+  });
 });
 
 describe('draw Supporters', () => {
