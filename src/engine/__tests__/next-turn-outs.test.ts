@@ -8,9 +8,9 @@ import { P, R, k, mon, side } from './board';
 const ctx = { k, pGust: 0, pAttach: 0.85, stadium: undefined, oppSeen: {}, myEnergy: [P, R] };
 // Their Mega Kangaskhan ex (300 HP) has 200 damage and no Energy: Phantom Dive (200) Knocks it Out for 3 Prize cards, and
 // it can't retreat out of the way.
-const theirs = () => side('opp', mon('Mega Kangaskhan ex', [], 200), [mon('Slowpoke')]);
-const follow = (me: ReturnType<typeof side>, next: number | Outs) =>
-  __test.evalDeep({ me, opp: theirs(), prizesTaken: 0 }, ctx, next).detail!.follow.prizes;
+const theirs = (damage = 200) => side('opp', mon('Mega Kangaskhan ex', [], damage), [mon('Slowpoke')]);
+const follow = (me: ReturnType<typeof side>, next: number | Outs, damage = 200) =>
+  __test.evalDeep({ me, opp: theirs(damage), prizesTaken: 0 }, ctx, next).detail!.follow.prizes;
 
 describe('the Energy the follow-up is missing, by type', () => {
   const me = () => side('me', mon('Dragapult ex', [R]));
@@ -78,5 +78,15 @@ describe('draw Supporters', () => {
     expect(supporterDraws('Emma', 4, 6)).toBeNull(); // a draw behind their hand
     expect(supporterDraws("Boss's Orders", 4, 6)).toBeNull();
     expect(supporterDraws('Rare Candy', 4, 6)).toBeNull();
+  });
+});
+
+describe('a Special Energy held for next turn', () => {
+  // Dragapult ex's Jet Headbutt (C, 70) finishes their Mega Kangaskhan ex at 70 HP with any one Energy. (The engine reads
+  // a Special Energy as Colorless.)
+  it('counts as the attachment a Colorless cost needs', () => {
+    const me = () => side('me', mon('Dragapult ex'));
+    expect(follow(me(), { gust: 0, energy: { [P]: 0, [R]: 0 } }, 230)).toBeCloseTo(0, 5);
+    expect(follow(me(), { gust: 0, energy: { [P]: 0, [R]: 0, 'Legacy Energy': 1 } }, 230)).toBeCloseTo(3, 5);
   });
 });

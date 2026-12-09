@@ -161,7 +161,7 @@ import {
 } from './knowledge';
 import { isGust, gustBasicOnly, isSupporter, comebacksTurnedOn, type Comeback, type PrizeState } from './format';
 import {
-  type OppCards, type DeckPrior, oppCards, deckTypeOf, gustChance, pAny, energyChance, energyKinds, refreshHand, discardFromHand, wantedEnergy, oddsKey,
+  type OppCards, type DeckPrior, oppCards, deckTypeOf, gustChance, pAny, energyChance, energyKinds, refreshHand, discardFromHand, wantedEnergy, oddsKey, isEnergyCard,
 } from './decks';
 import {
   type Stadium, type Disruption, type DamageBoost, abilitiesOn, accelAbility, deckAttach, expectedDeckAttach, moveEnergy, energyMoveAbility, freeRetreat, boostedTypes,
@@ -764,7 +764,7 @@ function bestFollowUp(me: SimSide, opp: SimSide, c: EvalCtx, next: NextOuts, esc
     return 1 - (1 - retreat) * (1 - outs.switch);
   };
   // The Energy next turn's attachment may add: each kind the user plays, for sure (old) or by the odds they have one.
-  const kinds = c.myEnergy.length ? c.myEnergy.slice(0, 3) : ['Colorless Energy'];
+  const kinds = outs.energy && Object.keys(outs.energy).length ? Object.keys(outs.energy) : c.myEnergy.length ? c.myEnergy.slice(0, 3) : ['Colorless Energy'];
   const energyP = (e: string) => (outs.energy ? outs.energy[e] ?? (e === 'Colorless Energy' ? 1 : 0) : 1);
   // `pk`: the odds it Knocks Out, with what it needs (an Energy, an evolution) weighed by the odds the user has it; when
   // they don't, the same Pokemon's best attack without it.
@@ -2458,8 +2458,13 @@ export function reviewGame(parsed: ParsedLog, snaps: Snapshot[], k0: Knowledge, 
       const heldSup = sups.filter(c => hand.includes(c));
       const supDraws = Math.max(0, ...(heldSup.length ? heldSup : sups).map(drawsOf));
       const more = base + Math.round(supporter * supDraws);
+      // The Basic Energy kinds the user plays, and any Special Energy held or left in the deck (Legacy Energy, Prism
+      // Energy): the four likeliest.
       const energy: Record<string, number> = {};
       for (const e of myEnergy.slice(0, 3)) energy[e] = odds(c => c === e, more);
+      const special = [...new Set([...hand, ...Object.keys(pool)])].filter(c => isEnergyCard(c) && !/^basic /i.test(c) && !(c in energy))
+        .map(e => [e, odds(c => c === e, more)] as const).sort((a, b) => b[1] - a[1]);
+      for (const [e, p] of special.slice(0, Math.max(1, 4 - Object.keys(energy).length))) if (p > 0) energy[e] = p;
       const evolve: Record<string, { into: string; p: number }[]> = {};
       const candy = odds(c => c === 'Rare Candy', more);
       for (const x of new Set([...evoCards, ...hand.filter(c => !!evolvesFrom(k, c) || !!basicOf(k, c))])) {
