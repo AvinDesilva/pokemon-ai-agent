@@ -19,6 +19,36 @@ therefore invisible to it:
 Gaps 1, 2 and 4 are one problem: the value of information inside a turn. Gaps 3 and 5 are a second problem: what the
 hand and deck you leave behind are worth next turn. The plan treats them as two parts.
 
+## Step 0 results (2026-12-09)
+
+`npx tsx scripts/order-patterns.ts <prepared dir>` counts the patterns on the value model's training games less the
+engine regression set: 419 games, 2,218 of the uploader's turns. The held-out test bundle is not read. These are raw
+patterns. Whether waiting was worth anything on a turn is for the engine to say in step 2.
+
+| Pattern | Turns |
+|---|---|
+| A draw or search (reveal) in the turn | 1,856 of 2,218 (84%) |
+| Reveals per turn: 0 / 1 / 2 / 3 / 4 / 5+ | 362 / 464 / 496 / 392 / 238 / 266 |
+| A commitment before the turn's last reveal (of 1,804 turns with both) | 1,511 (84%) |
+| Every reveal before any commitment | 293 (16%) |
+| Energy attached before a reveal | 811 (44% of turns with a reveal) |
+| A card with a discard cost before a pure reveal (Ultra Ball before Nest Ball or Poké Pad) | 600 (32%) |
+| Whole-hand cards played (almost all Lillie's Determination) | 578 |
+| ... that shuffled away an Item or Basic Pokémon that could perhaps have been played first | 372 (64%), an upper bound |
+| ... before any attachment, shuffling away a Basic Energy | 40 |
+
+What this means for the plan:
+- **Part 1 will run on most turns.** 84% of turns put a commitment before a reveal, so the cost estimates in "Cost and
+  speed" apply to most turns, not a few. The background check in the app is needed.
+- **Deep chains are common.** 40% of turns have 3 or more reveals and 12% have 5 or more. A fixed limit of 2 would
+  have cut off 40% of turns, which supports deepening until the verdict stops changing.
+- **The raw rate is not the gate.** Players draw first on only 16% of these turns, but most early commitments don't
+  matter (benching a Basic before Buddy-Buddy Poffin). The 50% gate is measured only on turns the engine flags at
+  over 60 points, once step 2 exists.
+- **Lillie's Determination is the main whole-hand card** in this format. It shuffles the hand back rather than
+  discarding it, so playing Items first matters less than with Research. Those cards can still be drawn later.
+- **Not measured yet:** last-copy discards. They need deck lists (decision 3), so they are counted with Part 2.
+
 ## Ground rules
 
 These come from the roadmap (`docs/engine-evaluation-roadmap.md`) and the project's earlier decisions.
