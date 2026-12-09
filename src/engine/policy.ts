@@ -2411,14 +2411,24 @@ export function reviewGame(parsed: ParsedLog, snaps: Snapshot[], k0: Knowledge, 
     // what the line searched out and plus what it left in the deck), next turn's draws, and their hand disruption.
     // `shuffle`: the line's own hand shuffle (Judge, Unfair Stamp): the hand it kept goes back into the deck, and the user
     // draws the card's count now plus one next turn (their disruption isn't counted on top).
-    // The hand a line keeps for next turn: the user's hand at the end of the turn, plus the cards the user played and the
-    // line didn't, less the cards the line played and the user didn't. (Not `res` less the line's cards: `res` holds both
-    // the hand a draw Supporter shuffled or discarded away and what it drew.) A card that drew or searched (Lillie's
+    // The hand a line keeps for next turn: the user's hand at the end of the turn, adjusted by how the line differs from
+    // the user's: the cards on the user's board (Pokemon, Energy, Tools) the line's board doesn't have are still in hand,
+    // and those on the line's board the user's doesn't have have left it; likewise the other Trainers each played. (Not
+    // `res` less the line's cards: `res` holds both the hand a draw Supporter shuffled or discarded away and what it drew,
+    // and a line's `uses` leaves out the Pokemon and Energy it played.) A Trainer that drew or searched (Lillie's
     // Determination, Ultra Ball) counts as played by the line too, since the line uses what it found.
     const endHand = [...meEnd.handKnown, ...inferredEnd];
     const drew = (x: string) => !!tutor(x) || (!!trainer(x) && handOnly(trainer(x)!.t));
-    const keptFor = (c: Candidate) =>
-      without([...endHand, ...without(fromHand, c.uses).filter(x => !drew(x)), ...(c.handBack ?? [])], [...without(c.uses, used), ...(c.handOut ?? [])]);
+    const boardCards = (sd: SimSide) => mons(sd).flatMap(m => [...m.line, ...m.energy, ...m.tools]);
+    const trainers = (xs: string[]) => xs.filter(x => !!trainer(x) && trainer(x)!.k !== 'Pokémon Tool');
+    const keptFor = (c: Candidate) => {
+      const mine = boardCards(actualBoard.me); const theirs = boardCards(c.board.me);
+      const played = trainers([...c.uses, ...c.plan.filter(p => /^Rare Candy /.test(p.text)).map(() => 'Rare Candy')]);
+      return without(
+        [...endHand, ...without(mine, theirs), ...without(trainers(fromHand), played).filter(x => !drew(x)), ...(c.handBack ?? [])],
+        [...without(theirs, mine), ...without(played, trainers(fromHand)), ...(c.handOut ?? [])],
+      );
+    };
     const outsPool = deck.length ? poolEnd : withUnshown(poolEnd, snaps[snaps.length - 1].sides[user].seen, unknownEnd);
     const evoCards = Object.keys(outsPool).filter(c => !!evolvesFrom(k, c) || !!basicOf(k, c));
     const outsFor = (kept: string[], board: SimBoard | undefined, o: OppCards | undefined, line?: Candidate, shuffle?: Disruption): Outs => {
