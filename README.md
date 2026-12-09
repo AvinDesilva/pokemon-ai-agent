@@ -21,7 +21,7 @@ setting it up, along with the domain, Supabase, Google and email.
 - `src/engine/knowledge.ts`: HP bounds, attack damage and costs learned from the log; deck archetype naming.
 - `src/engine/policy.ts`: the move policy (whole-turn evaluator + attack planner + gust-probability threat).
 - `src/engine/prizes.ts`: deck list parsing, prize odds, deck-search moments.
-- `docs/`: brief and round-1 notes from the agent debate on the policy.
+- `docs/`: design notes and plans: the agent debate on the policy (`debate-brief.md`, `debate-round1.md`), the engine roadmap and weight fit, the simulator, the solver, the training pool, the fullbench dataset, hosting and the test-suite plan.
 - `src/sim/`, `docs/simulator.md`: the game simulator for self-play (rules core, two decks; `npx tsx scripts/sim-bench.ts`).
 - `docs/solver-aws.md`, `solver/`, `infra/`, `src/solver/`: the learned solver (AlphaStar-style plan, training on a Mac, the inference Lambda and its AWS CDK stack). Off unless `VITE_SOLVER_URL` is set.
 - `docs/rules-checklist.md`: the rulebook rules the engine relies on, with page numbers and test status.
@@ -30,7 +30,7 @@ setting it up, along with the domain, Supabase, Google and email.
 - `src/engine/tuning.ts`, `src/components/Tuning.tsx`: the weight fit (Phase 5), its validation and review gate.
 - `src/engine/aiLabels.ts`, `src/components/AiLabels.tsx`: the AI labeling loop, for any chat model (a game exported as a revised battle log for a model to label, and its reply read back as labels).
 
-The sample game on the home page (`src/sample/demoGame.ts`) and the test game in `src/sample/sampleLog.ts` are synthetic; `src/sample/realLog1.txt` is a real export (player names anonymised) used in tests.
+The sample game on the home page (`src/sample/demoGame.ts`) and the test game in `src/sample/sampleLog.ts` are synthetic; `src/sample/realLog1.txt` to `realLog4.txt` are real exports (player names anonymised) used in tests.
 
 ## Card data
 `src/data/cards.json` holds every English Scarlet & Violet and Mega Evolution set (HP, attacks, abilities, weakness,

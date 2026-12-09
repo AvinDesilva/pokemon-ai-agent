@@ -358,7 +358,7 @@ Use a private browser window, so you start with no saved sign-in:
      `scripts/check-pool-rls.sh`. They also run on every pull request that changes `supabase/`.
   4. Switch on the checker job ([.github/workflows/pool-check.yml](../.github/workflows/pool-check.yml)), which
      sets tiers and approves, holds or rejects shared games every hour. Its columns
-     (`20261129120200_pool_check.sql`) go live when its pull request merges. Then:
+     (`20261129120200_pool_check.sql`) went live when PR #23 merged. Then:
      1. In the Supabase dashboard → Project Settings → **API Keys** → **Secret keys**, create a secret key named
         `pool-check`. It bypasses row-level security: never put it in `.env.local`, Amplify or the site.
      2. Add it as a repository secret named `SUPABASE_SECRET_KEY` (GitHub → Settings → Secrets and variables →
@@ -388,7 +388,7 @@ Use a private browser window, so you start with no saved sign-in:
 ## Page addresses
 
 The site is one page that shows a different screen for each address: `/home`, `/battlelogs`, `/battlelogs/stats`,
-`/reviewer`, `/reviewer/<game id>`, `/about` and `/signin` (see `src/router.ts`). Amplify has to answer every one of them
+`/reviewer`, `/reviewer/<game id>`, `/about`, `/signin`, `/calibrate`, `/admin` and `/admin/pool` (and the pages under the last three; see `PATHS` in `src/router.ts`). Amplify has to answer every one of them
 with `index.html` and status 200. A `404-200` rule alone answers with status **404**, so browsers show the page while link
 previews and search engines treat it as missing.
 

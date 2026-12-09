@@ -1,6 +1,6 @@
 # Engine evaluation roadmap
 
-This plan groups the 16 recommendations from the engine research into six phases, A to F, plus one deferred item. The phases go in dependency order. Phase A is ready to start.
+This plan groups the 16 recommendations from the engine research into six phases, A to F, plus one deferred item. The phases go in dependency order. Phases A, B and C are merged (PRs #28, #29 and #30); Phases D, E and F have not started.
 
 Sources (untracked, local only):
 - `reports/TCG engine evaluation YouTube strategy.md`: the current report. Item numbers below (#1–#16) refer to its table "Sixteen changes, re-ranked by the pro evidence".
@@ -12,7 +12,7 @@ These phases are lettered so they don't collide with the validation plan's Phase
 
 ## Rules for every phase
 
-- **One phase, one PR, one `ENGINE_VERSION` bump** (`src/engine/policy.ts:54`, currently 10). Add the version's changelog lines to the header comment in `policy.ts`, as earlier versions did.
+- **One phase, one PR, one `ENGINE_VERSION` bump** (`export const ENGINE_VERSION` in `src/engine/policy.ts`; 22 on `main` as of 2026-12-09, but read the file for the current value, since most engine PRs bump it). Add the version's changelog lines to the header comment in `policy.ts`, as earlier versions did.
 - **Judge each turn only on what the player could know at that moment.** No feature may read a later part of the log. The full log can be used to measure luck or to check a model, never to decide a verdict.
 - **New score terms start at weight 0** until Phase B lets `tuning.ts` fit them. Until then they appear only as notes or in the "why" text, and don't change labels.
 - **Pokémon-specific numbers are starting values, not facts.** None of the sources gives a measured weight.
@@ -35,17 +35,17 @@ These phases are lettered so they don't collide with the validation plan's Phase
 Goal: fix the places where the engine uses hindsight or ignores the rules, stop it punishing expert setup turns, and add the pro examples as tests.
 
 1. **Hindsight leaks and exact own odds (#4)**
-   - **HP learned later in the game:** `buildKnowledge` (`knowledge.ts:260`) is built once from the whole log, in `analyze.ts:39`. HP limits learned from a later Knock Out can therefore affect earlier turns. Fix it by building HP knowledge up to the turn being judged, or by recording the event index each limit came from and ignoring later ones in `koChance`/`hpEstimate`. This only matters for cards missing from the card data.
-   - **Own gust draw:** replace `LOOK.gustDraw = 0.15` (`policy.ts:373`, used at `:421`) with the real chance of drawing a gust from the user's own unseen cards (`deckPool`, `:1213`).
-   - **Prize knowledge from deck searches:** after the user's first full deck search (`deckSearchEvents`, `prizes.ts:64`), the cards left over are known Prizes. Remove them from the cards the user can draw from that turn on. *Answered:* the engine has the decklist only when the user saved one. Elimination doesn't need it: the engine can't see the deck, but it learns which cards were Prizes from the ones the user takes later (`prizeCardsSeen`), and uses that only for turns after the search.
+   - **HP learned later in the game:** `buildKnowledge` (`knowledge.ts`) was built once from the whole log, in `analyze`. HP limits learned from a later Knock Out can therefore affect earlier turns. Fix it by building HP knowledge up to the turn being judged, or by recording the event index each limit came from and ignoring later ones in `koChance`/`hpEstimate`. This only matters for cards missing from the card data.
+   - **Own gust draw:** replace the flat `LOOK.gustDraw = 0.15` (since removed) with the real chance of drawing a gust from the user's own unseen cards (`deckPool` in `policy.ts`).
+   - **Prize knowledge from deck searches:** after the user's first full deck search (`deckSearchEvents` in `prizes.ts`), the cards left over are known Prizes. Remove them from the cards the user can draw from that turn on. *Answered:* the engine has the decklist only when the user saved one. Elimination doesn't need it: the engine can't see the deck, but it learns which cards were Prizes from the ones the user takes later (`prizeCardsSeen`), and uses that only for turns after the search.
    - **Last-copy note:** add a note when the user discards the last copy they could still get of a card that one of their attacks or Abilities needs. Count a copy as "prized" only if a deck search had already shown it.
-2. **Rule check on the opponent's reply (#8):** add a new `format.ts` holding the one-Supporter-per-turn limit and the list of gust cards (move `isGust` (`policy.ts:136`) into it). Make `bestReply` assume at most one Supporter-based gust per turn. Today this is a safeguard, because the reply is a single KO. It becomes essential once later phases add chained replies.
-3. **Missed-KO rule, first half (#5):** keep the "you had a KO available" minimum label (`policy.ts:1425-1429`) in these cases only:
+2. **Rule check on the opponent's reply (#8):** add a new `format.ts` holding the one-Supporter-per-turn limit and the list of gust cards (move `isGust` from `policy.ts` into it; it now lives in `format.ts`). Make `bestReply` assume at most one Supporter-based gust per turn. Today this is a safeguard, because the reply is a single KO. It becomes essential once later phases add chained replies.
+3. **Missed-KO rule, first half (#5):** keep the "you had a KO available" minimum label (written in `policy.ts`) in these cases only:
    - the evaluator also prefers the KO line by more than the Good gap (60 points);
    - the KO wins the game;
    - the KO removes the opponent's only ready attacker.
 
-   Relax the filter on alternatives (`:1473`) to match, so a setup line that loses only on Prizes still shows up as an alternative. Phase D adds a gate based on the turns-to-win clock.
+   Relax the filter on alternatives (in `policy.ts`) to match, so a setup line that loses only on Prizes still shows up as an alternative. Phase D adds a gate based on the turns-to-win clock.
 4. **Comeback-card notes (#9, notes only):** after a KO line, add a note when the KO makes one of the opponent's seen or typical comeback cards playable:
    - Unfair Stamp, after any KO;
    - Special Red Card, when the user would be on 3 or fewer Prizes;
@@ -55,17 +55,17 @@ Goal: fix the places where the engine uses hindsight or ignores the rules, stop 
    Iono is rotated out. These are notes only, with no score change.
 5. **Scenario tests from the pro videos (#14):** add `src/engine/__tests__/pro-scenarios.test.ts`. Build the boards by hand from the table "Labeled examples, with the hindsight they carry" in the report.
    - Each test checks the **direction** of a verdict, not its size.
-   - Tests for behaviour that a later phase adds stay `it.todo` and name that phase.
+   - Tests for behaviour that a later phase adds name that phase. They started as `it.todo`; since 2026-12-07 they are listed under "Scenario tests waiting on a phase" below instead.
    - Leave out examples the report marks as hindsight.
    - Phase A should make the six tcg "lone Dragapult" test and the missed-KO tests pass.
 
 **Done when:** all tests pass. A recorded before/after label diff on the saved fixture games shows only the changes intended. `ENGINE_VERSION` is 11.
 
-**Status:** done on branch `engine-phase-a` (`ENGINE_VERSION` 11). The label diff is recorded with `scripts/label-diff.ts`. The paste screen now requires a deck list, so the exact own odds have one. Games saved without a list fall back to the cards the game showed.
+**Status:** merged in PR #28 (`ENGINE_VERSION` 11). The label diff is recorded with `scripts/label-diff.ts`. The paste screen now requires a deck list, so the exact own odds have one. Games saved without a list fall back to the cards the game showed.
 
 ## Phase B: fit the win curve; let the tuner learn new terms
 
-1. **Fit the win curve (#1):** fit `winChance` (`summary.ts:42`, `WIN_WEIGHTS` at `:14`) to game results.
+1. **Fit the win curve (#1):** fit `winChance` (`summary.ts`, with its weights in `WIN_WEIGHTS`) to game results.
    - Inputs: today's four features, an intercept, a who-went-first flag and a game-phase term (Prize lead × 1/min Prizes left). That is about 7 parameters, pulled toward today's weights.
    - Hold out whole games, in date order.
    - Report log loss, Brier score and a reliability plot.
@@ -75,7 +75,7 @@ Goal: fix the places where the engine uses hindsight or ignores the rules, stop 
 
 **Done when:** the fitted curve beats today's on held-out log loss, and a test shows a zero-weight term can be fitted.
 
-**Status:** built on branch `engine-phase-b` (`ENGINE_VERSION` 12, no label changes: the label diff shows 0 of 56 turns changed).
+**Status:** merged in PR #29 (`ENGINE_VERSION` 12, no label changes: the label diff shows 0 of 56 turns changed).
 - `src/engine/winfit.ts` fits `WIN_WEIGHTS` (now with `intercept`, `wentFirst` and `phase`, all at 0) by Newton's method with a ridge prior toward today's weights. Each game counts once. The latest 25% of games by date are held out. It reports log loss, Brier score, a flat-guess baseline and a reliability table. Games that ended on time are left out; concessions are left out unless the user includes them. Run it from Stats → "Fit the win chart", or with `npx tsx scripts/win-fit.ts <export.json>`.
 - `tuning.ts` fits `policy.ts` `ADDED` terms additively. Each term declares a weight (0 to start), a unit and a sign. The prior pulls toward today's weight, and the sign limits hold. The registry is empty until Phases C–E add terms. Each line's unweighted values travel in `raw`, and `Terms.added` is their weighted sum.
 - Still open: the done-when check on real data. The fit has to beat today's curve on the user's own saved games, and that needs at least 60 games with a result (15 held out). The synthetic test shows that it can.
@@ -85,12 +85,12 @@ Goal: fix the places where the engine uses hindsight or ignores the rules, stop 
 1. **Opponent card counts (#2):**
    - **Starting counts:** a small table per deck type covering gust (Supporter or Item), Energy by type, switching cards, Stadiums, recovery, disruption, ACE SPEC and finishers. Seed it from the latest Regionals lists on Limitless, using the Nice averages in the six tcg notes.
    - **Cards left:** starting count minus `Side.seen` as of the start of the turn. Zero means zero.
-   - **Where it's used:** `gustOdds` and `energyOdds` (`policy.ts:156-170`) and `withAttach`. Replace the flat `pAttach = 0.85` (`:1194`) with the chance of drawing the Energy type the attacker actually lacks.
+   - **Where it's used:** `gustOdds` and `energyOdds` (`policy.ts`) and `withAttach`. Replace the flat `pAttach = 0.85` with the chance of drawing the Energy type the attacker actually lacks.
    - **Deck type:** work it out only from cards seen before the turn.
    - **Later:** adjust the starting counts gradually toward what ladder opponents in the user's own games actually play.
 2. **Revealed hands (#12):** read hand-reveal log lines into the opponent's known hand, and count the cards drawn since the reveal as unknown. When the user's attack makes the opponent discard, score each choice by how much it weakens the opponent's best reply.
 
-**Status:** built on branch `engine-phase-c` (`ENGINE_VERSION` 13).
+**Status:** merged in PR #30 (`ENGINE_VERSION` 13).
 - `src/engine/decks.ts` holds the starting counts for five deck types, from Limitless LAIC 2026-27 São Paulo (2026-11-20):
   - Dragapult ex: averages over 109 lists.
   - N's Zoroark ex, Hydrapple ex, Crustle, and the Mega Kangaskhan ex box: one top list each, because the per-deck averages weren't reachable.
@@ -117,7 +117,7 @@ Goal: fix the places where the engine uses hindsight or ignores the rules, stop 
 
 1. **The clock (#3):** for each side, count the attacking turns needed to take the remaining Prizes.
    - It counts only attackers that can still be powered, using the card counts from Phase C.
-   - Include the turns until the first attack (`readyNextTurn`, `policy.ts:303`) and the turns to rebuild a knocked-out attacker.
+   - Include the turns until the first attack (`readyNextTurn` in `policy.ts`) and the turns to rebuild a knocked-out attacker.
    - If the opponent has no attacker it can power, their clock is infinite.
    - Feed the difference into `winChance` and add it as a `clock` term in `evalBoard`.
    - Use it in the scorer only after it improves the curve's held-out log loss.
@@ -132,7 +132,7 @@ Add new `evalBoard`/`Terms` terms, each fitted by Phase B's tuner. This is #7.
 | `supporterNext` | A draw or search Supporter is available next turn |
 | `engineOnline` | Draw or search Abilities in play, for both sides. Discount those on Colorless Pokémon by the chance the opponent plays Team Rocket's Watchtower |
 | `benchLiability` | Benched Pokémon that can be gusted and KO'd (Prize value × chance of gust), plus those in spread-damage range |
-| bench-slot value | Free Bench space, plus a third "hold back" bench option in `generate` (`policy.ts:807`) |
+| bench-slot value | Free Bench space, plus a third "hold back" bench option in `generate` (`policy.ts`) |
 | `deckOutMargin` | Cards left in deck: a three-card guard |
 
 Two more items:
@@ -146,12 +146,12 @@ Two more items:
    - Blend weight sets by game phase and by a role signal (clock difference plus a matchup estimate).
    - Add a `liveWinRoutes` term that rewards keeping ways to win alive.
 2. **Board-control lines the engine can't propose today (#11):**
-   - play, hold or replace a Stadium, scored with the Stadium in place (today `end.stadium` is fixed at `:1337`);
+   - play, hold or replace a Stadium, scored with the Stadium in place (today each line is scored with the turn-end Stadium, `end.stadium` in `policy.ts`);
    - no-retreat traps, read from card text in `effects.ts`;
    - KOing the opponent's draw engine, and the timing of hand disruption;
-   - searching for a gust or switch card to hold rather than play (`:1383`, `gustNext`).
+   - searching for a gust or switch card to hold rather than play (`gustNext`, used by `lookAhead` and `bestFollowUp` in `policy.ts`).
 3. **Labels based on win-probability drops (#13):**
-   - accuracy that weights volatile turns more heavily (`analyze.ts:44`);
+   - accuracy that weights volatile turns more heavily (today `analyze` takes a plain average of the turn accuracies);
    - `keyTurns` ranked by decision quality, not raw swing;
    - a "converted opponent misses" statistic.
 
@@ -176,9 +176,11 @@ these were `it.todo` entries in the test file.
 
 Use a small number of random samples only for chained opponent plays the Phase C counts can't answer exactly, such as draw Supporter → gust → attack. Sample only from what was knowable at the time. Revisit after Phase D.
 
-## Starting Phase A in a new session
+## Starting Phase A in a new session (historical)
 
-Before starting:
+Phase A merged in PR #28, so this section is kept only as a record of how it was started. To start a later phase, branch from current `main`, bump `ENGINE_VERSION` by one from the value in `policy.ts`, and adapt the prompt below.
+
+Before starting (as of then):
 - `main` is clean at the last merge (PR #27, `ENGINE_VERSION` 10).
 - `reports/` and `research_notes/` are untracked and must not be committed.
 - This file is new and uncommitted.

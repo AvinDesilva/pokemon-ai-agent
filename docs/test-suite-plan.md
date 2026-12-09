@@ -8,7 +8,7 @@ coverage.
 The fullbench eval (scripts/fullbench-eval.ts and its baselines) and the hand-reviewed turn sets are intentional and
 outside this plan.
 
-## Phase 1: gaps, speed and PR checks (this PR)
+## Phase 1: gaps, speed and PR checks (merged in PR #52)
 
 ### Gaps: bugs the suite let through
 | Planted bug | Code | New test |
@@ -42,7 +42,7 @@ removed.
 `.github/workflows/tests.yml` runs the type check, lint and `npm test` on every PR and on main. Until now the tests only
 ran in the Amplify build after a push.
 
-## Phase 2: tidying (done 2026-12-07, after PRs 47 and 48 merged)
+## Phase 2: tidying (merged in PR #56, 2026-12-07)
 
 No test lost coverage. The suite runs the same 452 tests as before; the 10 to-dos are gone.
 
@@ -71,7 +71,8 @@ No test lost coverage. The suite runs the same 452 tests as before; the 10 to-do
    | engine-v16 | effect-reader |
    | engine-v17-fixes | disruption-and-destined-fight |
 
-   New tests for an engine change go in the file for their subject, not a new file per version.
+   New tests for an engine change go in the file for their subject, not a new file per version. One file still breaks
+   this: `engine-v21.test.ts` (added by PR #55, after the rename) waits for a subject name.
 6. **Label pins.** The engine labels pinned on real games now say why: policy.test.ts "critiques the Kaleidowaltz game"
    and the Claw of Darkness turn in opponent-cards. They are regression anchors, kept on purpose. The label checks in
    library and queue are people's labels, not the engine's, so they are left as they are.
