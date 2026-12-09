@@ -753,6 +753,11 @@ function bestFollowUp(me: SimSide, opp: SimSide, c: EvalCtx, next: NextOuts, esc
   const canMove = (m: Mon) => {
     if (!me.active || me.active.uid === m.uid) return 1;
     if (freeRetreat(mons(me), me.active, c.stadium)) return 1;
+    // An Ability in play that switches a Benched Pokemon of its kind in (Pecharunt ex's Subjugating Chains).
+    if (mons(me).some(x => {
+      const sw = abilitiesOn(x.name, c.stadium) ? abilitySwitch(x.name) : null;
+      return !!sw && (!sw.type || !!pokemon(m.name)?.ty?.includes(sw.type)) && (!sw.except || m.name !== sw.except);
+    })) return 1;
     const retreat = me.active.energy.length >= retreatFor(c.k, me.active) ? 0.9 : 0;
     // Without switch odds (the old look-ahead): half a chance when the Active can't pay its Retreat Cost.
     if (outs.switch === undefined) return retreat || 0.5;
@@ -2056,6 +2061,25 @@ function deckPool(deck: DeckEntry[], seenEnd: Record<string, number>, start: Sid
   return out;
 }
 
+/**
+ * Without a deck list, `deckPool` holds only cards the game showed, so a card never shown counts as absent and the outs
+ * read low (a short game shows few of the Energy left in the deck). The unknown cards the pool doesn't account for are
+ * taken to be like the cards shown: each card gets its share of them by the copies the game showed, up to 4 copies in
+ * all (Basic Energy has no cap). Counts may be fractional.
+ */
+function withUnshown(pool: Record<string, number>, seen: Record<string, number>, unknown: number): Record<string, number> {
+  const left = unknown - Object.values(pool).reduce((a, v) => a + v, 0);
+  const shown = Object.values(seen).reduce((a, v) => a + v, 0);
+  if (left <= 0 || shown <= 0) return pool;
+  const out = { ...pool };
+  for (const [c, n] of Object.entries(seen)) {
+    const cap = /^basic \w+ energy$/i.test(c) ? Infinity : Math.max(0, 4 - n);
+    const add = Math.min(cap, (left * n) / shown);
+    if (add > 0) out[c] = (out[c] ?? 0) + add;
+  }
+  return out;
+}
+
 /** A line that starts by searching the deck (Team Rocket's Transceiver, then Team Rocket's Petrel) for `target`. */
 interface SearchVariant { res: string[]; steps: PlanStep[]; uses: string[]; supporter: boolean; target: string }
 
@@ -2384,9 +2408,10 @@ export function reviewGame(parsed: ParsedLog, snaps: Snapshot[], k0: Knowledge, 
     // what the line searched out and plus what it left in the deck), next turn's draws, and their hand disruption.
     // `shuffle`: the line's own hand shuffle (Judge, Unfair Stamp): the hand it kept goes back into the deck, and the user
     // draws the card's count now plus one next turn (their disruption isn't counted on top).
-    const evoCards = Object.keys(poolEnd).filter(c => !!evolvesFrom(k, c) || !!basicOf(k, c));
+    const outsPool = deck.length ? poolEnd : withUnshown(poolEnd, snaps[snaps.length - 1].sides[user].seen, unknownEnd);
+    const evoCards = Object.keys(outsPool).filter(c => !!evolvesFrom(k, c) || !!basicOf(k, c));
     const outsFor = (kept: string[], board: SimBoard | undefined, o: OppCards | undefined, line?: Candidate, shuffle?: Disruption): Outs => {
-      const pool = { ...poolEnd };
+      const pool = { ...outsPool };
       for (const c of line?.deckOut ?? []) if (pool[c]) pool[c]--;
       for (const c of line?.deckBack ?? []) pool[c] = (pool[c] ?? 0) + 1;
       const hand = [...kept, ...(line?.handBack ?? [])];
