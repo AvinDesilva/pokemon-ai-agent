@@ -146,8 +146,12 @@
  *    of any kind for sure; a switching card to bring a Benched attacker up when the Active can't retreat (instead of an
  *    even chance); the Evolution card (or the Stage 2 and Rare Candy); and a draw Supporter, whose draws count in those
  *    outs. A held card counts only as far as it survives their hand disruption, as the held gust did. A line's own
- *    Judge-style shuffle redraws them all. The last copies of needed cards the user's line discards are a new term,
- *    `retention`, at weight 0.
+ *    Judge-style shuffle redraws them all. A Special Energy held or left in the deck counts as an attachment, and a
+ *    switching Ability in play (Subjugating Chains) brings a Benched attacker up. The hand a line keeps is the user's real
+ *    end-of-turn hand, adjusted by how the line's board and Trainers differ (the old gust odds read `res` less the line's
+ *    Trainers, which kept both a draw Supporter's shuffled-away hand and what it drew). Without a saved deck list, the
+ *    unknown cards the game never showed are taken to be like the shown ones (withUnshown). The last copies of needed
+ *    cards the user's line discards are a new term, `retention`, at weight 0. Labels move on 70 of 992 engine-test turns.
  */
 export const ENGINE_VERSION = 24;
 import { copyName, plainStep } from './copies';
