@@ -140,5 +140,147 @@
     "Binding Mochi": 1
    }
   ]
+ },
+ {
+  "id": "t3aPdQMA0k1k9Alf",
+  "simDecks": [
+   "kangaskhanOgerpon",
+   "kangaskhanRayquaza"
+  ],
+  "floors": [
+   {
+    "Teal Mask Ogerpon ex": 1,
+    "Basic Fighting Energy": 2,
+    "Ultra Ball": 3,
+    "Cyrano": 2,
+    "Basic Psychic Energy": 3,
+    "Mega Kangaskhan ex": 3,
+    "Energy Switch": 3,
+    "Meowth ex": 3,
+    "Fezandipiti ex": 1,
+    "Ciphermaniac's Codebreaking": 1,
+    "Crispin": 4,
+    "Basic Grass Energy": 4,
+    "Latias ex": 2,
+    "Boss's Orders": 1,
+    "Raging Bolt ex": 1,
+    "Basic Lightning Energy": 2,
+    "Chien-Pao": 1,
+    "Lillie's Clefairy ex": 1,
+    "Area Zero Underdepths": 1,
+    "Basic Water Energy": 1
+   },
+   {
+    "Mega Kangaskhan ex": 2,
+    "Basic Lightning Energy": 2,
+    "Terapagos ex": 1,
+    "Latias ex": 2,
+    "Ciphermaniac's Codebreaking": 1,
+    "Dusk Ball": 1,
+    "Mega Rayquaza ex": 1,
+    "Basic Fire Energy": 2,
+    "Glass Trumpet": 1,
+    "Cyrano": 1,
+    "Talonflame ex": 1,
+    "Fezandipiti ex": 1
+   }
+  ]
+ },
+ {
+  "id": "cg3IhEokdAGpmyzb",
+  "simDecks": [
+   "dragapult",
+   "excadrill"
+  ],
+  "floors": [
+   {
+    "Dragapult ex": 3,
+    "Dunsparce": 1,
+    "Buddy-Buddy Poffin": 2,
+    "Dreepy": 4,
+    "Basic Psychic Energy": 3,
+    "Dudunsparce ex": 1,
+    "Crushing Hammer": 3,
+    "Poké Pad": 3,
+    "Drakloak": 4,
+    "Lillie's Determination": 2,
+    "Risky Ruins": 2,
+    "Basic Fire Energy": 4,
+    "Meowth ex": 1,
+    "Rosa's Encouragement": 1,
+    "Unfair Stamp": 1,
+    "Munkidori": 1,
+    "Judge": 1,
+    "Basic Darkness Energy": 1,
+    "Crispin": 1,
+    "Fezandipiti ex": 1,
+    "Boss's Orders": 2,
+    "Ultra Ball": 2,
+    "Moltres": 1,
+    "Dudunsparce": 1,
+    "Night Stretcher": 1
+   },
+   {
+    "Drilbur": 2,
+    "Buddy-Buddy Poffin": 3,
+    "Beldum": 3,
+    "Basic Metal Energy": 13,
+    "Fezandipiti ex": 1,
+    "Genesect ex": 1,
+    "Metang": 4,
+    "Team Rocket's Petrel": 2,
+    "Team Rocket's Transceiver": 1,
+    "Jumbo Ice Cream": 1,
+    "Mega Excadrill ex": 1,
+    "Metagross": 1,
+    "Jamming Tower": 1
+   }
+  ]
+ },
+ {
+  "id": "Iy6oV0vfLpS3HSn3",
+  "simDecks": [
+   "excadrill",
+   "dragapult"
+  ],
+  "floors": [
+   {
+    "Beldum": 5,
+    "Basic Metal Energy": 12,
+    "Lillie's Determination": 3,
+    "Mega Excadrill ex": 2,
+    "Buddy-Buddy Poffin": 3,
+    "Drilbur": 2,
+    "Genesect ex": 1,
+    "Boss's Orders": 2,
+    "Jumbo Ice Cream": 1,
+    "Metang": 4,
+    "Gravity Mountain": 1,
+    "Metagross": 1,
+    "Shaymin": 1,
+    "Ultra Ball": 1,
+    "Switch": 1
+   },
+   {
+    "Moltres": 1,
+    "Munkidori": 2,
+    "Buddy-Buddy Poffin": 1,
+    "Dreepy": 3,
+    "Lillie's Determination": 2,
+    "Drakloak": 3,
+    "Basic Psychic Energy": 2,
+    "Risky Ruins": 2,
+    "Crushing Hammer": 3,
+    "Meowth ex": 1,
+    "Crispin": 2,
+    "Basic Darkness Energy": 2,
+    "Basic Fire Energy": 5,
+    "Night Stretcher": 1,
+    "Poké Pad": 1,
+    "Dragapult ex": 1,
+    "Fezandipiti ex": 1,
+    "Boss's Orders": 1
+   }
+  ]
  }
 ]

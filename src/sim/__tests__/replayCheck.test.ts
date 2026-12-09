@@ -1,5 +1,5 @@
 // The rules check replays real fullbench games through the simulator (scripts/sim-rules-check.ts).
-// Three games from the simulator split (not the engine test set) that replay to the end.
+// Games from the simulator split (not the engine test set) that replay to the end.
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -27,6 +27,10 @@ describe('rules check', () => {
 
   it("follows the log where TCG Live broke Festival Grounds' rule (Poison on a Pokémon with Energy)", () => {
     expect(check('jm0YLQFDQL56Ri5l').logBreaksRule).toEqual([112, 136]);
+  });
+
+  it('tries a copy pick the other way when a later line shows it was the other copy (cg3I: which Drakloak evolved)', () => {
+    expect(check('cg3IhEokdAGpmyzb').rewinds).toEqual([179]);
   });
 
   it('builds a 60-card deck from the log floor, filled from the simulator deck', () => {

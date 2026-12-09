@@ -149,6 +149,10 @@
  *    (scripts/import-legacy-ptcg.mjs). Known TCG Live bugs: a board where TCG Live dealt damage the card rules forbid
  *    (Poison on a Pokemon with Energy under Festival Grounds) keeps the log's damage but is flagged (Snapshot.liveBug,
  *    TurnReview.liveBug): the review says so and training leaves it out, since the tool is practice for real-life play.
+ *    Missed Knock Outs the rules check traced: counters moved onto one of two same-named Pokemon (Adrena-Brain) were put
+ *    on the first copy with no doubt flagged (now a pick a later line settles; a Knock Out with less damage than the HP
+ *    counts against the pick); Energy an attack discards from the player's Pokemon, listed under a Pokemon that didn't
+ *    have it, comes off the one that did (Bellowing Thunder).
  */
 export const ENGINE_VERSION = 23;
 import { copyName, plainStep } from './copies';

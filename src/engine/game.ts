@@ -712,7 +712,11 @@ function replayOnce(parsed: ParsedLog, hints: AttachHints, settled: Set<number> 
         // With two Pokemon of the same name, the counters can only come off one that has them.
         const src = from && e.card ? allMons(from).filter(m => m.name === e.card).sort((a, b) => b.damage - a.damage)[0] : undefined;
         if (src) src.damage = Math.max(0, src.damage - n);
-        const dst = to && e.target ? findMon(to, e.target) : undefined;
+        // Onto which copy is the mover's pick (Adrena-Brain): a guess among unlike copies, settled by later lines (a Knock
+        // Out only the other copy's damage adds up to; the simulator's rules check found one).
+        const onto = to && e.target ? allMons(to).filter(m => m.name === e.target) : [];
+        const first = to && e.target ? findMon(to, e.target, undefined, true) : undefined;
+        const dst = onto.length > 1 && first ? choose(onto, first, 'hit') : first;
         if (dst) dst.damage += n;
         break;
       }
@@ -755,6 +759,9 @@ function replayOnce(parsed: ParsedLog, hints: AttachHints, settled: Set<number> 
         }
         // The damage that Knocked it Out was put on the other copy: they swap it.
         if (guess && mon !== guess) [guess.damage, mon!.damage] = [mon!.damage, guess.damage];
+        // Knocked Out with less damage than its HP: some damage the replay put on a same-named copy was this one's.
+        const hp = mon ? pokemon(mon.name)?.hp : undefined;
+        if (sd && mon && hp && mon.damage < hp) conflict(sd, mon.name);
         if (sd && mon) {
           // Energy the replay put on it that isn't listed went to a same-named copy (and listed Energy it lacks came off
           // one): remember those attachments for the next pass.
@@ -791,7 +798,11 @@ function replayOnce(parsed: ParsedLog, hints: AttachHints, settled: Set<number> 
           for (const c of named) {
             const arr = mon.energy.includes(c) ? mon.energy : mon.tools;
             const i = arr.indexOf(c);
-            if (i >= 0) { arr.splice(i, 1); sd.discard.push(c); }
+            if (i >= 0) { arr.splice(i, 1); sd.discard.push(c); continue; }
+            // An attack that discards Energy from all the player's Pokémon (Bellowing Thunder) can list one under the
+            // wrong Pokémon (t3aP: a Psychic Energy that sat on Mega Kangaskhan ex, listed under Teal Mask Ogerpon ex).
+            const other = lastTop?.kind === 'attack' && side(lastTop.player) === sd ? allMons(sd).find(m => m !== mon && m.energy.includes(c)) : undefined;
+            if (other) { other.energy.splice(other.energy.indexOf(c), 1); sd.discard.push(c); }
           }
         }
         break;

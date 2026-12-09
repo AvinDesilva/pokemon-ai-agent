@@ -54,6 +54,11 @@ export interface CheckResult {
   swaps: number;
   /** Times same-named Pokémon had their cards shared out the reader's way (the log didn't say which copy). */
   copySyncs?: number;
+  /**
+   * Log lines of copy picks a rerun made the other way because the first way stopped later on (see checkGame): the log
+   * showed further on which copy was meant. Not disagreements.
+   */
+  rewinds?: number[];
   /** Ability uses the log shows only by their effect (a lone switch line), replayed as the Ability that fits. */
   unnamedAbilities?: number;
   /** Log lines where the reader's board had the wrong same-named copy Active (an attack it couldn't pay for). */
@@ -221,14 +226,48 @@ export function checkGame(input: CheckInput): CheckResult {
     id: input.id, actions: 0, totalActions: parsed.events.filter(e => !e.sub && !PASSIVE.has(e.kind) && e.kind !== 'turn' && e.seq > 0).length,
     swaps: 0, unsupported: unsupported([...decks[0].keys, ...decks[1].keys]),
   };
-  try {
-    new Replayer(parsed, snapAt, decks.map(d => d.keys) as [string[], string[]], input.seed ?? 1, res, input.trace).run();
-  } catch (err) {
-    if (err instanceof Stop) res.divergence = err.d;
-    else res.divergence = { kind: 'error', line: 0, raw: '', detail: String((err as Error)?.stack ?? err).split('\n').slice(0, 4).join(' | ') };
+  const once = (overrides: Map<number, number>, trace = input.trace) => {
+    const r: CheckResult = { ...res, unsupported: [...res.unsupported] };
+    const rp = new Replayer(parsed, snapAt, decks.map(d => d.keys) as [string[], string[]], input.seed ?? 1, r, trace);
+    rp.overrides = overrides;
+    try {
+      rp.run();
+    } catch (err) {
+      if (err instanceof Stop) r.divergence = err.d;
+      else r.divergence = { kind: 'error', line: 0, raw: '', detail: String((err as Error)?.stack ?? err).split('\n').slice(0, 4).join(' | ') };
+    }
+    return { r, picks: rp.picks };
+  };
+  // Which same-named copy got an Energy, a hit or an Evolution is often shown only later (a Knock Out a copy's damage
+  // adds up to, an Ability only an unused copy can still use). When the replay stops on the board or a missing move,
+  // the copy picks before the stop are tried the other way, latest first, and a rerun that gets further is kept. Up to
+  // REWIND_ROUNDS picks may change; each is listed in rewinds.
+  let cur = once(new Map());
+  const overrides = new Map<number, number>();
+  const rewinds: number[] = [];
+  for (let round = 0; round < REWIND_ROUNDS && cur.r.divergence && REWINDABLE.has(cur.r.divergence.kind); round++) {
+    const stopLine = cur.r.divergence.line;
+    let next: typeof cur | undefined, nextAt = -1, nextK = -1;
+    const before = cur.picks.filter(x => x.line <= stopLine && !overrides.has(x.at)).slice(-REWIND_PICKS).reverse();
+    for (const pk of before) for (const k of pk.others.slice(0, 2)) {
+      const o = new Map(overrides).set(pk.at, k);
+      const t = once(o, false);
+      if (t.r.actions > (next ?? cur).r.actions) { next = t; nextAt = pk.at; nextK = k; }
+    }
+    if (!next) break;
+    overrides.set(nextAt, nextK);
+    rewinds.push(cur.picks[nextAt].line);
+    cur = next;
   }
-  return res;
+  if (rewinds.length && input.trace) cur = once(overrides);
+  const out = cur.r;
+  if (rewinds.length) out.rewinds = rewinds;
+  return out;
 }
+
+/** Disagreements a different copy pick earlier on may explain (see checkGame). */
+const REWINDABLE = new Set<DivergenceKind>(['board', 'missing card', 'not offered', 'no option']);
+const REWIND_ROUNDS = 3, REWIND_PICKS = 30;
 
 class Stop extends Error {
   d: Divergence;
@@ -462,16 +501,39 @@ class Replayer {
   }
   best(cands: number[]): number {
     if (cands.length <= 1) return cands[0] ?? -1;
-    let bestK = cands[0], bestD = Infinity;
+    const tried: [number, number][] = [];
     for (const k of cands) {
       const c = structuredClone(this.s);
       let d: number;
       try { step(c, [k]); d = this.ahead(c, 2); } catch { d = Infinity; }
       this.s.log?.push(`  trial ${this.s.pending?.options[k]?.label}: ${d}`);
-      if (d < bestD) { bestD = d; bestK = k; }
+      tried.push([k, d]);
     }
-    return bestK;
+    tried.sort((a, b) => a[1] - b[1]);
+    const ok = tried.filter(([, d]) => d < Infinity).map(([k]) => k);
+    // A pick a rerun overrides (see checkGame): the log showed later that another copy was meant.
+    const at = this.picks.length;
+    const forced = this.overrides.get(at);
+    this.picks.push({ at, line: this.window[0]?.line ?? 0, others: ok.slice(1) });
+    if (forced !== undefined && ok.includes(forced)) {
+      const label = this.s.pending?.options[forced]?.label ?? '';
+      this.s.log?.push(`  rerun: picks ${label}`);
+      this.mine.add(baseName(label).replace(/^(Evolve |Use [^(]+\()/, '').replace(/\)$/, ''));
+      return forced;
+    }
+    return tried[0][0];
   }
+  /** Each pick best() made among several copies, in order, with the other candidates (closest to the board first). */
+  picks: { at: number; line: number; others: number[] }[] = [];
+  /**
+   * Pokémon names whose copies a rerun picked differently from the reader's guess: syncCopies leaves the simulator's
+   * share-out of their cards alone (the reader's was the guess the rerun proved wrong), and compare takes it as matching.
+   */
+  mine = new Set<string>();
+  /** Names (by "player|name") whose copies match the reader's in all but how their cards are shared out (see mine). */
+  alike = new Set<string>();
+  /** Picks to make differently in this run, by their place in `picks`. */
+  overrides = new Map<number, number>();
 
   /**
    * The log often doesn't say which of two same-named Pokémon got an Energy, a Tool or a hit; the reader settles it
@@ -495,6 +557,7 @@ class Replayer {
         if (rk === qk) continue;
         if (sum(r.map(m => m.damage)) !== sum(q.map(m => m.dmg)) || sum(r.map(m => m.energy.length)) !== sum(q.map(m => m.energy.length))
           || sum(r.map(m => m.tools.length)) !== sum(q.map(m => (m.tool === null ? 0 : 1)))) continue;
+        if (this.mine.has(name)) { this.alike.add(`${p}|${name}`); continue; }
         // The Active keeps its place; the rest pair up in order.
         const order = (xs: Mon[]) => [...xs].sort((a, b) => (b === pl.active ? 1 : 0) - (a === pl.active ? 1 : 0));
         const ro = [...r].sort((a, b) => (b === side.active ? 1 : 0) - (a === side.active ? 1 : 0));
@@ -514,9 +577,18 @@ class Replayer {
     const sn = this.snaps.get(this.lastEvent);
     if (!sn) return;
     this.followRuleBreaks();
+    this.alike.clear();
     this.syncCopies(sn);
     const diffs: string[] = [];
     this.boards(this.s, sn).forEach(({ real, sim }, p) => {
+      // Copies shared out the rerun's way (see mine): the simulator's lines for that name stand for the reader's.
+      for (const key of this.alike) {
+        const [q, name] = [Number(key.split('|')[0]), key.slice(key.indexOf('|') + 1)];
+        if (q !== p) continue;
+        const of = (xs: string[]) => xs.filter(x => x.replace(/^\*/, '').startsWith(`${name} `));
+        const keep = sim.filter(x => !of([x]).length);
+        sim = [...keep, ...of(real)].sort();
+      }
       const side = sn.sides[SIDES[p]];
       const pl = this.s.p[p];
       if (real.join('|') !== sim.join('|')) diffs.push(`${SIDES[p]} in play (* Active): log [${real.join(', ')}] sim [${sim.join(', ')}]`);
@@ -970,7 +1042,23 @@ class Replayer {
       // Search, discard, target...: the options the lines name, as many as the question allows.
       // Only the lines of the question's own sort: a discard question reads the discard lines, a search the cards found...
       const sort = DISCARDS.has(ch.kind) ? DISCARD_LINES : FIND_KINDS.has(ch.kind) ? FOUND : TARGET_LINES;
-      for (const m of this.mentions.filter(x => sort.has(x.kind))) {
+      // Energy an attack discards from the player's own Pokémon (Bellowing Thunder): "- 2 cards were discarded from
+      // Player's Raging Bolt ex." with the cards listed. Not the Knocked Out Pokémon's cards (the other player's).
+      const fromMons = ch.kind === 'energy' && /discard/i.test(ch.prompt)
+        ? this.window.slice(1).filter(x => x.kind === 'discardedFromMon' && pid(x.targetOwner) === ch.player && x.cards?.length) : [];
+      if (fromMons.length) {
+        for (const x of fromMons) {
+          for (const n of x.cards ?? []) {
+            if (!n || idx.length >= ch.max) continue;
+            const j = labels.findIndex((l, k) => !idx.includes(k) && l.startsWith(`${n} on ${x.target} (`));
+            // The log can list it under another of the player's Pokémon (t3aP: a Psychic Energy attached to Mega Kangaskhan
+            // ex, listed as discarded from Teal Mask Ogerpon ex): the Energy of that name on any of them.
+            const any = j >= 0 ? j : labels.findIndex((l, k) => !idx.includes(k) && l.startsWith(`${n} on `));
+            if (any >= 0) idx.push(any);
+          }
+        }
+      }
+      for (const m of this.mentions.filter(x => sort.has(x.kind) && !fromMons.length)) {
         const n = m.name;
         if (idx.length >= ch.max) break;
         let j = takeName(n, m.line);

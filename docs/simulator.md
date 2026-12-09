@@ -214,6 +214,12 @@ also match on damage, or on the kind of damage, "30+" vs "30", for effects that 
 A name with several wordings is linked only when every wording maps to the same effect. `ALIASES` lists them (206).
 Older-set cards real decks use but the card data lacked are imported with their text by
 `node scripts/import-legacy-ptcg.mjs` (pokemon-tcg-data Sword & Shield and Sun & Moon sets).
+**Copy picks settled later.** Which same-named copy got an Energy, a hit or an Evolution often shows only later (a
+Knock Out only one copy's damage adds up to, an Ability only an unused copy can still use). When the replay stops on the
+board or a missing move, `checkGame` reruns the game with an earlier copy pick made the other way (latest first, up
+to 30 picks, 3 rounds) and keeps a rerun that gets further (`rewinds` lists the lines). syncCopies then keeps the
+simulator's share-out of that name's cards, since the reader's was the guess the later line disproved.
+
 **TCG Live bugs.** Where the log breaks a card's rule because TCG Live did (Poison kept on a Pokémon with Energy under
 Festival Grounds, game jm0Y; a known TCG Live bug), the simulator keeps the rule and the check adds the log's counters
 so the replay goes on (`logBreaksRule`). The review reader flags those boards (`Snapshot.liveBug`): the turn gets a
