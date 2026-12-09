@@ -283,8 +283,24 @@ How a turn is checked:
    found. Each deeper level also samples the next draw (16, then 8, then 4 hands). Stop when the verdict holds and the
    value moved 15 points or less, or at the last draw. `TurnReview.order` records every level.
 6. **Notes.** Over 60 points a note on the turn, from 15 to 60 a "small edge" in the turn's detail (`OrderNote`,
-   `OrderDetail` in `Panels.tsx`). Both stay hidden while `ORDER.ship` is false (the gate below). `?order=1` in the
-   address turns the background check on for testing.
+   `OrderDetail` in `Panels.tsx`). Both stay hidden while `ORDER.ship` is false (the gate). With it off, `?order=1` in
+   the address turns the background check on for testing.
+
+Results at engine 25 (on top of the next-turn outs, PR 64), all 419 training games, guessed deck lists
+(`scripts/order-check.ts`, 2026-12-09):
+- 580 turns checked: the player committed first on 310, drew first on 270. Search stopped at depth 1 on 463, depth 2
+  on 116, deeper on 1.
+- 16 turns would show a note (over 60 points), 22 a small edge in the detail, 542 nothing.
+- **Gate: passed.** On the 38 turns where drawing first was worth over 60 points, the player drew first on 22 (58%).
+  `ORDER.ship` is on. The 16 turns where they didn't are listed in the project files
+  (`fullbench_battle_logs/order-check/gate-engine25.json`): mostly a draw Ability (Dudunsparce, Mega Kangaskhan ex's
+  Run Errand, N's Zoroark ex) used after attaching or retreating.
+- Reading the biggest flags of the first two runs found three bugs, fixed before this run: a retreat's board read
+  before its new Active was named, a draw's own board change (Run Away Draw) applied to one order only, and the two
+  orders' searches missing each other's lines. Committing first now only wins through a cost.
+- Speed: median 2.8 s a game (review plus check), 90th percentile 33 s. Two games take about 25 minutes: big hands
+  with Energy Switch and Crispin make each finish slow.
+- Engine-test regression (177 games) against the v24 baseline: labels unchanged, nothing worse.
 
 Limits of this version:
 - Only random draws are sampled. Searches and look-at-the-top cards (Pokégear, Bug Catching Set) keep what they really

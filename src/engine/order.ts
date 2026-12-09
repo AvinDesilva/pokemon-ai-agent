@@ -22,8 +22,12 @@ export const ORDER = {
   settle: 15,
   /** A value of waiting over this shows a note on the turn (the Good gap); from `settle` to this, the turn's detail only. */
   note: 60,
-  /** Show order notes in the review. Off until the agreement gate passes. */
-  ship: false,
+  /**
+   * Show order notes in the review. The agreement gate passed on 2026-12-09 at engine 25: on the 38 training turns
+   * where the engine said drawing first was worth over 60 points, the player drew first on 22 (58%; it needs 50%).
+   * scripts/order-check.ts; results in fullbench_battle_logs/order-check/gate-engine25.json in the project files.
+   */
+  ship: true,
 };
 
 export type StepKind = 'commit' | 'reveal' | 'mixed';

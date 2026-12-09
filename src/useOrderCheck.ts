@@ -12,10 +12,11 @@ export interface OrderProgress { results: Map<number, OrderResult>; done: number
 const storeKey = (job: OrderJob) => `tcgr.order.v${ENGINE_VERSION}.${hashLog(`${job.swap}|${job.deck}|${job.log}`)}`;
 
 /**
- * Order notes show only once the agreement gate passes (ORDER.ship). Before that, `?order=1` in the address (or the
+ * The check runs once the agreement gate has passed (ORDER.ship). With it off, `?order=1` in the address (or the
  * 'tcgr.orderPreview' storage flag) turns the check on for testing the background run.
  */
 export function orderCheckOn(): boolean {
+  if (typeof Worker === 'undefined') return false; // tests, old browsers: the review shows without order notes
   if (ORDER.ship) return true;
   try {
     return new URLSearchParams(window.location.search).get('order') === '1' || window.localStorage.getItem('tcgr.orderPreview') === '1';
