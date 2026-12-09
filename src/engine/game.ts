@@ -77,6 +77,12 @@ export interface Snapshot {
   unsureTwins?: Record<number, number[]>;
   /** For each doubted Pokemon (by uid), the log lines its doubt began at and why ('hit:damage', 'evolve:evolve'...). */
   unsureFrom?: Record<number, { line: number; why: string }[]>;
+  /**
+   * A known TCG Live bug changed this board: notes on Pokemon in play that took damage the card rules forbid (Poison
+   * counters on a Pokemon with Energy under Festival Grounds). The board keeps what the log shows, since that is the
+   * game that was played; the review flags the turn and training leaves it out (practice is for real-life rules).
+   */
+  liveBug?: string[];
 }
 
 let uidSeq = 1;
@@ -373,6 +379,8 @@ function replayOnce(parsed: ParsedLog, hints: AttachHints, settled: Set<number> 
   const unsureWith = new Map<number, Set<number>>();
   /** The log lines (and why) each doubt began at. */
   const unsureFrom = new Map<number, { line: number; why: string }[]>();
+  /** Pokemon (by uid) a TCG Live bug gave damage the rules forbid (see Snapshot.liveBug), and the note for each. */
+  const liveBugs = new Map<number, string>();
   const conflict = (sd: Side | undefined, name: string) => {
     conflicts++;
     const fam = sd ? [...new Set(allMons(sd).filter(m => m.name === name).map(m => m.line[0]))] : [];
@@ -469,6 +477,7 @@ function replayOnce(parsed: ParsedLog, hints: AttachHints, settled: Set<number> 
     s.unsure = undefined;
     s.unsureTwins = undefined;
     s.unsureFrom = undefined;
+    s.liveBug = undefined;
     picks = [];
     pickIdx = e.idx;
     pickN = 0;
@@ -687,6 +696,11 @@ function replayOnce(parsed: ParsedLog, hints: AttachHints, settled: Set<number> 
         if (mon && e.sub && !e.player) hit.uids.add(mon.uid);
         if (mon && owner !== e.targetOwner) fix(owner!, 'owner', `The log puts ${e.target}'s damage counters on ${e.targetOwner}'s side, but the ${e.target} is ${owner}'s.`);
         if (mon) mon.damage += 10 * (e.count ?? 0);
+        // Festival Grounds: a Pokemon with Energy can't be affected by Special Conditions, yet TCG Live kept Poisoning
+        // one (fullbench jm0YLQFDQL56Ri5l; Avin confirmed it's a TCG Live bug, 2026-12-09).
+        if (mon && !e.sub && /^(Poisoned|Burned)$/i.test(e.attack ?? '') && s.stadium?.name === 'Festival Grounds' && mon.energy.length) {
+          liveBugs.set(mon.uid, `${owner}'s ${mon.name} took ${/^p/i.test(e.attack!) ? 'Poison' : 'Burn'} damage with Energy attached under Festival Grounds (line ${e.line})`);
+        }
         break;
       }
       case 'moveCounters': {
@@ -1103,6 +1117,10 @@ function replayOnce(parsed: ParsedLog, hints: AttachHints, settled: Set<number> 
         (s.unsureTwins ??= {})[m.uid] = [...(unsureWith.get(m.uid) ?? [])];
         (s.unsureFrom ??= {})[m.uid] = [...(unsureFrom.get(m.uid) ?? [])];
       }
+    }
+    for (const sd of Object.values(s.sides)) for (const m of allMons(sd)) {
+      const note = liveBugs.get(m.uid);
+      if (note) (s.liveBug ??= []).push(note);
     }
     snaps.push(s);
   }

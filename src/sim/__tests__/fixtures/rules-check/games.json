@@ -80,5 +80,65 @@
     "Binding Mochi": 1
    }
   ]
+ },
+ {
+  "id": "jm0YLQFDQL56Ri5l",
+  "simDecks": [
+   "festival",
+   "zoroark"
+  ],
+  "floors": [
+   {
+    "Applin": 5,
+    "Grookey": 3,
+    "Kieran": 1,
+    "Buddy-Buddy Poffin": 3,
+    "Goldeen": 2,
+    "Switch": 1,
+    "Dipplin": 4,
+    "Ultra Ball": 3,
+    "Air Balloon": 2,
+    "Thwackey": 3,
+    "Lillie's Determination": 3,
+    "Basic Grass Energy": 2,
+    "Psyduck": 1,
+    "Festival Grounds": 3,
+    "Poké Pad": 3,
+    "Rellor": 1,
+    "Gladion's Final Battle": 1,
+    "Rabsca": 1,
+    "Sacred Ash": 1,
+    "Growing Grass Energy": 2,
+    "Seaking": 1,
+    "Night Stretcher": 2,
+    "Shaymin": 1,
+    "Secret Box": 1,
+    "Tool Scrapper": 1
+   },
+   {
+    "Meowth ex": 1,
+    "Buddy-Buddy Poffin": 2,
+    "N's Zorua": 4,
+    "Basic Darkness Energy": 9,
+    "Poké Pad": 2,
+    "N's Reshiram": 1,
+    "Cyrano": 2,
+    "N's Zoroark ex": 3,
+    "Ultra Ball": 3,
+    "Pecharunt ex": 1,
+    "Lillie's Determination": 3,
+    "Boss's Orders": 3,
+    "N's PP Up": 3,
+    "Unfair Stamp": 1,
+    "N's Castle": 1,
+    "N's Zekrom": 1,
+    "Yveltal": 1,
+    "Fezandipiti ex": 1,
+    "Munkidori": 2,
+    "Team Rocket's Watchtower": 1,
+    "Special Red Card": 1,
+    "Binding Mochi": 1
+   }
+  ]
  }
 ]

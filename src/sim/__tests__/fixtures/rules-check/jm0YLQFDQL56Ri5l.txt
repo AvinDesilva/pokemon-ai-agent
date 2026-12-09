@@ -1,0 +1,360 @@
+Setup
+Player chose heads for the opening coin flip.
+Player won the coin toss.
+Player decided to go first.
+Player drew 7 cards for the opening hand.
+Opponent drew 7 cards for the opening hand.
+Player played Applin to the Active Spot.
+Player played Grookey to the Bench.
+Opponent played Meowth ex to the Active Spot.
+
+Player's Turn
+Player drew Kieran.
+Player played Buddy-Buddy Poffin.
+- Player drew 2 cards and played them to the Bench.
+   • Grookey, Goldeen
+- Player shuffled their deck.
+Player ended their turn.
+
+Opponent's Turn
+Opponent drew a card.
+Opponent played Buddy-Buddy Poffin.
+- Opponent drew 2 cards and played them to the Bench.
+   • N's Zorua, N's Zorua
+- Opponent shuffled their deck.
+Opponent played Buddy-Buddy Poffin.
+- Opponent drew N's Zorua and played it to the Bench.
+- Opponent shuffled their deck.
+Opponent attached Basic Darkness Energy to N's Zorua on the Bench.
+Opponent ended their turn.
+
+Player's Turn
+Player drew Switch.
+Player evolved Applin to Dipplin in the Active Spot.
+Player played Ultra Ball.
+- Player discarded 2 cards.
+   • Kieran, Air Balloon
+- Player drew Thwackey.
+- Player shuffled their deck.
+Player evolved Grookey to Thwackey on the Bench.
+Player's Thwackey used Boom Boom Groove.
+- Player drew Lillie's Determination.
+- Player shuffled their deck.
+Player played Lillie's Determination.
+- Player shuffled 2 cards into their deck.
+   • Sacred Ash, Switch
+- Player drew 8 cards.
+   • Dipplin, Switch, Lillie's Determination, Basic Grass Energy, Psyduck, Festival Grounds, Grookey, Lillie's Determination
+Player attached Basic Grass Energy to Dipplin in the Active Spot.
+Player's Dipplin used Do the Wave on Opponent's Meowth ex for 60 damage.
+
+Opponent's Turn
+Opponent drew a card.
+Opponent played Poké Pad.
+- Opponent drew N's Reshiram.
+- Opponent shuffled their deck.
+Opponent played N's Reshiram to the Bench.
+Opponent played Cyrano.
+- Opponent drew 3 cards.
+   • N's Zoroark ex, N's Zoroark ex, N's Zoroark ex
+- Opponent shuffled their deck.
+Opponent evolved N's Zorua to N's Zoroark ex on the Bench.
+Opponent evolved N's Zorua to N's Zoroark ex on the Bench.
+Opponent evolved N's Zorua to N's Zoroark ex on the Bench.
+Opponent's N's Zoroark ex used Trade.
+- Opponent discarded Poké Pad.
+- Opponent drew 2 cards.
+Opponent's N's Zoroark ex used Trade.
+- Opponent discarded Ultra Ball.
+- Opponent drew 2 cards.
+Opponent attached Basic Darkness Energy to N's Zoroark ex on the Bench.
+Opponent played Pecharunt ex to the Bench.
+Opponent's N's Zoroark ex used Trade.
+- Opponent discarded Ultra Ball.
+- Opponent drew 2 cards.
+Opponent's Pecharunt ex used Subjugating Chains.
+- Opponent's N's Zoroark ex was switched with Opponent's Meowth ex to become the Active Pokémon.
+- Opponent's N's Zoroark ex is now Poisoned.
+Opponent's N's Zoroark ex is now in the Active Spot.
+Opponent's N's Zoroark ex used Night Joker on Player's Dipplin for 170 damage.
+- Opponent chose Virtuous Flame
+Player's Dipplin was Knocked Out!
+- 2 cards were discarded from Player's Dipplin.
+   • Basic Grass Energy, Applin
+Opponent took a Prize card.
+- A card was added to Opponent's hand.
+Player's Goldeen is now in the Active Spot.
+Pokémon Checkup
+1 damage counter was placed on Opponent's N's Zoroark ex for the Special Condition Poisoned.
+
+Player's Turn
+Player drew Applin.
+Player played Applin to the Bench.
+Player played Festival Grounds to the Stadium spot.
+Player played Lillie's Determination.
+- Player shuffled 5 cards into their deck.
+   • Dipplin, Switch, Lillie's Determination, Psyduck, Grookey
+- Player drew 8 cards.
+   • Poké Pad, Rellor, Thwackey, Festival Grounds, Gladion's Final Battle, Lillie's Determination, Dipplin, Rabsca
+Player evolved Grookey to Thwackey on the Bench.
+Player's Thwackey used Boom Boom Groove.
+- Player drew Buddy-Buddy Poffin.
+- Player shuffled their deck.
+Player played Buddy-Buddy Poffin.
+- Player drew 2 cards and played them to the Bench.
+   • Grookey, Applin
+- Player shuffled their deck.
+Player's Thwackey used Boom Boom Groove.
+- Player drew Switch.
+- Player shuffled their deck.
+Player ended their turn.
+Pokémon Checkup
+1 damage counter was placed on Opponent's N's Zoroark ex for the Special Condition Poisoned.
+
+Opponent's Turn
+Opponent drew a card.
+Opponent attached Basic Darkness Energy to N's Zoroark ex on the Bench.
+Opponent's N's Zoroark ex used Trade.
+- Opponent discarded Lillie's Determination.
+- Opponent drew 2 cards.
+Opponent's N's Zoroark ex used Trade.
+- Opponent discarded Cyrano.
+- Opponent drew 2 cards.
+Opponent's N's Zoroark ex used Trade.
+- Opponent discarded Lillie's Determination.
+- Opponent drew 2 cards.
+Opponent played Boss's Orders.
+- Player's Applin was switched with Player's Goldeen to become the Active Pokémon.
+Player's Applin is now in the Active Spot.
+Opponent's N's Zoroark ex used Night Joker on Player's Applin for 170 damage.
+- Opponent chose Virtuous Flame
+Player's Applin was Knocked Out!
+Opponent took a Prize card.
+- A card was added to Opponent's hand.
+Player's Applin is now in the Active Spot.
+Pokémon Checkup
+1 damage counter was placed on Opponent's N's Zoroark ex for the Special Condition Poisoned.
+
+Player's Turn
+Player drew Festival Grounds.
+Player evolved Applin to Dipplin in the Active Spot.
+Player played Poké Pad.
+- Player drew Thwackey.
+- Player shuffled their deck.
+Player evolved Grookey to Thwackey on the Bench.
+Player's Thwackey used Boom Boom Groove.
+- Player drew Sacred Ash.
+- Player shuffled their deck.
+Player played Sacred Ash.
+- Player shuffled 3 cards into their deck.
+   • Applin, Dipplin, Applin
+Player's Thwackey used Boom Boom Groove.
+- Player drew Ultra Ball.
+- Player shuffled their deck.
+Player played Ultra Ball.
+- Player discarded 2 cards.
+   • Rabsca, Rellor
+- Player drew Applin.
+- Player shuffled their deck.
+Player played Applin to the Bench.
+Player played Lillie's Determination.
+- Player shuffled 4 cards into their deck.
+   • Festival Grounds, Gladion's Final Battle, Switch, Festival Grounds
+- Player drew 8 cards.
+   • Ultra Ball, Growing Grass Energy, Dipplin, Seaking, Buddy-Buddy Poffin, Poké Pad, Night Stretcher, Festival Grounds
+Player evolved Goldeen to Seaking on the Bench.
+Player attached Growing Grass Energy to Dipplin in the Active Spot.
+Player's Thwackey used Boom Boom Groove.
+- Player drew Switch.
+- Player shuffled their deck.
+Player's Dipplin used Do the Wave on Opponent's N's Zoroark ex for 200 damage. Opponent's N's Zoroark ex took 100 more damage because of Grass Weakness.
+Player's Dipplin used Festival Lead.
+- Player's Dipplin used Do the Wave on Opponent's N's Zoroark ex for 200 damage. Opponent's N's Zoroark ex took 100 more damage because of Grass Weakness.
+- Player chose Do the Wave
+Opponent's N's Zoroark ex was Knocked Out!
+- 3 cards were discarded from Opponent's N's Zoroark ex.
+   • Basic Darkness Energy, Basic Darkness Energy, N's Zorua
+Player took 2 Prize cards.
+- Air Balloon was added to Player's hand.
+- Shaymin was added to Player's hand.
+Opponent's N's Zoroark ex is now in the Active Spot.
+
+Opponent's Turn
+Opponent drew a card.
+Opponent attached Basic Darkness Energy to N's Zoroark ex in the Active Spot.
+Opponent played N's PP Up.
+- Opponent attached Basic Darkness Energy to N's Zoroark ex on the Bench.
+Opponent played Unfair Stamp.
+- Opponent shuffled 6 cards into their deck.
+- Player shuffled 9 cards into their deck.
+   • Ultra Ball, Dipplin, Buddy-Buddy Poffin, Poké Pad, Night Stretcher, Festival Grounds, Switch, Air Balloon, Shaymin
+- Opponent drew 5 cards.
+- Player drew 2 cards.
+   • Gladion's Final Battle, Poké Pad
+Opponent played N's Castle to the Stadium spot.
+- Player discarded Festival Grounds.
+Opponent's N's Zoroark ex used Trade.
+- Opponent discarded N's Zekrom.
+- Opponent drew 2 cards.
+Opponent's N's Zoroark ex used Trade.
+- Opponent discarded Yveltal.
+- Opponent drew 2 cards.
+Opponent played Fezandipiti ex to the Bench.
+Opponent played Lillie's Determination.
+- Opponent shuffled 4 cards into their deck.
+- Opponent drew 6 cards.
+Opponent played N's PP Up.
+- Opponent attached Basic Darkness Energy to N's Zoroark ex on the Bench.
+Opponent's Fezandipiti ex used Flip the Script.
+- Opponent drew 3 cards.
+Opponent's N's Zoroark ex used Night Joker on Player's Dipplin for 170 damage.
+- Opponent chose Virtuous Flame
+Player's Dipplin was Knocked Out!
+- 2 cards were discarded from Player's Dipplin.
+   • Growing Grass Energy, Applin
+Opponent took a Prize card.
+- A card was added to Opponent's hand.
+Player's Seaking is now in the Active Spot.
+
+Player's Turn
+Player drew Poké Pad.
+Player played Poké Pad.
+- Player drew Applin.
+- Player shuffled their deck.
+Player played Poké Pad.
+- Player drew Dipplin.
+- Player shuffled their deck.
+Player evolved Applin to Dipplin on the Bench.
+Player played Applin to the Bench.
+Player played Gladion's Final Battle.
+Player's Thwackey used Boom Boom Groove.
+- Player drew Basic Grass Energy.
+- Player shuffled their deck.
+Player attached Basic Grass Energy to Seaking in the Active Spot.
+Player's Thwackey used Boom Boom Groove.
+- Player drew Secret Box.
+- Player shuffled their deck.
+Player's Thwackey used Boom Boom Groove.
+- Player drew Switch.
+- Player shuffled their deck.
+Player's Seaking used Rapid Draw on Opponent's N's Zoroark ex for 140 damage.
+- Player drew 2 cards.
+   • Night Stretcher, Shaymin
+
+Opponent's Turn
+Opponent drew a card.
+Opponent's N's Zoroark ex used Trade.
+- Opponent discarded N's Zorua.
+- Opponent drew 2 cards.
+Opponent's N's Zoroark ex used Trade.
+- Opponent discarded Munkidori.
+- Opponent drew 2 cards.
+Opponent's Pecharunt ex used Subjugating Chains.
+- Opponent's N's Zoroark ex was switched with Opponent's N's Zoroark ex to become the Active Pokémon.
+- Opponent's N's Zoroark ex is now Poisoned.
+Opponent's N's Zoroark ex is now in the Active Spot.
+Opponent played Boss's Orders.
+- Player's Dipplin was switched with Player's Seaking to become the Active Pokémon.
+Player's Dipplin is now in the Active Spot.
+Opponent's N's Zoroark ex used Night Joker on Player's Dipplin for 170 damage.
+- Opponent chose Virtuous Flame
+Player's Dipplin was Knocked Out!
+- Applin was discarded from Player's Dipplin.
+Opponent took a Prize card.
+- A card was added to Opponent's hand.
+Player's Applin is now in the Active Spot.
+Pokémon Checkup
+1 damage counter was placed on Opponent's N's Zoroark ex for the Special Condition Poisoned.
+
+Player's Turn
+Player drew Growing Grass Energy.
+Player attached Growing Grass Energy to Applin in the Active Spot.
+Player played Night Stretcher.
+- Player moved Player's Dipplin to their hand.
+Player evolved Applin to Dipplin in the Active Spot.
+Player's Thwackey used Boom Boom Groove.
+- Player drew Festival Grounds.
+- Player shuffled their deck.
+Player played Festival Grounds to the Stadium spot.
+- Opponent discarded N's Castle.
+Festival Grounds was activated.
+- Opponent's N's Zoroark ex has recovered from all Special Conditions.
+Player's Thwackey used Boom Boom Groove.
+- Player drew Night Stretcher.
+- Player shuffled their deck.
+Player's Thwackey used Boom Boom Groove.
+- Player drew Air Balloon.
+- Player shuffled their deck.
+Player played Night Stretcher.
+- Player moved Player's Applin to their hand.
+Player played Applin to the Bench.
+Player's Dipplin used Do the Wave on Opponent's N's Zoroark ex for 200 damage. Opponent's N's Zoroark ex took 100 more damage because of Grass Weakness.
+Player's Dipplin used Festival Lead.
+- Player's Dipplin used Do the Wave on Opponent's N's Zoroark ex for 200 damage. Opponent's N's Zoroark ex took 100 more damage because of Grass Weakness.
+- Player chose Do the Wave
+Opponent's N's Zoroark ex was Knocked Out!
+- 3 cards were discarded from Opponent's N's Zoroark ex.
+   • Basic Darkness Energy, Basic Darkness Energy, N's Zorua
+Player took 2 Prize cards.
+- Applin was added to Player's hand.
+- Goldeen was added to Player's hand.
+Opponent's Pecharunt ex is now in the Active Spot.
+
+Opponent's Turn
+Opponent drew a card.
+Opponent's N's Zoroark ex used Trade.
+- Opponent discarded Ultra Ball.
+- Opponent drew 2 cards.
+Opponent's Fezandipiti ex used Flip the Script.
+- Opponent drew 3 cards.
+Opponent played Munkidori to the Bench.
+Opponent attached Basic Darkness Energy to Munkidori on the Bench.
+Opponent's Munkidori used Adrena-Brain.
+- Opponent moved 3 damage counters from Opponent's N's Zoroark ex to Opponent's Applin.
+Opponent played Team Rocket's Watchtower to the Stadium spot.
+- Player discarded Festival Grounds.
+Opponent played Special Red Card.
+- Player shuffled their hand.
+- Player put 6 cards on the bottom of their deck.
+   • Switch, Applin, Shaymin, Air Balloon, Secret Box, Goldeen
+- Player drew 3 cards.
+   • Ultra Ball, Psyduck, Dipplin
+Opponent's Pecharunt ex used Subjugating Chains.
+- Opponent's N's Zoroark ex was switched with Opponent's Pecharunt ex to become the Active Pokémon.
+- Opponent's N's Zoroark ex is now Poisoned.
+Opponent's N's Zoroark ex is now in the Active Spot.
+Opponent attached Binding Mochi to N's Zoroark ex in the Active Spot.
+Opponent played Boss's Orders.
+- Player's Thwackey was switched with Player's Dipplin to become the Active Pokémon.
+Player's Thwackey is now in the Active Spot.
+Opponent retreated N's Zoroark ex to the Bench.
+- 2 cards were discarded from Opponent's N's Zoroark ex.
+   • Basic Darkness Energy, Basic Darkness Energy
+- Opponent's N's Reshiram is now in the Active Spot.
+Opponent played N's PP Up.
+- Opponent attached Basic Darkness Energy to N's Zoroark ex on the Bench.
+Opponent ended their turn.
+
+Player's Turn
+Player drew Festival Grounds.
+Player evolved Applin to Dipplin on the Bench.
+Player ended their turn.
+
+Opponent's Turn
+Opponent drew a card.
+Opponent's Munkidori used Adrena-Brain.
+- Opponent moved 3 damage counters from Opponent's N's Zoroark ex to Opponent's Dipplin.
+Opponent attached Basic Darkness Energy to N's Zoroark ex on the Bench.
+Opponent ended their turn.
+
+Player's Turn
+Player drew Tool Scrapper.
+Player ended their turn.
+
+Opponent's Turn
+Opponent drew a card.
+Opponent's Pecharunt ex used Subjugating Chains.
+- Opponent's N's Zoroark ex was switched with Opponent's N's Reshiram to become the Active Pokémon.
+- Opponent's N's Zoroark ex is now Poisoned.
+Opponent's N's Zoroark ex is now in the Active Spot.
+You conceded. Opponent wins.

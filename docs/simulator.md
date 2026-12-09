@@ -214,6 +214,10 @@ also match on damage, or on the kind of damage, "30+" vs "30", for effects that 
 A name with several wordings is linked only when every wording maps to the same effect. `ALIASES` lists them (206).
 Older-set cards real decks use but the card data lacked are imported with their text by
 `node scripts/import-legacy-ptcg.mjs` (pokemon-tcg-data Sword & Shield and Sun & Moon sets).
+**TCG Live bugs.** Where the log breaks a card's rule because TCG Live did (Poison kept on a Pokémon with Energy under
+Festival Grounds, game jm0Y; a known TCG Live bug), the simulator keeps the rule and the check adds the log's counters
+so the replay goes on (`logBreaksRule`). The review reader flags those boards (`Snapshot.liveBug`): the turn gets a
+note and is left out of training. One game in the 737 has it.
 `node scripts/audit-cards-ptcg.mjs` compares every printing's HP, types, attacks, Weakness and Resistance with
 pokemon-tcg-data.
 

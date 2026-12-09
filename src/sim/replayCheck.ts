@@ -18,7 +18,7 @@ import './cards2';
 import './aliases';
 import { unsupported } from './cards';
 import { DECKS } from './decks';
-import { ABILITIES, card, hpOf, mainOptions, monName, nameOf, step } from './engine';
+import { ABILITIES, card, conditionProof, hpOf, mainOptions, monName, nameOf, step } from './engine';
 import { newGame } from './engine';
 import type { Choice, GameState, Mon, PlayerId } from './types';
 
@@ -58,6 +58,12 @@ export interface CheckResult {
   unnamedAbilities?: number;
   /** Log lines where the reader's board had the wrong same-named copy Active (an attack it couldn't pay for). */
   readerCopyGuesses?: number[];
+  /**
+   * Log lines that break a card's rule, followed anyway so the replay can go on: TCG Live kept Poisoning an N's Zoroark
+   * ex with Energy under Festival Grounds (jm0Y), which the card says can't happen (Avin, 2026-12-09). The simulator
+   * keeps the rule; the check adds the log's counters.
+   */
+  logBreaksRule?: number[];
   /** Cards in the decks the simulator doesn't fully simulate. */
   unsupported: string[];
   /** How the game ended in the simulator, if it did. */
@@ -507,6 +513,7 @@ class Replayer {
   compare(at: LogEvent | undefined) {
     const sn = this.snaps.get(this.lastEvent);
     if (!sn) return;
+    this.followRuleBreaks();
     this.syncCopies(sn);
     const diffs: string[] = [];
     this.boards(this.s, sn).forEach(({ real, sim }, p) => {
@@ -518,6 +525,22 @@ class Replayer {
     const st = this.s.stadium ? nameOf(this.s, this.s.stadium.uid) : undefined;
     if ((sn.stadium?.name ?? undefined) !== st) diffs.push(`Stadium: log ${sn.stadium?.name ?? 'none'} sim ${st ?? 'none'}`);
     if (diffs.length) this.stop('board', at ?? this.ev[this.lastEvent], diffs.join('; ') + (sn.unsure?.length ? ` (the reader is unsure of ${sn.unsure.join(', ')})` : ''));
+  }
+
+  /** The events followRuleBreaks has looked at: those before this index. */
+  ruleScan = 0;
+  /** Poison counters the log puts on a Pokémon Festival Grounds protects (see logBreaksRule): added to the simulator's. */
+  followRuleBreaks() {
+    const from = this.ruleScan;
+    this.ruleScan = this.lastEvent + 1;
+    for (const x of this.ev.slice(from, this.lastEvent + 1)) {
+      if (x.kind !== 'damageCounters' || !/^Poison/i.test(x.attack ?? '') || !x.count || x.line === undefined) continue;
+      const p = pid(x.targetOwner);
+      const m = p === undefined ? null : this.s.p[p].active;
+      if (!m || monName(this.s, m) !== x.target || !conditionProof(this.s, m)) continue;
+      m.dmg += 10 * x.count;
+      (this.res.logBreaksRule ??= []).push(x.line);
+    }
   }
 
   // ----- the loop -----

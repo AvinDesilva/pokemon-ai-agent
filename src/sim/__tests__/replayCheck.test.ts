@@ -1,5 +1,5 @@
 // The rules check replays real fullbench games through the simulator (scripts/sim-rules-check.ts).
-// Two games from the simulator split (not the engine test set) that replay to the end.
+// Three games from the simulator split (not the engine test set) that replay to the end.
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -23,6 +23,10 @@ describe('rules check', () => {
 
   it('replays an Ability the log shows only as a switch line (Subjugating Chains)', () => {
     expect(check('0REKDz4-XTlwYUAX').unnamedAbilities).toBe(1);
+  });
+
+  it("follows the log where TCG Live broke Festival Grounds' rule (Poison on a Pokémon with Energy)", () => {
+    expect(check('jm0YLQFDQL56Ri5l').logBreaksRule).toEqual([112, 136]);
   });
 
   it('builds a 60-card deck from the log floor, filled from the simulator deck', () => {
