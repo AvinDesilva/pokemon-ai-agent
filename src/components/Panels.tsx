@@ -115,6 +115,19 @@ export function CompareCard({ mine, r, onEdit, onNextUnlabeled }: { mine: LabelR
   );
 }
 
+/**
+ * The order check's note on a turn (order.ts): over ORDER.note points it shows with the turn's notes; from ORDER.settle
+ * to ORDER.note only in the detail, as a small edge. The review only fills TurnReview.order from the background check.
+ */
+export function OrderNote({ r }: { r: TurnReview }) {
+  if (r.order?.show !== 'note' || !r.order.text) return null;
+  return <li className="order-note">{r.order.text}</li>;
+}
+export function OrderDetail({ r }: { r: TurnReview }) {
+  if (r.order?.show !== 'detail' || !r.order.text) return null;
+  return <p className="muted small">Small edge: {r.order.text}</p>;
+}
+
 export function ReviewCard({ r, showEngine, onToggle, onJumpEnd }: { r: TurnReview; showEngine: boolean; onToggle: () => void; onJumpEnd: () => void }) {
   const keys = Object.keys(r.engineTerms) as (keyof Terms)[];
   return (
@@ -134,9 +147,10 @@ export function ReviewCard({ r, showEngine, onToggle, onJumpEnd }: { r: TurnRevi
           </div>
         </>
       ) : <p className="reason">{r.reason}</p>}
-      {(r.notes.length > 0 || r.uncertain) && <ul className="notes">{r.notes.map((n, i) => <li key={i}>{n}</li>)}{r.uncertain && <li className="muted">{uncertainNote(r.uncertain, r.sameEitherWay)}</li>}</ul>}
+      {(r.notes.length > 0 || r.uncertain || r.order?.show === 'note') && <ul className="notes">{r.notes.map((n, i) => <li key={i}>{n}</li>)}<OrderNote r={r} />{r.uncertain && <li className="muted">{uncertainNote(r.uncertain, r.sameEitherWay)}</li>}</ul>}
       <details className="terms">
         <summary>Why? Score breakdown ({r.actualScore} yours vs {r.engineScore} engine)</summary>
+        <OrderDetail r={r} />
         <table>
           <thead><tr><th /><th>You</th><th>Engine</th></tr></thead>
           <tbody>

@@ -140,12 +140,19 @@
  *    and Knock Out odds: no damage from the attackers they block (Mysterious Rock Inn against Pokemon ex, Armor Tail,
  *    Well-Baked Body), N less a hit (Bronze Body, Diamond Coat), and from full HP a hit leaves it at 10 HP (Sturdy,
  *    Resolute Heart). Team Rocket's Watchtower switches them off where it applies.
+ * 23 (number to settle at merge: PR #59 and the next-turn outs work also take the next one): the order check
+ *    (order.ts, plan Part 1 step 2). Each turn step is tagged commit, reveal or mixed; where a commitment sits next to a
+ *    random draw, both orders are scored over sampled draws from the deck list (or a guessed one), deepening until the
+ *    verdict holds. It fills TurnReview.order only when asked for (scripts, the app's background worker), and its
+ *    notes stay hidden until the agreement gate passes (ORDER.ship). Labels don't change.
  */
-export const ENGINE_VERSION = 22;
+export const ENGINE_VERSION = 23;
 import { copyName, plainStep } from './copies';
 import { type ParsedLog, type LogEvent, isUnread, turnDraw } from './parser';
 import { type Snapshot, type Side, type Mon, attachSource, attackText, inferHiddenHand, visibleCounts } from './game';
 import { type DeckEntry, deckSearchEvents } from './prizes';
+import { ORDER, MOVABLE, turnScript, rng, seedOf, sampleHands, poolWithout, guessOwnList, valueOfWaiting, settled, orderText, type OrderCheck, type OrderLevel, type TurnStep } from './order';
+import type { MetaModel } from '../meta/meta';
 import { trainer, pokemon, energyType, canPay, evolutionCost, type TypeLetter } from './cards';
 import {
   type Knowledge, type AttackCtx, prizeValue, koChance, koOf, koSelfOf, hasRuleBox, bestAttack, attackCost, hpEstimate, maxHp,
@@ -242,6 +249,19 @@ export interface TurnReview {
    * same training row too ('training': the turn is trained on after all). See worlds.ts.
    */
   sameEitherWay?: 'review' | 'training';
+  /**
+   * The order check (order.ts): would the same cards in another order have done better over sampled draws? Set only
+   * when the review ran with ReviewOptions.order and the turn has a draw with a commitment that could go on its other
+   * side. Shown as a note only once ORDER.ship is on.
+   */
+  order?: OrderCheck;
+  /** Why the order check didn't run on this turn, when it was asked for ('no deck list': no saved or guessed list). */
+  orderSkipped?: string;
+}
+
+export interface ReviewOptions {
+  /** Run the order check (slow: a background job in the app). `meta`: the lists that complete a guessed deck list. */
+  order?: { meta?: MetaModel };
 }
 
 /** The most Pokemon the "ready next turn" term counts. */
@@ -902,6 +922,8 @@ interface GenArgs {
   handIfNothing?: number;
   /** A copying attack the user used this turn and the damage it did (Seek Inspiration): see AttackCtx.copied. */
   copied?: AttackCtx['copied'];
+  /** Mid-turn starts (the order check): the turn's Energy attachment, or its retreat, is already spent. */
+  attachDone?: boolean; retreatDone?: boolean;
 }
 
 /**
@@ -1331,7 +1353,7 @@ function oppPromote(k: Knowledge, me: SimSide, op: SimSide, stadium: Stadium, tu
 
 const BOOST_VS: Record<DamageBoost['vs'], string> = { any: '', ex: ' to Pokémon ex', V: ' to Pokémon V', exOrV: ' to Pokémon ex and V' };
 
-function generate({ start, user, opp, res, k, seq, ownTurn, canAttack, canSupporter, supporterGust, stadium, fetched, fetchedEvolve, defaultEnergy, supporterFree, played = [], myEnergy = [], prizeCards = [], usedNow = [], abilitiesUsed = [], handIfNothing, copied }: GenArgs): Candidate[] {
+function generate({ start, user, opp, res, k, seq, ownTurn, canAttack, canSupporter, supporterGust, stadium, fetched, fetchedEvolve, defaultEnergy, supporterFree, played = [], myEnergy = [], prizeCards = [], usedNow = [], abilitiesUsed = [], handIfNothing, copied, attachDone = false, retreatDone = false }: GenArgs): Candidate[] {
   const out: Candidate[] = [];
   const seenBoards = new Map<string, number>();
   const resCount = countOf(res);
@@ -1456,7 +1478,7 @@ function generate({ start, user, opp, res, k, seq, ownTurn, canAttack, canSuppor
     const canAtk = canAttack && !supAccel?.endsTurn; // Misty's Vitality ends the turn
     const crHand = cr?.hand && !energies.includes(cr.hand) ? [cr.hand] : [];
     const attachOpts: ([number, string] | null)[] = [null];
-    for (const m of mons(me0)) for (const en of [...energies, ...crHand]) attachOpts.push([m.uid, en]);
+    if (!attachDone) for (const m of mons(me0)) for (const en of [...energies, ...crHand]) attachOpts.push([m.uid, en]);
 
     for (const g of gustOpts) for (const a of actives) for (const at of attachOpts) {
       const me = cloneSide(me0); const op = cloneSide(opp0);
@@ -1524,7 +1546,7 @@ function generate({ start, user, opp, res, k, seq, ownTurn, canAttack, canSuppor
         let status: string | undefined;
         let gone = false; // Teleporter: the old Active goes into the deck, not to the Bench
         // Asleep or Paralyzed Pokemon can't retreat (switching by card or Ability still works).
-        const canRetreat = me.active.status !== 'Asleep' && me.active.status !== 'Paralyzed';
+        const canRetreat = !retreatDone && me.active.status !== 'Asleep' && me.active.status !== 'Paralyzed';
         const teleport = abilitiesOn(me.active.name, stadium) ? selfShuffleSwitch(me.active.name) : null;
         if (switchCard) { plan.push({ text: `${switchCard}: bring up ${copyName(me, newA)}` }); uses.push(switchCard); }
         else if (canRetreat && freeRetreat(mons(me), me.active, stadium)) plan.push({ text: `Retreat ${copyName(me, me.active)} for ${copyName(me, newA)} (no Retreat Cost)` });
@@ -2160,7 +2182,7 @@ function publicView(snaps: Snapshot[], opp: string, oppExported: boolean): (i: n
 }
 
 /** `oppExported`: the log was exported by `opp` (a swapped review), so their hand as the log names it is private. */
-export function reviewGame(parsed: ParsedLog, snaps: Snapshot[], k0: Knowledge, user: string, opp: string, deck: DeckEntry[] = [], oppExported = false, only?: Set<number>): TurnReview[] {
+export function reviewGame(parsed: ParsedLog, snaps: Snapshot[], k0: Knowledge, user: string, opp: string, deck: DeckEntry[] = [], oppExported = false, only?: Set<number>, opts: ReviewOptions = {}): TurnReview[] {
   const evs = parsed.events;
   const out: TurnReview[] = [];
   const headers = evs.filter(e => e.kind === 'turn');
@@ -2470,6 +2492,181 @@ export function reviewGame(parsed: ParsedLog, snaps: Snapshot[], k0: Knowledge, 
         }
       }
     }
+
+    // The order check (plan Part 1): the same cards in another order, scored over sampled draws.
+    let order: OrderCheck | undefined;
+    let orderSkipped: string | undefined;
+    if (opts.order) {
+      const r = checkTurnOrder();
+      // The note shows from the review card (OrderNote), once ORDER.ship is on: it isn't one of the review's notes.
+      if (typeof r === 'string') orderSkipped = r; else order = r;
+    }
+    function checkTurnOrder(): OrderCheck | string | undefined {
+      const script = turnScript(evs, startEvent + 1, endEvent, user);
+      const draws = script.filter(s => s.how === 'draw' && s.drew > 0);
+      if (!draws.length) return undefined;
+      const lastCommit = Math.max(-1, ...script.filter(s => s.kind === 'commit').map(s => s.idx));
+      // The commitments on either side of a draw that could have gone on the other side: a run of movable ones right
+      // before it (case "commit": the player committed first), else right after it, made with cards held before it.
+      const pick = (): { R: TurnStep; C: TurnStep[]; playedFirst: 'commit' | 'reveal' } | undefined => {
+        for (const R of draws) {
+          const i = script.indexOf(R);
+          const C: TurnStep[] = [];
+          for (let j = i - 1; j >= 0 && script[j].kind === 'commit' && MOVABLE.has(script[j].what); j--) {
+            // What the draw needs stays first: the Pokemon whose Ability draws, benched or evolved just before.
+            if (R.what === 'ability' && script[j].card === R.card) break;
+            C.unshift(script[j]);
+          }
+          // A cost that would take one of those cards (Research's discard, Judge's shuffle) leaves no same-cards order
+          // but this one: committing first is the only way to play them (plan, Decisions 6).
+          const lostToCost = (c: TurnStep) => c.what !== 'retreat' && !!c.card && (R.cost === 'hand' || R.lost.includes(c.card));
+          if (C.length && !C.some(lostToCost)) return { R, C, playedFirst: 'commit' };
+        }
+        for (const R of draws) {
+          if (R.idx > lastCommit) continue; // nothing to move after it
+          const i = script.indexOf(R);
+          const held = [...inHand(R.idx)];
+          const C: TurnStep[] = [];
+          for (let j = i + 1; j < script.length && script[j].kind === 'commit' && MOVABLE.has(script[j].what); j++) {
+            const c = script[j].card;
+            if (script[j].what !== 'retreat' && (!c || !held.includes(c))) break;
+            if (c && script[j].what !== 'retreat') held.splice(held.indexOf(c), 1);
+            C.push(script[j]);
+          }
+          if (C.length) return { R, C, playedFirst: 'reveal' };
+        }
+        return undefined;
+      };
+      const p = pick();
+      if (!p) return undefined;
+      const { R, C, playedFirst } = p;
+      // The cards the player couldn't see when they drew: their deck list, or a guessed one, less what they could see.
+      const seenNow: Record<string, number> = { ...snaps[R.idx].sides[user].seen };
+      for (const [c, n] of Object.entries(countOf(inHand(R.idx)))) seenNow[c] = Math.max(seenNow[c] ?? 0, n);
+      const listed = deck.length ? deck : Object.entries(guessOwnList(seenNow, opts.order!.meta) ?? {}).map(([name, count]): DeckEntry => ({ name, count, kind: pokemon(name) ? 'pokemon' : trainer(name) ? 'trainer' : 'energy' }));
+      if (!listed.length) return 'no deck list';
+      const prizedR = knownPrizes(snaps, user, searches, R.idx);
+      const later = script.filter(s => s.idx > R.idx);
+      const laterDraws = later.filter(s => s.how === 'draw' && s.drew > 0 && s.idx < lastCommit);
+      const laterGot = later.flatMap(s => s.got);
+      // The two orders start from the board before the commitments (revealFirst) or, committing first, from that board
+      // with the commitments made. Each hand is the one held when the draw happens, less the draw's own card and its cost.
+      const revealFirst = playedFirst === 'commit' ? snaps[C[0].idx] : snaps[R.idx];
+      const handAt = (cards: string[]) => {
+        const h = R.what === 'trainer' && R.card ? without(cards, [R.card]) : [...cards];
+        return R.cost === 'hand' ? [] : R.cost === 'some' ? without(h, R.lost.filter(c => h.includes(c))) : h;
+      };
+      const cCards = C.filter(c => c.what !== 'retreat' && c.card).map(c => c.card!);
+      const heldBefore = inHand(revealFirst === snaps[R.idx] ? R.idx : C[0].idx);
+      const hCommit = handAt(without(heldBefore, cCards));
+      const hReveal = handAt(heldBefore);
+      const retreatedBefore = (i: number) => script.some(s => s.what === 'retreat' && s.idx < i);
+      const retreatC = C.some(c => c.what === 'retreat');
+      const retreat0 = retreatedBefore(revealFirst === snaps[R.idx] ? R.idx : C[0].idx);
+      // Same cards only (plan, Decisions 5): the commitments are played in both orders, and either order may place them
+      // anywhere (the same Energy onto another Pokemon). A line keeps them when its plan plays each of them: read from its
+      // steps, since its end board may have lost them again (Tuck Tail takes the Pokemon and its Energy back to the hand).
+      const esc = (c: string) => c.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const stepFor = (what: string, card: string) => what === 'bench' ? new RegExp(`^Bench ${esc(card)}$`)
+        : what === 'evolve' ? new RegExp(`into ${esc(card)}(?:$|[ ,;)])`) : new RegExp(`^Attach ${esc(card)} to `);
+      const wantOf = (cs: TurnStep[]) => [...new Set(cs.map(x => `${x.what}|${x.card}`))].map(k => {
+        const [what, card] = [k.slice(0, k.indexOf('|')), k.slice(k.indexOf('|') + 1)];
+        return { re: stepFor(what, card), n: cs.filter(y => `${y.what}|${y.card}` === k).length };
+      });
+      // After the draw, only the commitments still in hand must be played: a cost that took one can't be undone.
+      const left = [...hReveal];
+      const after = wantOf(C.filter(x => x.what !== 'retreat' && x.card && left.includes(x.card) && !!left.splice(left.indexOf(x.card), 1)));
+      const keepsAll = wantOf(C.filter(x => x.what !== 'retreat' && x.card));
+      const keeps = (c: Candidate, want: typeof after) => want.every(x => c.plan.filter(p => x.re.test(plainStep(p.text))).length >= x.n);
+      const supporterBefore = (snap: Snapshot) => snap.sides[user].supporterPlayed || (R.what === 'trainer' && isSupporter(R.card ?? ''));
+      const withBoard = (me: SimSide): Snapshot => ({ ...revealFirst, sides: { ...revealFirst.sides, [user]: {
+        ...revealFirst.sides[user], active: me.active, bench: me.bench,
+        energyAttached: revealFirst.sides[user].energyAttached || C.some(c => c.what === 'attach') } } });
+      // Committing first means placing the commitments blind, before the draw: every way generate can play just those
+      // cards (the player's own placement among them), with no attack yet. The best placement on average is that order's
+      // value; the reveal-first order picks its placement per hand. Their difference is the value of waiting.
+      const placementCands = generate({ ...gen, start: revealFirst, res: cCards, canAttack: false, canSupporter: false, supporterGust: false, supporterFree: false, played: [],
+        attachDone: revealFirst.sides[user].energyAttached, retreatDone: retreat0 })
+        .filter(c => keeps(c, keepsAll) && (retreatC || c.board.me.active?.uid === revealFirst.sides[user].active?.uid));
+      const realAfter = playedFirst === 'commit' ? snaps[R.idx].sides[user] : snaps[C[C.length - 1].idx + 1].sides[user];
+      const placements: Snapshot[] = [withBoard({ ...cloneSide(realAfter) }),
+        ...placementCands.map(c => ({ c, one: evalBoard(c.board, ctx0).total })).sort((x, y) => y.one - x.one).slice(0, 4).map(x => withBoard(x.c.board.me))];
+      /** The best finish of the turn from a board, with a hand: the engine's shortlist, scored with the look-ahead. */
+      const finished = new Map<string, number>();
+      const finish = (tag: string, snap: Snapshot, hand: string[], want: typeof after | null, retreated: boolean): number => {
+        // Hands that differ only in cards no line can use score alike (see useful).
+        const key = `${tag}|${hand.filter(useful).sort().join(',')}`;
+        const hit = finished.get(key);
+        if (hit !== undefined) return hit;
+        const sup = supporterBefore(snap);
+        const cs = generate({ ...gen, start: snap, res: hand, canSupporter: !first && !sup, supporterGust: !sup, supporterFree: !sup, played: [],
+          attachDone: snap.sides[user].energyAttached, retreatDone: retreated }).filter(c => !want || keeps(c, want));
+        let best = -Infinity;
+        const short = cs.map(c => ({ c, one: evalBoard(c.board, ctx0).total })).sort((x, y) => y.one - x.one).slice(0, 4);
+        for (const { c } of short) best = Math.max(best, evalDeep(c.board, ctx0, gustNext(without(hand, c.uses), c.board, ctx0.opp)).total);
+        finished.set(key, best);
+        return best;
+      };
+      const poolR = deckPool(listed, {}, snaps[R.idx].sides[user], snaps[R.idx].stadium, hidden[R.idx] ?? [], [], prizedR);
+      // A card the engine can play: Pokemon, Energy, and the Trainers generate knows. Hands that differ only in other
+      // cards (draw Supporters, Nest Ball) score alike, so they are merged.
+      const useful = (c: string) => !trainer(c) || isGust(c) || isSwitch(c) || !!moveEnergy(c) || !!healItem(c) || !!turnBoost(c)
+        || trainer(c)?.k === 'Pokémon Tool' || c === 'Rare Candy' || !!energyAccel(trainer(c)?.t) || energySearchSupporter(c) || isRetreatTool(c);
+      const seed = seedOf(`${parsed.events.length}|${h.idx}|${R.idx}`);
+      /** One depth: sample the first draw and the next `depth - 1` draws after it; later finds as they really were. */
+      const level = (depth: number): OrderLevel => {
+        const deeper = laterDraws.slice(0, depth - 1);
+        const realLater = without(laterGot, deeper.flatMap(s => s.got));
+        // The sampled draws, shared by both orders so each hand is compared like for like. The cards a whole-hand cost
+        // shuffles back aren't added to the pool (a few cards in a deck of dozens).
+        const samples: { cards: string[]; w: number }[] = [];
+        const r = rng(seed);
+        const walk = (pool: Record<string, number>, got: string[], d: number, w: number) => {
+          const n = d === 0 ? R.drew : deeper[d - 1].drew;
+          const k = ORDER.samples[Math.min(d, ORDER.samples.length - 1)];
+          for (const hs of sampleHands(pool, n, k, r, useful)) {
+            if (d < deeper.length) walk(poolWithout(pool, hs.cards), [...got, ...hs.cards], d + 1, w * hs.w);
+            else samples.push({ cards: [...got, ...hs.cards], w: w * hs.w });
+          }
+        };
+        walk(poolR, [], 0, 1);
+        const revealScores = samples.map(x => finish('reveal', revealFirst, [...hReveal, ...x.cards, ...realLater], after, retreat0));
+        // Each placement's scores over the same hands; the best on average is committing first.
+        let commitScores: number[] = [];
+        let commitMean = -Infinity;
+        placements.forEach((snap, i) => {
+          const sc = samples.map(x => finish(`commit${i}`, snap, [...hCommit, ...x.cards, ...realLater], null, retreat0 || retreatC));
+          const m = sc.reduce((t, v, j) => t + (Number.isFinite(v) ? v : 0) * samples[j].w, 0);
+          if (sc.every(Number.isFinite) && m > commitMean) { commitMean = m; commitScores = sc; }
+        });
+        let played = 0, other = 0, wins = 0;
+        samples.forEach((x, i) => {
+          // A hand where the same cards can't all be played after the draw counts as no better than committing first.
+          const c = commitScores[i] ?? revealScores[i], rv = Number.isFinite(revealScores[i]) ? revealScores[i] : c;
+          const pl = playedFirst === 'commit' ? c : rv, ot = playedFirst === 'commit' ? rv : c;
+          played += pl * x.w; other += ot * x.w;
+          if (ot - pl > ORDER.settle) wins += x.w;
+        });
+        return { depth, played: Math.round(played), other: Math.round(other), hands: samples.length, otherWins: +wins.toFixed(3) };
+      };
+      const levels: OrderLevel[] = [level(1)];
+      while (levels.length <= laterDraws.length) {
+        const next = level(levels.length + 1);
+        levels.push(next);
+        if (settled(levels[levels.length - 2], next, playedFirst)) break;
+      }
+      const last = levels[levels.length - 1];
+      const value = valueOfWaiting(last, playedFirst);
+      const base = { reveal: R.card ?? R.what, revealIdx: R.idx, commits: C.map(c => ({ what: c.what, card: c.card, idx: c.idx })), playedFirst, value: Math.round(value), pool: deck.length ? 'list' as const : 'guessed' as const, levels };
+      const text = orderText(base);
+      const mag = Math.abs(value);
+      return {
+        ...base, depth: last.depth,
+        show: !text ? 'none' : mag > ORDER.note ? 'note' : mag > ORDER.settle ? 'detail' : 'none',
+        ...(text ? { text } : {}),
+        followed: playedFirst === 'reveal' ? value > ORDER.settle : value < -ORDER.settle,
+      };
+    }
     const unrated = label === 'Unrated';
     // The best few distinct lines, scored against the best of them (or the user's line, when it beat them all).
     const top = Math.max(best.e.total, actual.total);
@@ -2510,6 +2707,7 @@ export function reviewGame(parsed: ParsedLog, snaps: Snapshot[], k0: Knowledge, 
         : 'Your turn matches or beats the engine on every count.',
       notes, engineBetter, resources: res, inferred, alternatives,
       ...(start?.unsure?.length ? { uncertain: [...start.unsure] } : {}),
+      ...(order ? { order } : {}), ...(orderSkipped ? { orderSkipped } : {}),
     });
   });
   return out;

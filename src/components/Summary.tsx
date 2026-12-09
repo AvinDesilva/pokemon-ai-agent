@@ -6,7 +6,7 @@ import type { Analysis } from '../engine/analyze';
 import { ENGINE_VERSION, uncertainNote, type Label, type TurnReview, type Highlight } from '../engine/policy';
 import { playedSteps, type Luck, type WinPoint, type HalfTurn, type KeyTurnItem } from '../engine/summary';
 import type { LabelRecord } from '../library';
-import { HandView, LabelCard, CompareCard, type LabelInput, type LabelOpts } from './Panels';
+import { HandView, LabelCard, CompareCard, OrderNote, OrderDetail, type LabelInput, type LabelOpts } from './Panels';
 import { Mat } from './Mat';
 import { useBarHeight } from '../useBarHeight';
 import { scrollToElement } from '../viewport';
@@ -495,7 +495,8 @@ export function TurnPage({ a, t, review, labelMode, mine, onSaveLabel, onNextUnl
                 ))}
               </tbody>
             </table>
-            {(review.notes.length > 0 || review.uncertain) && <ul className="notes">{review.notes.map((n, i) => <li key={i}>{n}</li>)}{review.uncertain && <li className="muted">{uncertainNote(review.uncertain, review.sameEitherWay)}</li>}</ul>}
+            {(review.notes.length > 0 || review.uncertain || review.order?.show === 'note') && <ul className="notes">{review.notes.map((n, i) => <li key={i}>{n}</li>)}<OrderNote r={review} />{review.uncertain && <li className="muted">{uncertainNote(review.uncertain, review.sameEitherWay)}</li>}</ul>}
+            <OrderDetail r={review} />
           </>
         )}
       </div>

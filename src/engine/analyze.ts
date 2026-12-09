@@ -1,10 +1,11 @@
 import { parseLog, detectUser, firstPlayer, type ParsedLog } from './parser';
 import { replay, inferHiddenHand, type Snapshot } from './game';
 import { buildKnowledge, archetype, type Knowledge } from './knowledge';
-import { reviewGame, type TurnReview } from './policy';
+import { reviewGame, type TurnReview, type ReviewOptions } from './policy';
 import { parseDecklist, deckSearchEvents, type DeckEntry } from './prizes';
 import { withCardIds } from './cards';
 import { settleMootDoubts } from './worlds';
+import { turnScript } from './order';
 
 export interface Analysis {
   parsed: ParsedLog;
@@ -30,7 +31,11 @@ export interface Analysis {
  * checkWorlds: review each uncertain turn again on every board its doubt allows (worlds.ts; marks sameEitherWay). It can
  * take several times as long as the review itself, so the app leaves it off and the dataset and eval scripts turn it on.
  */
-export interface AnalyzeOptions { checkWorlds?: boolean }
+export interface AnalyzeOptions {
+  checkWorlds?: boolean;
+  /** Run the order check on every turn (order.ts). Slow: the app runs it in a background worker (orderWorker.ts). */
+  order?: ReviewOptions['order'];
+}
 
 export function analyze(log: string, decklist: string, swap = false, opts: AnalyzeOptions = {}): Analysis | { error: string } {
   const parsed = parseLog(log);
@@ -47,7 +52,7 @@ export function analyze(log: string, decklist: string, swap = false, opts: Analy
     const last = snaps[snaps.length - 1];
     const deck = decklist.trim() ? parseDecklist(decklist) : [];
     // In a swapped review the opponent exported the log, so the hand it names for them is theirs alone.
-    const reviews = reviewGame(parsed, snaps, k, user, opponent, deck, opponent === det.user);
+    const reviews = reviewGame(parsed, snaps, k, user, opponent, deck, opponent === det.user, undefined, { order: opts.order });
     // Uncertain turns where the doubt changes nothing: the same verdict (and training row) on every board it allows.
     if (opts.checkWorlds) settleMootDoubts(reviews, parsed, snaps, k, user, opponent, deck, opponent === det.user, firstPlayer(parsed) ?? parsed.events.find(e => e.kind === 'turn')?.player);
     const rated = reviews.flatMap(r => (r.accuracy === null ? [] : [r.accuracy]));
@@ -75,4 +80,35 @@ export function tryAnalyze(log: string, decklist: string, swap = false, opts: An
   } catch (e) {
     return { error: `${REVIEW_FAILED}: ${e instanceof Error ? e.message : String(e)}` };
   }
+}
+
+/** One turn's order check result, by half-turn (TurnReview.order / orderSkipped). */
+export interface OrderResult { seq: number; order?: TurnReview['order']; orderSkipped?: string }
+
+/**
+ * The order check for a whole game, a turn at a time, for a background worker (src/orderWorker.ts): the turns most
+ * likely to have an order problem first (a commitment before a draw), then the rest. `onTurn` reports each turn as it
+ * finishes. The review itself is analyze's; this only adds TurnReview.order. Throws like analyze on a broken game.
+ */
+export function orderCheckGame(log: string, decklist: string, swap: boolean, order: NonNullable<AnalyzeOptions['order']>,
+  onTurn?: (r: OrderResult, done: number, total: number) => void): OrderResult[] {
+  const a = analyze(log, decklist, swap);
+  if ('error' in a) throw new Error(a.error);
+  return withCardIds(a.parsed.cardIds, () => {
+    const oppExported = a.opponent === detectUser(a.parsed).user;
+    const evs = a.parsed.events;
+    const commitFirst = (r: TurnReview) => {
+      const s = turnScript(evs, r.startEvent + 1, r.endEvent, a.user);
+      return s.some((x, i) => x.how === 'draw' && i > 0 && s[i - 1].kind === 'commit');
+    };
+    const turns = [...a.reviews].sort((x, y) => +commitFirst(y) - +commitFirst(x) || x.seq - y.seq);
+    const out: OrderResult[] = [];
+    for (const r of turns) {
+      const rv = reviewGame(a.parsed, a.snaps, a.k, a.user, a.opponent, a.deck, oppExported, new Set([r.startEvent]), { order })[0];
+      const res: OrderResult = { seq: r.seq, ...(rv?.order ? { order: rv.order } : {}), ...(rv?.orderSkipped ? { orderSkipped: rv.orderSkipped } : {}) };
+      out.push(res);
+      onTurn?.(res, out.length, turns.length);
+    }
+    return out;
+  });
 }

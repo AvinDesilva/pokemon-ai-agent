@@ -1,6 +1,6 @@
 # Plan: card order, unknown draws and saving resources
 
-Status: plan for review, no code yet. Written 2026-12-07 against main at engine 22.
+Status: approved plan (PR 58). Step 2 is built (see "Step 2 as built" below). Written 2026-12-07 against main at engine 22.
 
 ## The problem
 
@@ -234,6 +234,51 @@ with the look-ahead Part 2 improves, so building Part 1 first would mean re-runn
 stronger reviewers are available yet, so starting Part 1's review clock early gains nothing.
 
 Step 0 takes about a day. Each later step is roughly a week, including the eval and a review sample.
+
+## Step 2 as built
+
+Code: `src/engine/order.ts` (tags, sampling, deepening, note text), `checkTurnOrder` inside `reviewGame` in
+`src/engine/policy.ts` (the scoring), `orderCheckGame` in `src/engine/analyze.ts` (a whole game, a turn at a time),
+`src/orderWorker.ts` and `src/useOrderCheck.ts` (the app's background run), `scripts/order-check.ts` (training-game
+numbers and the gate). The review runs it only when asked (`analyze(..., { order })`), so labels and test speed don't
+change.
+
+How a turn is checked:
+1. **Turn script.** `turnScript` tags each of the player's top-level steps up to the attack: commit (attach, Tool,
+   evolve, bench, retreat, Stadium, other Trainers and Abilities), reveal, or mixed (a reveal with a cost). Reveals say
+   how they find cards: `draw` (random), `search` or `look` (chosen), read from the card text.
+2. **Which draw and which commitments.** The first random draw with a run of movable commitments (attach, Tool, evolve,
+   bench, retreat) right before it: the player committed first. Else the first draw with movable commitments right
+   after it, made with cards already held before it: the player drew first. A commitment the draw needs stays put (the
+   Pokemon whose Ability draws). A commitment the draw's cost would have taken (Research's discard, Judge's shuffle) leaves
+   no same-cards alternative, so that draw isn't checked (Decisions 6: cost first).
+3. **Sampled hands.** From the saved deck list, else the meta guesser's completion of the cards the player had shown by
+   then (Decisions 3), less what they could see (`deckPool`). The draw takes as many cards as it really drew. Seeded by
+   game and turn. Hands that hold the same cards a line can use are merged and weighted.
+4. **Both orders.** Drawing first: for each hand, the best finish from the board before the commitments, which must
+   still play the same cards (they may go elsewhere). Committing first: the same cards placed blind, before the draw: the
+   player's own placement and up to four others `generate` finds for just those cards; the one best on average is
+   that order's value. So the value of waiting is the value of choosing after seeing, and can only be negative through
+   a cost (the hand you could have used first). Each finish is `generate` plus the top 4 by `evalBoard`, scored with
+   `evalDeep`, so order points sit beside line points.
+5. **Deepening.** Depth 1 samples that draw; later draws (before the turn's last commitment) keep what they really
+   found. Each deeper level also samples the next draw (16, then 8, then 4 hands). Stop when the verdict holds and the
+   value moved 15 points or less, or at the last draw. `TurnReview.order` records every level.
+6. **Notes.** Over 60 points a note on the turn, from 15 to 60 a "small edge" in the turn's detail (`OrderNote`,
+   `OrderDetail` in `Panels.tsx`). Both stay hidden while `ORDER.ship` is false (the gate below). `?order=1` in the
+   address turns the background check on for testing.
+
+Limits of this version:
+- Only random draws are sampled. Searches and look-at-the-top cards (Pokégear, Bug Catching Set) keep what they really
+  found in both orders.
+- Cards a whole-hand cost shuffles back into the deck aren't added to the sample pool (a few cards in a deck of dozens).
+- Mid-turn starts know the turn's Supporter, Energy attachment and retreat are spent, but not which once-per-turn
+  Abilities were already used.
+- The app has no meta lists, so without a saved deck list the app skips the check (`orderSkipped: 'no deck list'`).
+  Scripts build meta lists from training-game deck floors (`scripts/order-check.ts`). Shipping meta lists to the app is
+  a follow-up.
+- The worker carries its own copy of the card data (about 975 kB), fetched only when the check runs. The single-file
+  build can't start a worker from disk and says so.
 
 ## Decisions (Avin, 2026-12-08 and 2026-12-09)
 
