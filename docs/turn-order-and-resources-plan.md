@@ -274,7 +274,7 @@ How a turn is checked:
    game and turn. Hands that hold the same cards a line can use are merged and weighted.
 4. **Both orders.** Drawing first: for each hand, the best finish from the board before the commitments, which must
    still play the same cards (they may go elsewhere). Committing first: the same cards placed blind, before the draw: the
-   player's own placement and up to four others `generate` finds for just those cards; the one best on average is
+   player's own placement and the two others `generate` finds for just those cards; the one best on average is
    that order's value. So the value of waiting is the value of choosing after seeing, and can only be negative through
    a cost (the hand you could have used first). Each finish is `generate` plus the top 4 by `evalBoard`, scored with
    `evalDeep`, so order points sit beside line points.

@@ -2730,9 +2730,13 @@ export function reviewGame(parsed: ParsedLog, snaps: Snapshot[], k0: Knowledge, 
       const placementCands = generate({ ...gen, start: revealFirst, res: cCards, canAttack: false, canSupporter: false, supporterGust: false, supporterFree: false, played: [],
         attachDone: revealFirst.sides[user].energyAttached, retreatDone: retreat0 })
         .filter(c => keeps(c, keepsAll) && (retreatC || c.board.me.active?.uid === revealFirst.sides[user].active?.uid));
-      const realAfter = playedFirst === 'commit' ? snaps[R.idx].sides[user] : snaps[C[C.length - 1].idx + 1].sides[user];
+      // The board once the last commitment is done, with the Pokemon a retreat brought up already in the Active Spot
+      // (the log names it on the next line).
+      let doneAt = playedFirst === 'commit' ? R.idx : C[C.length - 1].idx + 1;
+      while (doneAt < evs.length && (evs[doneAt].sub || evs[doneAt].kind === 'nowActive')) doneAt++;
+      const realAfter = snaps[doneAt].sides[user];
       const placements: Snapshot[] = [withBoard({ ...cloneSide(realAfter) }),
-        ...placementCands.map(c => ({ c, one: evalBoard(c.board, ctx0).total })).sort((x, y) => y.one - x.one).slice(0, 4).map(x => withBoard(x.c.board.me))];
+        ...placementCands.map(c => ({ c, one: evalBoard(c.board, ctx0).total })).sort((x, y) => y.one - x.one).slice(0, 2).map(x => withBoard(x.c.board.me))];
       /** The best finish of the turn from a board, with a hand: the engine's shortlist, scored with the look-ahead. */
       const finished = new Map<string, number>();
       const finish = (tag: string, snap: Snapshot, hand: string[], want: typeof after | null, retreated: boolean): number => {
@@ -2744,7 +2748,11 @@ export function reviewGame(parsed: ParsedLog, snaps: Snapshot[], k0: Knowledge, 
         const cs = generate({ ...gen, start: snap, res: hand, canSupporter: !first && !sup, supporterGust: !sup, supporterFree: !sup, played: [],
           attachDone: snap.sides[user].energyAttached, retreatDone: retreated }).filter(c => !want || keeps(c, want));
         let best = -Infinity;
-        const short = cs.map(c => ({ c, one: evalBoard(c.board, ctx0).total })).sort((x, y) => y.one - x.one).slice(0, 4);
+        // The review's own shortlist (one line per plan, Bench steps aside, LOOK.top of them), so a finish finds what a
+        // review would: a shorter list cut lines the look-ahead prefers (an attack after a retreat).
+        const seenKeys = new Set<string>();
+        const short = cs.map(c => ({ c, one: evalBoard(c.board, ctx0).total })).sort((x, y) => y.one - x.one)
+          .filter(x => !seenKeys.has(planKey(x.c)) && !!seenKeys.add(planKey(x.c))).slice(0, LOOK.top);
         for (const { c } of short) best = Math.max(best, evalDeep(c.board, ctx0, outsFor(without(hand, c.uses), c.board, ctx0.opp, c)).total);
         finished.set(key, best);
         return best;
