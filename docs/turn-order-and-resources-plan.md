@@ -141,6 +141,23 @@ end of this turn, plus next turn's draw, gives each card the follow-up needs.
 5. **Risk to the hand.** A held card is only worth something if it survives their turn. `oppDisruption` already gives
    the odds of a hand refresh and its draw count. Held outs are discounted by it, as the held gust is today.
 
+### As built (engine 24, step 1)
+
+- `Outs` in `policy.ts` carries the gust, switch, Energy (per Basic kind the user plays, plus any Special Energy held or
+  left in the deck), Evolution (per Pokemon name: the next stage, or the Stage 2 with Rare Candy) and draw-Supporter odds.
+  `bestFollowUp` weighs each follow-up attack by the odds of what it needs; when the user lacks it, the same Pokemon's
+  attack without it counts instead. A switching Ability in play (Pecharunt ex) brings a Benched attacker up for free.
+- **The hand a line keeps** is the user's real hand at the end of the turn, adjusted by how the line's board and Trainers
+  differ from the user's. Not `res` less `uses`: `res` holds both the hand a draw Supporter shuffled away and what it
+  drew, and `uses` leaves out the Pokemon and Energy a line plays. A card that drew or searched counts as played by both.
+- **The deck it leaves** is `deckPool` less what a search line found, plus what the user's own search found and the line
+  didn't. Without a saved deck list, `deckPool` holds only cards the game showed, so the unknown cards it can't account
+  for are filled in like the shown ones (`withUnshown`, at most 4 copies of a name). Decision 3's guessed list should
+  replace this once Part 1 builds it.
+- **Draw Supporter** (`supporterDraws` in `effects.ts`): its draws add to every out but the gust, by the odds of having one.
+- `retention` (ADDED, weight 0, unit 40): minus the last copies of needed cards the line discarded. Only the user's own
+  line discards today, so engine lines score 0 on it.
+
 ### Limits we accept
 
 - The look-ahead stays two turns. Saving a card for three turns from now is valued only through `retention`.
