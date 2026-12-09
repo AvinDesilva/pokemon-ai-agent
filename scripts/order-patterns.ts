@@ -23,8 +23,8 @@ const dir = args.find(a => !a.startsWith('--') && a !== jsonOut);
 if (!dir) { console.error('Usage: npx tsx scripts/order-patterns.ts <prepared dir> [--json out.json]'); process.exit(1); }
 
 const REVEAL = /\bdraws? (?:\d+ |a |that many |cards? )|\bdraw (?:until|cards?)\b|search your deck|look at the top/i;
-const COST_HAND = /discard your hand|shuffle your hand (?:into|and put it on the bottom of) your deck|put your hand on the bottom/i;
-const COST_SOME = /discard (?:\d+|a|an|up to \d+|any number of)(?: other)? cards? from your hand|you must discard/i;
+const COST_HAND = /discard your hand|each player shuffles their hand|shuffle your hand|put your hand on the bottom/i;
+const COST_SOME = /discard (?:\d+|a|an|another|up to \d+|any number of)(?: other)? cards? from your hand|you must discard/i;
 
 type Tag = { kind: 'reveal' | 'mixed' | 'commit'; what: string; card?: string; handCost?: boolean };
 
@@ -37,17 +37,18 @@ function tag(e: LogEvent): Tag | null {
     case 'playStadium': return { kind: 'commit', what: 'stadium', card: e.card };
     case 'playTrainer': {
       const t = (trainer(e.card ?? '')?.t ?? '').replace(/\s+/g, ' ');
-      const reveal = REVEAL.test(t);
+      // What only the opponent draws (Special Red Card) reveals nothing to the player.
+      const reveal = REVEAL.test(t.replace(/Your opponent [^.]*\./gi, ' '));
       const hand = COST_HAND.test(t), some = COST_SOME.test(t);
       if (reveal && (hand || some)) return { kind: 'mixed', what: 'trainer', card: e.card, handCost: hand };
       return { kind: reveal ? 'reveal' : 'commit', what: 'trainer', card: e.card };
     }
     case 'ability': {
-      const ab = pokemon(e.card ?? '')?.ab?.find(a => a.n === e.attack) ?? pokemon(e.card ?? '')?.ab?.[0];
+      const ab = pokemon(e.card ?? '')?.ab?.find(a => a.n === e.attack);
       const t = (ab?.t ?? '').replace(/\s+/g, ' ');
       if (!t) return null;
-      const reveal = REVEAL.test(t), cost = COST_HAND.test(t) || COST_SOME.test(t);
-      return { kind: reveal ? (cost ? 'mixed' : 'reveal') : 'commit', what: 'ability', card: e.card };
+      const reveal = REVEAL.test(t), hand = COST_HAND.test(t), cost = hand || COST_SOME.test(t);
+      return { kind: reveal ? (cost ? 'mixed' : 'reveal') : 'commit', what: 'ability', card: e.card, handCost: reveal && hand };
     }
     default: return null;
   }
@@ -58,7 +59,7 @@ const bundle = JSON.parse(readFileSync(join(dir, 'splits', 'train.bundle.json'),
 const games = bundle.games.filter(g => !testIds.has(g.id.replace(/^fullbench-/, '')));
 
 const c = {
-  games: games.length, turns: 0, withReveal: 0, withRevealAndCommit: 0,
+  games: games.length, turns: 0, withReveal: 0, withRevealAndCommit: 0, mixedOnly: 0, handCostByCard: {} as Record<string, number>,
   commitBeforeReveal: 0, revealsAllFirst: 0,
   commitBeforeRevealBy: {} as Record<string, number>,
   attachBeforeReveal: 0,
@@ -80,7 +81,9 @@ for (const g of games) {
       const tags: { e: LogEvent; t: Tag }[] = [];
       for (const e of tes) {
         if (e.sub || e.player !== 'Player') continue;
-        if (e.kind === 'attack') break;
+        // The attack ends the turn. The parser reads an attack that names no damage ("X used Call for Family.") as an
+        // Ability line, so check the name against the card's attacks.
+        if (e.kind === 'attack' || (e.kind === 'ability' && pokemon(e.card ?? '')?.at.some(a => a.n === e.attack))) break;
         const t = tag(e);
         if (t) tags.push({ e, t });
       }
@@ -89,15 +92,19 @@ for (const g of games) {
       if (!reveals.length) continue;
       c.withReveal++;
       // A mixed card's cost happens first, so it is a commitment for any reveal after it, and a reveal for any commit before it.
-      const commits = tags.filter(x => x.t.kind !== 'reveal');
+      // Turns whose only commitment is a mixed card's own cost are counted apart: nothing could have waited.
+      const commits = tags.filter(x => x.t.kind === 'commit');
       if (commits.length) c.withRevealAndCommit++;
+      else if (reveals.some(x => x.t.kind === 'mixed')) c.mixedOnly++;
       const lastReveal = Math.max(...reveals.map(x => x.e.idx));
       const early = tags.filter(x => x.t.kind === 'commit' && x.e.idx < lastReveal);
       const earlyMixed = tags.filter(x => x.t.kind === 'mixed' && x.e.idx < lastReveal);
-      if (early.length || earlyMixed.length) {
-        c.commitBeforeReveal++;
-        for (const w of new Set([...early.map(x => x.t.what), ...earlyMixed.map(() => 'mixed cost')])) bump(c.commitBeforeRevealBy, w);
-      } else if (commits.length) c.revealsAllFirst++;
+      if (commits.length) {
+        if (early.length || earlyMixed.length) {
+          c.commitBeforeReveal++;
+          for (const w of new Set([...early.map(x => x.t.what), ...earlyMixed.map(() => 'mixed cost')])) bump(c.commitBeforeRevealBy, w);
+        } else c.revealsAllFirst++;
+      }
       const where = `${g.id.replace(/^fullbench-/, '')} half-turn ${seq}`;
       if (early.some(x => x.t.what === 'attach')) {
         c.attachBeforeReveal++;
@@ -111,6 +118,7 @@ for (const g of games) {
       // A whole-hand cost (Research, Iono-style): what it threw away that could have been played first.
       for (const m of reveals.filter(x => x.t.handCost)) {
         c.handCostPlayed++;
+        bump(c.handCostByCard, m.t.card ?? '?');
         const attachedBefore = tags.some(x => x.t.what === 'attach' && x.e.idx < m.e.idx);
         if (!attachedBefore) c.handCostAfterNoAttach++;
         const i = evs.indexOf(m.e);
@@ -135,9 +143,11 @@ console.log(`  with both a draw/search and a commitment: ${c.withRevealAndCommit
 console.log(`    commitment before the last draw/search: ${pct(c.commitBeforeReveal, c.withRevealAndCommit)}`);
 console.log(`      by commitment: ${JSON.stringify(c.commitBeforeRevealBy)}`);
 console.log(`    every draw/search before any commitment: ${pct(c.revealsAllFirst, c.withRevealAndCommit)}`);
+console.log(`  with a draw/search and no commitment but a discard or whole-hand cost: ${c.mixedOnly}`);
 console.log(`  Energy attached before a draw/search: ${pct(c.attachBeforeReveal, c.withReveal)}`);
-console.log(`  a card with a discard cost before a pure draw/search (Ultra Ball before Nest Ball): ${pct(c.mixedBeforePureReveal, c.withReveal)}`);
-console.log(`Whole-hand cards (Research, Iono-style) played: ${c.handCostPlayed}`);
+console.log(`  a card with a discard or whole-hand cost before a pure draw/search: ${pct(c.mixedBeforePureReveal, c.withReveal)}`);
+console.log(`Whole-hand cards (Research, Lillie's, Iono, Judge, Unfair Stamp) played (plays, not turns): ${c.handCostPlayed}`);
+console.log(`  by card: ${JSON.stringify(c.handCostByCard)}`);
 console.log(`  before any attachment that turn: ${pct(c.handCostAfterNoAttach, c.handCostPlayed)}`);
 console.log(`  of those, threw away or shuffled away a Basic Energy (could have attached it first): ${c.handCostDiscardedBasicEnergyNoAttach}`);
 console.log(`  threw away or shuffled away an Item or Basic Pokémon: ${pct(c.handCostDiscardedPlayable, c.handCostPlayed)}`);

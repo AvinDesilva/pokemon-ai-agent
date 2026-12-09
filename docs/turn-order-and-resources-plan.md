@@ -25,27 +25,28 @@ hand and deck you leave behind are worth next turn. The plan treats them as two 
 engine regression set: 419 games, 2,218 of the uploader's turns. The held-out test bundle is not read. These are raw
 patterns. Whether waiting was worth anything on a turn is for the engine to say in step 2.
 
-| Pattern | Turns |
+| Pattern | Count |
 |---|---|
-| A draw or search (reveal) in the turn | 1,856 of 2,218 (84%) |
-| Reveals per turn: 0 / 1 / 2 / 3 / 4 / 5+ | 362 / 464 / 496 / 392 / 238 / 266 |
-| A commitment before the turn's last reveal (of 1,804 turns with both) | 1,511 (84%) |
-| Every reveal before any commitment | 293 (16%) |
-| Energy attached before a reveal | 811 (44% of turns with a reveal) |
-| A card with a discard cost before a pure reveal (Ultra Ball before Nest Ball or Poké Pad) | 600 (32%) |
-| Whole-hand cards played (almost all Lillie's Determination) | 578 |
-| ... that shuffled away an Item or Basic Pokémon that could perhaps have been played first | 372 (64%), an upper bound |
-| ... before any attachment, shuffling away a Basic Energy | 40 |
+| Turns with a draw or search (reveal) | 1,855 of 2,218 turns (84%) |
+| Reveals per turn: 0 / 1 / 2 / 3 / 4 / 5+ | 363 / 468 / 499 / 386 / 239 / 263 turns |
+| Turns with a commitment before the turn's last reveal | 1,509 of the 1,790 turns that have both (84%); 68% of all turns |
+| Turns where every reveal comes before any commitment | 281 of 1,790 (16%) |
+| Turns whose only commitment is a discard or whole-hand cost | 16 (left out of the two rows above) |
+| Turns with Energy attached before a reveal | 801 (43% of turns with a reveal) |
+| Turns with any discard or whole-hand cost (Ultra Ball, Earthen Vessel, Lillie's, Judge) before a pure reveal | 628 (34%) |
+| Whole-hand cards played (plays, not turns): Lillie's Determination 560, Judge 103, Unfair Stamp 63, Carmine 17, Lucian 8, Larry's Skill 1 | 752 |
+| ... plays that shuffled or threw away an Item or Basic Pokémon that could perhaps have been played first | 499 (66%), an upper bound |
+| ... plays before any attachment that shuffled or threw away a Basic Energy | 56 |
 
 What this means for the plan:
-- **Part 1 will run on most turns.** 84% of turns put a commitment before a reveal, so the cost estimates in "Cost and
+- **Part 1 will run on most turns.** 68% of all turns (84% of turns with both) put a commitment before a reveal, so the cost estimates in "Cost and
   speed" apply to most turns, not a few. The background check in the app is needed.
 - **Deep chains are common.** 40% of turns have 3 or more reveals and 12% have 5 or more. A fixed limit of 2 would
   have cut off 40% of turns, which supports deepening until the verdict stops changing.
 - **The raw rate is not the gate.** Players draw first on only 16% of these turns, but most early commitments don't
   matter (benching a Basic before Buddy-Buddy Poffin). The 50% gate is measured only on turns the engine flags at
   over 60 points, once step 2 exists.
-- **Lillie's Determination is the main whole-hand card** in this format. It shuffles the hand back rather than
+- **Lillie's Determination is the main whole-hand card** in this format (560 of 752 plays). It shuffles the hand back rather than
   discarding it, so playing Items first matters less than with Research. Those cards can still be drawn later.
 - **Not measured yet:** last-copy discards. They need deck lists (decision 3), so they are counted with Part 2.
 
