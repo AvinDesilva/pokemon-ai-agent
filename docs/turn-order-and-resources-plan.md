@@ -97,11 +97,11 @@ deeper no longer changes the outcome. This is iterative deepening:
    - the verdict is the same: the same best order, and the note would say the same thing;
    - the value of waiting moved by no more than 15 points. That is the Best gap (`LABEL_GAPS.best`), the smallest
      difference the engine already treats as meaningful.
-4. **Stop anyway** at the turn's last reveal (nothing deeper exists), or when the turn's time budget runs out. Then
-   the note says the verdict comes from the depth reached, and the review records that the turn was cut short.
+4. **Stop anyway** at the turn's last reveal, because nothing deeper exists. There is no time limit (Avin,
+   2026-12-09): in the app the search runs in the background until it finishes (see "Cost and speed").
 
 Every review records the depth it stopped at. Step 1's eval reports how deep turns go: how many stop at depth 1, 2, 3
-and more, and how many hit the time budget. If most turns stop by depth 3, that confirms Avin's guess that deeper
+and more. If most turns stop by depth 3, that confirms Avin's guess that deeper
 search rarely changes anything.
 
 Deeper levels multiply the work, so they get cheaper samples:
@@ -205,10 +205,17 @@ These are guesses until step 0 measures the patterns.
   up to 16 × 8 × 4 = 512 times the current cost on that turn. Merging equal hands and stopping early should keep
   most turns far below that. Step 1 measures the real cost before any deeper level is switched on in the app.
   - Mitigations: sample only turns where a commitment comes before a reveal. Use exact odds where one card decides.
-    Reuse results across samples that draw the same useful cards. Make it opt-in in the app, like
-    `analyze({ checkWorlds })`, and on by default in `fullbench-eval` and the dataset scripts.
-  - Avin said on 2026-12-06 that a slower replay is acceptable. App tests have timed out before (`checkWorlds`), so the
-    app keeps a time budget and drops to notes-only when it runs out.
+    Reuse results across samples that draw the same useful cards.
+  - Today's speed, measured 2026-12-09 on 13 real games: a full review takes 0.1 to 4 seconds per game, usually
+    under half a second. A phone is likely 2 to 3 times slower.
+  - **In the app (Avin, 2026-12-09: no time limit):**
+    - Labels and lines appear as fast as today. The order check is not part of that first pass.
+    - Order notes then fill in in the background, in a web worker so the page never freezes. Turns most likely to have
+      an order problem go first: a commitment before a reveal.
+    - The page shows progress ("checking order: turn 5 of 12"). The check runs until every turn is done.
+    - Finished results are saved with the game in the browser's storage, so a game is checked once per engine version.
+  - **In scripts:** `fullbench-eval` and the dataset scripts run the full check on every turn. Unit and app tests keep
+    it off by default, like `analyze({ checkWorlds })`, since app tests have timed out before.
 - **Part 2:** cheap. It is a few more hypergeometric odds per shortlisted line.
 
 ## Order of work
@@ -216,17 +223,41 @@ These are guesses until step 0 measures the patterns.
 | Step | PR | What | Changes labels? |
 |---|---|---|---|
 | 0 | script only | Measure how often each gap happens in training games | No |
-| 1 | engine +1 | Turn script (commit/reveal tags), sampled hands with deepening, the order note only, depth report | No |
-| 2 | engine +1 | Draw-Supporter lines the engine can propose (step 6), plus safe-first notes | Notes first; labels after review |
-| 3 | engine +1 | Next-turn outs (Part 2, items 1 to 3, 5), replacing the gust-only odds | Small |
+| 1 | engine +1 | Next-turn outs (Part 2, items 1 to 3, 5), replacing the gust-only odds | Yes, small: eval, Avin checks ~10 moved turns |
+| 2 | engine +1 | Turn script (commit/reveal tags), sampled hands with deepening, background order check, the order note (hidden until the gate passes), depth report | No |
+| 3 | engine +1 | Draw-Supporter lines the engine can propose (step 6), plus safe-first notes | Notes first; labels after review |
 | 4 | engine +1 | `orderGap` and `retention` as weight-0 terms for the tuner | No |
 | 5 | later | Rollout cross-check with the simulator, once the rules check and card coverage allow | No |
 
+Part 2 goes before Part 1 (Avin, 2026-12-09): it is small, changes labels at once, and Part 1 scores each sampled hand
+with the look-ahead Part 2 improves, so building Part 1 first would mean re-running its gate and review samples. No
+stronger reviewers are available yet, so starting Part 1's review clock early gains nothing.
+
 Step 0 takes about a day. Each later step is roughly a week, including the eval and a review sample.
 
-## Decisions (Avin, 2026-12-08)
+## Decisions (Avin, 2026-12-08 and 2026-12-09)
 
 1. **Order verdicts are notes only** until stronger players have checked a sample and agree. Only then can `orderGap`
    be fitted and change labels. This plan applies the same rule to the draw-Supporter lines in step 2, since they come
    from the same sampled hands.
 2. **No fixed limit on reveals.** The engine deepens until the verdict stops changing (see "How deep to look").
+3. **Which cards the sampled draws come from.** With a saved deck list, that list (exact). Without one, a list the meta
+   guesser completes (`src/meta/guess.ts`, run on the player's own seen cards), and the note says it is based on a
+   guessed list and suggests saving the deck list. Today's fallback (every card the game ever showed) is not used:
+   it leaks later turns and can never draw a card that never appeared.
+4. **Note threshold.** An order note shows on the turn when the value of waiting is over 60 points (the Good gap).
+   From 15 to 60 it appears only in the turn's detail, as a small edge. Under 15, nothing.
+5. **Same cards only.** The order check reorders exactly the cards the player played, and may retarget the same card
+   (the same Energy onto another Pokémon). Playing different cards stays the line verdict's job. Note wording:
+   "Same cards, better order: play Research first, then attach."
+6. **Cards that commit and reveal** (Ultra Ball, Professor's Research, Iono-style shuffles) split into their cost and
+   their reveal, read from the card text in `effects.ts`. The cost always comes first and is a commitment that spends
+   what it discards. This one rule covers "use your hand before Research" and "Nest Ball before Ultra Ball".
+7. **Ship gate for order notes.** Step 0 and step 2 count fullbench training turns the engine flags at over 60
+   points, and how often the player drew or searched first anyway. If players follow the engine's order on at
+   least half of them, the notes ship. If not, they stay hidden: read 20 disagreeing turns for the pattern, and send
+   a sample to the stronger-player review page. They ship once the cause is fixed or reviewers side with the engine.
+8. **Part 2 changes labels directly**, like earlier engine versions: eval against the baseline, list the moved turns,
+   Avin checks about 10, merge. `retention` still starts at weight 0.
+9. **Order of work:** Part 2 before Part 1 (see "Order of work").
+10. **No time limit** on the order check in the app; it runs in the background until done (see "Cost and speed").
