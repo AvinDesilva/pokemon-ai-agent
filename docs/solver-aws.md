@@ -1,6 +1,6 @@
 # A learned solver on AWS (AlphaStar-style), next to the Amplify site
 
-Status: plan plus scaffolding. Training runs on a Mac (M3 Pro); AWS serves the model. Stage 0 (the API and the app's call to it, off by default) is in this branch. Nothing
+Status: plan plus scaffolding. Training runs on a Mac (M3 Pro); AWS serves the model. Stage 0 (the API and the app's call to it, off by default) is on `main` (merged in PR #34). Nothing
 here changes a label: the hand-tuned engine in `src/engine/policy.ts` stays the judge until a learned model beats it on
 the gold set (`docs/training-pool-plan.md`).
 
@@ -38,8 +38,7 @@ Self-play needs a forward model that plays whole games: shuffles, draws, every c
 | **Write our own in TypeScript** on top of `src/engine/` (rules, `effects.ts`, the card data) | Same cards and ids as the app; one rules codebase shared by the review and the solver; runs in Node on the Mac's CPU cores | Months of rules work before the first self-play game. Start with the archetypes the pool has the most games of, and only their cards |
 | An open-source simulator (e.g. keeshii/ryuu-play, TypeScript) | Open source | Older formats; would need today's cards |
 
-**Recommendation:** our own TypeScript simulator, grown deck by deck. It has started: `src/sim/` plays Dragapult ex
-against N's Zoroark ex with every card simulated ([docs/simulator.md](simulator.md)). Don't build on CABT: even a private, local copy
+**Recommendation:** our own TypeScript simulator, grown deck by deck. It has started: `src/sim/` plays seven decks (Dragapult ex, N's Zoroark ex and five more) with every card simulated ([docs/simulator.md](simulator.md)). Don't build on CABT: even a private, local copy
 would break its licence now. Stages 0 and 1 pay off on their own while the simulator is built.
 
 ## Stages
@@ -49,7 +48,7 @@ project's scale. AWS serves the model and stores it, and stays an optional place
 
 | Stage | What | Where it trains | Labels change? |
 | --- | --- | --- | --- |
-| **0. Plumbing** (this branch) | Inference API on Lambda with a stub model; the app sends a turn's candidate lines and shows the solver's win chance beside the engine's, behind `VITE_SOLVER_URL` | — | No |
+| **0. Plumbing** (on `main`) | Inference API on Lambda with a stub model; the app sends a turn's candidate lines and shows the solver's win chance beside the engine's, behind `VITE_SOLVER_URL` | — | No |
 | **1. Supervised value net** | A small MLP predicts "the player who chose this line went on to win" from the engine's own terms and board features, fitted to library and pool games. Compared with today's win chart (`winfit.ts`) on held-out games | Mac, numpy, seconds | No (shown only) |
 | **2. Behaviour cloning + value on the simulator** | Policy and value nets over a full state encoding, trained on pool games replayed in the simulator. Then MCTS with the nets as priors | Mac: PyTorch on the GPU through MPS | Only after it beats the engine on the gold set |
 | **3. League self-play** | AlphaStar league: main agent per archetype, main exploiters, league exploiters, PFSP matchmaking (`solver/train/league.py`). CPU workers play games, one learner trains | Mac: Node self-play workers on the CPU cores, PyTorch learner on MPS, overnight runs | Same gate |
@@ -107,7 +106,7 @@ Browser (rotomreview.app, Amplify)
   └─ POST candidate lines' features ──► Lambda Function URL  (solver/serve/handler.py)
                                           ├─ loads model.json from S3 (cached per container)
                                           └─ returns { model, values: [{ key, pWin }] }
-S3 bucket (rotom-solver-…)
+S3 bucket (named by CDK; the `SolverBucket` stack output)
   ├─ models/value/<version>/model.json   ← what Lambda serves (pointer: models/value/CURRENT)
   └─ datasets/…                          ← optional copies of training data
 Your Mac
@@ -147,7 +146,7 @@ Why these pieces:
 
 Keep the monthly budget alarm (`budgetEmail`, `monthlyBudgetUsd` in `infra/`) on.
 
-## What is in this branch
+## What is on `main`
 
 - `solver/serve/handler.py`: the Lambda. Dependency-free Python: validates the request, runs a small MLP stored as JSON,
   returns win chances. `solver/serve/model.json` is the **stub** model: a logistic of the engine's own score, so it
@@ -191,6 +190,6 @@ New Lambda containers pick it up; to switch at once, update the function's confi
 
 ## Open questions for Avin
 
-1. Which archetypes should the simulator start with? Two or three that the pool has the most games for is the cheapest
-   start.
+1. ~~Which archetypes should the simulator start with?~~ Answered: Avin's Dragapult ex and N's Zoroark ex lists first
+   (2026-11-30), then five more (2026-12-01); see [docs/simulator.md](simulator.md).
 2. Region: the same region as the Amplify app is simplest.

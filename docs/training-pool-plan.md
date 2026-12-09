@@ -4,9 +4,9 @@ Status: part 1 (the database) is live, merged in PR #19: `supabase/migrations/20
 checked by `supabase/tests/pool_rls.sql` (`scripts/check-pool-rls.sh`, and CI on changes to `supabase/`). Part 2
 (sharing) is live, merged in PR #21: `src/share.ts`, `src/components/Share.tsx`. Part 3 (calibration) is live, merged
 in PR #22: `src/calibration.ts`, `src/components/Calibrate.tsx` and `src/components/Admin.tsx`. Part 4 (the checker job)
-is built on branch `pool-check`: `src/engine/pool.ts`, `scripts/pool-check.ts`, `.github/workflows/pool-check.yml` and
-`supabase/migrations/20261129120200_pool_check.sql`. Part 5 is not built yet. It builds on the weight fit merged in PR
-#18 (`src/engine/tuning.ts`).
+is merged in PR #23: `src/engine/pool.ts`, `scripts/pool-check.ts`, `.github/workflows/pool-check.yml` and
+`supabase/migrations/20261129120200_pool_check.sql`. Part 5 is partly built: the admin queue merged in PR #24; tiers on the admin page, snapshots and the pool fit are
+not built yet. It builds on the weight fit merged in PR #18 (`src/engine/tuning.ts`).
 
 Today the fit trusts one person, the owner of the library. To refine the engine that judges every player's games,
 games and labels from many players go into a shared, curated pool. The design combines three of the options:
@@ -166,7 +166,7 @@ Guards enforced by the database:
     games (the longest unchecked first), 200 in all.
 
 ## 5. Admin page and fitting on the pool
-Status: the queue is built on branch `pool-queue` (`src/queue.ts`, `src/components/PoolQueue.tsx`, at `/admin/pool`).
+Status: the queue is merged in PR #24 (`src/queue.ts`, `src/components/PoolQueue.tsx`, at `/admin/pool`).
 Tiers on the admin page, snapshots and the pool fit are not built yet.
 
 - **Route:** `/admin`. It's shown only when `is_admin()` returns true, and RLS is the real gate.
@@ -206,7 +206,7 @@ Tiers on the admin page, snapshots and the pool fit are not built yet.
 5. **Admin queue and pool fit:** the queue, overrides, snapshots, and `tuning.ts` pool mode with its gold-set gate.
 
 ## Open points
-- PR #18 must merge first.
+- ~~PR #18 must merge first.~~ Done: it merged before part 1.
 - **Supabase Free plan:** about 15 KB per game, so the 500 MB database holds about 30,000 games. That's fine for now.
 - **GitHub Actions:** hourly runs are free in a public repo. In a private repo they use included minutes.
 - **The gold set's quality caps everything.** At first it's one person's labels (yours). Adding a second trusted

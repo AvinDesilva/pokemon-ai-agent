@@ -9,7 +9,7 @@ Since ENGINE_VERSION 10 two terms measure something narrower than their names on
 its Pokémon can use (up to its costliest attack, or its evolutions', or the one Energy its Ability needs), and
 **Attackers ready** weighs each Pokémon by how hard its attack hits (full at 120 damage or a Knock Out by effect; half
 for an Energy-fetching attack or a switched-on Ability), up to 3. A line that wins scores only the win and its Prizes.
-Labels made with earlier versions are compared against the engine they were made with, so refit on version 10 turns.
+Labels made with earlier versions are compared against the engine they were made with, so refit on turns labeled under the current `ENGINE_VERSION` (Stats shows how many labels predate it).
 
 A labeled turn says how big that gap should have been. Hundreds of them say which terms the engine over- or
 under-values. The fit in `src/engine/tuning.ts` turns that into a proposal for new weights. It runs from **Stats →
