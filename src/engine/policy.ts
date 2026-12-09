@@ -2785,6 +2785,11 @@ export function reviewGame(parsed: ParsedLog, snaps: Snapshot[], k0: Knowledge, 
         // Each placement's scores over the same hands; the best on average is committing first.
         let commitScores: number[] = [];
         let commitMean = -Infinity;
+        // Drawing first can always pick, per hand, any placement committing first could have made (when the draw's
+        // cost leaves those cards in hand), so its score per hand is at least the best placement's. This keeps the two
+        // searches honest with each other: the review's shortlist can miss a line that a placement forces.
+        const canPlace = after.reduce((n, x) => n + x.n, 0) === keepsAll.reduce((n, x) => n + x.n, 0);
+        const bestPlaced: number[] = samples.map(() => -Infinity);
         const means: { i: number; m: number }[] = [];
         // Deeper levels only re-score the two placements that did best at depth 1: deeper draws refine the value, they
         // rarely change which blind placement is best, and each placement costs a full set of finishes.
@@ -2793,13 +2798,15 @@ export function reviewGame(parsed: ParsedLog, snaps: Snapshot[], k0: Knowledge, 
           const sc = samples.map(x => finish(`commit${i}`, placements[i], [...hCommit, ...x.cards, ...realLater], null, retreat0 || retreatC));
           const m = sc.reduce((t, v, j) => t + (Number.isFinite(v) ? v : 0) * samples[j].w, 0);
           means.push({ i, m: sc.every(Number.isFinite) ? m : -Infinity });
+          if (canPlace) sc.forEach((v, j) => { bestPlaced[j] = Math.max(bestPlaced[j], v); });
           if (sc.every(Number.isFinite) && m > commitMean) { commitMean = m; commitScores = sc; }
         }
         if (depth === 1) topPlacements = means.sort((a, b) => b.m - a.m).slice(0, 2).map(x => x.i);
         let played = 0, other = 0, wins = 0;
         samples.forEach((x, i) => {
           // A hand where the same cards can't all be played after the draw counts as no better than committing first.
-          const c = commitScores[i] ?? revealScores[i], rv = Number.isFinite(revealScores[i]) ? revealScores[i] : c;
+          const c = commitScores[i] ?? revealScores[i];
+          const rv = Math.max(Number.isFinite(revealScores[i]) ? revealScores[i] : c, bestPlaced[i]);
           const pl = playedFirst === 'commit' ? c : rv, ot = playedFirst === 'commit' ? rv : c;
           played += pl * x.w; other += ot * x.w;
           if (ot - pl > ORDER.settle) wins += x.w;

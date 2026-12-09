@@ -275,8 +275,9 @@ How a turn is checked:
 4. **Both orders.** Drawing first: for each hand, the best finish from the board before the commitments, which must
    still play the same cards (they may go elsewhere). Committing first: the same cards placed blind, before the draw: the
    player's own placement and the two others `generate` finds for just those cards; the one best on average is
-   that order's value. So the value of waiting is the value of choosing after seeing, and can only be negative through
-   a cost (the hand you could have used first). Each finish is `generate` plus the top 4 by `evalBoard`, scored with
+   that order's value. Drawing first may also take any of those placements per hand, so the value of waiting is the
+   value of choosing after seeing, and can only be negative through a cost (the hand you could have used first). Each
+   finish is `generate` plus the review's own shortlist (`LOOK.top` by `evalBoard`, one per plan), scored with
    `evalDeep`, so order points sit beside line points.
 5. **Deepening.** Depth 1 samples that draw; later draws (before the turn's last commitment) keep what they really
    found. Each deeper level also samples the next draw (16, then 8, then 4 hands). Stop when the verdict holds and the
