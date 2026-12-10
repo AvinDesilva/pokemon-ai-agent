@@ -296,6 +296,25 @@ export interface Disruption {
   needKoLastTurn?: boolean;
 }
 
+/**
+ * Cards a draw Supporter draws for the user, for next turn's outs (policy.ts Outs): "Draw N cards", "Discard your hand and
+ * draw N", "Shuffle your hand into your deck. Then, draw N", Judge's "each player ... draws N"; "Draw cards until you have N
+ * cards in your hand" counts N less `hand`; Iono-style "a card for each of their remaining Prize cards" counts `prizes`.
+ * Only a card whose text starts with the draw counts: a draw behind a condition or a cost (Emma, Gwynn, Kofu) doesn't.
+ * Null when it isn't one.
+ */
+export function supporterDraws(card: string, hand: number, prizes: number): number | null {
+  const tr = trainer(card);
+  if (tr?.k !== 'Supporter') return null;
+  const t = tr.t.replace(/\s+/g, ' ');
+  let m = t.match(/^(?:Discard your hand and draw|Shuffle your hand into your deck\. Then, draw|Draw|Each player shuffles their hand into their deck and draws) (\d+) cards/i);
+  if (m) return +m[1];
+  m = t.match(/^Draw cards until you have (\d+) cards in your hand/i);
+  if (m) return Math.max(0, +m[1] - hand);
+  if (/^Each player shuffles (?:their|his or her) hand.*draws? a card for each of (?:their|his or her) remaining Prize cards/i.test(t)) return prizes;
+  return null;
+}
+
 /** Trainer cards that shrink or refresh the opponent's hand (Xerosic's Machinations, Special Red Card, Judge, Iono...). */
 export function handDisruption(card: string): Disruption | null {
   const t = (trainer(card)?.t ?? '').replace(/\s+/g, ' ');
