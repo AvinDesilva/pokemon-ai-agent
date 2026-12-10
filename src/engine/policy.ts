@@ -140,8 +140,12 @@
  *    and Knock Out odds: no damage from the attackers they block (Mysterious Rock Inn against Pokemon ex, Armor Tail,
  *    Well-Baked Body), N less a hit (Bronze Body, Diamond Coat), and from full HP a hit leaves it at 10 HP (Sturdy,
  *    Resolute Heart). Team Rocket's Watchtower switches them off where it applies.
+ * 26 (23-25 are taken by open PRs; renumber at merge): the TCG Live reader reads "- Me chose Do the Wave", the line TCG
+ *    Live prints under Festival Lead (and Seek Inspiration, Night Joker) for the attack picked. Only the fullbench reader
+ *    read it before, so a pasted TCG Live game's Festival Lead turns came back Unrated. A "chose" line naming no attack
+ *    or Ability is still unread.
  */
-export const ENGINE_VERSION = 22;
+export const ENGINE_VERSION = 26;
 import { copyName, plainStep } from './copies';
 import { type ParsedLog, type LogEvent, isUnread, turnDraw } from './parser';
 import { type Snapshot, type Side, type Mon, attachSource, attackText, inferHiddenHand, visibleCounts } from './game';
