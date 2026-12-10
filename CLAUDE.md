@@ -1,0 +1,59 @@
+# Battle Review — notes for Claude
+
+Battle Review replays Pokémon TCG Live battle logs and labels each of the player's turns (Best / Good / Inaccuracy /
+Mistake). It's a Vite + React 19 + TypeScript app on AWS Amplify, with Supabase for sign-in and the shared training
+pool. The README explains the features and the plan phases; `docs/` holds the plans.
+
+## Commands
+
+```
+npm ci
+npm test                                     # vitest
+npm run lint                                 # oxlint
+npx tsc -b                                   # type check (CI runs this)
+npx tsc -p tsconfig.tests.json --noEmit      # type check the tests (CI runs this)
+npm run build
+python -m unittest discover -s solver/tests  # solver only (needs numpy)
+```
+
+Before calling engine or app work done, run the four checks CI runs (tsc for the app, tsc for the tests, lint, test)
+and `npm run build`. Put their summary lines in your final message.
+
+## Where things are
+
+- `src/engine/`: parser (`parser.ts`), replay (`game.ts`), knowledge, prizes, and the move policy (`policy.ts`).
+  Tests live in `src/engine/__tests__/`. Copy the style of `policy-absol.test.ts` for scenario tests.
+- `src/sim/`: self-play simulator. `src/meta/`: legality, rotation, meta weighting, opponent deck guessing.
+- `src/components/`: UI views. `src/library.ts`, `src/sync.ts`, `src/cloud.ts`: the game library and Supabase sync.
+- `solver/` (Python training and serving), `infra/` (AWS CDK), `src/solver/` (client): the learned solver. It stays
+  off unless `VITE_SOLVER_URL` is set.
+- `supabase/migrations/` and `supabase/tests/*_rls.sql`: database schema and row-level security checks.
+- `scripts/`: card data build, benches, pool check. Run them with `npx tsx scripts/<name>.ts`.
+
+## Engine rules
+
+- Each engine change that can change a label bumps `ENGINE_VERSION` in `src/engine/policy.ts` and adds changelog
+  lines to that file's header comment, like earlier versions did. One engine change per PR.
+- Judge a turn only on what the player could know at that moment. No feature may read a later part of the log.
+- New score terms start at weight 0 until `tuning.ts` fits them.
+- Rules the engine relies on are listed in `docs/rules-checklist.md`. Update it when you add or test one.
+- `docs/engine-evaluation-roadmap.md` sets the order of engine work (phases A to F).
+
+## Card data
+
+- Never edit `src/data/cards.json` or `src/data/legality.json` by hand. Rebuild them with
+  `scripts/build-cards-tcgdex.mjs` / `scripts/build-legality.mjs`, put corrections in `scripts/card-fixes.json`, and
+  diff with `scripts/compare-cards.mjs`. The README's "Card data" section has the steps. The build needs
+  network access to the TCGdex API.
+- `src/data/LICENSE-tcgdex.txt` must ship with the data.
+- Log ids (`sv6_25`) map to TCGdex keys (`sv06-25`) through `idToKey` in `src/engine/cards.ts`. Odd set codes go in
+  `LOG_SETS`.
+
+## Safety
+
+- This repo is public. Never commit `.env.local`, keys or tokens, and never print secrets in workflow logs.
+  `SUPABASE_SECRET_KEY` lives only in GitHub Actions secrets.
+- Don't run `cdk deploy`, push Supabase migrations or config to the live project, or start solver training without
+  the owner's go-ahead in the thread. These run on the owner's computer, not in cloud sessions.
+- Real logs in `src/sample/` have player names anonymised. Keep it that way for any log you add.
+- Don't change `.github/workflows/` unless the task asks for it.
