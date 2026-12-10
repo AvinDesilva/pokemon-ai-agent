@@ -1,0 +1,55 @@
+Setup
+PlayerOpp chose heads for the opening coin flip.
+PlayerOpp won the coin toss.
+PlayerOpp decided to go first.
+PlayerOpp drew 7 cards for the opening hand.
+- 7 drawn cards.
+PlayerMe drew 7 cards for the opening hand.
+- 7 drawn cards.
+   • (sv6_17) Applin, (sv10_127) Team Rocket's Murkrow, (sv10_153) Team Rocket's Porygon, (sve_7) Basic Darkness Energy, (sve_7) Basic Darkness Energy, (sve_1) Basic Grass Energy, (sv3_162) Pidgey
+PlayerOpp played (sv3_162) Pidgey to the Active Spot.
+PlayerOpp played (sv5_126) Hoothoot to the Bench.
+PlayerMe played (sv6_17) Applin to the Active Spot.
+PlayerMe played (sv10_127) Team Rocket's Murkrow to the Bench.
+PlayerMe played (sv10_153) Team Rocket's Porygon to the Bench.
+
+PlayerOpp's Turn
+PlayerOpp drew a card.
+PlayerOpp attached (sve_1) Basic Grass Energy to (sv3_162) Pidgey in the Active Spot.
+PlayerOpp ended their turn.
+
+PlayerMe's Turn
+PlayerMe drew (sv3_162) Pidgey.
+PlayerMe attached (sve_7) Basic Darkness Energy to (sv10_127) Team Rocket's Murkrow on the Bench.
+PlayerMe ended their turn.
+
+PlayerOpp's Turn
+PlayerOpp drew a card.
+PlayerOpp's (sv3_162) Pidgey used Gust on PlayerMe's (sv6_17) Applin for 20 damage.
+PlayerOpp ended their turn.
+
+PlayerMe's Turn
+PlayerMe drew (sv3_162) Pidgey.
+PlayerMe attached (sve_1) Basic Grass Energy to (sv6_17) Applin in the Active Spot.
+PlayerMe's (sv6_17) Applin used Tumbling Attack on PlayerOpp's (sv3_162) Pidgey for 30 damage.
+- PlayerMe flipped a coin and it landed on heads.
+PlayerMe ended their turn.
+
+PlayerOpp's Turn
+PlayerOpp drew a card.
+PlayerOpp's (sv3_162) Pidgey used Gust on PlayerMe's (sv6_17) Applin for 20 damage.
+PlayerMe's (sv6_17) Applin was Knocked Out!
+- 2 cards were discarded from PlayerMe's (sv6_17) Applin.
+   • (sv6_17) Applin, (sve_1) Basic Grass Energy
+PlayerOpp took a Prize card.
+PlayerMe's (sv10_153) Team Rocket's Porygon is now in the Active Spot.
+PlayerOpp ended their turn.
+
+PlayerMe's Turn
+PlayerMe drew (sv3_162) Pidgey.
+PlayerMe attached (sve_7) Basic Darkness Energy to (sv10_153) Team Rocket's Porygon in the Active Spot.
+PlayerMe ended their turn.
+
+PlayerOpp's Turn
+PlayerOpp drew a card.
+PlayerOpp ended their turn.

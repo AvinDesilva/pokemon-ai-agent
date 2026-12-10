@@ -2,7 +2,10 @@
 // boosts (Black Belt's Training, Kieran, Gladion's Final Battle), Crispin, Tuck Tail and Festival Lead.
 import { it, expect } from 'vitest';
 import { __test } from '../policy';
+import { readFileSync } from 'node:fs';
 import { analyze } from '../analyze';
+import { parseLog } from '../parser';
+import { logHealth } from '../health';
 import { bestAttack, koChance, maxHp, retreatFor } from '../knowledge';
 import { withCardIds } from '../cards';
 import type { Mon } from '../game';
@@ -151,6 +154,23 @@ it('attacks twice with Festival Lead when Festival Grounds is in play', () => wi
   const c = gen(same, [], { stadium }).find(x => /Festival Lead/.test(planText(x)));
   expect(planText(c!)).toMatch(/attacks again with Do the Wave for 60 on Snorlax, Knocking it Out/);
 }));
+
+// A friend's TCG Live game (2026-12-10) came back Unrated: TCG Live prints "- Me chose Do the Wave" under Festival Lead,
+// and only the fullbench reader read that line. Both Knock Outs here go through the second attack.
+it('rates a TCG Live Festival Lead turn and reads its "chose" line', () => {
+  const log = readFileSync(new URL('./fixtures/festival-lead-tcglive.txt', import.meta.url), 'utf8');
+  const p = parseLog(log);
+  expect(p.reader).toBe('tcgLive');
+  expect(p.events.find(e => /chose Do the Wave/.test(e.raw))).toMatchObject({ kind: 'info', attack: 'Do the Wave' });
+  const a = analyze(log, '');
+  if ('error' in a) throw new Error(a.error);
+  expect(logHealth(a).unread).toEqual([]);
+  expect(logHealth(a).unrated).toEqual([]);
+  expect(a.reviews.find(r => r.turn === 2)?.label).toBe('Best');
+  expect(a.snaps[a.snaps.length - 1].sides.PlayerMe.prizesLeft).toBe(4);
+  // A "chose" line that names no attack or Ability is still unread.
+  expect(parseLog('Me chose the blue sleeves.').events[0].kind).toBe('unknown');
+});
 
 it('marks a Tuck Tail turn Unrated when the replay leaves the Pokemon on the board', () => {
   const log = `Setup

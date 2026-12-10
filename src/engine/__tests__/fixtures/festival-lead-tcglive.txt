@@ -1,0 +1,50 @@
+Setup
+PlayerOpp chose heads for the opening coin flip.
+PlayerOpp won the coin toss.
+PlayerOpp decided to go first.
+PlayerOpp drew 7 cards for the opening hand.
+- 7 drawn cards.
+PlayerMe drew 7 cards for the opening hand.
+- 7 drawn cards.
+   • (sv6_17) Applin, (sv6_17) Applin, (sv6_17) Applin, (sv6_17) Applin, (sve_1) Basic Grass Energy, (sv6_18) Dipplin, (sve_1) Basic Grass Energy
+PlayerOpp played (sv3_162) Pidgey to the Active Spot.
+PlayerOpp played (sv3_162) Pidgey to the Bench.
+PlayerOpp played (sv5_126) Hoothoot to the Bench.
+PlayerMe played (sv6_17) Applin to the Active Spot.
+PlayerMe played (sv6_17) Applin to the Bench.
+PlayerMe played (sv6_17) Applin to the Bench.
+PlayerMe played (sv6_17) Applin to the Bench.
+
+PlayerOpp's Turn
+PlayerOpp drew a card.
+PlayerOpp ended their turn.
+
+PlayerMe's Turn
+PlayerMe drew (sv6_149) Festival Grounds.
+PlayerMe attached (sve_1) Basic Grass Energy to (sv6_17) Applin in the Active Spot.
+PlayerMe ended their turn.
+
+PlayerOpp's Turn
+PlayerOpp drew a card.
+PlayerOpp ended their turn.
+
+PlayerMe's Turn
+PlayerMe drew (sve_1) Basic Grass Energy.
+PlayerMe evolved (sv6_17) Applin to (sv6_18) Dipplin in the Active Spot.
+PlayerMe played (sv6_149) Festival Grounds to the Stadium spot.
+PlayerMe attached (sve_1) Basic Grass Energy to (sv6_17) Applin on the Bench.
+PlayerMe's (sv6_18) Dipplin used Do the Wave on PlayerOpp's (sv3_162) Pidgey for 60 damage.
+PlayerOpp's (sv3_162) Pidgey was Knocked Out!
+PlayerMe took a Prize card.
+PlayerOpp's (sv3_162) Pidgey is now in the Active Spot.
+PlayerMe's (sv6_18) Dipplin used Festival Lead.
+- PlayerMe's (sv6_18) Dipplin used Do the Wave on PlayerOpp's (sv3_162) Pidgey for 60 damage.
+- PlayerMe chose Do the Wave
+PlayerOpp's (sv3_162) Pidgey was Knocked Out!
+PlayerMe took a Prize card.
+PlayerOpp's (sv5_126) Hoothoot is now in the Active Spot.
+PlayerMe ended their turn.
+
+PlayerOpp's Turn
+PlayerOpp drew a card.
+PlayerOpp ended their turn.

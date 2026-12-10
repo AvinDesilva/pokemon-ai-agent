@@ -170,8 +170,17 @@
  *    random draw, both orders are scored over sampled draws from the deck list (or a guessed one), deepening until the
  *    verdict holds. It fills TurnReview.order only when asked for (scripts, the app's background worker), and its
  *    notes stay hidden until the agreement gate passes (ORDER.ship). Labels don't change.
+ * 26 (23 is the simulator rules check, 24 the next-turn outs, 25 the order check): the TCG Live reader reads "- Me chose Do the Wave", the line TCG
+ *    Live prints under Festival Lead (and Seek Inspiration, Night Joker) for the attack picked. Only the fullbench reader
+ *    read it before, so a pasted TCG Live game's Festival Lead turns came back Unrated. A "chose" line naming no attack
+ *    or Ability is still unread.
+ *    The promote check (promoteCheck): after the user's Active is Knocked Out on the opponent's turn, each other Benched
+ *    Pokemon that could attack gets the next turn reviewed again from the Active Spot, without that turn's draw. A choice
+ *    better by more than a Good gap is a note on the turn and TurnReview.promote; the turn's label doesn't change. It is
+ *    skipped when the chosen Pokemon could step aside at no cost beyond its own Energy (a switching card, a payable or
+ *    free retreat), where the review's own lines already cover it.
  */
-export const ENGINE_VERSION = 25;
+export const ENGINE_VERSION = 26;
 import { copyName, plainStep } from './copies';
 import { type ParsedLog, type LogEvent, isUnread, turnDraw } from './parser';
 import { type Snapshot, type Side, type Mon, attachSource, attackText, inferHiddenHand, visibleCounts } from './game';
@@ -292,12 +301,32 @@ export interface TurnReview {
   order?: OrderCheck;
   /** Why the order check didn't run on this turn, when it was asked for ('no deck list': no saved or guessed list). */
   orderSkipped?: string;
+  /**
+   * The Pokemon the user put in front after their Active was Knocked Out on the opponent's turn, when another Benched
+   * Pokemon would have given this turn a better best line (by more than a Good gap). See promoteCheck.
+   */
+  promote?: PromoteCheck;
+  /** The best engine line without the user's own line; set only on the promote check's own runs. */
+  lineBest?: { score: number; plan: PlanStep[] };
 }
 
+/** A promote the engine would have made differently: `chosen` went in, `better` scores `gap` more on this turn. */
+export interface PromoteCheck { chosen: string; better: string; gap: number; label: Label; plan: PlanStep[] }
+
+/** Options for reviewGame's own extra runs. */
 export interface ReviewOptions {
   /** Run the order check (slow: a background job in the app). `meta`: the lists that complete a guessed deck list. */
   order?: { meta?: MetaModel };
+  /** Skip the promote check (the promote check's own runs, and worlds.ts's re-reviews). */
+  noPromoteCheck?: boolean;
+  /** A card the turn's lines may not use: the turn's draw, which the promote was chosen before. */
+  withoutCard?: string;
+  /** How many lines the look-ahead re-ranks (LOOK.top by default). */
+  top?: number;
 }
+
+/** The promote check's look-ahead shortlist per other choice: smaller than LOOK.top, since it runs once per choice. */
+const PROMOTE_TOP = 6;
 
 /** The most Pokemon the "ready next turn" term counts. */
 export const READY_MAX = 3;
@@ -2384,7 +2413,7 @@ export function reviewGame(parsed: ParsedLog, snaps: Snapshot[], k0: Knowledge, 
     }
     const inferredEnd = hidden[endEvent + 1] ?? [];
     const inferred = without(inferredEnd, gained);
-    const res = without(resources(start.sides[user], end.sides[user], used, inferredEnd), gained);
+    const res = without(without(resources(start.sides[user], end.sides[user], used, inferredEnd), gained), opts.withoutCard ? [opts.withoutCard] : []);
     const first = h.seq === 1;
     const stadium = end.stadium;
     const userSeen = end.sides[user].seen;
@@ -2569,7 +2598,7 @@ export function reviewGame(parsed: ParsedLog, snaps: Snapshot[], k0: Knowledge, 
     const planKey = (c: Candidate) => c.plan.filter(p => !/^Bench /.test(p.text)).map(p => plainStep(p.text)).join('|');
     const keys = new Set<string>();
     const shortlist = cands.map(c => ({ c, one: evalBoard(c.board, ctx0).total })).sort((x, y) => y.one - x.one)
-      .filter(x => !keys.has(planKey(x.c)) && !!keys.add(planKey(x.c))).slice(0, LOOK.top);
+      .filter(x => !keys.has(planKey(x.c)) && !!keys.add(planKey(x.c))).slice(0, opts.top ?? LOOK.top);
     let best: { c?: Candidate; e: ReturnType<typeof evalDeep> } = { e: actual };
     const scored: { c: Candidate; total: number; terms: Terms; look: LookParts; raw: Raw }[] = [];
     for (const { c } of shortlist) {
@@ -2896,9 +2925,94 @@ export function reviewGame(parsed: ParsedLog, snaps: Snapshot[], k0: Knowledge, 
       ...(start?.unsure?.length ? { uncertain: [...start.unsure] } : {}),
       ...(start?.liveBug?.length ? { liveBug: [...start.liveBug] } : {}),
       ...(order ? { order } : {}), ...(orderSkipped ? { orderSkipped } : {}),
+      // (scored is sorted best first above.)
+      ...(opts.noPromoteCheck && scored.length ? { lineBest: { score: Math.round(scored[0].total), plan: scored[0].c.plan.length ? scored[0].c.plan : [{ text: 'Pass' }] } } : {}),
     });
   });
+  if (!opts.noPromoteCheck) {
+    for (const r of out) {
+      const pc = promoteCheck(r, parsed, snaps, k0, user, opp, deck, oppExported);
+      if (!pc) continue;
+      r.promote = pc;
+      r.notes.unshift(`Promote: ${pc.better} instead of ${pc.chosen} after the Knock Out would have given this turn a better line (${pc.label}, ${pc.gap} points): ${pc.plan.map(p => p.text).join(' > ')}. Judged without this turn's draw.`);
+    }
+  }
   return out;
+}
+
+/**
+ * Swaps the Active `from` with the Benched `to` (by uid) in snapshots `a`..`b` (inclusive), where both are still there.
+ * The board is otherwise as the log has it: the promote check asks what the turn could have done from the other Pokemon.
+ */
+function withActive(snaps: Snapshot[], user: string, from: number, to: number, a: number, b: number): Snapshot[] {
+  const out = snaps.slice();
+  for (let i = a; i <= b && i < snaps.length; i++) {
+    const s = snaps[i].sides[user];
+    const j = s.bench.findIndex(m => m.uid === to);
+    if (s.active?.uid !== from || j < 0) continue;
+    const bench = s.bench.slice();
+    bench[j] = { ...s.active };
+    out[i] = { ...snaps[i], sides: { ...snaps[i].sides, [user]: { ...s, active: { ...s.bench[j], upSeq: s.active.upSeq }, bench } } };
+  }
+  return out;
+}
+
+/**
+ * The promote check: after the user's Active was Knocked Out on the opponent's turn, would another Benched Pokemon have
+ * given the user's next turn a better line? Each other choice gets this turn reviewed again from it, with the turn's
+ * draw taken out of its cards (the promote came before the draw), against the best line from the Pokemon the user chose
+ * (with the draw, and the user's own line). So the check leans toward the user's choice. Known Prize cards stay out of
+ * the cards a search can find, as in every review. Only gaps over a Good gap are reported.
+ */
+function promoteCheck(r: TurnReview, parsed: ParsedLog, snaps: Snapshot[], k0: Knowledge, user: string, opp: string, deck: DeckEntry[], oppExported: boolean): PromoteCheck | undefined {
+  if (r.label === 'Unrated') return undefined;
+  const evs = parsed.events;
+  const headers = evs.filter(e => e.kind === 'turn');
+  const hi = headers.findIndex(h => h.idx === r.startEvent);
+  const prevH = headers[hi - 1];
+  if (!prevH || prevH.player !== opp) return undefined;
+  const d = turnDraw(evs, r.startEvent, user);
+  const startSnap = (d ? d.idx : r.startEvent) + 1;
+  const chosen = promotedAfterKo(snaps, user, prevH.idx + 1, startSnap);
+  if (chosen === undefined) return undefined;
+  // Where it went in: the first snapshot of the opponent's turn with it in front.
+  let at = prevH.idx + 1;
+  while (at < startSnap && snaps[at].sides[user].active?.uid !== chosen) at++;
+  const choice = snaps[at].sides[user];
+  const chosenName = choice.active!.name;
+  // Only a Pokemon that could attack this turn (with one more Energy, or the Energy Abilities on its board) is tried: from
+  // the chosen one, every line that retreats or switches to it is already in the review. A promote chosen for what it
+  // takes (a sturdier wall) isn't checked yet.
+  const k = knowledgeBefore(k0, r.startEvent);
+  const mine = cloneSide(snaps[startSnap].sides[user]);
+  const stadium = snaps[startSnap].stadium;
+  // And only when the chosen one couldn't step aside for nothing but its own Energy: a switching card among the turn's
+  // cards, no Retreat Cost (or a retreat Tool that makes it payable), or the Energy for it already attached. Otherwise
+  // the review's own lines can bring the other Pokemon up, and a gap would be the look-ahead's shortlist, not the promote.
+  const act = mine.active;
+  const cards = d?.kind === 'draw' && d.card ? without(r.resources, [d.card]) : r.resources;
+  if (!act) return undefined;
+  const stuck = act.status === 'Asleep' || act.status === 'Paralyzed';
+  const payable = (m: Mon) => retreatFor(k, m) <= m.energy.length;
+  const escapes = cards.some(isSwitch) || (!stuck && (freeRetreat(mons(mine), act, stadium) || payable(act)
+    || (!act.tools.length && cards.some(c => isRetreatTool(c) && payable({ ...act, tools: [c] })))));
+  if (escapes) return undefined;
+  let top: { name: string; total: number; plan: PlanStep[] } | undefined;
+  const tried = new Set<string>();
+  for (const m of choice.bench) {
+    // Same-named Pokemon in the same state are the same choice.
+    const key = `${m.name}|${m.damage}|${m.energy.join(',')}|${m.tools.join(',')}`;
+    if (m.name === chosenName || tried.has(key) || !canAttackNext(k, m, mine, stadium)) continue;
+    tried.add(key);
+    const alt = withActive(snaps, user, chosen, m.uid, at, startSnap);
+    const rv = reviewGame(parsed, alt, k0, user, opp, deck, oppExported, new Set([r.startEvent]), { noPromoteCheck: true, top: PROMOTE_TOP, withoutCard: d?.kind === 'draw' ? d.card : undefined })[0];
+    if (!rv?.lineBest || rv.label === 'Unrated') continue;
+    if (!top || rv.lineBest.score > top.total) top = { name: m.name, total: rv.lineBest.score, plan: rv.lineBest.plan };
+  }
+  if (!top) return undefined;
+  const gap = Math.round(top.total - Math.max(r.engineScore, r.actualScore));
+  if (gap <= LABEL_GAPS.good) return undefined;
+  return { chosen: chosenName, better: top.name, gap, label: labelFor(gap), plan: top.plan };
 }
 
 /** Internals exposed for scenario tests. */
