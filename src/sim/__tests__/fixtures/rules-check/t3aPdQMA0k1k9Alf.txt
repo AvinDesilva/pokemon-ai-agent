@@ -1,0 +1,164 @@
+Setup
+Player chose tails for the opening coin flip.
+Player won the coin toss.
+Player decided to go first.
+Player drew 7 cards for the opening hand.
+Opponent drew 7 cards for the opening hand.
+Player played Teal Mask Ogerpon ex to the Active Spot.
+Opponent played Mega Kangaskhan ex to the Active Spot.
+
+Player's Turn
+Player drew Basic Fighting Energy.
+Player played Ultra Ball.
+- Player discarded 2 cards.
+   • Cyrano, Basic Psychic Energy
+- Player drew Mega Kangaskhan ex.
+- Player shuffled their deck.
+Player played Mega Kangaskhan ex to the Bench.
+Player attached Basic Fighting Energy to Teal Mask Ogerpon ex in the Active Spot.
+Player retreated Teal Mask Ogerpon ex to the Bench.
+- Basic Fighting Energy was discarded from Player's Teal Mask Ogerpon ex.
+- Player's Mega Kangaskhan ex is now in the Active Spot.
+Player's Mega Kangaskhan ex used Run Errand.
+- Player drew 2 cards.
+   • Energy Switch, Ultra Ball
+Player ended their turn.
+
+Opponent's Turn
+Opponent drew a card.
+Opponent didn't take an action in time.
+
+Player's Turn
+Player drew Meowth ex.
+Player's Mega Kangaskhan ex used Run Errand.
+- Player drew 2 cards.
+   • Fezandipiti ex, Ciphermaniac's Codebreaking
+Player played Crispin.
+- Player drew Basic Grass Energy.
+- Player attached Basic Psychic Energy to Mega Kangaskhan ex in the Active Spot.
+- Player shuffled their deck.
+Player's Teal Mask Ogerpon ex used Teal Dance.
+- Player attached Basic Grass Energy to Teal Mask Ogerpon ex on the Bench.
+- Player drew Latias ex.
+Player played Meowth ex to the Bench.
+Player's Meowth ex used Last-Ditch Catch.
+- Player drew Crispin.
+- Player shuffled their deck.
+Player ended their turn.
+
+Opponent's Turn
+Opponent drew a card.
+Opponent attached Basic Lightning Energy to Mega Kangaskhan ex in the Active Spot.
+Opponent played Terapagos ex to the Bench.
+Opponent played Latias ex to the Bench.
+Opponent played Ciphermaniac's Codebreaking.
+- Opponent shuffled their deck.
+Opponent played Dusk Ball.
+- Opponent drew Mega Rayquaza ex.
+- Opponent shuffled their deck.
+Opponent played Mega Rayquaza ex to the Bench.
+Opponent's Mega Rayquaza ex used Ruler's Roar.
+- Opponent attached Basic Fire Energy to Mega Rayquaza ex on the Bench.
+- Player shuffled their cards.
+Opponent's Mega Kangaskhan ex used Run Errand.
+- Opponent drew 2 cards.
+Opponent ended their turn.
+
+Player's Turn
+Player drew Latias ex.
+Player's Mega Kangaskhan ex used Run Errand.
+- Player drew 2 cards.
+   • Basic Grass Energy, Mega Kangaskhan ex
+Player's Teal Mask Ogerpon ex used Teal Dance.
+- Player attached Basic Grass Energy to Teal Mask Ogerpon ex on the Bench.
+- Player drew Boss's Orders.
+Player played Ultra Ball.
+- Player discarded 2 cards.
+   • Latias ex, Mega Kangaskhan ex
+- Player drew Raging Bolt ex.
+- Player shuffled their deck.
+Player played Raging Bolt ex to the Bench.
+Player played Latias ex to the Bench.
+Player played Crispin.
+- Player drew Basic Fighting Energy.
+- Player attached Basic Lightning Energy to Raging Bolt ex on the Bench.
+- Player shuffled their deck.
+Player attached Basic Fighting Energy to Raging Bolt ex on the Bench.
+Player retreated Mega Kangaskhan ex to the Bench.
+- Player's Raging Bolt ex is now in the Active Spot.
+Player's Raging Bolt ex used Bellowing Thunder on Opponent's Mega Kangaskhan ex for 350 damage.
+- 2 cards were discarded from Player's Raging Bolt ex.
+   • Basic Lightning Energy, Basic Fighting Energy
+- 3 cards were discarded from Player's Teal Mask Ogerpon ex.
+   • Basic Grass Energy, Basic Grass Energy, Basic Psychic Energy
+Opponent's Mega Kangaskhan ex was Knocked Out!
+- Basic Lightning Energy was discarded from Opponent's Mega Kangaskhan ex.
+Player took 3 Prize cards.
+- Chien-Pao was added to Player's hand.
+- Crispin was added to Player's hand.
+- Lillie's Clefairy ex was added to Player's hand.
+Opponent's Terapagos ex is now in the Active Spot.
+
+Opponent's Turn
+Opponent drew a card.
+Opponent didn't take an action in time.
+
+Player's Turn
+Player drew Meowth ex.
+Player played Crispin.
+- Player drew Basic Grass Energy.
+- Player attached Basic Psychic Energy to Mega Kangaskhan ex on the Bench.
+- Player shuffled their deck.
+Player's Teal Mask Ogerpon ex used Teal Dance.
+- Player attached Basic Grass Energy to Teal Mask Ogerpon ex on the Bench.
+- Player drew Area Zero Underdepths.
+Player played Area Zero Underdepths to the Stadium spot.
+Player played Lillie's Clefairy ex to the Bench.
+Player played Meowth ex to the Bench.
+Player's Meowth ex used Last-Ditch Catch.
+- Player drew Crispin.
+- Player shuffled their deck.
+Player played Energy Switch.
+- Player attached Basic Psychic Energy to Lillie's Clefairy ex on the Bench.
+Player played Fezandipiti ex to the Bench.
+Player played Energy Switch.
+- Player attached Basic Grass Energy to Lillie's Clefairy ex on the Bench.
+Player retreated Raging Bolt ex to the Bench.
+- Player's Lillie's Clefairy ex is now in the Active Spot.
+Player's Lillie's Clefairy ex used Full Moon Rondo on Opponent's Terapagos ex for 200 damage.
+
+Opponent's Turn
+Opponent drew a card.
+Opponent played Glass Trumpet.
+- Opponent attached Basic Lightning Energy to Mega Rayquaza ex on the Bench.
+Opponent attached Basic Fire Energy to Mega Rayquaza ex on the Bench.
+Opponent played Latias ex to the Bench.
+Opponent played Cyrano.
+- Opponent drew 3 cards.
+   • Talonflame ex, Mega Kangaskhan ex, Fezandipiti ex
+- Opponent shuffled their deck.
+Opponent played Fezandipiti ex to the Bench.
+Opponent played Talonflame ex to the Bench.
+Opponent played Mega Kangaskhan ex to the Bench.
+Opponent retreated Terapagos ex to the Bench.
+- Opponent's Mega Rayquaza ex is now in the Active Spot.
+Opponent's Mega Rayquaza ex used Storm Emerald on Player's Lillie's Clefairy ex for 150 damage.
+
+Player's Turn
+Player drew Energy Switch.
+Player played Crispin.
+- Player drew Basic Grass Energy.
+- Player attached Basic Water Energy to Mega Kangaskhan ex on the Bench.
+- Player shuffled their deck.
+Player's Teal Mask Ogerpon ex used Teal Dance.
+- Player attached Basic Grass Energy to Teal Mask Ogerpon ex on the Bench.
+- Player drew Meowth ex.
+Player's Lillie's Clefairy ex used Full Moon Rondo on Opponent's Mega Rayquaza ex for 280 damage.
+Opponent's Mega Rayquaza ex was Knocked Out!
+- 3 cards were discarded from Opponent's Mega Rayquaza ex.
+   • Basic Fire Energy, Basic Lightning Energy, Basic Fire Energy
+Player took 3 Prize cards.
+- Ultra Ball was added to Player's hand.
+- Basic Lightning Energy was added to Player's hand.
+- Mega Kangaskhan ex was added to Player's hand.
+All Prize cards taken. Player wins.

@@ -77,6 +77,12 @@ export interface Snapshot {
   unsureTwins?: Record<number, number[]>;
   /** For each doubted Pokemon (by uid), the log lines its doubt began at and why ('hit:damage', 'evolve:evolve'...). */
   unsureFrom?: Record<number, { line: number; why: string }[]>;
+  /**
+   * A known TCG Live bug changed this board: notes on Pokemon in play that took damage the card rules forbid (Poison
+   * counters on a Pokemon with Energy under Festival Grounds). The board keeps what the log shows, since that is the
+   * game that was played; the review flags the turn and training leaves it out (practice is for real-life rules).
+   */
+  liveBug?: string[];
 }
 
 let uidSeq = 1;
@@ -373,6 +379,8 @@ function replayOnce(parsed: ParsedLog, hints: AttachHints, settled: Set<number> 
   const unsureWith = new Map<number, Set<number>>();
   /** The log lines (and why) each doubt began at. */
   const unsureFrom = new Map<number, { line: number; why: string }[]>();
+  /** Pokemon (by uid) a TCG Live bug gave damage the rules forbid (see Snapshot.liveBug), and the note for each. */
+  const liveBugs = new Map<number, string>();
   const conflict = (sd: Side | undefined, name: string) => {
     conflicts++;
     const fam = sd ? [...new Set(allMons(sd).filter(m => m.name === name).map(m => m.line[0]))] : [];
@@ -469,6 +477,7 @@ function replayOnce(parsed: ParsedLog, hints: AttachHints, settled: Set<number> 
     s.unsure = undefined;
     s.unsureTwins = undefined;
     s.unsureFrom = undefined;
+    s.liveBug = undefined;
     picks = [];
     pickIdx = e.idx;
     pickN = 0;
@@ -669,12 +678,29 @@ function replayOnce(parsed: ParsedLog, hints: AttachHints, settled: Set<number> 
         // one is a guess when there are several.
         if (unhit.length > 1) spread = choose(lastTop?.kind === 'attack' && unhit[0] === tgtSide?.active ? unhit.slice(1) : unhit, spread, 'hit');
         // "Attach it to 1 of your Benched ... Pokémon ... place 2 damage counters on that Pokémon" (Sinister Surge).
-        const onThat = e.sub && lastTop?.card && /damage counters? on that pok[eé]mon/i.test(effectText(lastTop.card, lastTop.attack))
+        // Not a Stadium's trigger: Risky Ruins' text says "on that Pokémon" too, and meant the last Pokemon an Energy went
+        // to (a second Applin benched under Risky Ruins put both hits on the first; the rules check caught it).
+        const onThat = e.sub && lastTop?.card && !stadiumBenchTrigger(e, cur, prevEv) && /damage counters? on that pok[eé]mon/i.test(effectText(lastTop.card, lastTop.attack))
           && tgtSide ? allMons(tgtSide).find(m => m.uid === lastAttachUid && m.name === e.target) : undefined;
-        const mon = onThat ?? spread ?? (fresh && stadiumBenchTrigger(e, cur, prevEv) ? fresh : tgtSide && e.target ? findMon(tgtSide, e.target) : undefined);
+        // Counters an attack puts only on the Bench ("Put 6 damage counters on your opponent's Benched Pokémon": Phantom
+        // Dive) go on a Benched copy, never the Active one of the same name (found by the simulator's rules check).
+        const benchOnly = e.sub && e.player && !spread && !onThat && lastTop?.kind === 'attack' && lastTop.card && tgtSide && e.target
+          && /counters? on (?:1 of )?your opponent's Benched Pok[eé]mon/i.test(effectText(lastTop.card, lastTop.attack))
+          ? tgtSide.bench.filter(m => m.name === e.target) : [];
+        // Each line is one Pokemon's counters ("a damage counter on Dreepy", then "5 damage counters on Dreepy": two Dreepy).
+        const unhitBench = benchOnly.filter(m => !hit.uids.has(m.uid));
+        const pool = unhitBench.length ? unhitBench : benchOnly;
+        const benched = pool.length > 1 ? choose(pool, pool[0], 'hit') : pool[0];
+        if (benched) hit.uids.add(benched.uid);
+        const mon = onThat ?? spread ?? benched ?? (fresh && stadiumBenchTrigger(e, cur, prevEv) ? fresh : tgtSide && e.target ? findMon(tgtSide, e.target) : undefined);
         if (mon && e.sub && !e.player) hit.uids.add(mon.uid);
         if (mon && owner !== e.targetOwner) fix(owner!, 'owner', `The log puts ${e.target}'s damage counters on ${e.targetOwner}'s side, but the ${e.target} is ${owner}'s.`);
         if (mon) mon.damage += 10 * (e.count ?? 0);
+        // Festival Grounds: a Pokemon with Energy can't be affected by Special Conditions, yet TCG Live kept Poisoning
+        // one (fullbench jm0YLQFDQL56Ri5l; Avin confirmed it's a TCG Live bug, 2026-12-09).
+        if (mon && !e.sub && /^(Poisoned|Burned)$/i.test(e.attack ?? '') && s.stadium?.name === 'Festival Grounds' && mon.energy.length) {
+          liveBugs.set(mon.uid, `${owner}'s ${mon.name} took ${/^p/i.test(e.attack!) ? 'Poison' : 'Burn'} damage with Energy attached under Festival Grounds (line ${e.line})`);
+        }
         break;
       }
       case 'moveCounters': {
@@ -686,7 +712,11 @@ function replayOnce(parsed: ParsedLog, hints: AttachHints, settled: Set<number> 
         // With two Pokemon of the same name, the counters can only come off one that has them.
         const src = from && e.card ? allMons(from).filter(m => m.name === e.card).sort((a, b) => b.damage - a.damage)[0] : undefined;
         if (src) src.damage = Math.max(0, src.damage - n);
-        const dst = to && e.target ? findMon(to, e.target) : undefined;
+        // Onto which copy is the mover's pick (Adrena-Brain): a guess among unlike copies, settled by later lines (a Knock
+        // Out only the other copy's damage adds up to; the simulator's rules check found one).
+        const onto = to && e.target ? allMons(to).filter(m => m.name === e.target) : [];
+        const first = to && e.target ? findMon(to, e.target, undefined, true) : undefined;
+        const dst = onto.length > 1 && first ? choose(onto, first, 'hit') : first;
         if (dst) dst.damage += n;
         break;
       }
@@ -729,6 +759,9 @@ function replayOnce(parsed: ParsedLog, hints: AttachHints, settled: Set<number> 
         }
         // The damage that Knocked it Out was put on the other copy: they swap it.
         if (guess && mon !== guess) [guess.damage, mon!.damage] = [mon!.damage, guess.damage];
+        // Knocked Out with less damage than its HP: some damage the replay put on a same-named copy was this one's.
+        const hp = mon ? pokemon(mon.name)?.hp : undefined;
+        if (sd && mon && hp && mon.damage < hp) conflict(sd, mon.name);
         if (sd && mon) {
           // Energy the replay put on it that isn't listed went to a same-named copy (and listed Energy it lacks came off
           // one): remember those attachments for the next pass.
@@ -765,7 +798,11 @@ function replayOnce(parsed: ParsedLog, hints: AttachHints, settled: Set<number> 
           for (const c of named) {
             const arr = mon.energy.includes(c) ? mon.energy : mon.tools;
             const i = arr.indexOf(c);
-            if (i >= 0) { arr.splice(i, 1); sd.discard.push(c); }
+            if (i >= 0) { arr.splice(i, 1); sd.discard.push(c); continue; }
+            // An attack that discards Energy from all the player's Pokémon (Bellowing Thunder) can list one under the
+            // wrong Pokémon (t3aP: a Psychic Energy that sat on Mega Kangaskhan ex, listed under Teal Mask Ogerpon ex).
+            const other = lastTop?.kind === 'attack' && side(lastTop.player) === sd ? allMons(sd).find(m => m !== mon && m.energy.includes(c)) : undefined;
+            if (other) { other.energy.splice(other.energy.indexOf(c), 1); sd.discard.push(c); }
           }
         }
         break;
@@ -1091,6 +1128,10 @@ function replayOnce(parsed: ParsedLog, hints: AttachHints, settled: Set<number> 
         (s.unsureTwins ??= {})[m.uid] = [...(unsureWith.get(m.uid) ?? [])];
         (s.unsureFrom ??= {})[m.uid] = [...(unsureFrom.get(m.uid) ?? [])];
       }
+    }
+    for (const sd of Object.values(s.sides)) for (const m of allMons(sd)) {
+      const note = liveBugs.get(m.uid);
+      if (note) (s.liveBug ??= []).push(note);
     }
     snaps.push(s);
   }

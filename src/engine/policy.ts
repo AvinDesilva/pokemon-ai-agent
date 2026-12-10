@@ -140,8 +140,21 @@
  *    and Knock Out odds: no damage from the attackers they block (Mysterious Rock Inn against Pokemon ex, Armor Tail,
  *    Well-Baked Body), N less a hit (Bronze Body, Diamond Coat), and from full HP a hit leaves it at 10 HP (Sturdy,
  *    Resolute Heart). Team Rocket's Watchtower switches them off where it applies.
+ * 23: card data: Weakness and Resistance for the Black Bolt and White Flare Pokemon (the TCGdex data left them out, so
+ *    damage against Genesect ex, Zekrom ex and the rest ignored them). The reader puts counters an attack can only
+ *    place on the Bench (Phantom Dive) on the Benched copy when a same-named copy is Active. Both found by the
+ *    simulator rules check (src/sim/replayCheck.ts). Also found by it: Risky Ruins on a second same-named Benched
+ *    Pokemon hit the first copy; "1 counter on Dreepy", then "5 on Dreepy" in one Phantom Dive are two copies; card
+ *    names with a doubled space matched nothing; 36 older-set cards real decks use were missing from the card data
+ *    (scripts/import-legacy-ptcg.mjs). Known TCG Live bugs: a board where TCG Live dealt damage the card rules forbid
+ *    (Poison on a Pokemon with Energy under Festival Grounds) keeps the log's damage but is flagged (Snapshot.liveBug,
+ *    TurnReview.liveBug): the review says so and training leaves it out, since the tool is practice for real-life play.
+ *    Missed Knock Outs the rules check traced: counters moved onto one of two same-named Pokemon (Adrena-Brain) were put
+ *    on the first copy with no doubt flagged (now a pick a later line settles; a Knock Out with less damage than the HP
+ *    counts against the pick); Energy an attack discards from the player's Pokemon, listed under a Pokemon that didn't
+ *    have it, comes off the one that did (Bellowing Thunder).
  */
-export const ENGINE_VERSION = 22;
+export const ENGINE_VERSION = 23;
 import { copyName, plainStep } from './copies';
 import { type ParsedLog, type LogEvent, isUnread, turnDraw } from './parser';
 import { type Snapshot, type Side, type Mon, attachSource, attackText, inferHiddenHand, visibleCounts } from './game';
@@ -193,6 +206,11 @@ export const lookParts = (d?: { reply: { prizes: number; pWin: number; back?: nu
  */
 export interface Alternative { plan: PlanStep[]; highlight: Highlight; score: number; accuracy: number; label: Label; terms: Terms; look: LookParts; raw: Raw }
 
+/** The review's line for a turn whose board a known TCG Live bug changed (TurnReview.liveBug). */
+export function liveBugNote(notes: string[]): string {
+  return `TCG Live bug: ${notes.join('; ')}. The card rules don't allow this, so the board follows the log but this turn is rated by the real rules and isn't used for training.`;
+}
+
 /** The review's line for a turn whose starting board is uncertain (TurnReview.uncertain). */
 export function uncertainNote(u: string[], same?: TurnReview['sameEitherWay']): string {
   const names = [...new Set(u)].map(x => { const i = x.indexOf(': '); return i < 0 ? x : `${x.slice(0, i)}'s ${x.slice(i + 2)}`; });
@@ -242,6 +260,11 @@ export interface TurnReview {
    * same training row too ('training': the turn is trained on after all). See worlds.ts.
    */
   sameEitherWay?: 'review' | 'training';
+  /**
+   * The turn's starting board carries damage a known TCG Live bug dealt against the card rules (Snapshot.liveBug). The
+   * turn is still rated by the real rules, flagged in the review, and never trained on.
+   */
+  liveBug?: string[];
 }
 
 /** The most Pokemon the "ready next turn" term counts. */
@@ -2510,6 +2533,7 @@ export function reviewGame(parsed: ParsedLog, snaps: Snapshot[], k0: Knowledge, 
         : 'Your turn matches or beats the engine on every count.',
       notes, engineBetter, resources: res, inferred, alternatives,
       ...(start?.unsure?.length ? { uncertain: [...start.unsure] } : {}),
+      ...(start?.liveBug?.length ? { liveBug: [...start.liveBug] } : {}),
     });
   });
   return out;

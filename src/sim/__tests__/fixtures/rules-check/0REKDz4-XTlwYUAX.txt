@@ -1,0 +1,130 @@
+Setup
+Player chose tails for the opening coin flip.
+Player won the coin toss.
+Player decided to go first.
+Player drew 7 cards for the opening hand.
+Opponent drew 7 cards for the opening hand.
+Player played Pecharunt ex to the Active Spot.
+Opponent played Mega Kangaskhan ex to the Active Spot.
+
+Player's Turn
+Player drew Basic Darkness Energy.
+Player played Ultra Ball.
+- Player discarded 2 cards.
+   • Boss's Orders, Gravity Mountain
+- Player drew N's Zorua.
+- Player shuffled their deck.
+Player played N's Zorua to the Bench.
+Player attached Basic Darkness Energy to N's Zorua on the Bench.
+Player ended their turn.
+
+Opponent's Turn
+Opponent drew a card.
+Opponent played Cyrano.
+- Opponent drew 3 cards.
+   • Latias ex, Ethan's Ho-Oh ex, Mega Rayquaza ex
+- Opponent shuffled their deck.
+Opponent played Latias ex to the Bench.
+Opponent played Ethan's Ho-Oh ex to the Bench.
+Opponent played Mega Rayquaza ex to the Bench.
+Opponent's Mega Rayquaza ex used Ruler's Roar.
+- Player shuffled their cards.
+Opponent's Ethan's Ho-Oh ex used Golden Flame.
+- Opponent attached Basic Fire Energy to Ethan's Ho-Oh ex on the Bench.
+Opponent attached Basic Lightning Energy to Mega Kangaskhan ex in the Active Spot.
+Opponent's Mega Kangaskhan ex used Run Errand.
+- Opponent drew 2 cards.
+Opponent ended their turn.
+
+Player's Turn
+Player drew Boss's Orders.
+Player evolved N's Zorua to N's Zoroark ex on the Bench.
+Player played Meowth ex to the Bench.
+Player's Meowth ex used Last-Ditch Catch.
+- Player drew Lillie's Determination.
+- Player shuffled their deck.
+Player played Lillie's Determination.
+- Player shuffled 2 cards into their deck.
+   • N's PP Up, Boss's Orders
+- Player drew 8 cards.
+   • Team Rocket's Watchtower, Cyrano, Basic Darkness Energy, Boss's Orders, Buddy-Buddy Poffin, N's Zekrom, Buddy-Buddy Poffin, Budew
+Player played N's Zekrom to the Bench.
+Player played Buddy-Buddy Poffin.
+- Player drew N's Zorua and played it to the Bench.
+- Player shuffled their deck.
+Player attached Basic Darkness Energy to N's Zoroark ex on the Bench.
+Player's N's Zoroark ex used Trade.
+- Player discarded Budew.
+- Player drew 2 cards.
+   • Basic Darkness Energy, Buddy-Buddy Poffin
+Player's Pecharunt ex used Subjugating Chains.
+- Player's N's Zoroark ex was switched with Player's Pecharunt ex to become the Active Pokémon.
+- Player's N's Zoroark ex is now Poisoned.
+Player's N's Zoroark ex is now in the Active Spot.
+Player played Team Rocket's Watchtower to the Stadium spot.
+Player's N's Zoroark ex used Night Joker on Opponent's Mega Kangaskhan ex for 250 damage.
+- Player chose Rampaging Thunder
+Pokémon Checkup
+1 damage counter was placed on Player's N's Zoroark ex for the Special Condition Poisoned.
+
+Opponent's Turn
+Opponent drew a card.
+Opponent attached Basic Fire Energy to Ethan's Ho-Oh ex on the Bench.
+Opponent ended their turn.
+Pokémon Checkup
+1 damage counter was placed on Player's N's Zoroark ex for the Special Condition Poisoned.
+
+Player's Turn
+Player drew N's PP Up.
+Player's N's Zoroark ex used Trade.
+- Player discarded Basic Darkness Energy.
+- Player drew 2 cards.
+   • Lillie's Determination, Pecharunt ex
+Player played N's PP Up.
+- Player attached Basic Darkness Energy to N's Zorua on the Bench.
+Player played Buddy-Buddy Poffin.
+- Player shuffled their deck.
+Player played Buddy-Buddy Poffin.
+- Player shuffled their deck.
+Player played Lillie's Determination.
+- Player shuffled 3 cards into their deck.
+   • Cyrano, Boss's Orders, Pecharunt ex
+- Player drew 8 cards.
+   • Poké Pad, Lillie's Determination, Poké Pad, Pecharunt ex, Basic Darkness Energy, N's PP Up, Ultra Ball, Buddy-Buddy Poffin
+Player played Poké Pad.
+- Player drew Munkidori.
+- Player shuffled their deck.
+Player played Munkidori to the Bench.
+Player played Poké Pad.
+- Player drew N's Zorua.
+- Player shuffled their deck.
+Player played Ultra Ball.
+- Player discarded 2 cards.
+   • Buddy-Buddy Poffin, Basic Darkness Energy
+- Player drew N's Zoroark ex.
+- Player shuffled their deck.
+Player evolved N's Zorua to N's Zoroark ex on the Bench.
+Player played N's PP Up.
+- Player attached Basic Darkness Energy to N's Zoroark ex on the Bench.
+Player's N's Zoroark ex used Trade.
+- Player discarded N's Zorua.
+- Player drew 2 cards.
+   • Special Red Card, Secret Box
+Player's N's Zoroark ex was switched with Player's N's Zoroark ex to become the Active Pokémon.
+- Player's N's Zoroark ex is now Poisoned.
+Player's N's Zoroark ex is now in the Active Spot.
+Player's N's Zoroark ex used Night Joker on Opponent's Mega Kangaskhan ex for 70 damage.
+- Player chose Shred
+Opponent's Mega Kangaskhan ex was Knocked Out!
+- Basic Lightning Energy was discarded from Opponent's Mega Kangaskhan ex.
+Player took 3 Prize cards.
+- Binding Mochi was added to Player's hand.
+- Basic Darkness Energy was added to Player's hand.
+- N's Zoroark ex was added to Player's hand.
+Opponent's Mega Rayquaza ex is now in the Active Spot.
+Pokémon Checkup
+1 damage counter was placed on Player's N's Zoroark ex for the Special Condition Poisoned.
+
+Opponent's Turn
+Opponent drew a card.
+Opponent conceded. Player wins.

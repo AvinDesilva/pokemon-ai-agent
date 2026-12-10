@@ -1,0 +1,263 @@
+Setup
+Opponent chose heads for the opening coin flip.
+Opponent won the coin toss.
+Opponent decided to go second.
+Opponent drew 7 cards for the opening hand.
+Player drew 7 cards for the opening hand.
+Opponent took a mulligan.
+Player drew 1 more card because opponent took at least 1 mulligan.
+- Player drew Dragapult ex.
+Opponent played Drilbur to the Active Spot.
+Player played Dunsparce to the Active Spot.
+
+Player's Turn
+Player drew Buddy-Buddy Poffin.
+Player played Dreepy to the Bench.
+Player played Buddy-Buddy Poffin.
+- Player drew 2 cards and played them to the Bench.
+   • Dreepy, Dreepy
+- Player shuffled their deck.
+Player played Dreepy to the Bench.
+Player attached Basic Psychic Energy to Dreepy on the Bench.
+Player ended their turn.
+
+Opponent's Turn
+Opponent drew a card.
+Opponent played Buddy-Buddy Poffin.
+- Opponent drew 2 cards and played them to the Bench.
+   • Beldum, Beldum
+- Opponent shuffled their deck.
+Opponent played Beldum to the Bench.
+Opponent attached Basic Metal Energy to Drilbur in the Active Spot.
+Opponent's Drilbur used Call for Family.
+- Opponent drew 2 cards and played them to the Bench.
+   • Fezandipiti ex, Genesect ex
+- Opponent shuffled their deck.
+
+Player's Turn
+Player drew Dudunsparce ex.
+Player played Crushing Hammer.
+- Player flipped a coin and it landed on heads.
+- Basic Metal Energy was discarded from Opponent's Drilbur.
+Player played Poké Pad.
+- Player drew Drakloak.
+- Player shuffled their deck.
+Player evolved Dreepy to Drakloak on the Bench.
+Player's Drakloak used Recon Directive.
+- Player drew Lillie's Determination.
+Player played Lillie's Determination.
+- Player shuffled 3 cards into their deck.
+   • Unfair Stamp, Dragapult ex, Dudunsparce ex
+- Player drew 8 cards.
+   • Risky Ruins, Drakloak, Basic Fire Energy, Drakloak, Meowth ex, Rosa's Encouragement, Unfair Stamp, Munkidori
+Player evolved Dreepy to Drakloak on the Bench.
+Player's Drakloak used Recon Directive.
+- Player drew Judge.
+Player evolved Dreepy to Drakloak on the Bench.
+Player's Drakloak used Recon Directive.
+- Player drew Basic Darkness Energy.
+Player attached Basic Fire Energy to Drakloak on the Bench.
+Player retreated Dunsparce to the Bench.
+- Player's Drakloak is now in the Active Spot.
+Player's Drakloak used Dragon Headbutt on Opponent's Drilbur for 70 damage.
+Opponent's Drilbur was Knocked Out!
+Player took a Prize card.
+- Crispin was added to Player's hand.
+Opponent's Genesect ex is now in the Active Spot.
+
+Opponent's Turn
+Opponent drew a card.
+Opponent's Genesect ex used Metallic Signal.
+- Opponent drew 2 cards.
+   • Metang, Metang
+- Opponent shuffled their deck.
+Opponent evolved Beldum to Metang on the Bench.
+Opponent evolved Beldum to Metang on the Bench.
+Opponent evolved Beldum to Metang on the Bench.
+Opponent's Metang used Metal Maker.
+- Player shuffled their cards.
+Opponent's Metang used Metal Maker.
+- Opponent attached Basic Metal Energy to Genesect ex in the Active Spot.
+- Opponent attached Basic Metal Energy to Genesect ex in the Active Spot.
+- Player shuffled their cards.
+Opponent's Fezandipiti ex used Flip the Script.
+- Opponent drew 3 cards.
+Opponent played Team Rocket's Petrel.
+- Opponent drew Buddy-Buddy Poffin.
+- Opponent shuffled their deck.
+Opponent played Buddy-Buddy Poffin.
+- Opponent drew Drilbur and played it to the Bench.
+- Opponent shuffled their deck.
+Opponent's Metang used Metal Maker.
+- Opponent attached Basic Metal Energy to Drilbur on the Bench.
+- Opponent attached Basic Metal Energy to Genesect ex in the Active Spot.
+- Player shuffled their cards.
+Opponent attached Basic Metal Energy to Drilbur on the Bench.
+Opponent's Genesect ex used Protect Charge on Player's Drakloak for 150 damage.
+Player's Drakloak was Knocked Out!
+- 3 cards were discarded from Player's Drakloak.
+   • Basic Psychic Energy, Basic Fire Energy, Dreepy
+Opponent took a Prize card.
+- A card was added to Opponent's hand.
+Player's Dunsparce is now in the Active Spot.
+
+Player's Turn
+Player drew Dragapult ex.
+Player played Risky Ruins to the Stadium spot.
+Player played Unfair Stamp.
+- Player shuffled 7 cards into their deck.
+   • Meowth ex, Rosa's Encouragement, Munkidori, Judge, Basic Darkness Energy, Crispin, Dragapult ex
+- Opponent shuffled 6 cards into their deck.
+- Player drew 5 cards.
+   • Dragapult ex, Dudunsparce ex, Crushing Hammer, Poké Pad, Rosa's Encouragement
+- Opponent drew 2 cards.
+Player's Drakloak used Recon Directive.
+- Player drew Drakloak.
+Player's Drakloak used Recon Directive.
+- Player drew Fezandipiti ex.
+Player played Fezandipiti ex to the Bench.
+Player's Fezandipiti ex used Flip the Script.
+- Player drew 3 cards.
+   • Basic Darkness Energy, Boss's Orders, Ultra Ball
+Player evolved Dreepy to Drakloak on the Bench.
+Player's Drakloak used Recon Directive.
+- Player drew Crispin.
+Player played Poké Pad.
+- Player drew Moltres.
+- Player shuffled their deck.
+Player played Moltres to the Bench.
+Risky Ruins was activated.
+- Player put 2 damage counters on Player's Moltres.
+Player played Crushing Hammer.
+- Player flipped a coin and it landed on tails.
+Player played Crispin.
+- Player drew Basic Psychic Energy.
+- Player attached Basic Fire Energy to Moltres on the Bench.
+- Player shuffled their deck.
+Player attached Basic Psychic Energy to Drakloak on the Bench.
+Player retreated Dunsparce to the Bench.
+- Player's Moltres is now in the Active Spot.
+Player's Moltres used Fighting Wings on Opponent's Genesect ex for 190 damage. Opponent's Genesect ex took 110 more damage because of Fire Weakness.
+
+Opponent's Turn
+Opponent drew a card.
+Opponent played Team Rocket's Transceiver.
+- Opponent drew Team Rocket's Petrel.
+- Opponent shuffled their deck.
+Opponent played Team Rocket's Petrel.
+- Opponent drew Jumbo Ice Cream.
+- Opponent shuffled their deck.
+Opponent's Genesect ex used Metallic Signal.
+- Opponent drew 2 cards.
+   • Mega Excadrill ex, Metang
+- Opponent shuffled their deck.
+Opponent played Jumbo Ice Cream.
+- Opponent's Genesect ex healed 80 damage.
+Opponent evolved Drilbur to Mega Excadrill ex on the Bench.
+Opponent's Metang used Metal Maker.
+- Opponent attached Basic Metal Energy to Mega Excadrill ex on the Bench.
+- Player shuffled their cards.
+Opponent's Metang used Metal Maker.
+- Opponent attached Basic Metal Energy to Mega Excadrill ex on the Bench.
+- Player shuffled their cards.
+Opponent's Metang used Metal Maker.
+- Opponent attached Basic Metal Energy to Metang on the Bench.
+- Opponent attached Basic Metal Energy to Metang on the Bench.
+- Player shuffled their cards.
+Opponent's Genesect ex used Protect Charge on Player's Moltres for 150 damage.
+Player's Moltres was Knocked Out!
+- Basic Fire Energy was discarded from Player's Moltres.
+Opponent took a Prize card.
+- A card was added to Opponent's hand.
+Player's Dunsparce is now in the Active Spot.
+
+Player's Turn
+Player drew Dragapult ex.
+Player's Fezandipiti ex used Flip the Script.
+- Player drew 3 cards.
+   • Judge, Basic Fire Energy, Buddy-Buddy Poffin
+Player's Drakloak used Recon Directive.
+- Player drew Dudunsparce.
+Player evolved Drakloak to Dragapult ex on the Bench.
+Player's Drakloak used Recon Directive.
+- Player drew Night Stretcher.
+Player's Drakloak used Recon Directive.
+- Player drew Risky Ruins.
+Player played Rosa's Encouragement.
+- Player attached Basic Psychic Energy to Dragapult ex on the Bench.
+- Player attached Basic Fire Energy to Dragapult ex on the Bench.
+Player evolved Dunsparce to Dudunsparce in the Active Spot.
+Player played Dudunsparce.
+- Player drew 3 cards.
+   • Poké Pad, Crushing Hammer, Ultra Ball
+- Player shuffled 2 cards into their deck.
+   • Dudunsparce, Dunsparce
+Player's Dragapult ex is now in the Active Spot.
+Player played Buddy-Buddy Poffin.
+- Player drew Dunsparce and played it to the Bench.
+- Player shuffled their deck.
+Risky Ruins was activated.
+- Player put 2 damage counters on Player's Dunsparce.
+Player played Poké Pad.
+- Player drew Munkidori.
+- Player shuffled their deck.
+Player played Munkidori to the Bench.
+Risky Ruins was activated.
+- Player put 2 damage counters on Player's Munkidori.
+Player attached Basic Darkness Energy to Munkidori on the Bench.
+Player played Crushing Hammer.
+- Player flipped a coin and it landed on heads.
+- Basic Metal Energy was discarded from Opponent's Mega Excadrill ex.
+Player's Munkidori used Adrena-Brain.
+- Player moved 2 damage counters from Player's Munkidori to Player's Metang.
+Player's Dragapult ex used Phantom Dive on Opponent's Genesect ex for 170 damage.
+- Player put a damage counter on Opponent's Fezandipiti ex.
+- Player put 2 damage counters on Opponent's Metang.
+- Player put 3 damage counters on Opponent's Metang.
+Opponent's Genesect ex was Knocked Out!
+- 3 cards were discarded from Opponent's Genesect ex.
+   • Basic Metal Energy, Basic Metal Energy, Basic Metal Energy
+Player took 2 Prize cards.
+- Boss's Orders was added to Player's hand.
+- Lillie's Determination was added to Player's hand.
+Opponent's Mega Excadrill ex is now in the Active Spot.
+
+Opponent's Turn
+Opponent drew a card.
+Opponent's Metang used Metal Maker.
+- Opponent attached Basic Metal Energy to Mega Excadrill ex in the Active Spot.
+- Player shuffled their cards.
+Opponent's Fezandipiti ex used Flip the Script.
+- Opponent drew 3 cards.
+Opponent's Metang used Metal Maker.
+- Opponent attached Basic Metal Energy to Mega Excadrill ex in the Active Spot.
+- Opponent attached Basic Metal Energy to Mega Excadrill ex in the Active Spot.
+- Player shuffled their cards.
+Opponent's Metang used Metal Maker.
+- Player shuffled their cards.
+Opponent played Buddy-Buddy Poffin.
+- Opponent shuffled their deck.
+Opponent evolved Metang to Metagross on the Bench.
+Opponent played Jamming Tower to the Stadium spot.
+- Player discarded Risky Ruins.
+Opponent's Mega Excadrill ex used Maximum Drilling on Player's Dragapult ex for 330 damage.
+Player's Dragapult ex was Knocked Out!
+- 4 cards were discarded from Player's Dragapult ex.
+   • Basic Psychic Energy, Basic Fire Energy, Drakloak, Dreepy
+Opponent took 2 Prize cards.
+- A card was added to Opponent's hand.
+- A card was added to Opponent's hand.
+Player's Drakloak is now in the Active Spot.
+
+Player's Turn
+Player drew Dragapult ex.
+Player attached Basic Fire Energy to Drakloak in the Active Spot.
+Player played Boss's Orders.
+- Opponent's Fezandipiti ex was switched with Opponent's Mega Excadrill ex to become the Active Pokémon.
+Opponent's Fezandipiti ex is now in the Active Spot.
+Player's Munkidori used Adrena-Brain.
+- Player moved 2 damage counters from Player's Dunsparce to Player's Metang.
+Player played Risky Ruins to the Stadium spot.
+- Opponent discarded Jamming Tower.
+Player evolved Drakloak to Dragapult ex in the Active Spot.
+Opponent conceded. Player wins.

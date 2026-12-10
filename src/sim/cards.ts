@@ -134,10 +134,13 @@ defineCont('dive', (s, [p, left]: [PlayerId, number], picks) => {
   const o = opp(p);
   if (picks) putCounters(s, s.p[o].bench[picks[0][0]], 1);
   const remain = picks ? left - 1 : left;
-  if (remain <= 0 || !s.p[o].bench.length) return;
+  // Only Pokémon the attack's effects can reach: with Rabsca's Spherical Shield none of the Bench (the rules check
+  // caught the simulator asking where to put counters that can't be placed).
+  const open = s.p[o].bench.flatMap((m, i) => (effectsBlocked(s, p, m) ? [] : [i]));
+  if (remain <= 0 || !open.length) return;
   ask(s, {
     player: p, kind: 'counter', prompt: `Phantom Dive: put a damage counter on which Benched Pokémon? (${remain} left)`,
-    options: s.p[o].bench.map((m, i) => ({ label: `${monName(s, m)} (${where(i)}, ${monCard(s, m).hp - m.dmg} HP left)`, v: [i] })),
+    options: open.map(i => { const m = s.p[o].bench[i]; return { label: `${monName(s, m)} (${where(i)}, ${monCard(s, m).hp - m.dmg} HP left)`, v: [i] }; }),
     cont: { fn: 'dive', d: [p, remain] },
   });
 });

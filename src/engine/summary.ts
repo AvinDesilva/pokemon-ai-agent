@@ -114,6 +114,8 @@ export function winCurveFeatures(a: Analysis, opts: { sureOnly?: boolean } = {})
     return boards.flatMap(({ snap, seq, next }) => {
       // For fitting: a board the log leaves uncertain (Snapshot.unsure) isn't trained on.
       if (opts.sureOnly && a.snaps[snap]?.unsure?.length) return [];
+      // Nor a board a TCG Live bug changed against the card rules (Snapshot.liveBug).
+      if (opts.sureOnly && a.snaps[snap]?.liveBug?.length) return [];
       const f = winFeatures(a.snaps[snap], a.user, a.opponent, next, first);
       return f ? [{ seq, f }] : [];
     });
