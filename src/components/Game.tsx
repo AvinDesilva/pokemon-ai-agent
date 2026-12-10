@@ -13,6 +13,8 @@ import { SummaryPage, KeyTurnsPage, TurnPage, PagerBar, type PageRef } from './S
 import { winCurve, luck, halfTurns, keyTurnList } from '../engine/summary';
 import { logHealth } from '../engine/health';
 import type { LabelRecord } from '../library';
+import { useOrderCheck } from '../useOrderCheck';
+import type { OrderJob } from '../orderWorker';
 
 type Tab = 'moves' | 'opponent' | 'prizes';
 /** Where a game opens: its summary, its full replay, or one turn's page (by half-turn number). */
@@ -22,8 +24,10 @@ export interface Start { page: 'summary' | 'turn' | 'label'; seq?: number }
  * The guided review: Summary, Key turns, one page per half-turn, then the full replay. A fixed bar at the bottom moves
  * between them. `initial` picks the first page: the summary, the replay, or a turn (by its half-turn number).
  */
-export function GameScreen({ a, deck, initial, onSwap, onEditDeck, labelMode, onToggleLabel, labels, onSaveLabel, message, onDismiss, footer, aiCard, shareCard, labelOpts, topNote }: {
+export function GameScreen({ a: base, orderJob, deck, initial, onSwap, onEditDeck, labelMode, onToggleLabel, labels, onSaveLabel, message, onDismiss, footer, aiCard, shareCard, labelOpts, topNote }: {
   a: Analysis; deck: string; initial: Start;
+  /** The game's log, deck list and swap, for the background order check (useOrderCheck; off until ORDER.ship). */
+  orderJob?: OrderJob;
   /** Swapping who's who and editing the deck list, on the player's own games. */
   onSwap?: () => void; onEditDeck?: () => void;
   /** The site footer, given this game's note about the card data: shown at the end of the summary. */
@@ -41,6 +45,9 @@ export function GameScreen({ a, deck, initial, onSwap, onEditDeck, labelMode, on
   /** Sharing the game into the training pool (signed in only), shown on the summary page. */
   shareCard?: React.ReactNode;
 }) {
+  // Order checks fill in from the background worker as each turn finishes.
+  const order = useOrderCheck(orderJob ?? null);
+  const a = useMemo(() => (order?.results.size ? { ...base, reviews: base.reviews.map(r => ({ ...r, ...order.results.get(r.seq) })) } : base), [base, order]);
   const curve = useMemo(() => winCurve(a), [a]);
   const topbar = useRef<HTMLElement>(null);
   // A pinned board sits just below this bar (--topbar-h in index.css).
@@ -108,6 +115,9 @@ export function GameScreen({ a, deck, initial, onSwap, onEditDeck, labelMode, on
         <div className={`result ${result.toLowerCase()}`}>{result}</div>
       </header>
       {page.id === 'summary' && topNote}
+      {order && !order.finished && (
+        <p className="callout small order-progress" role="status">Checking card order: turn {order.done} of {order.total || '…'}</p>
+      )}
       {onSwap && a.confidence < 0.5 && (
         <RotomSays mood="worried">
           <p>Hmm, is <b>{a.user}</b> you? I guessed from whose draws are named.</p>
