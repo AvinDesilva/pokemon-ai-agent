@@ -22,7 +22,9 @@ and `npm run build`. Put their summary lines in your final message.
 ## Where things are
 
 - `src/engine/`: parser (`parser.ts`), replay (`game.ts`), knowledge, prizes, and the move policy (`policy.ts`).
-  Tests live in `src/engine/__tests__/`. Copy the style of `policy-absol.test.ts` for scenario tests.
+  Tests live in `src/engine/__tests__/`, one file per subject (not a new `engine-vN` file). Build boards with
+  `__tests__/board.ts` and review real logs through the memoised `__tests__/reviewed.ts`. Copy the style of
+  `policy-absol.test.ts` for scenario tests.
 - `src/sim/`: self-play simulator. `src/meta/`: legality, rotation, meta weighting, opponent deck guessing.
 - `src/components/`: UI views. `src/library.ts`, `src/sync.ts`, `src/cloud.ts`: the game library and Supabase sync.
 - `solver/` (Python training and serving), `infra/` (AWS CDK), `src/solver/` (client): the learned solver. It stays
@@ -33,11 +35,19 @@ and `npm run build`. Put their summary lines in your final message.
 ## Engine rules
 
 - Each engine change that can change a label bumps `ENGINE_VERSION` in `src/engine/policy.ts` and adds changelog
-  lines to that file's header comment, like earlier versions did. One engine change per PR.
+  lines to that file's header comment, like earlier versions did. One engine change per PR. When other open PRs
+  already hold the next numbers, take the next free one and say in the changelog line which PRs hold the ones
+  before it, so they merge in number order.
 - Judge a turn only on what the player could know at that moment. No feature may read a later part of the log.
 - New score terms start at weight 0 until `tuning.ts` fits them.
 - Rules the engine relies on are listed in `docs/rules-checklist.md`. Update it when you add or test one.
 - `docs/engine-evaluation-roadmap.md` sets the order of engine work (phases A to F).
+- The fullbench held-out set (`splits/test.bundle.json`) is never read, trained on or developed against. The engine
+  regression set (`splits/engine-test.json`) is for `scripts/fullbench-eval.ts` reports only; develop on other training
+  games.
+- Where TCG Live itself breaks a card rule, the board follows the log, the engine rates by the real rules, the review
+  notes it (`Snapshot.liveBug`), and the turn stays out of training. The tool is practice for real-life play.
+- In docs, point at code by file and symbol name, not line numbers, and date any version you quote.
 
 ## Card data
 

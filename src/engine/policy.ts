@@ -2503,7 +2503,8 @@ export function reviewGame(parsed: ParsedLog, snaps: Snapshot[], k0: Knowledge, 
       const mine = boardCards(actualBoard.me); const theirs = boardCards(c.board.me);
       const played = trainers([...c.uses, ...c.plan.filter(p => /^Rare Candy /.test(p.text)).map(() => 'Rare Candy')]);
       return without(
-        [...endHand, ...without(mine, theirs), ...without(trainers(fromHand), played).filter(x => !drew(x)), ...(c.handBack ?? [])],
+        // (The line's handBack is added by outsFor, not here, so it isn't counted twice.)
+        [...endHand, ...without(mine, theirs), ...without(trainers(fromHand), played).filter(x => !drew(x))],
         [...without(theirs, mine), ...without(played, trainers(fromHand)), ...(c.handOut ?? [])],
       );
     };
@@ -2513,7 +2514,8 @@ export function reviewGame(parsed: ParsedLog, snaps: Snapshot[], k0: Knowledge, 
       const pool = { ...outsPool };
       for (const c of line?.deckOut ?? []) if (pool[c]) pool[c]--;
       for (const c of line?.deckBack ?? []) pool[c] = (pool[c] ?? 0) + 1;
-      const hand = [...kept, ...(line?.handBack ?? [])];
+      // The promote check's re-reviews leave out the turn's draw (ReviewOptions.withoutCard): it isn't held next turn either.
+      const hand = without([...kept, ...(line?.handBack ?? [])], opts.withoutCard ? [opts.withoutCard] : []);
       const unknown = unknownEnd - (line?.deckOut?.length ?? 0) + (line?.deckBack?.length ?? 0);
       const prizesLeft = board?.me.prizesLeft ?? meEnd.prizesLeft;
       const dis = shuffle ? { p: 0, draws: 0 } : oppDisruption(o, prizesLeft, board ? koOddsOf(board) : prizesTaken > 0 ? 1 : 0);
