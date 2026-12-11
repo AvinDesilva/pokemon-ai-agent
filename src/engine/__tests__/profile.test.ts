@@ -1,5 +1,5 @@
 import { it, expect } from 'vitest';
-import { buildProfile, gameFacts, gradeFor, loadRank, saveRank, RANK_KEY, type GameFacts } from '../../profile';
+import { buildProfile, gameFacts, gradeFor, loadRank, resultOf, saveRank, RANK_KEY, type GameFacts } from '../../profile';
 import type { GameRecord, Store } from '../../library';
 import { realLog, reviewOk } from './reviewed';
 
@@ -121,6 +121,15 @@ it('measures the worst Prize deficit at half-turn starts only', () => {
   expect(gameFacts(a).worstDeficit).toBe(want);
   const anywhere = Math.max(0, ...a.snaps.map((_, i) => left(a.user, i) - left(a.opponent, i)));
   expect(gameFacts(a).worstDeficit).toBeLessThanOrEqual(anywhere);
+});
+
+it("tells a game's result from the opponent's name when the player's is missing", () => {
+  expect(resultOf({ winner: 'Me', user: 'Me', opponent: 'Opp' })).toBe('win');
+  expect(resultOf({ winner: 'Opp', user: 'Me', opponent: 'Opp' })).toBe('loss');
+  expect(resultOf({ winner: 'Ash', user: '', opponent: 'Opp' })).toBe('win');
+  expect(resultOf({ winner: 'Opp', user: '', opponent: 'Opp' })).toBe('loss');
+  expect(resultOf({ winner: 'Ash', user: '', opponent: '' })).toBe('unfinished');
+  expect(resultOf({ user: 'Me', opponent: 'Opp' })).toBe('unfinished');
 });
 
 it('grades axis scores, and keeps only a known rank', () => {

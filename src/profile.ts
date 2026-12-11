@@ -72,7 +72,16 @@ export function gameFacts(a: Analysis): GameFacts {
 }
 
 export type Result = 'win' | 'loss' | 'unfinished';
-export const resultOf = (g: GameRecord): Result => (!g.winner ? 'unfinished' : g.winner === g.user ? 'win' : 'loss');
+/**
+ * A game's result for the player. A record saved without the player's name is judged from the opponent's side instead;
+ * with neither name, a finished game's result can't be told, so it counts as unfinished rather than as a loss.
+ */
+export function resultOf(g: Pick<GameRecord, 'winner' | 'user' | 'opponent'>): Result {
+  if (!g.winner) return 'unfinished';
+  if (g.user) return g.winner === g.user ? 'win' : 'loss';
+  if (g.opponent) return g.winner === g.opponent ? 'loss' : 'win';
+  return 'unfinished';
+}
 
 /** Newest first, the way the battle logs list them. */
 export const newestFirst = (games: GameRecord[]) =>

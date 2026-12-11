@@ -6,7 +6,7 @@ import { SiteBar } from './SiteNav';
 import { ShareConsent, ShareStatus } from './Share';
 import { shareKey, type PoolShare } from '../share';
 import type { Analysis } from '../engine/analyze';
-import { gameFacts, type GameFacts } from '../profile';
+import { gameFacts, resultOf, type GameFacts } from '../profile';
 import { Profile } from './Profile';
 
 /** Sharing games into the training pool, signed in only (Share.tsx). */
@@ -102,21 +102,38 @@ export function Library({ games, labels, labeler: typed, onLabeler, onOpen, onDe
   // The same pass reads what the profile needs from each review (null: the review failed).
   const [facts, setFacts] = useState<Map<string, GameFacts | null>>(() => new Map());
   const sharing = !!pool;
+  // Which record (deck list and Swap) each game's facts were read from: a changed record's old facts are dropped at once,
+  // so the profile never shows them from the other player's side, and deleted games' facts go too.
+  const factKeys = useRef(new Map<string, string>());
   useEffect(() => {
     let cancelled = false;
     const todo = [...games];
+    const recordKey = (g: GameRecord) => `${g.swap}|${g.deck}`;
+    setFacts(prev => new Map(games.flatMap(g => (prev.has(g.id) && factKeys.current.get(g.id) === recordKey(g) ? [[g.id, prev.get(g.id)!] as const] : []))));
+    // Results are kept and handed on in batches (at most every 200 ms), so the profile isn't rebuilt once per game: with
+    // the reviews cached (a second pass, after a date edit say) the whole library can take only a few batches.
+    let health1 = new Map<string, LogHealth | null>(); let facts1 = new Map<string, GameFacts | null>(); let last = Date.now();
+    const flush = () => {
+      const h = health1; const f = facts1;
+      health1 = new Map(); facts1 = new Map(); last = Date.now();
+      if (h.size) setHealth(m => new Map([...m, ...h]));
+      if (f.size) setFacts(m => new Map([...m, ...f]));
+    };
     const step = () => {
+      if (cancelled) return;
       const g = todo.shift();
-      if (cancelled || !g) return;
+      if (!g) { flush(); return; }
       const a = analyzeSaved(g);
-      setHealth(h => new Map(h).set(g.id, 'error' in a ? null : logHealth(a)));
+      health1.set(g.id, 'error' in a ? null : logHealth(a));
       // A game whose facts can't be worked out counts as failed, so the pass goes on to the games after it.
       let f: GameFacts | null = null;
       if (!('error' in a)) { try { f = gameFacts(a); } catch { f = null; } }
-      setFacts(m => new Map(m).set(g.id, f));
+      facts1.set(g.id, f);
+      factKeys.current.set(g.id, recordKey(g));
       if (sharing && !('error' in a)) {
         shareKey(a, g.log).then(k => { if (!cancelled && k) setKeys(m => new Map(m).set(g.id, k)); }, () => {});
       }
+      if (Date.now() - last >= 200 || !todo.length) flush();
       setTimeout(step, 0);
     };
     const t = setTimeout(step, 0);
@@ -162,7 +179,7 @@ export function Library({ games, labels, labeler: typed, onLabeler, onOpen, onDe
       )}
       <ul className="library">
         {sorted.map(g => {
-          const result = g.winner ? (g.winner === g.user ? 'Win' : 'Loss') : '–';
+          const result = { win: 'Win', loss: 'Loss', unfinished: '–' }[resultOf(g)];
           const n = done(g);
           const h = health.get(g.id);
           const key = keys.get(g.id);

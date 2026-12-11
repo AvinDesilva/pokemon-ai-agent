@@ -108,7 +108,7 @@ function DeckTable({ title, rows, className }: { title: string; rows: DeckRow[];
 }
 
 /** A grade's colour, the same on its letter and its node: S cyan, then the rating colours from green (A) to red (D). */
-const GRADE_VAR: Record<string, string> = { S: 'var(--cyan)', A: 'var(--best)', B: 'var(--good)', C: 'var(--inacc)', D: 'var(--mistake)' };
+const GRADE_VAR: Record<string, string> = { S: 'var(--cyan)', A: 'var(--best)', B: 'var(--good)', C: 'var(--inacc)', D: 'var(--mistake)', '–': 'var(--muted)' };
 
 /** The skill chart: a pentagon from 50 (centre) to 100 (edge), since axis scores rarely fall under 50. */
 function Radar({ axes }: { axes: Axis[] }) {
@@ -183,12 +183,16 @@ function RatingBars({ p }: { p: P }) {
   );
 }
 
-/** Each game's accuracy, oldest left, with W or L over its point. A point opens its game. */
+/**
+ * Each game's accuracy, oldest left, with W or L over its point. A mouse reads a point on hover and opens it on click; a
+ * touch's first tap reads it and a second opens it; the keyboard reads on focus and opens with Enter or Space. The point
+ * read is held by game id, so it stays on the same game when the range changes or more reviews come in.
+ */
 function Results({ points, onOpen }: { points: Point[]; onOpen: (id: string) => void }) {
-  const [hover, setHover] = useState<number | null>(null);
+  const [hoverId, setHoverId] = useState<string | null>(null);
   const isWide = useMedia(WIDE); const dual = useMedia(DUAL);
   const wide = isWide && !dual;
-  // A touch's first tap on a point reads it; a second opens the game. A mouse reads on hover and opens on click.
+  // Whether the press on a point (if any) was a touch: set on pointerdown, before the click it leads to.
   const touch = useRef(false);
   const shown = points.filter(x => x.accuracy !== null);
   if (shown.length < 2) return <p className="muted small">The chart shows once two games are reviewed.</p>;
@@ -196,34 +200,45 @@ function Results({ points, onOpen }: { points: Point[]; onOpen: (id: string) => 
   const x = (i: number) => L + ((W - L - R) * i) / (shown.length - 1);
   const y = (v: number) => T + ((H - T - Bm) * (100 - v)) / 100;
   const path = shown.map((q, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)},${y(q.accuracy!).toFixed(1)}`).join(' ');
-  const h = hover !== null ? shown[hover] : undefined;
+  const at = shown.findIndex(q => q.id === hoverId);
+  const h = at >= 0 ? shown[at] : undefined;
   const word = (q: Point) => (q.result === 'win' ? 'Win' : q.result === 'loss' ? 'Loss' : 'Unfinished');
   return (
     <>
       <div className="chart-wrap">
         <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`Accuracy in your last ${shown.length} reviewed games, ${shown.filter(q => q.result === 'win').length} of them wins.`}
-          onPointerLeave={e => { if (e.pointerType === 'mouse') setHover(null); }}>
+          onPointerLeave={e => { if (e.pointerType === 'mouse') setHoverId(null); }}>
           {[0, 50, 100].map(v => (
             <g key={v}><line className="grid" x1={L} x2={W - R} y1={y(v)} y2={y(v)} /><text className="axis" x={0} y={y(v) + 5}>{v}%</text></g>
           ))}
           <path className="win-line" d={path} />
           {shown.map((q, i) => (
-            <g key={q.id} className="result-point" onPointerDown={e => { touch.current = e.pointerType !== 'mouse'; }}
-              onPointerEnter={e => { if (e.pointerType === 'mouse') setHover(i); }}
-              onClick={() => { if (touch.current && hover !== i) { setHover(i); touch.current = false; } else onOpen(q.id); }}
-              role="link" tabIndex={0} aria-label={`${word(q)} vs ${q.opp}, ${q.accuracy}% accuracy. Open the game.`}
-              onFocus={() => setHover(i)} onKeyDown={e => { if (e.key === 'Enter') onOpen(q.id); }}>
+            <g key={q.id} className="result-point" role="link" tabIndex={0} aria-label={`${word(q)} vs ${q.opp}, ${q.accuracy}% accuracy. Open the game.`}
+              onPointerDown={e => { touch.current = e.pointerType !== 'mouse'; }}
+              onPointerEnter={e => { if (e.pointerType === 'mouse') setHoverId(q.id); }}
+              onClick={() => {
+                const first = touch.current && hoverId !== q.id;
+                touch.current = false;
+                if (first) setHoverId(q.id); else onOpen(q.id);
+              }}
+              // Only keyboard focus reads the point: a tap focuses it too, and reading it then would make that tap open it.
+              onFocus={e => { if (e.currentTarget.matches(':focus-visible')) setHoverId(q.id); }}
+              onBlur={() => setHoverId(v => (v === q.id && !touch.current ? null : v))}
+              onKeyDown={e => {
+                if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onOpen(q.id); }
+                if (e.key === 'Escape') setHoverId(null);
+              }}>
               <rect x={x(i) - 10} y={T - 24} width={20} height={H - T} fill="transparent" />
               <circle cx={x(i)} cy={y(q.accuracy!)} r={6} className={`result-dot ${q.result}`} />
               {shown.length <= (wide ? 50 : 25) && <text className="axis" x={x(i)} y={y(q.accuracy!) - 12} textAnchor="middle">{q.result === 'win' ? 'W' : q.result === 'loss' ? 'L' : '–'}</text>}
             </g>
           ))}
-          {h && <line className="crosshair" x1={x(hover!)} x2={x(hover!)} y1={T} y2={H - Bm} />}
+          {h && <line className="crosshair" x1={x(at)} x2={x(at)} y1={T} y2={H - Bm} />}
         </svg>
       </div>
       <p className="small result-read">
         {h ? <>{word(h)} vs {h.opp} · {h.accuracy}% accuracy{h.playedOn ? ` · ${h.playedOn}` : ''}{h.wentFirst !== undefined ? ` · went ${h.wentFirst ? 'first' : 'second'}` : ''}</>
-          : <span className="muted">Point at a game to read it; tap to open it.</span>}
+          : <span className="muted">Point at or tap a game to read it; click or tap again to open it.</span>}
       </p>
     </>
   );
