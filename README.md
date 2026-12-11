@@ -27,6 +27,7 @@ setting it up, along with the domain, Supabase, Google and email.
 - `docs/rules-checklist.md`: the rulebook rules the engine relies on, with page numbers and test status.
 - `src/meta/`, `docs/format-rotation.md`: Standard legality by date (regulation marks, rotations, set release dates), meta weighting of decks and cards, and opponent deck guessing for the simulator's sampler.
 - `src/library.ts`, `src/components/Library.tsx`, `src/components/Stats.tsx`: game library, blind turn labeling and human-vs-engine agreement stats (stored in the browser; JSON export/import).
+- `src/profile.ts`, `src/components/Profile.tsx`: the player profile at the top of Battle logs (record, going first or second, decks, matchups, player tags, a skill chart from the review's score terms, turn ratings and results). TCG Live logs carry no rank, so the rank is one the player sets.
 - `src/engine/tuning.ts`, `src/components/Tuning.tsx`: the weight fit (Phase 5), its validation and review gate.
 - `src/engine/aiLabels.ts`, `src/components/AiLabels.tsx`: the AI labeling loop, for any chat model (a game exported as a revised battle log for a model to label, and its reply read back as labels).
 

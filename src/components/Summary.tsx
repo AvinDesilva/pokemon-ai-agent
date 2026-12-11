@@ -1,7 +1,8 @@
 // The guided review of a game: Summary, Key turns, one page per half-turn, then the full replay (in App.tsx).
 // Layout: one centred column, big headings, a short lede, tables with hairline rows, and a fixed bar at the bottom
 // to move between pages.
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { useMedia } from '../useMedia';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { Analysis } from '../engine/analyze';
 import { ENGINE_VERSION, uncertainNote, liveBugNote, type Label, type TurnReview, type Highlight } from '../engine/policy';
 import { foldSteps, playedEvents, type Luck, type WinPoint, type HalfTurn, type KeyTurnItem } from '../engine/summary';
@@ -595,19 +596,6 @@ export interface PageRef { id: string; title: string; sub?: string; key?: boolea
 
 /** When the page bar is one row (Back, the page strip, Next) instead of the strip above the two buttons. */
 const ONE_ROW = '(min-width: 800px)';
-
-/** Whether a media query matches, kept up to date. Rendered on a server (no matchMedia): false. */
-function useMedia(query: string): boolean {
-  const subscribe = useCallback((change: () => void) => {
-    if (typeof matchMedia !== 'function') return () => {};
-    const mq = matchMedia(query);
-    // Safari before 14 has only the older addListener on a media query.
-    if (typeof mq.addEventListener === 'function') { mq.addEventListener('change', change); return () => mq.removeEventListener('change', change); }
-    mq.addListener(change);
-    return () => mq.removeListener(change);
-  }, [query]);
-  return useSyncExternalStore(subscribe, () => typeof matchMedia === 'function' && matchMedia(query).matches, () => false);
-}
 
 export function PagerBar({ pages, at, onGo, backLabel, nextLabel, onBack, onNext }: {
   pages: PageRef[]; at: number; onGo: (i: number) => void;
