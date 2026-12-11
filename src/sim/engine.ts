@@ -61,6 +61,7 @@ function payable(cost: string, names: string[]): boolean {
   const i = names.indexOf(ANY_TYPE);
   if (i < 0) return canPay(cost, names);
   const rest = names.filter((_, j) => j !== i);
+  if (!cost) return true; // a free attack
   return [...new Set(cost.split(''))].some(t => payable(cost, [...rest, TYPE_ENERGY[t] ?? 'Colorless']));
 }
 export const opp = (p: PlayerId): PlayerId => (1 - p) as PlayerId;
@@ -582,6 +583,7 @@ function startTiebreaker(s: GameState) {
     koTurn: -1, mulligans: 0, shown: [], prizesSeen: false, bottom: [], top: [], seenMax: s.p[p].seenMax,
   });
   s.p = [fresh(0), fresh(1)];
+  s.maxTurns = Math.max(1, s.maxTurns - s.turn); // the turn limit counts both games together
   Object.assign(s, { turn: 0, cur: 0, first: 0, phase: 'setup', stadium: null, flags: freshFlags(), itemLock: [-1, -1], pending: null, stack: [], tiebreaker: true });
   deal(s);
 }
@@ -890,7 +892,7 @@ defineCont('festival2', (s, [p, uid]: [PlayerId, number]) => {
   // Knock Outs from the first attack happen now; if the opponent must promote, the second attack waits for it.
   knockOuts(s);
   const o = s.p[opp(p)];
-  if (o.prizes.length === 0 || s.p[p].prizes.length === 0 || (!o.active && !o.bench.length)) return;
+  if (prizesWon(s, o) || prizesWon(s, s.p[p]) || (!o.active && !o.bench.length)) return;
   later(s, 'festival3', [p, uid]);
   if (!o.active) {
     ask(s, { player: opp(p), kind: 'promote', prompt: 'Choose your new Active Pokémon', options: o.bench.map((m, i) => ({ label: `${monName(s, m)} (${where(i)})`, v: [i] })), cont: { fn: 'promote', d: opp(p) } });

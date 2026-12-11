@@ -163,7 +163,7 @@ const SIDES = ['Player', 'Opponent'];
 const loneSwitch = (x: LogEvent) => x.kind === 'switch' && !x.sub && !!x.owner && x.owner === x.targetOwner;
 const pid = (name?: string): PlayerId | undefined => (name === 'Player' ? 0 : name === 'Opponent' ? 1 : undefined);
 /** Lines the check passes over at the main menu: the board they describe is checked against the reader's instead. */
-const PASSIVE = new Set(['info', 'unknown', 'draw', 'drawHidden', 'checkup', 'ko', 'prize', 'addedToHand', 'cardAddedHidden', 'nowActive', 'status', 'damageCounters', 'shuffle', 'discard', 'discardFrom', 'heal', 'moveTo', 'switch', 'activated', 'mulligan', 'openingHand', 'coin', 'first']);
+const PASSIVE = new Set(['info', 'unknown', 'draw', 'drawHidden', 'checkup', 'ko', 'prize', 'addedToHand', 'cardAddedHidden', 'nowActive', 'status', 'statusEnd', 'damageCounters', 'shuffle', 'discard', 'discardFrom', 'heal', 'moveTo', 'switch', 'activated', 'mulligan', 'openingHand', 'coin', 'first']);
 
 /** The coin flips a line reports, in order (true = heads). */
 function flipsOf(e: LogEvent): boolean[] {

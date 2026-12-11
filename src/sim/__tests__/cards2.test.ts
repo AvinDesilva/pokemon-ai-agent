@@ -399,16 +399,26 @@ describe('tech cards from the 2026-12-11 rules check', () => {
   });
 
   it('both players winning at once starts a tiebreaker game that the first Prize card wins', () => {
-    const s = board({ a: KANGA, b: ABRA });
-    s.pending = null;
-    for (const pl of s.p) { pl.hand.push(...pl.prizes); pl.prizes = []; } // both took their last Prize card
-    const owned = s.p.map(pl => pl.deck.length + pl.hand.length + pl.discard.length + 1);
-    run(s);
-    expect(s.tiebreaker).toBe(true);
-    expect(s.result).toBeNull();
-    s.p.forEach((pl, p) => expect(pl.deck.length + pl.hand.length).toBe(owned[p])); // every card back in its owner's deck
-    const ag = [scriptedAgent(1), scriptedAgent(2)];
-    for (let n = 0; s.result === null && n < 30_000; n++) step(s, ag[s.pending!.player](s, s.pending!));
-    if (/tiebreaker/.test(s.reason ?? '')) expect(s.p[s.result === 1 ? 0 : 1].prizes.length).toBeLessThan(6);
+    const tie = (seed: number) => {
+      const s = board({ a: KANGA, b: ABRA });
+      s.pending = null;
+      for (const pl of s.p) { pl.hand.push(...pl.prizes); pl.prizes = []; } // both took their last Prize card
+      const owned = s.p.map(pl => pl.deck.length + pl.hand.length + pl.discard.length + 1);
+      run(s);
+      expect(s.tiebreaker).toBe(true);
+      expect(s.result).toBeNull();
+      s.p.forEach((pl, p) => expect(pl.deck.length + pl.hand.length).toBe(owned[p])); // every card back in its owner's deck
+      const ag = [scriptedAgent(seed), scriptedAgent(seed + 1)];
+      for (let n = 0; s.result === null && n < 30_000; n++) step(s, ag[s.pending!.player](s, s.pending!));
+      expect(s.result).not.toBeNull();
+      expect(s.reason).not.toBe('took every Prize card');
+      return s;
+    };
+    // Some seed's tiebreaker ends on a Prize card: the winner took 1 of 6, the loser none.
+    const won = [1, 2, 3, 4, 5, 6].map(tie).find(s => /tiebreaker/.test(s.reason ?? ''));
+    expect(won).toBeDefined();
+    const [w, l] = won!.result === 1 ? won!.p : [won!.p[1], won!.p[0]];
+    expect(w.prizes.length).toBeLessThan(6);
+    expect(l.prizes).toHaveLength(6);
   });
 });

@@ -162,7 +162,7 @@ export function lineIsSafe(e: LogEvent, players: string[], gameCards: Iterable<s
  * Weakness and Resistance, mulligans, coin results, a concession). Game words only; nothing an instruction needs.
  */
 const LOG_WORDS = new Set<string>([
-  'took', 'more', 'less', 'because', 'of', 'weakness', 'resistance', 'damage', 'breakdown', 'base', 'attached', 'energy',
+  'no', 'longer', 'took', 'more', 'less', 'because', 'of', 'weakness', 'resistance', 'damage', 'breakdown', 'base', 'attached', 'energy',
   'total', 'to', 'item', 'supporter', 'stadium', 'tool', 'ability', 'revealed', 'cards', 'card', 'mulligan', 'landed',
   'heads', 'tails', 'coin', 'coins', 'and', 'at', 'least', 'was', 'were', 'switched', 'with', 'become', 'the', 'active',
   'pokémon', 'pokemon', 'checkup', 'counter', 'counters', 'placed', 'on', 'for', 'special', 'condition', 'you', 'conceded',
@@ -173,7 +173,7 @@ const LOG_WORDS = new Set<string>([
 /** The card names a parsed line carries in its fields (fields the parser's own patterns fix to a short list aside). */
 function eventNames(e: LogEvent): string[] {
   // Fixed by the pattern: go first/second, a Special Condition, where a card moved to (or the bottom of the deck).
-  const fixed = e.kind === 'first' ? ['card', 'target'] : e.kind === 'status' || e.kind === 'moveTo' || e.kind === 'shuffleN' ? ['target'] : [];
+  const fixed = e.kind === 'first' ? ['card', 'target'] : e.kind === 'status' || e.kind === 'statusEnd' || e.kind === 'moveTo' || e.kind === 'shuffleN' ? ['target'] : [];
   return [fixed.includes('card') ? undefined : e.card, fixed.includes('target') ? undefined : e.target, e.from, ...(e.cards ?? [])]
     .filter((x): x is string => !!x);
 }
