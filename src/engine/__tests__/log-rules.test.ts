@@ -45,7 +45,7 @@ it('reads Adrena-Brain moves as counters going to the other player, whatever own
 
 it('puts Subjugating Chains\' Poison on the Pokemon it brings up, and reads the Checkup damage', () => {
   const s = after(/Mega Absol ex is now Poisoned/);
-  expect(s.sides.PlayerMe.active).toMatchObject({ name: 'Mega Absol ex', status: 'Poisoned', damage: 0 });
+  expect(s.sides.PlayerMe.active).toMatchObject({ name: 'Mega Absol ex', markers: ['Poisoned'], damage: 0 });
   expect(s.sides.PlayerMe.bench.map(m => m.name)).toContain('Yveltal');
   expect(at(/^Pokémon Checkup$/).kind).toBe('checkup');
   expect(at(/damage counter was placed on/)).toMatchObject({ kind: 'damageCounters', count: 1, targetOwner: 'PlayerMe', target: 'Mega Absol ex', attack: 'Poisoned' });
@@ -75,8 +75,46 @@ it('promotes whichever switched Pokemon was on the Bench', () => {
   ].join('\n'));
   const r = replay(q);
   expect(r[r.length - 3].sides.A.active?.name).toBe('Y');
-  expect(r[r.length - 2].sides.A.active?.status).toBe('Poisoned');
+  expect(r[r.length - 2].sides.A.active?.markers).toEqual(['Poisoned']);
   expect(r[r.length - 1].sides.A.active?.name).toBe('X');
+});
+
+// realLogParalysis (2026-12-11, Avin's TCG Live game): Rotom's Thunder Shock Paralyzes a Poisoned N's Zoroark ex; on
+// its owner's next turn Subjugating Chains switches it out. Card ids carry a "_ph" suffix ("(me6_34_ph) Rotom").
+const logPara = readFileSync(new URL('../../sample/realLogParalysis.txt', import.meta.url), 'utf8');
+const pp = parseLog(logPara);
+const sp = replay(pp);
+const afterP = (raw: RegExp, nth = 0) => sp[pp.events.filter(e => raw.test(e.raw))[nth].idx + 1];
+
+it('strips card ids with a suffix, like "(me6_34_ph) Rotom", and keeps the id', () => {
+  expect(pp.events.filter(e => e.kind === 'unknown').map(e => e.raw)).toEqual([]);
+  expect(afterP(/Rotom is now in the Active Spot/).sides.PlayerMe.active?.name).toBe('Rotom');
+  expect(pp.cardIds[Object.keys(pp.cardIds).find(k => /rotom/i.test(k))!]).toBe('me6_34_ph');
+  expect(JSON.stringify(sp[sp.length - 1])).not.toMatch(/_ph\)/);
+});
+
+it('keeps Poison beside Paralysis, and switching out clears both', () => {
+  expect(afterP(/is now Paralyzed/).sides.PlayerOpp.active).toMatchObject({ status: 'Paralyzed', markers: ['Poisoned'] });
+  const s = afterP(/was switched with/, 1);
+  expect(s.sides.PlayerOpp.bench.filter(m => m.status || m.markers)).toEqual([]);
+  expect(s.sides.PlayerOpp.active?.status).toBeUndefined();
+});
+
+it('ends Paralysis at the Checkup after its owner\'s next turn (TCG Live writes no line), and reads "no longer" lines', () => {
+  const q = parseLog([
+    'A drew 7 cards for the opening hand.', 'B drew 7 cards for the opening hand.',
+    'A played X to the Active Spot.', 'B played Z to the Active Spot.',
+    "A's Turn", "A's X used Shock on B's Z for 10 damage.", "- B's Z is now Paralyzed.", "- B's Z is now Poisoned.",
+    "B's Turn", 'B ended their turn.',
+    "A's Turn", "A's X used Nap on B's Z for 10 damage.", "- B's Z is now Asleep.",
+    "B's Turn", "B's Z is no longer Asleep.",
+  ].join('\n'));
+  const r = replay(q);
+  const z = (line: RegExp) => r[q.events.filter(e => line.test(e.raw)).at(-1)!.idx + 1].sides.B.active!;
+  expect(r[q.events.find(e => e.raw === "B's Turn")!.idx + 1].sides.B.active?.status).toBe('Paralyzed');
+  expect(r[q.events.filter(e => e.raw === "A's Turn")[1].idx + 1].sides.B.active).toMatchObject({ status: undefined, markers: ['Poisoned'] });
+  expect(z(/now Asleep/).status).toBe('Asleep');
+  expect(z(/no longer Asleep/).status).toBeUndefined();
 });
 
 // realLog3: the user's Meowth ex uses Tuck Tail, and Jumbo Ice Cream heals their Mega Absol ex. The opponent's Night

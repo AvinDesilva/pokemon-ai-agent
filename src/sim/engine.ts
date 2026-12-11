@@ -29,12 +29,16 @@ export const isEx = (s: GameState, m: Mon) => / ex$/.test(monName(s, m));
 export const isN = (name: string) => name.startsWith("N's ");
 /** Rule Box: Pokémon ex (Mega Evolution Pokémon ex included). */
 export const hasRuleBox = (name: string) => / ex$/.test(name);
-/** HP with the effects that change it: Growing Grass Energy (+20 for a Grass Pokémon), Gravity Mountain (-30 Stage 2). */
+/**
+ * HP with the effects that change it: Growing Grass Energy (+20 for a Grass Pokémon), Gravity Mountain (-30 Stage 2),
+ * Lively Stadium (+30 Basic), Hero's Cape (+100).
+ */
 export function hpOf(s: GameState, m: Mon): number {
   const c = monCard(s, m);
   let hp = c.hp;
   if (c.ty === 'G') hp += 20 * m.energy.filter(u => nameOf(s, u) === 'Growing Grass Energy').length;
   if (c.st === 2 && stadiumIs(s, 'Gravity Mountain')) hp -= 30;
+  if (c.st === 0 && stadiumIs(s, 'Lively Stadium')) hp += 30;
   if (toolIs(s, m, "Hero's Cape")) hp += 100;
   return hp;
 }
@@ -43,7 +47,23 @@ export const isBasicEnergy = (c: Card) => c.s === 'E' && c.k === 'Basic';
 /** What each Special Energy provides, as the name of the Basic Energy it counts as (unlisted: Colorless). */
 const PROVIDES: Record<string, string> = { 'Growing Grass Energy': 'Grass Energy', 'Telepathic Psychic Energy': 'Psychic Energy' };
 /** The attached Energy as the names `canPay` reads: Special Energy as what it provides. */
-export const energyNames = (s: GameState, m: Mon) => m.energy.map(u => { const n = nameOf(s, u); return PROVIDES[n] ?? n; });
+export const energyNames = (s: GameState, m: Mon) => m.energy.map(u => {
+  const n = nameOf(s, u);
+  // Prism Energy: every type (1 at a time) on a Basic Pokémon, else Colorless.
+  if (n === 'Prism Energy') return monCard(s, m).st === 0 ? ANY_TYPE : n;
+  return PROVIDES[n] ?? n;
+});
+/** The name `energyNames` gives an Energy that provides any 1 type (`canPayAttack` tries each). */
+export const ANY_TYPE = 'Prism Energy (any type)';
+const TYPE_ENERGY: Record<string, string> = { G: 'Grass Energy', R: 'Fire Energy', W: 'Water Energy', L: 'Lightning Energy', P: 'Psychic Energy', F: 'Fighting Energy', D: 'Darkness Energy', M: 'Metal Energy', C: 'Colorless' };
+/** `canPay`, with each any-type Energy tried as each type the cost names. */
+function payable(cost: string, names: string[]): boolean {
+  const i = names.indexOf(ANY_TYPE);
+  if (i < 0) return canPay(cost, names);
+  const rest = names.filter((_, j) => j !== i);
+  if (!cost) return true; // a free attack
+  return [...new Set(cost.split(''))].some(t => payable(cost, [...rest, TYPE_ENERGY[t] ?? 'Colorless']));
+}
 export const opp = (p: PlayerId): PlayerId => (1 - p) as PlayerId;
 export const inPlay = (pl: Player): Mon[] => (pl.active ? [pl.active, ...pl.bench] : [...pl.bench]);
 /** A Pokémon's place: -1 for the Active Spot, else its Bench index. */
@@ -301,7 +321,9 @@ export function retreatCost(s: GameState, m: Mon): number {
   return Math.max(0, rc);
 }
 
-export const canPayAttack = (s: GameState, m: Mon, atk: Attack) => canPay(atk.c, energyNames(s, m));
+/** Nighttime Mine: Tera Pokémon's attacks cost 1 Colorless more. */
+export const attackCost = (s: GameState, m: Mon, atk: Attack) => atk.c + (stadiumIs(s, 'Nighttime Mine') && TERA.has(monName(s, m)) ? 'C' : '');
+export const canPayAttack = (s: GameState, m: Mon, atk: Attack) => payable(attackCost(s, m, atk), energyNames(s, m));
 
 /** The player's turn number counts from 1 for each player; the first player's first turn is game turn 1. */
 export const isFirstTurnOf = (s: GameState, p: PlayerId) => s.turn === (p === s.first ? 1 : 2);
@@ -337,10 +359,23 @@ export function hit(s: GameState, p: PlayerId, target: Mon, amount: number, o: H
     }
   }
   if (target.guardTurn === s.turn) dmg = Math.max(0, dmg - (target.guardBy ?? 30));
+  // Survival Brace: a Pokémon with full HP that this damage would Knock Out keeps 10 HP; the Tool is discarded.
+  if (target.dmg === 0 && dmg >= hpOf(s, target) && toolIs(s, target, 'Survival Brace')) {
+    dmg = hpOf(s, target) - 10;
+    s.p[opp(p)].discard.push(target.tool!);
+    target.tool = null;
+    log(s, `Survival Brace keeps ${monName(s, target)} in play`);
+  }
   if (dmg > 0) target.hitTurn = s.turn;
   target.dmg += dmg;
   log(s, `${monName(s, atk)} does ${dmg} to ${monName(s, target)}`);
+  // Tools that answer damage to the Active Pokémon (even if it's Knocked Out): they act once the attack is done.
+  if (!benched && dmg > 0 && target.tool !== null && ON_HIT_TOOLS.has(nameOf(s, target.tool)) && toolIs(s, target, nameOf(s, target.tool))) {
+    later(s, 'onHitTool', [opp(p), nameOf(s, target.tool), monCard(s, target).ty, top(atk)]);
+  }
 }
+/** Pokémon Tools whose effect is on 'onHitTool' (cards2.ts): Punk Helmet, Lucky Helmet, Handheld Fan. */
+export const ON_HIT_TOOLS = new Set(['Punk Helmet', 'Lucky Helmet', 'Handheld Fan']);
 
 /**
  * Whether the effects of an attack by `p`'s Pokémon can't touch `target` (one of the opponent's): Dig's shield, Mist
@@ -408,12 +443,13 @@ function knockOut(s: GameState, owner: PlayerId, m: Mon) {
  */
 function forced(s: GameState): boolean {
   let changed = knockOuts(s);
-  const won = [0, 1].map(p => s.p[p].prizes.length === 0);
+  const won = [0, 1].map(p => prizesWon(s, s.p[p]));
   const lost = [0, 1].map(p => !s.p[p].active && !s.p[p].bench.length);
   const w0 = won[0] || lost[1];
   const w1 = won[1] || lost[0];
+  if (s.phase !== 'setup' && w0 && w1) { startTiebreaker(s); return true; }
   if (s.phase !== 'setup' && (w0 || w1)) {
-    endGame(s, w0 && w1 ? 0.5 : w0 ? 1 : 0, w0 && w1 ? 'both players met a win condition' : won[w0 ? 0 : 1] ? 'took every Prize card' : 'opponent has no Pokémon in play');
+    endGame(s, w0 ? 1 : 0, won[w0 ? 0 : 1] ? (s.tiebreaker ? 'took the first Prize card of the tiebreaker' : 'took every Prize card') : 'opponent has no Pokémon in play');
     return true;
   }
   if (s.phase === 'setup') return changed;
@@ -501,6 +537,12 @@ export function newGame(o: NewGame): GameState {
     maxTurns: o.maxTurns ?? 120, ...(o.log ? { log: [] } : {}),
   };
   for (const pl of s.p) if (pl.deck.length !== 60) throw new Error(`A deck has ${pl.deck.length} cards, not 60`);
+  deal(s);
+  return s;
+}
+
+/** Shuffles, opening hands with mulligans and their extra draws, then the coin flip for who goes first. */
+function deal(s: GameState) {
   for (const p of [0, 1] as PlayerId[]) {
     const pl = s.p[p];
     for (;;) {
@@ -523,8 +565,30 @@ export function newGame(o: NewGame): GameState {
     player: winner, kind: 'first', prompt: 'You won the coin flip. Go first or second?',
     options: [{ label: 'Go first', v: [1] }, { label: 'Go second', v: [0] }], cont: { fn: 'chooseFirst', d: winner },
   });
-  return s;
 }
+
+/**
+ * Both players met a win condition at once: a tiebreaker game (rulebook 2026, p. 21) with every card back in its
+ * owner's deck and 6 Prize cards; the first player to take a Prize card wins. TCG Live calls it Sudden Death and sets
+ * out 1 Prize card (fullbench 6RRd, nkr2); who wins is decided the same way.
+ */
+function startTiebreaker(s: GameState) {
+  log(s, 'tiebreaker game');
+  const all = (p: PlayerId) => {
+    const pl = s.p[p];
+    return [...pl.deck, ...pl.hand, ...pl.discard, ...pl.prizes, ...inPlay(pl).flatMap(cardsOf), ...(s.stadium?.owner === p ? [s.stadium.uid] : [])];
+  };
+  const fresh = (p: PlayerId): Player => ({
+    deck: all(p), hand: [], discard: [], prizes: [], active: null, bench: [],
+    koTurn: -1, mulligans: 0, shown: [], prizesSeen: false, bottom: [], top: [], seenMax: s.p[p].seenMax,
+  });
+  s.p = [fresh(0), fresh(1)];
+  s.maxTurns = Math.max(1, s.maxTurns - s.turn); // the turn limit counts both games together
+  Object.assign(s, { turn: 0, cur: 0, first: 0, phase: 'setup', stadium: null, flags: freshFlags(), itemLock: [-1, -1], pending: null, stack: [], tiebreaker: true });
+  deal(s);
+}
+/** Whether a player has met the Prize card win condition: all 6 taken, or any in a tiebreaker game. */
+const prizesWon = (s: GameState, pl: Player) => (s.tiebreaker ? pl.prizes.length < 6 : pl.prizes.length === 0);
 
 function freshFlags() {
   return { energyAttached: false, supporterPlayed: false, retreated: false, stadiumPlayed: false, used: [] as string[], exBoost: 0, plainBoost: 0 };
@@ -597,7 +661,7 @@ defineCont('endTurn', s => endTurn(s));
 
 // ---------- The main menu ----------
 
-const A = { END: 0, BENCH: 1, EVOLVE: 2, ATTACH: 3, PLAY: 4, RETREAT: 5, ABILITY: 6, ATTACK: 7, HAND_ABILITY: 8 } as const;
+const A = { END: 0, BENCH: 1, EVOLVE: 2, ATTACH: 3, PLAY: 4, RETREAT: 5, ABILITY: 6, ATTACK: 7, HAND_ABILITY: 8, BENCH_ATTACK: 9 } as const;
 
 export function trainerCan(s: GameState, p: PlayerId, uid: number): boolean {
   const c = card(s, uid) as TrainerCard;
@@ -615,10 +679,14 @@ export function trainerCan(s: GameState, p: PlayerId, uid: number): boolean {
 
 export function attackAllowed(s: GameState, p: PlayerId, i: number): boolean {
   const m = s.p[p].active;
+  return !!m && attackAllowedAtk(s, p, monCard(s, m).at[i]);
+}
+/** Whether the Active Pokémon can use this attack now (its own, or one Memory Helix lends it). */
+export function attackAllowedAtk(s: GameState, p: PlayerId, atk: Attack): boolean {
+  const m = s.p[p].active;
   if (!m || s.turn === 1) return false;
   if (m.cond.asleep || m.cond.paralyzed !== undefined) return false;
   if (m.noAttackTurn === s.turn) return false;
-  const atk = monCard(s, m).at[i];
   if (m.lockAttack && m.lockAttack[0] === atk.n && m.lockAttack[1] === s.turn) return false;
   if (!canPayAttack(s, m, atk)) return false;
   return ATTACKS[atk.n]?.canUse?.(s, p) ?? true;
@@ -681,6 +749,13 @@ export function mainOptions(s: GameState): Option[] {
   }
   if (retreatAllowed(s, p)) add('Retreat', [A.RETREAT], 'r');
   if (pl.active) monCard(s, pl.active).at.forEach((atk, i) => { if (attackAllowed(s, p, i)) add(`Attack: ${atk.n}`, [A.ATTACK, i], `atk${i}`); });
+  // Mew ex's Memory Helix: the attacks of any of your Benched Pokémon (with this Pokémon's Energy).
+  if (pl.active && (monCard(s, pl.active).ab ?? []).some(a => a.n === 'Memory Helix') && abilitiesWork(s, pl.active)) {
+    const own = new Set(monCard(s, pl.active).at.map(a => a.n));
+    pl.bench.forEach((b, r) => monCard(s, b).at.forEach((atk, i) => {
+      if (!own.has(atk.n) && attackAllowedAtk(s, p, atk)) add(`Attack: ${atk.n}`, [A.BENCH_ATTACK, r, i], `atkn${atk.n}`);
+    }));
+  }
   add('End turn', [A.END], 'end');
   return opts;
 }
@@ -724,7 +799,8 @@ defineCont('main', (s, _d, picks) => {
       ABILITIES[ab.n].use!(s, p, ref);
       return;
     }
-    case A.ATTACK: attack(s, p, v[1]); return;
+    case A.ATTACK: attack(s, p, monCard(s, pl.active!).at[v[1]]); return;
+    case A.BENCH_ATTACK: attack(s, p, monCard(s, pl.bench[v[1]]).at[v[2]]); return;
   }
 });
 
@@ -803,9 +879,8 @@ defineCont('retreat3', (s, [p, benchIdx]: [PlayerId, number], picks) => {
 
 // ---------- Attacks ----------
 
-function attack(s: GameState, p: PlayerId, i: number) {
+function attack(s: GameState, p: PlayerId, atk: Attack) {
   const m = s.p[p].active!;
-  const atk = monCard(s, m).at[i];
   log(s, `attacks with ${atk.n}`);
   later(s, 'afterAttack');
   if (m.cond.confused && !flip(s)) { m.dmg += 30; log(s, 'is Confused: tails, the attack fails'); return; }
@@ -817,7 +892,7 @@ defineCont('festival2', (s, [p, uid]: [PlayerId, number]) => {
   // Knock Outs from the first attack happen now; if the opponent must promote, the second attack waits for it.
   knockOuts(s);
   const o = s.p[opp(p)];
-  if (o.prizes.length === 0 || s.p[p].prizes.length === 0 || (!o.active && !o.bench.length)) return;
+  if (prizesWon(s, o) || prizesWon(s, s.p[p]) || (!o.active && !o.bench.length)) return;
   later(s, 'festival3', [p, uid]);
   if (!o.active) {
     ask(s, { player: opp(p), kind: 'promote', prompt: 'Choose your new Active Pokémon', options: o.bench.map((m, i) => ({ label: `${monName(s, m)} (${where(i)})`, v: [i] })), cont: { fn: 'promote', d: opp(p) } });

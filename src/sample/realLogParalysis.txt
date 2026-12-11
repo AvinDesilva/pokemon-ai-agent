@@ -1,0 +1,240 @@
+Setup
+PlayerOpp chose heads for the opening coin flip.
+PlayerOpp won the coin toss.
+PlayerOpp decided to go second.
+PlayerOpp drew 7 cards for the opening hand.
+- 7 drawn cards.
+PlayerMe drew 7 cards for the opening hand.
+- 7 drawn cards.
+   • (sv5_128) Dunsparce, (sv10_176) Team Rocket's Petrel, (sv10_178) Team Rocket's Transceiver, (mee_4) Basic Lightning Energy, (me6_34_ph) Rotom, (me1_167) Buddy-Buddy Poffin, (me1_182) Mega Kangaskhan ex
+PlayerOpp played (svbsp_189) N's Zorua to the Active Spot.
+PlayerMe played (me1_182) Mega Kangaskhan ex to the Active Spot.
+PlayerMe played (me6_34_ph) Rotom to the Bench.
+PlayerMe played (sv5_128) Dunsparce to the Bench.
+
+PlayerMe's Turn
+PlayerMe drew (me3_81) Poké Pad.
+PlayerMe played (me3_81) Poké Pad.
+- PlayerMe drew (sv5_129) Dudunsparce.
+- PlayerMe shuffled their deck.
+PlayerMe played (sv10_178) Team Rocket's Transceiver.
+- PlayerMe drew (sv10_176) Team Rocket's Petrel.
+- PlayerMe shuffled their deck.
+PlayerMe played (me1_167) Buddy-Buddy Poffin.
+- PlayerMe drew 2 cards and played them to the Bench.
+   • (me1_49) Electrike, (me4_27_ph) Mareep
+- PlayerMe shuffled their deck.
+PlayerMe attached (mee_4) Basic Lightning Energy to (me6_34_ph) Rotom on the Bench.
+PlayerMe's (me1_182) Mega Kangaskhan ex used Run Errand.
+- PlayerMe drew 2 cards.
+   • (me1_49) Electrike, (me1_182) Mega Kangaskhan ex
+PlayerMe ended their turn.
+
+PlayerOpp's Turn
+PlayerOpp drew a card.
+PlayerOpp played (sv10_180_ph) Team Rocket's Watchtower to the Stadium spot.
+PlayerOpp played (me2-5_264) Ultra Ball.
+- PlayerOpp discarded 2 cards.
+   • (me2-5_262) N's PP Up, (me2-5_255) Black Belt's Training
+- PlayerOpp drew (mebsp_31) N's Zekrom.
+- PlayerOpp shuffled their deck.
+PlayerOpp played (mebsp_31) N's Zekrom to the Bench.
+PlayerOpp ended their turn.
+
+PlayerMe's Turn
+PlayerMe drew (me3_81) Poké Pad.
+PlayerMe played (sv10_176) Team Rocket's Petrel.
+- PlayerMe drew (me1_119) Lillie's Determination.
+- PlayerMe shuffled their deck.
+PlayerMe played (me3_81) Poké Pad.
+- PlayerMe drew (sv10_73) Team Rocket's Flaaffy.
+- PlayerMe shuffled their deck.
+PlayerMe evolved (sv5_128) Dunsparce to (sv5_129) Dudunsparce on the Bench.
+PlayerMe ended their turn.
+
+PlayerOpp's Turn
+PlayerOpp drew a card.
+PlayerOpp evolved (svbsp_189) N's Zorua to (me2-5_286) N's Zoroark ex in the Active Spot.
+PlayerOpp attached (sv8-5_95_ph) Binding Mochi to (me2-5_286) N's Zoroark ex in the Active Spot.
+PlayerOpp's (me2-5_286) N's Zoroark ex used Trade.
+- PlayerOpp discarded (sv9_156_ph) Redeemable Ticket.
+- PlayerOpp drew 2 cards.
+PlayerOpp ended their turn.
+
+PlayerMe's Turn
+PlayerMe drew (sv5_129) Dudunsparce.
+PlayerMe played (me1_119) Lillie's Determination.
+- PlayerMe shuffled 5 cards into their deck.
+   • (sv10_176) Team Rocket's Petrel, (me1_49) Electrike, (me1_182) Mega Kangaskhan ex, (sv10_73) Team Rocket's Flaaffy, (sv5_129) Dudunsparce
+- PlayerMe drew 8 cards.
+   • (me5_107) Energy Switch, (me1_182) Mega Kangaskhan ex, (me4_28) Flaaffy, (me1_119) Lillie's Determination, (mee_4) Basic Lightning Energy, (me1_167) Buddy-Buddy Poffin, (me2_87) Dawn, (me1_49) Electrike
+PlayerMe evolved (me4_27_ph) Mareep to (me4_28) Flaaffy on the Bench.
+PlayerMe played (me1_167) Buddy-Buddy Poffin.
+- PlayerMe drew (sv5_128) Dunsparce and played it to the Bench.
+- PlayerMe shuffled their deck.
+PlayerMe attached (mee_4) Basic Lightning Energy to (me6_34_ph) Rotom on the Bench.
+PlayerMe ended their turn.
+
+PlayerOpp's Turn
+PlayerOpp drew a card.
+PlayerOpp played (me3_113) Poké Pad.
+- PlayerOpp drew (sv6-5_72) Munkidori.
+- PlayerOpp shuffled their deck.
+PlayerOpp played (sv6-5_72) Munkidori to the Bench.
+PlayerOpp's (me2-5_286) N's Zoroark ex used Trade.
+- PlayerOpp discarded (sv9_152_ph) N's Castle.
+- PlayerOpp drew 2 cards.
+PlayerOpp played (me1_184) Lillie's Determination.
+- PlayerOpp shuffled 3 cards into their deck.
+- PlayerOpp drew 8 cards.
+PlayerOpp attached (mee_15) Basic Darkness Energy to (me2-5_286) N's Zoroark ex in the Active Spot.
+PlayerOpp played (me1_167) Buddy-Buddy Poffin.
+- PlayerOpp drew 2 cards and played them to the Bench.
+   • (svbsp_189) N's Zorua, (svbsp_189) N's Zorua
+- PlayerOpp shuffled their deck.
+PlayerOpp ended their turn.
+
+PlayerMe's Turn
+PlayerMe drew (me5_107) Energy Switch.
+PlayerMe played (me1_119) Lillie's Determination.
+- PlayerMe shuffled 5 cards into their deck.
+   • (me5_107) Energy Switch, (me1_182) Mega Kangaskhan ex, (me2_87) Dawn, (me1_49) Electrike, (me5_107) Energy Switch
+- PlayerMe drew 8 cards.
+   • (sv5_128) Dunsparce, (me3_76) Judge, (mee_4) Basic Lightning Energy, (sv5_129) Dudunsparce, (me6_34_ph) Rotom, (mee_4) Basic Lightning Energy, (mee_4) Basic Lightning Energy, (sv5_129) Dudunsparce
+PlayerMe evolved (sv5_128) Dunsparce to (sv5_129) Dudunsparce on the Bench.
+PlayerMe attached (mee_4) Basic Lightning Energy to (me4_28) Flaaffy on the Bench.
+PlayerMe ended their turn.
+
+PlayerOpp's Turn
+PlayerOpp drew a card.
+PlayerOpp attached (mee_15) Basic Darkness Energy to (me2-5_286) N's Zoroark ex in the Active Spot.
+PlayerOpp played (me2-5_264) Ultra Ball.
+- PlayerOpp discarded 2 cards.
+   • (me1_167) Buddy-Buddy Poffin, (mee_15) Basic Darkness Energy
+- PlayerOpp drew (sv6-5_93) Pecharunt ex.
+- PlayerOpp shuffled their deck.
+PlayerOpp played (sv6-5_93) Pecharunt ex to the Bench.
+PlayerOpp played (me2-5_262) N's PP Up.
+- PlayerOpp attached (mee_15) Basic Darkness Energy to (svbsp_189) N's Zorua on the Bench.
+PlayerOpp played (me1_184) Lillie's Determination.
+- PlayerOpp shuffled a card into their deck.
+- PlayerOpp drew 8 cards.
+PlayerOpp's (me2-5_286) N's Zoroark ex used Trade.
+- PlayerOpp discarded (me3_113) Poké Pad.
+- PlayerOpp drew 2 cards.
+PlayerOpp's (me2-5_286) N's Zoroark ex used Night Joker on PlayerMe’s (me1_182) Mega Kangaskhan ex for 250 damage.
+- PlayerOpp chose Rampaging Thunder
+
+PlayerMe's Turn
+PlayerMe drew (sv10_178) Team Rocket's Transceiver.
+PlayerMe attached (mee_4) Basic Lightning Energy to (me4_28) Flaaffy on the Bench.
+PlayerMe played (me3_76) Judge.
+- PlayerMe shuffled 5 cards into their deck.
+   • (sv5_128) Dunsparce, (mee_4) Basic Lightning Energy, (sv5_129) Dudunsparce, (me6_34_ph) Rotom, (sv10_178) Team Rocket's Transceiver
+- PlayerOpp shuffled 9 cards into their deck.
+- PlayerMe drew 4 cards.
+   • (me1_49) Electrike, (mee_4) Basic Lightning Energy, (me1_119) Lillie's Determination, (me1_182) Mega Kangaskhan ex
+- PlayerOpp drew 4 cards.
+PlayerMe ended their turn.
+
+PlayerOpp's Turn
+PlayerOpp drew a card.
+PlayerOpp's (me2-5_286) N's Zoroark ex used Trade.
+- PlayerOpp discarded (me1_167) Buddy-Buddy Poffin.
+- PlayerOpp drew 2 cards.
+PlayerOpp played (me2-5_264) Ultra Ball.
+- PlayerOpp discarded 2 cards.
+   • (svbsp_189) N's Zorua, (sv6-5_72) Munkidori
+- PlayerOpp drew (me2-5_286) N's Zoroark ex.
+- PlayerOpp shuffled their deck.
+PlayerOpp evolved (svbsp_189) N's Zorua to (me2-5_286) N's Zoroark ex on the Bench.
+PlayerOpp attached (mee_15) Basic Darkness Energy to (me2-5_286) N's Zoroark ex on the Bench.
+PlayerOpp's (sv6-5_93) Pecharunt ex used Subjugating Chains.
+- PlayerOpp's (me2-5_286) N's Zoroark ex was switched with PlayerOpp's (me2-5_286) N's Zoroark ex to become the Active Pokémon.
+- PlayerOpp's (me2-5_286) N's Zoroark ex is now Poisoned.
+PlayerOpp's (me2-5_286) N's Zoroark ex is now in the Active Spot.
+PlayerOpp's (me2-5_286) N's Zoroark ex used Night Joker on PlayerMe’s (me1_182) Mega Kangaskhan ex for 70 damage.
+- PlayerOpp chose Shred
+PlayerMe's (me1_182) Mega Kangaskhan ex was Knocked Out!
+PlayerOpp took 3 Prize cards.
+A card was added to PlayerOpp's hand.
+A card was added to PlayerOpp's hand.
+A card was added to PlayerOpp's hand.
+PlayerMe's (me6_34_ph) Rotom is now in the Active Spot.
+
+Pokémon Checkup
+1 damage counter was placed on PlayerOpp's (me2-5_286) N's Zoroark ex for the Special Condition Poisoned.
+
+PlayerMe's Turn
+PlayerMe drew (me2_87) Dawn.
+PlayerMe played (me2_87) Dawn.
+- PlayerMe drew 2 cards.
+   • (me6_34_ph) Rotom, (me1_50) Mega Manectric ex
+- PlayerMe shuffled their deck.
+PlayerMe evolved (me1_49) Electrike to (me1_50) Mega Manectric ex on the Bench.
+PlayerMe played (me6_34_ph) Rotom to the Bench.
+PlayerMe attached (mee_4) Basic Lightning Energy to (me6_34_ph) Rotom on the Bench.
+PlayerMe's (me6_34_ph) Rotom used Thunder Shock on PlayerOpp’s (me2-5_286) N's Zoroark ex for 50 damage.
+- PlayerMe flipped a coin and it landed on heads.
+- PlayerOpp's (me2-5_286) N's Zoroark ex is now Paralyzed.
+
+Pokémon Checkup
+1 damage counter was placed on PlayerOpp's (me2-5_286) N's Zoroark ex for the Special Condition Poisoned.
+
+PlayerOpp's Turn
+PlayerOpp drew a card.
+PlayerOpp's (me2-5_286) N's Zoroark ex used Trade.
+- PlayerOpp discarded (me1_167) Buddy-Buddy Poffin.
+- PlayerOpp drew 2 cards.
+PlayerOpp's (sv6-5_93) Pecharunt ex used Subjugating Chains.
+- PlayerOpp's (me2-5_286) N's Zoroark ex was switched with PlayerOpp's (me2-5_286) N's Zoroark ex to become the Active Pokémon.
+- PlayerOpp's (me2-5_286) N's Zoroark ex is now Poisoned.
+PlayerOpp's (me2-5_286) N's Zoroark ex is now in the Active Spot.
+PlayerOpp's (me2-5_286) N's Zoroark ex used Trade.
+- PlayerOpp discarded (me2-5_262) N's PP Up.
+- PlayerOpp drew 2 cards.
+PlayerOpp played (sv4-5_228) Judge.
+- PlayerOpp shuffled 7 cards into their deck.
+- PlayerMe shuffled 3 cards into their deck.
+   • (me1_49) Electrike, (me1_119) Lillie's Determination, (me1_182) Mega Kangaskhan ex
+- PlayerOpp drew 4 cards.
+- PlayerMe drew 4 cards.
+   • (me6_102_ph) Tate & Liza's Training, (me1_167) Buddy-Buddy Poffin, (me1_50) Mega Manectric ex, (me6_34_ph) Rotom
+PlayerOpp evolved (svbsp_189) N's Zorua to (sv9_185) N's Zoroark ex on the Bench.
+PlayerOpp's (sv9_185) N's Zoroark ex used Trade.
+- PlayerOpp discarded (me2-5_264) Ultra Ball.
+- PlayerOpp drew 2 cards.
+PlayerOpp's (me2-5_286) N's Zoroark ex used Night Joker on PlayerMe’s (me6_34_ph) Rotom for 110 damage.
+- Damage breakdown:
+   • Base damage: 70 damage
+   • (Pokémon Tool) (sv8-5_95_ph) Binding Mochi: 40 damage
+   • Total damage: 110 damage
+
+- PlayerOpp chose Shred
+PlayerMe's (me6_34_ph) Rotom was Knocked Out!
+- 2 cards were discarded from PlayerMe's (me6_34_ph) Rotom.
+   • (mee_4) Basic Lightning Energy, (mee_4) Basic Lightning Energy
+PlayerOpp took a Prize card.
+A card was added to PlayerOpp's hand.
+PlayerMe's (me4_28) Flaaffy is now in the Active Spot.
+
+Pokémon Checkup
+1 damage counter was placed on PlayerOpp's (me2-5_286) N's Zoroark ex for the Special Condition Poisoned.
+
+PlayerMe's Turn
+PlayerMe drew (mee_4) Basic Lightning Energy.
+PlayerMe attached (mee_4) Basic Lightning Energy to (me6_34_ph) Rotom on the Bench.
+PlayerMe played (me6_102_ph) Tate & Liza's Training.
+- PlayerMe drew 2 cards.
+   • (me5_107) Energy Switch, (me1_167) Buddy-Buddy Poffin
+PlayerMe played (me1_167) Buddy-Buddy Poffin.
+- PlayerMe drew (me1_49) Electrike and played it to the Bench.
+- PlayerMe shuffled their deck.
+PlayerMe's (me4_28) Flaaffy used Disconnect on PlayerOpp’s (me2-5_286) N's Zoroark ex for 40 damage.
+
+Pokémon Checkup
+1 damage counter was placed on PlayerOpp's (me2-5_286) N's Zoroark ex for the Special Condition Poisoned.
+
+PlayerOpp's Turn
+PlayerOpp drew a card.
+You conceded. PlayerOpp wins.

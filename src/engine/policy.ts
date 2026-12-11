@@ -179,11 +179,16 @@
  *    better by more than a Good gap is a note on the turn and TurnReview.promote; the turn's label doesn't change. It is
  *    skipped when the chosen Pokemon could step aside at no cost beyond its own Energy (a switching card, a payable or
  *    free retreat), where the review's own lines already cover it.
+ * 27 (PR 67, 2026-12-11; from Avin's TCG Live Paralysis game, src/sample/realLogParalysis.txt): card ids with a
+ *    suffix ("(me6_34_ph) Rotom") are stripped like the others; before, the name kept the id and the card data didn't
+ *    find it. Special Conditions: Poisoned and Burned are markers (Mon.markers) beside Asleep, Confused or Paralyzed
+ *    (Mon.status), so Paralysis no longer wipes Poison and its Checkup damage. Paralysis ends at the Checkup after its
+ *    owner's next turn (TCG Live writes no line for it), and "is no longer Asleep" lines are read (statusEnd).
  */
-export const ENGINE_VERSION = 26;
+export const ENGINE_VERSION = 27;
 import { copyName, plainStep } from './copies';
 import { type ParsedLog, type LogEvent, isUnread, turnDraw } from './parser';
-import { type Snapshot, type Side, type Mon, attachSource, attackText, inferHiddenHand, visibleCounts } from './game';
+import { type Snapshot, type Side, type Mon, attachSource, attackText, clearConditions, hasCondition, inferHiddenHand, setCondition, visibleCounts } from './game';
 import { type DeckEntry, deckSearchEvents } from './prizes';
 import { ORDER, MOVABLE, turnScript, rng, seedOf, sampleHands, poolWithout, guessOwnList, valueOfWaiting, settled, orderText, type OrderCheck, type OrderLevel, type TurnStep } from './order';
 import type { MetaModel } from '../meta/meta';
@@ -474,8 +479,8 @@ function oppTopDeck(c: EvalCtx): { name: string; p: number }[] | undefined {
 /** Pokemon Checkup after the turn: Poison puts 1 damage counter, Burn 2, on the Active. */
 function checkup(s: SimSide) {
   if (!s.active) return;
-  if (s.active.status === 'Poisoned') s.active.damage += 10;
-  else if (s.active.status === 'Burned') s.active.damage += 20;
+  if (hasCondition(s.active, 'Poisoned')) s.active.damage += 10;
+  if (hasCondition(s.active, 'Burned')) s.active.damage += 20;
 }
 
 const TYPE_NAME: Record<string, string> = { G: 'Grass', R: 'Fire', W: 'Water', L: 'Lightning', P: 'Psychic', F: 'Fighting', D: 'Darkness', M: 'Metal' };
@@ -537,7 +542,7 @@ function evolvedOpp(opp: SimSide, c: EvalCtx): SimSide | null {
   const out = cloneSide(opp);
   for (const m of mons(out)) {
     const evo = Object.keys(c.oppSeen).find(n => evolvesFrom(c.k, n) === m.name && (inPlay[n] ?? 0) < c.oppSeen[n]);
-    if (evo) { m.name = evo; m.line.push(evo); m.status = undefined; m.lock = undefined; inPlay[evo] = (inPlay[evo] ?? 0) + 1; changed = true; }
+    if (evo) { m.name = evo; m.line.push(evo); clearConditions(m); m.lock = undefined; inPlay[evo] = (inPlay[evo] ?? 0) + 1; changed = true; }
   }
   return changed ? out : null;
 }
@@ -1132,7 +1137,7 @@ function applyAccel(k: Knowledge, me: SimSide, a: Accel, pool: Record<string, nu
   const give = (m: Mon, e: string) => {
     m.energy.push(e); if (pool) pool[e]--;
     m.damage += 10 * a.counters;
-    if (a.poisonsActive && m === me.active) m.status = 'Poisoned';
+    if (a.poisonsActive && m === me.active) setCondition(m, 'Poisoned', 0);
     parts.push(`${e} to ${copyName(me, m)}`);
   };
   const pick = (e: string, among: Mon[]) => among.filter(room).map((m, i) => ({ m, v: gain(m, e) * 10 + (m === me.active ? 5 : 0) - i * 0.01 }))
@@ -1165,7 +1170,7 @@ function applyAccel(k: Knowledge, me: SimSide, a: Accel, pool: Record<string, nu
 }
 
 function boardKey(me: SimSide, op: SimSide, taken: number): string {
-  const m = (x: Mon | null) => x ? `${x.name}:${[...x.energy].sort().join(',')}:${[...x.tools].sort().join(',')}:${x.damage}:${x.status ?? ''}` : '-';
+  const m = (x: Mon | null) => x ? `${x.name}:${[...x.energy].sort().join(',')}:${[...x.tools].sort().join(',')}:${x.damage}:${x.status ?? ''}${x.markers?.join('') ?? ''}` : '-';
   return [m(me.active), me.bench.map(m).sort().join('|'), m(op.active), op.bench.map(m).sort().join('|'), taken].join('#');
 }
 
@@ -1552,14 +1557,14 @@ function generate({ start, user, opp, res, k, seq, ownTurn, canAttack, canSuppor
       for (const evo of evos) {
         const from = evolvesFrom(k, evo)!;
         const m = mons(me0).find(x => x.name === from && x.enteredTurn < seq);
-        if (m) { const was = copyName(me0, m); m.name = evo; m.line.push(evo); m.enteredTurn = seq; m.status = undefined; m.lock = undefined; m.shield = undefined; steps0.push({ text: `Evolve ${was} into ${evo}` }); hl0.evolved!.push(evo); onEvolve(m); }
+        if (m) { const was = copyName(me0, m); m.name = evo; m.line.push(evo); m.enteredTurn = seq; clearConditions(m); m.lock = undefined; m.shield = undefined; steps0.push({ text: `Evolve ${was} into ${evo}` }); hl0.evolved!.push(evo); onEvolve(m); }
       }
       let candies = resCount['Rare Candy'] ?? 0;
       for (const st2 of candy) {
         if (candies <= 0) break;
         const from = basicOf(k, st2)!;
         const m = mons(me0).find(x => x.name === from && x.enteredTurn < seq);
-        if (m) { const was = copyName(me0, m); m.name = st2; m.line.push(st2); m.enteredTurn = seq; m.status = undefined; m.lock = undefined; m.shield = undefined; candies--; steps0.push({ text: `Rare Candy ${was} into ${st2}` }); hl0.evolved!.push(st2); onEvolve(m); }
+        if (m) { const was = copyName(me0, m); m.name = st2; m.line.push(st2); m.enteredTurn = seq; clearConditions(m); m.lock = undefined; m.shield = undefined; candies--; steps0.push({ text: `Rare Candy ${was} into ${st2}` }); hl0.evolved!.push(st2); onEvolve(m); }
       }
     }
 
@@ -1684,14 +1689,14 @@ function generate({ start, user, opp, res, k, seq, ownTurn, canAttack, canSuppor
             plan.push({ text: `${supSwitch}: bring up ${copyName(me, newA)}` }); uses.push(supSwitch);
           } else continue;
         }
-        exposed = prizeValue(newA.name) > prizeValue(me.active.name) && !me.active.status;
-        me.active.status = undefined; me.active.lock = undefined; me.active.shield = undefined;
-        me.bench.splice(a, 1); if (!gone) me.bench.push(me.active); me.active = newA; newA.status = status;
+        exposed = prizeValue(newA.name) > prizeValue(me.active.name) && !me.active.status && !me.active.markers;
+        clearConditions(me.active); me.active.lock = undefined; me.active.shield = undefined;
+        me.bench.splice(a, 1); if (!gone) me.bench.push(me.active); me.active = newA; if (status) setCondition(newA, status, seq);
       }
       if (g !== null) {
         if (gustCard && isSupporter(gustCard) && uses.some(isSupporter)) continue; // one Supporter per turn
         const t = op.bench[g];
-        op.bench.splice(g, 1); if (op.active) { op.active.status = undefined; op.active.lock = undefined; op.active.shield = undefined; op.bench.push(op.active); }
+        op.bench.splice(g, 1); if (op.active) { clearConditions(op.active); op.active.lock = undefined; op.active.shield = undefined; op.bench.push(op.active); }
         op.active = { ...t, status: gustCard && /new Active Pok[eé]mon is now Confused/i.test(gustText(gustCard)) ? 'Confused' : undefined };
         plan.push({ text: `${gustBy} on ${t.name}` }); hl.gust = t.name; if (gustCard) uses.push(gustCard);
       }

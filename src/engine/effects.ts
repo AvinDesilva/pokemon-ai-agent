@@ -378,7 +378,7 @@ function inClass(q: string, m: Mon): boolean {
   if (/^basic$/i.test(q)) return c?.st === 0;
   const t = TYPE_LETTER[q.toLowerCase()];
   if (t) return !!c?.ty.includes(t);
-  if (/^poisoned$/i.test(q)) return m.status === 'Poisoned';
+  if (/^poisoned$/i.test(q)) return m.status === 'Poisoned' || !!m.markers?.includes('Poisoned');
   if (/'s$/.test(q)) return m.name.startsWith(`${q} `);
   return m.name.toLowerCase() === q.toLowerCase();
 }

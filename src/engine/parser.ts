@@ -15,7 +15,7 @@ export type EventKind =
   | 'ko' | 'prize' | 'addedToHand' | 'cardAddedHidden'
   | 'discard' | 'discardFrom' | 'shuffle' | 'shuffleHand' | 'moveTo'
   | 'endTurn' | 'win' | 'concede' | 'mulligan' | 'activated'
-  | 'drawManyToBench' | 'shuffleN' | 'discardedFromMon' | 'status' | 'info' | 'unknown';
+  | 'drawManyToBench' | 'shuffleN' | 'discardedFromMon' | 'status' | 'statusEnd' | 'info' | 'unknown';
 
 export interface LogEvent {
   idx: number;
@@ -48,7 +48,8 @@ const norm = (s: string) =>
   decode(s).replace(/[’‘]/g, "'").replace(/ /g, ' ').replace(/\s+/g, ' ').replace(/ (?=[♀♂])/g, '').trim();
 
 // TCG Live sometimes prefixes cards with set ids, e.g. "(sv1_181) Nest Ball".
-const ID_RE = /\(([a-z0-9-]+_[a-z0-9-]+)\)\s*/gi;
+// A printing's id, with any suffix TCG Live adds ("(me6_34_ph) Rotom", seen 2026-12-11).
+const ID_RE = /\(([a-z0-9-]+_[a-z0-9-]+(?:_[a-z0-9]+)*)\)\s*/gi;
 const stripIds = (s: string) => s.replace(ID_RE, '');
 
 const spotOf = (s?: string): Spot | undefined =>
@@ -73,6 +74,8 @@ const RULES: Rule[] = [
   // Seen (2026-11-28) under Jumbo Ice Cream: "- Me's Mega Absol ex healed 80 damage."
   { re: /^(.+?)'s (.+?) healed (\d+) damage\.?$/i, make: m => ({ kind: 'heal', owner: m[1], card: m[2], damage: +m[3] }) },
   { re: /^(.+?)'s (.+?) is now (Confused|Asleep|Paralyzed|Poisoned|Burned)\.?$/i, make: m => ({ kind: 'status', player: m[1], card: m[2], target: m[3] }) },
+  // "Player's Mega Manectric ex is no longer Asleep." TCG Live writes no such line when Paralysis ends (2026-12-11).
+  { re: /^(.+?)'s (.+?) is no longer (Confused|Asleep|Paralyzed|Poisoned|Burned)\.?$/i, make: m => ({ kind: 'statusEnd', player: m[1], card: m[2], target: m[3] }) },
   { re: /^Opponent took all of their Prize cards\. (.+?) wins\.?$/i, make: m => ({ kind: 'win', player: m[1] }) },
   { re: /^.*\. (.+?) wins\.?$/i, make: m => ({ kind: 'win', player: m[1] }) },
   { re: /^(.+?) chose (heads|tails) for the opening coin flip\.?$/i, make: m => ({ kind: 'coin', player: m[1] }) },
@@ -291,7 +294,7 @@ function idsOn(original: string, names: (string | undefined)[]): [string, string
   for (const n of names) {
     if (!n) continue;
     const esc = n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    const m = original.match(new RegExp(`\\(([a-z0-9-]+_[a-z0-9-]+)\\)\\s*${esc}`, 'i'));
+    const m = original.match(new RegExp(`\\(([a-z0-9-]+_[a-z0-9-]+(?:_[a-z0-9]+)*)\\)\\s*${esc}`, 'i'));
     if (m) out.push([m[1], n]);
   }
   return out;

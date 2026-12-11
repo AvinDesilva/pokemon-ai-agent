@@ -119,7 +119,9 @@ and random agents still get the full state (they only read their own hand and th
 - Prize cards are taken from the top (they are face down, so this changes nothing a player could know).
 - After a mulligan the other player draws every extra card (the rules say "up to"; drawing is the usual play).
 - Night Joker can't copy another Zoroark's Night Joker (copying a copying attack would only loop).
-- No Sudden Death: if both players meet a win condition at once, the game is a draw.
+- If both players meet a win condition at once, a tiebreaker game starts (rulebook 2026, p. 21): every card back in its
+  owner's deck, 6 Prize cards, and the first Prize card taken wins (`startTiebreaker`). TCG Live calls it Sudden Death
+  and sets out 1 Prize card (fullbench games 6RRd and nkr2); the first Prize card wins either way.
 - Lillie's Pearl counts a Knock Out as "by an attack" when the Pokémon took attack damage that turn on the opponent's
   turn. Orichalcum Fang counts any Knock Out on the opponent's last turn, Checkup ones included.
 - Mulligan hands are revealed in the real game; the sampler doesn't use that (the cards are back in the deck).
@@ -219,6 +221,16 @@ Knock Out only one copy's damage adds up to, an Ability only an unused copy can 
 board or a missing move, `checkGame` reruns the game with an earlier copy pick made the other way (latest first, up
 to 30 picks, 3 rounds) and keeps a rerun that gets further (`rewinds` lists the lines). syncCopies then keeps the
 simulator's share-out of that name's cards, since the reader's was the guess the later line disproved.
+
+**Third run, 2026-12-11** (main at engine 26, before: 36 of 61, 73%): 46 of 61 to the end, 88% of actions. Added the
+cards the stops named, all of which the fullbench training games show in use: Mew ex's Memory Helix (the Benched
+Pokémon's attacks on the menu), Prism Energy (any type on a Basic Pokémon, `energyNames`), Nighttime Mine (`attackCost`),
+Lively Stadium (`hpOf`), Survival Brace (in `hit`), Punk Helmet, Lucky Helmet and Handheld Fan (they act once the attack
+is done, even if their Pokémon was Knocked Out: `onHitTool`), Tool Scrapper, N's Plan, Eri, Transformation Tome (2
+copies at once; the check counts 2 per logged play), Energy Retrieval, Damp, Coordinated Throwing, Unified Beatdown.
+Harness: Torrential Pump's "No" was read as "Yes" from the Prize card lines after a Knock Out. Left: board stops on
+copy picks, the reader not following Transformation Tome's swap (izV5) or a Bench cut to 5 when Area Zero Underdepths
+leaves (XhVX), and the two "not offered" stops from earlier copy picks (axAC, vziU).
 
 **TCG Live bugs.** Where the log breaks a card's rule because TCG Live did (Poison kept on a Pokémon with Energy under
 Festival Grounds, game jm0Y; a known TCG Live bug), the simulator keeps the rule and the check adds the log's counters

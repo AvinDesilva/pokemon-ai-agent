@@ -284,3 +284,141 @@ describe('rules check fixes', () => {
     expect(printingFor('Mew ex', ['Teleportation Burst', 'Orichalcum Fang'])).toBe('30th-66');
   });
 });
+
+// The 2026-12-11 rules check's unsimulated cards; how TCG Live logs each is in the fullbench training games.
+describe('tech cards from the 2026-12-11 rules check', () => {
+  const KANGA = ['me01-104'], ABRA = ['me01-54'], YVELTAL = ['me01-88'], OGERPON = ['sv06-25'], MEW = ['30th-66'];
+  const PRISM = 'me02.5-216', PUNK = 'me02-92', LUCKY = 'sv06-158', FAN = 'sv06-150', BRACE = 'sv06-164';
+  const give = (s: GameState, key: string) => s.keys.push(key) - 1;
+  const refresh = (s: GameState) => { s.pending!.options = mainOptions(s); };
+  const attack = (s: GameState) => pick(s, 'Attack: Rapid-Fire Combo');
+
+  it('Memory Helix lets Mew ex use a Benched Pokémon\'s attack with its own Energy', () => {
+    const s = board({ a: MEW, b: ABRA, benchA: [KANGA], energyA: [G, G, G], benchB: [ABRA] });
+    expect(labels(s)).toContain('Attack: Rapid-Fire Combo');
+    attack(s);
+    expect(s.p[1].active?.dmg ?? 0).toBe(0); // Abra was Knocked Out
+  });
+
+  it('Prism Energy is any type on a Basic Pokémon, Colorless on an Evolution', () => {
+    expect(labels(board({ a: OGERPON, b: ABRA, energyA: [G, G, PRISM] }))).toContain('Attack: Myriad Leaf Shower');
+    expect(labels(board({ a: DIPPLIN, b: ABRA, energyA: [PRISM] }))).not.toContain('Attack: Do the Wave');
+  });
+
+  it("Nighttime Mine: a Tera Pokémon's attacks cost 1 Colorless more", () => {
+    expect(labels(board({ a: OGERPON, b: ABRA, energyA: [G, G, G], stadium: 'me02.5-197' }))).not.toContain('Attack: Myriad Leaf Shower');
+    expect(labels(board({ a: OGERPON, b: ABRA, energyA: [G, G, G, G], stadium: 'me02.5-197' }))).toContain('Attack: Myriad Leaf Shower');
+  });
+
+  it('Lively Stadium gives Basic Pokémon +30 HP', () => {
+    const s = board({ a: DIPPLIN, b: ABRA, stadium: 'sv08-180' });
+    expect(hpOf(s, s.p[1].active!)).toBe(80);
+    expect(hpOf(s, s.p[0].active!)).toBe(80); // Dipplin is a Stage 1
+  });
+
+  it('Punk Helmet puts 4 counters on the attacker when its Darkness Pokémon is damaged, even Knocked Out', () => {
+    const s = board({ a: KANGA, b: YVELTAL, energyA: [G, G, G], toolB: PUNK, benchB: [ABRA] });
+    attack(s);
+    expect(s.p[0].active!.dmg).toBe(40);
+    const plain = board({ a: KANGA, b: ABRA, energyA: [G, G, G], toolB: PUNK, benchB: [ABRA] });
+    attack(plain);
+    expect(plain.p[0].active!.dmg).toBe(0); // Abra isn't a Darkness Pokémon
+  });
+
+  it('Lucky Helmet draws 2 for the damaged Active Pokémon\'s owner', () => {
+    const s = board({ a: KANGA, b: ABRA, energyA: [G, G, G], toolB: LUCKY, benchB: [ABRA] });
+    attack(s);
+    expect(s.p[1].hand).toHaveLength(2);
+  });
+
+  it("Handheld Fan moves an Energy from the attacker to its owner's Bench", () => {
+    const s = board({ a: KANGA, b: ABRA, energyA: [G, G, G], toolB: FAN, benchA: [KANGA], benchB: [ABRA] });
+    attack(s);
+    expect(s.pending!.player).toBe(1); // the Fan's owner chooses
+    step(s, [0]);
+    step(s, [0]);
+    expect(s.p[0].active!.energy).toHaveLength(2);
+    expect(s.p[0].bench[0].energy).toHaveLength(1);
+  });
+
+  it('Survival Brace keeps a full-HP Pokémon in play with 10 HP, then is discarded', () => {
+    const s = board({ a: KANGA, b: YVELTAL, energyA: [G, G, G], toolB: BRACE });
+    attack(s);
+    expect(s.p[1].active!.dmg).toBe(100);
+    expect(s.p[1].active!.tool).toBeNull();
+  });
+
+  it("Tool Scrapper discards Tools from either side; N's Plan moves Benched Energy to the Active", () => {
+    const s = board({ a: KANGA, b: ABRA, toolB: LUCKY, hand: ['me04-115', 'sv10.5b-83'], benchA: [OGERPON] });
+    s.p[0].bench[0].energy.push(give(s, G), give(s, G));
+    refresh(s);
+    pick(s, 'Play Tool Scrapper');
+    step(s, [0]);
+    expect(s.p[1].active!.tool).toBeNull();
+    expect(s.p[1].discard.map(u => s.keys[u])).toContain(LUCKY);
+    pick(s, "Play N's Plan");
+    step(s, [0, 1]);
+    expect(s.p[0].active!.energy).toHaveLength(2);
+    expect(s.p[0].bench[0].energy).toHaveLength(0);
+  });
+
+  it("Eri shows the opponent's hand and discards up to 2 Items from it", () => {
+    const s = board({ a: KANGA, b: ABRA, hand: ['sv08.5-136'] });
+    s.p[1].hand = ['me04-115', 'me04-108', 'sv10.5b-83'].map(k => give(s, k));
+    refresh(s);
+    pick(s, 'Play Eri');
+    expect(labels(s)).toEqual(['Tool Scrapper', 'Energy Retrieval']);
+    step(s, [0, 1]);
+    expect(s.p[1].hand.map(u => s.keys[u])).toEqual(['sv10.5b-83']);
+  });
+
+  it('Transformation Tome needs 2 copies and swaps a Basic from the discard pile in, keeping what is attached', () => {
+    const one = board({ a: ABRA, b: ABRA, hand: ['me04-83'] });
+    one.p[0].discard.push(give(one, 'me02.5-16'));
+    refresh(one);
+    expect(labels(one)).not.toContain('Play Transformation Tome');
+    const s = board({ a: ABRA, b: ABRA, hand: ['me04-83', 'me04-83'], energyA: [P] });
+    s.p[0].discard.push(give(s, 'me02.5-16'));
+    s.p[0].active!.dmg = 20;
+    refresh(s);
+    pick(s, 'Play Transformation Tome');
+    pick(s, 'Budew for Abra (Active)');
+    const m = s.p[0].active!;
+    expect([s.keys[m.stack[0]], m.energy.length, m.dmg]).toEqual(['me02.5-16', 1, 20]);
+    expect(s.p[0].hand).toHaveLength(0);
+    expect(s.p[0].discard.map(u => s.keys[u]).sort()).toEqual(['me01-54', 'me04-83', 'me04-83']);
+  });
+
+  it('Energy Retrieval puts up to 2 Basic Energy from the discard pile into the hand', () => {
+    const s = board({ a: KANGA, b: ABRA, hand: ['me04-108'] });
+    s.p[0].discard.push(give(s, G), give(s, R));
+    refresh(s);
+    pick(s, 'Play Energy Retrieval');
+    step(s, [0, 1]);
+    expect(s.p[0].hand.map(u => s.keys[u]).sort()).toEqual([G, R].sort());
+  });
+
+  it('both players winning at once starts a tiebreaker game that the first Prize card wins', () => {
+    const tie = (seed: number) => {
+      const s = board({ a: KANGA, b: ABRA });
+      s.pending = null;
+      for (const pl of s.p) { pl.hand.push(...pl.prizes); pl.prizes = []; } // both took their last Prize card
+      const owned = s.p.map(pl => pl.deck.length + pl.hand.length + pl.discard.length + 1);
+      run(s);
+      expect(s.tiebreaker).toBe(true);
+      expect(s.result).toBeNull();
+      s.p.forEach((pl, p) => expect(pl.deck.length + pl.hand.length).toBe(owned[p])); // every card back in its owner's deck
+      const ag = [scriptedAgent(seed), scriptedAgent(seed + 1)];
+      for (let n = 0; s.result === null && n < 30_000; n++) step(s, ag[s.pending!.player](s, s.pending!));
+      expect(s.result).not.toBeNull();
+      expect(s.reason).not.toBe('took every Prize card');
+      return s;
+    };
+    // Some seed's tiebreaker ends on a Prize card: the winner took 1 of 6, the loser none.
+    const won = [1, 2, 3, 4, 5, 6].map(tie).find(s => /tiebreaker/.test(s.reason ?? ''));
+    expect(won).toBeDefined();
+    const [w, l] = won!.result === 1 ? won!.p : [won!.p[1], won!.p[0]];
+    expect(w.prizes.length).toBeLessThan(6);
+    expect(l.prizes).toHaveLength(6);
+  });
+});

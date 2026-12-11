@@ -3,7 +3,7 @@
 // mat shows the board after that step with a marker for it (an Energy flying to the Pokémon, an arrow for an attack...).
 // The engine keeps steps as text only, and saved reviews hold them that way, so the text is read here rather than
 // changing what the engine stores. A step this can't read still plays: its text is highlighted with no marker.
-import type { Snapshot, Side, Mon } from '../engine/game';
+import { clearConditions, type Snapshot, type Side, type Mon } from '../engine/game';
 import type { Highlight, PlanStep } from '../engine/policy';
 import { lookup, pokemon, trainer } from '../engine/cards';
 import { retreatFor, type Knowledge } from '../engine/knowledge';
@@ -124,7 +124,7 @@ export function applyStep(board: Snapshot, text: string, me: string, op: string,
     const mon = find(my, from);
     if (!mon) return { board: b, fx: null };
     mon.name = into; mon.line = [...mon.line, into]; mon.enteredTurn = b.seq;
-    mon.status = undefined; mon.lock = undefined; mon.shield = undefined;
+    clearConditions(mon); mon.lock = undefined; mon.shield = undefined;
     fromHand(my, into);
     if (t.startsWith('Rare Candy')) playCard(b, my, 'Rare Candy');
     return { board: b, fx: { kind: 'evolve', to: mon.uid, label: 'Evolve' } };
