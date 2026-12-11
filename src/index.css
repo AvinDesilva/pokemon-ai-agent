@@ -834,3 +834,39 @@ a { padding-block: 13px; }
   .fx-arrow line { stroke-dashoffset: 0 !important; }
   .fx-card { opacity: 1; }
 }
+
+/* Player profile (top of the battle logs page) */
+.profile { display: flex; flex-direction: column; gap: 12px; }
+.profile-id { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-bottom: 12px; }
+.profile-id > div { min-width: 0; }
+.profile-avatar {
+  width: 52px; height: 52px; flex: none; display: grid; place-items: center; font-size: 26px; color: var(--bg);
+  background: var(--yellow); box-shadow: inset 0 0 0 3px var(--b4), inset 0 -6px 0 rgba(0, 0, 0, .2); clip-path: var(--px-corners);
+}
+.profile-name { font-size: 20px; color: var(--yellow); overflow-wrap: anywhere; }
+.profile-tiles { grid-template-columns: repeat(2, 1fr); row-gap: 12px; }
+@media (min-width: 560px) { .profile-tiles { grid-template-columns: repeat(4, 1fr); } }
+.profile-split { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 20px; margin-top: 10px; }
+.profile-split b { color: var(--yellow); font-weight: 400; }
+.profile-tags { margin-top: 12px; text-align: center; }
+.profile-tags ul { list-style: none; margin: 6px 0 0; padding: 0; display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+.tag { padding: 3px 12px; font-size: 13.5px; box-shadow: inset 0 0 0 2px var(--line); color: var(--text); cursor: help; }
+.tag.deck { box-shadow: inset 0 0 0 2px var(--best); }
+.tag.hot { box-shadow: inset 0 0 0 2px var(--orange); }
+.tag.cold { box-shadow: inset 0 0 0 2px var(--cyan); }
+.radar svg { display: block; width: 100%; max-width: 440px; margin: 0 auto; height: auto; overflow: visible; }
+.radar-ring { fill: none; stroke: var(--line); stroke-width: 2; }
+.radar-shape { fill: var(--accent); fill-opacity: .35; stroke: var(--cyan); stroke-width: 2; stroke-linejoin: round; }
+.radar-dot { fill: var(--cyan); stroke: var(--surface); stroke-width: 2; }
+.radar-label { fill: var(--text); font-size: 14px; font-family: var(--font); }
+.radar-grade { fill: var(--yellow); font-size: 14px; font-family: var(--font); }
+.plain-axes { margin: 6px 0; padding-left: 18px; }
+.rating-key { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-top: 8px; }
+.result-point { cursor: pointer; }
+.result-point:focus-visible { outline: none; }
+.result-point:focus-visible .result-dot { stroke: var(--yellow); }
+.result-dot { stroke: var(--surface); stroke-width: 2; fill: var(--muted); }
+.result-dot.win { fill: var(--best); }
+.result-dot.loss { fill: var(--mistake); }
+.result-read { margin: 6px 0 0; min-height: 1.5em; }
+.review-screen > .section-title { margin: 4px 12px 0; }

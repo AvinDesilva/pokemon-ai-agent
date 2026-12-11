@@ -6,6 +6,8 @@ import { SiteBar } from './SiteNav';
 import { ShareConsent, ShareStatus } from './Share';
 import { shareKey, type PoolShare } from '../share';
 import type { Analysis } from '../engine/analyze';
+import { gameFacts, type GameFacts } from '../profile';
+import { Profile } from './Profile';
 
 /** Sharing games into the training pool, signed in only (Share.tsx). */
 export interface PoolProps {
@@ -97,6 +99,8 @@ export function Library({ games, labels, labeler: typed, onLabeler, onOpen, onDe
   const [health, setHealth] = useState<Map<string, LogHealth | null>>(() => new Map());
   // Signed in, the same pass works out each game's key in the training pool, to find which games are shared.
   const [keys, setKeys] = useState<Map<string, string>>(() => new Map());
+  // The same pass reads what the profile needs from each review (null: the review failed).
+  const [facts, setFacts] = useState<Map<string, GameFacts | null>>(() => new Map());
   const sharing = !!pool;
   useEffect(() => {
     let cancelled = false;
@@ -106,6 +110,7 @@ export function Library({ games, labels, labeler: typed, onLabeler, onOpen, onDe
       if (cancelled || !g) return;
       const a = analyzeSaved(g);
       setHealth(h => new Map(h).set(g.id, 'error' in a ? null : logHealth(a)));
+      setFacts(f => new Map(f).set(g.id, 'error' in a ? null : gameFacts(a)));
       if (sharing && !('error' in a)) {
         shareKey(a, g.log).then(k => { if (!cancelled && k) setKeys(m => new Map(m).set(g.id, k)); }, () => {});
       }
@@ -122,6 +127,8 @@ export function Library({ games, labels, labeler: typed, onLabeler, onOpen, onDe
       <SiteBar title={<b>Battle logs</b>} sub={<span className="muted"> {games.length} games · {labels.length} labels</span>}>
         <button className="btn small" onClick={onStats} disabled={!labels.length}>Stats</button>
       </SiteBar>
+      <Profile games={games} facts={facts} onOpen={id => onOpen(id, false)} />
+      {games.length > 0 && <h2 className="section-title">Battle log history</h2>}
       <div className="card row gap wrap">
         <label className="row gap small">Your labeler name
           <input className="text-input" value={typed} placeholder="me" maxLength={IMPORT_LIMITS.labelerChars} onChange={e => onLabeler(e.target.value)} aria-label="Your labeler name" />
