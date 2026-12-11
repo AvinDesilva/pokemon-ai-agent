@@ -73,7 +73,7 @@ export function Profile({ games, facts, onOpen }: {
         <details className="small muted">
           <summary>What the axes mean</summary>
           <ul className="plain-axes">{p.axes.map(a => <li key={a.key}><b>{a.title}</b>: {a.about}</li>)}</ul>
-          <p>Each turn axis is the turn's accuracy counting only that part of the engine's score: 100 when the engine found nothing better there. Grades: S 95+, A 88+, B 80+, C 70+.</p>
+          <p>Each turn axis is the turn's accuracy counting only that part of the engine's score: 100 when the engine found nothing better there. Grades: S 95+ (cyan), A 88+ (green), B 80+ (blue), C 70+ (amber), D below that (red).</p>
         </details>
       </div>
       <div className="card p-ratings">
@@ -107,9 +107,12 @@ function DeckTable({ title, rows, className }: { title: string; rows: DeckRow[];
   );
 }
 
+/** A grade's colour, the same on its letter and its node: S cyan, then the rating colours from green (A) to red (D). */
+const GRADE_VAR: Record<string, string> = { S: 'var(--cyan)', A: 'var(--best)', B: 'var(--good)', C: 'var(--inacc)', D: 'var(--mistake)' };
+
 /** The skill chart: a pentagon from 50 (centre) to 100 (edge), since axis scores rarely fall under 50. */
 function Radar({ axes }: { axes: Axis[] }) {
-  const S = 300; const cx = S / 2; const c = 160; const R = 92; const LOW = 50;
+  const S = 300; const cx = S / 2; const c = 180; const R = 120; const LOW = 50;
   const at = (i: number, v: number) => {
     const t = -Math.PI / 2 + (2 * Math.PI * i) / axes.length;
     const r = (R * (Math.max(LOW, Math.min(100, v)) - LOW)) / (100 - LOW);
@@ -119,23 +122,23 @@ function Radar({ axes }: { axes: Axis[] }) {
   const known = axes.every(a => a.score !== null);
   return (
     <div className="radar">
-      <svg viewBox={`-70 0 ${S + 140} ${S}`} role="img" aria-label={`Skill chart: ${axes.map(a => `${a.title} ${a.score ?? 'not enough games'}${a.score !== null ? ` (${a.grade})` : ''}`).join(', ')}.`}>
+      <svg viewBox={`-70 0 ${S + 140} 350`} role="img" aria-label={`Skill chart: ${axes.map(a => `${a.title} ${a.score ?? 'not enough games'}${a.score !== null ? ` (${a.grade})` : ''}`).join(', ')}.`}>
         {[60, 70, 80, 90, 100].map(v => <polygon key={v} className="radar-ring" points={ring(v)} />)}
         {axes.map((_, i) => { const [x, y] = at(i, 100); return <line key={i} className="radar-ring" x1={cx} y1={c} x2={x} y2={y} />; })}
         {known && <polygon className="radar-shape" points={axes.map((a, i) => at(i, a.score!).join(',')).join(' ')} />}
         {axes.map((a, i) => {
           if (a.score === null) return null;
           const [x, y] = at(i, a.score);
-          return <circle key={a.key} className="radar-dot" cx={x} cy={y} r={5}><title>{`${a.title}: ${a.score} (${a.grade})`}</title></circle>;
+          return <circle key={a.key} className="radar-dot" cx={x} cy={y} r={6.5} fill={GRADE_VAR[a.grade]}><title>{`${a.title}: ${a.score} (${a.grade})`}</title></circle>;
         })}
         {axes.map((a, i) => {
-          const [x, y] = at(i, 118);
+          const [x, y] = at(i, 120);
           const anchor = Math.abs(x - cx) < 8 ? 'middle' : x < cx ? 'end' : 'start';
           const top = y < c - 40;
           return (
             <g key={a.key}>
-              <text className="radar-label" x={x} y={top ? y - 6 : y} textAnchor={anchor}>{a.title}</text>
-              <text className="radar-grade" x={x} y={top ? y + 14 : y + 20} textAnchor={anchor}>{a.score === null ? '–' : `${a.grade} · ${a.score}`}</text>
+              <text className="radar-label" x={x} y={top ? y - 14 : y} textAnchor={anchor}>{a.title}</text>
+              <text className="radar-grade" fill={GRADE_VAR[a.grade]} x={x} y={top ? y + 6 : y + 20} textAnchor={anchor}>{a.score === null ? '–' : `${a.grade} · ${a.score}`}</text>
             </g>
           );
         })}
