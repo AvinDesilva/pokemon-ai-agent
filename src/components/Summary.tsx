@@ -501,9 +501,9 @@ export function TurnPage({ a, t, review, labelMode, mine, onSaveLabel, onNextUnl
                     // closing it leaves the board at your end of turn.
                     const closing = view === r.key;
                     if (r.yours) setIdx(t.end);
-                    // With no steps to play (you passed), or with less motion asked for, your line shows the board as
-                    // you left it at the end of your turn.
-                    if (r.yours && (!r.plan || reducedMotion())) go(t.end); else openLine(closing ? null : r.key);
+                    // With no steps to play (you passed), your line shows the board as you left it. With less motion
+                    // asked for, it opens like a suggested line: paused before its first step, stepped through by hand.
+                    if (r.yours && !r.plan) go(t.end); else openLine(closing ? null : r.key);
                     if (!closing) setToBoard(n => n + 1);
                   }} />
                 ))}
