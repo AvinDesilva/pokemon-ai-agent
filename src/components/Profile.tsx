@@ -1,5 +1,5 @@
 // The player profile at the top of the battle logs page (profile.ts works out the numbers).
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { buildProfile, loadRank, RANKS, RATED, saveRank, type Axis, type GameFacts, type Point, type Profile as P, type Record3, type DeckRow } from '../profile';
 import type { GameRecord, Store } from '../library';
 import { LabelBadge } from './Panels';
@@ -27,7 +27,7 @@ export function Profile({ games, facts, onOpen }: {
   const [rank, setRank] = useState(() => (store ? loadRank(store) : ''));
   const p = useMemo(() => buildProfile(games, facts, last), [games, facts, last]);
   if (!games.length) return null;
-  const reading = p.read < p.games - [...facts.values()].filter(f => f === null).length;
+  const reading = p.read + p.failed < p.games;
   return (
     <section className="profile" aria-label="Your profile">
       <div className="card profile-head p-head">
@@ -118,11 +118,16 @@ function Radar({ axes }: { axes: Axis[] }) {
     const r = (R * (Math.max(LOW, Math.min(100, v)) - LOW)) / (100 - LOW);
     return [cx + r * Math.cos(t), c + r * Math.sin(t)] as const;
   };
+  /** Where an axis's label goes: beyond the outer ring, along the axis (at() stops at the ring). */
+  const labelAt = (i: number, out: number) => {
+    const t = -Math.PI / 2 + (2 * Math.PI * i) / axes.length;
+    return [cx + (R + out) * Math.cos(t), c + (R + out) * Math.sin(t)] as const;
+  };
   const ring = (v: number) => axes.map((_, i) => at(i, v).join(',')).join(' ');
   const known = axes.every(a => a.score !== null);
   return (
     <div className="radar">
-      <svg viewBox="-60 22 405 288" role="img" aria-label={`Skill chart: ${axes.map(a => `${a.title} ${a.score ?? 'not enough games'}${a.score !== null ? ` (${a.grade})` : ''}`).join(', ')}.`}>
+      <svg viewBox="-69 16 418 296" role="img" aria-label={`Skill chart: ${axes.map(a => `${a.title} ${a.score ?? 'not enough games'}${a.score !== null ? ` (${a.grade})` : ''}`).join(', ')}.`}>
         {[60, 70, 80, 90, 100].map(v => <polygon key={v} className="radar-ring" points={ring(v)} />)}
         {axes.map((_, i) => { const [x, y] = at(i, 100); return <line key={i} className="radar-ring" x1={cx} y1={c} x2={x} y2={y} />; })}
         {known && <polygon className="radar-shape" points={axes.map((a, i) => at(i, a.score!).join(',')).join(' ')} />}
@@ -132,7 +137,7 @@ function Radar({ axes }: { axes: Axis[] }) {
           return <circle key={a.key} className="radar-dot" cx={x} cy={y} r={6.5} fill={GRADE_VAR[a.grade]}><title>{`${a.title}: ${a.score} (${a.grade})`}</title></circle>;
         })}
         {axes.map((a, i) => {
-          const [x, y] = at(i, 120);
+          const [x, y] = labelAt(i, 10);
           const anchor = Math.abs(x - cx) < 8 ? 'middle' : x < cx ? 'end' : 'start';
           const top = y < c - 40;
           return (
@@ -183,6 +188,8 @@ function Results({ points, onOpen }: { points: Point[]; onOpen: (id: string) => 
   const [hover, setHover] = useState<number | null>(null);
   const isWide = useMedia(WIDE); const dual = useMedia(DUAL);
   const wide = isWide && !dual;
+  // A touch's first tap on a point reads it; a second opens the game. A mouse reads on hover and opens on click.
+  const touch = useRef(false);
   const shown = points.filter(x => x.accuracy !== null);
   if (shown.length < 2) return <p className="muted small">The chart shows once two games are reviewed.</p>;
   const W = wide ? 1000 : 420; const H = wide ? 180 : 200; const L = 44; const R = 14; const T = 26; const Bm = 30;
@@ -195,13 +202,15 @@ function Results({ points, onOpen }: { points: Point[]; onOpen: (id: string) => 
     <>
       <div className="chart-wrap">
         <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`Accuracy in your last ${shown.length} reviewed games, ${shown.filter(q => q.result === 'win').length} of them wins.`}
-          onPointerLeave={() => setHover(null)}>
+          onPointerLeave={e => { if (e.pointerType === 'mouse') setHover(null); }}>
           {[0, 50, 100].map(v => (
             <g key={v}><line className="grid" x1={L} x2={W - R} y1={y(v)} y2={y(v)} /><text className="axis" x={0} y={y(v) + 5}>{v}%</text></g>
           ))}
           <path className="win-line" d={path} />
           {shown.map((q, i) => (
-            <g key={q.id} className="result-point" onPointerEnter={() => setHover(i)} onClick={() => onOpen(q.id)}
+            <g key={q.id} className="result-point" onPointerDown={e => { touch.current = e.pointerType !== 'mouse'; }}
+              onPointerEnter={e => { if (e.pointerType === 'mouse') setHover(i); }}
+              onClick={() => { if (touch.current && hover !== i) { setHover(i); touch.current = false; } else onOpen(q.id); }}
               role="link" tabIndex={0} aria-label={`${word(q)} vs ${q.opp}, ${q.accuracy}% accuracy. Open the game.`}
               onFocus={() => setHover(i)} onKeyDown={e => { if (e.key === 'Enter') onOpen(q.id); }}>
               <rect x={x(i) - 10} y={T - 24} width={20} height={H - T} fill="transparent" />

@@ -103,6 +103,26 @@ it('reads a real game review into facts', () => {
   expect(f.taken).toBeLessThanOrEqual(6);
 });
 
+it("names the player from the games' user, skipping games saved without one, and counts failed reviews in the range", () => {
+  const gs = [win({ user: '' }), win({ user: 'Ash' }), loss({ user: 'Ash' }), loss({ user: 'Misty' }), win({ playedOn: '2026-10-01', user: 'Gary' })];
+  const f = new Map<string, GameFacts | null>([[gs[3].id, null], [gs[4].id, null]]);
+  const p = buildProfile(gs, f, 4);
+  expect(p.name).toBe('Ash');
+  // The failed review outside the range (the oldest game) doesn't count; the one inside does.
+  expect(p.failed).toBe(1);
+  expect(buildProfile([win({ user: '' })], new Map()).name).toBe('');
+});
+
+it('measures the worst Prize deficit at half-turn starts only', () => {
+  const a = reviewOk(realLog(3));
+  const left = (p: string, i: number) => a.snaps[i].sides[p]?.prizesLeft ?? 6;
+  let want = 0;
+  a.snaps.forEach((s, i) => { if (i === 0 || s.seq !== a.snaps[i - 1].seq) want = Math.max(want, left(a.user, i) - left(a.opponent, i)); });
+  expect(gameFacts(a).worstDeficit).toBe(want);
+  const anywhere = Math.max(0, ...a.snaps.map((_, i) => left(a.user, i) - left(a.opponent, i)));
+  expect(gameFacts(a).worstDeficit).toBeLessThanOrEqual(anywhere);
+});
+
 it('grades axis scores, and keeps only a known rank', () => {
   expect([96, 90, 81, 72, 50, null].map(gradeFor)).toEqual(['S', 'A', 'B', 'C', 'D', '–']);
   const data: Record<string, string> = {};

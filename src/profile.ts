@@ -62,8 +62,12 @@ export function gameFacts(a: Analysis): GameFacts {
     }
   }
   const left = (p: string, s = a.snaps[a.snaps.length - 1]) => s.sides[p]?.prizesLeft ?? 6;
+  // Only at the start of each half-turn (the first snapshot of a new seq), as the field says, not mid-exchange.
   let worstDeficit = 0;
-  for (const s of a.snaps) worstDeficit = Math.max(worstDeficit, left(a.user, s) - left(a.opponent, s));
+  a.snaps.forEach((s, i) => {
+    if (i > 0 && s.seq === a.snaps[i - 1].seq) return;
+    worstDeficit = Math.max(worstDeficit, left(a.user, s) - left(a.opponent, s));
+  });
   return { accuracy: a.accuracy, labels, axes, taken: 6 - left(a.user), given: 6 - left(a.opponent), worstDeficit };
 }
 
@@ -98,6 +102,8 @@ export interface Profile {
   /** Games in the range, and how many of their reviews have been read so far. */
   games: number;
   read: number;
+  /** Of the range's games, those whose review failed (they count in the record but never get review numbers). */
+  failed: number;
   record: Record3;
   first: Record3;
   second: Record3;
@@ -131,7 +137,6 @@ export const MIN_GAMES = { tags: 3, split: 4, consistency: 3 };
 export function buildProfile(games: GameRecord[], facts: Map<string, GameFacts | null>, last = 0): Profile {
   const range = newestFirst(games).slice(0, last > 0 ? last : undefined);
   const fs = range.flatMap(g => { const f = facts.get(g.id); return f ? [f] : []; });
-  const names = byDeck(range, g => g.user);
   const labels = { Best: 0, Good: 0, Inaccuracy: 0, Mistake: 0 };
   for (const f of fs) for (const l of RATED) labels[l] += f.labels[l];
   // Accuracy over every rated turn in the range, so a long game counts for more than a short one.
@@ -185,10 +190,15 @@ export function buildProfile(games: GameRecord[], facts: Map<string, GameFacts |
   if (comebacks) tags.push({ text: comebacks > 1 ? `Comeback kid · ${comebacks}` : 'Comeback kid', tone: 'plain', why: `Won ${comebacks === 1 ? 'a game' : `${comebacks} games`} from two or more Prize cards behind.` });
   if (fs.length >= MIN_GAMES.tags && labels.Mistake === 0 && rated > 0) tags.push({ text: 'Clean games', tone: 'plain', why: `No turn rated a Mistake in ${fs.length} games.` });
 
+  // The name the games were played under (the most common, when imports differ); games saved without one don't count.
+  const named = new Map<string, number>();
+  for (const g of range) if (g.user?.trim()) named.set(g.user, (named.get(g.user) ?? 0) + 1);
+  const name = [...named.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0]?.[0] ?? '';
   return {
-    name: names[0]?.deck ?? '',
+    name,
     games: range.length,
     read: fs.length,
+    failed: range.filter(g => facts.get(g.id) === null).length,
     record: rec, first, second,
     accuracy,
     labels,

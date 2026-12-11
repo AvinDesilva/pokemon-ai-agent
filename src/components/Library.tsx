@@ -110,7 +110,10 @@ export function Library({ games, labels, labeler: typed, onLabeler, onOpen, onDe
       if (cancelled || !g) return;
       const a = analyzeSaved(g);
       setHealth(h => new Map(h).set(g.id, 'error' in a ? null : logHealth(a)));
-      setFacts(f => new Map(f).set(g.id, 'error' in a ? null : gameFacts(a)));
+      // A game whose facts can't be worked out counts as failed, so the pass goes on to the games after it.
+      let f: GameFacts | null = null;
+      if (!('error' in a)) { try { f = gameFacts(a); } catch { f = null; } }
+      setFacts(m => new Map(m).set(g.id, f));
       if (sharing && !('error' in a)) {
         shareKey(a, g.log).then(k => { if (!cancelled && k) setKeys(m => new Map(m).set(g.id, k)); }, () => {});
       }
