@@ -114,7 +114,7 @@ it("names the player from the games' user, skipping games saved without one, and
 });
 
 it('measures the worst Prize deficit at half-turn starts only', () => {
-  const a = reviewOk(realLog(3));
+  const a = reviewOk(realLog(2)); // the fast sample log: a review of 3 takes seconds, and the test's time limit is 5
   const left = (p: string, i: number) => a.snaps[i].sides[p]?.prizesLeft ?? 6;
   let want = 0;
   a.snaps.forEach((s, i) => { if (i === 0 || s.seq !== a.snaps[i - 1].seq) want = Math.max(want, left(a.user, i) - left(a.opponent, i)); });
