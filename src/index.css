@@ -854,6 +854,7 @@ a { padding-block: 13px; }
 .tag.deck { box-shadow: inset 0 0 0 2px var(--best); }
 .tag.hot { box-shadow: inset 0 0 0 2px var(--orange); }
 .tag.cold { box-shadow: inset 0 0 0 2px var(--cyan); }
+.radar { margin: 0 -10px; }
 .radar svg { display: block; width: 100%; max-width: 560px; margin: 0 auto; height: auto; overflow: visible; }
 .radar-ring { fill: none; stroke: var(--line); stroke-width: 2; }
 .radar-shape { fill: var(--accent); fill-opacity: .35; stroke: var(--cyan); stroke-width: 2; stroke-linejoin: round; }

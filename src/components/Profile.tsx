@@ -122,7 +122,7 @@ function Radar({ axes }: { axes: Axis[] }) {
   const known = axes.every(a => a.score !== null);
   return (
     <div className="radar">
-      <svg viewBox={`-70 0 ${S + 140} 350`} role="img" aria-label={`Skill chart: ${axes.map(a => `${a.title} ${a.score ?? 'not enough games'}${a.score !== null ? ` (${a.grade})` : ''}`).join(', ')}.`}>
+      <svg viewBox="-60 22 405 288" role="img" aria-label={`Skill chart: ${axes.map(a => `${a.title} ${a.score ?? 'not enough games'}${a.score !== null ? ` (${a.grade})` : ''}`).join(', ')}.`}>
         {[60, 70, 80, 90, 100].map(v => <polygon key={v} className="radar-ring" points={ring(v)} />)}
         {axes.map((_, i) => { const [x, y] = at(i, 100); return <line key={i} className="radar-ring" x1={cx} y1={c} x2={x} y2={y} />; })}
         {known && <polygon className="radar-shape" points={axes.map((a, i) => at(i, a.score!).join(',')).join(' ')} />}
