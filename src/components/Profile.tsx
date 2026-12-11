@@ -3,7 +3,7 @@ import { useMemo, useState } from 'react';
 import { buildProfile, loadRank, RANKS, RATED, saveRank, type Axis, type GameFacts, type Point, type Profile as P, type Record3, type DeckRow } from '../profile';
 import type { GameRecord, Store } from '../library';
 import { LabelBadge } from './Panels';
-import { useMedia } from './Summary';
+import { useMedia } from '../useMedia';
 
 /** When the results chart spans the page: the wide-screen rules in index.css, but not on an opened dual screen (its cards keep to one screen). */
 const WIDE = '(min-width: 800px) and (min-height: 460px) and (min-aspect-ratio: 1/1)';
@@ -178,7 +178,8 @@ function RatingBars({ p }: { p: P }) {
 /** Each game's accuracy, oldest left, with W or L over its point. A point opens its game. */
 function Results({ points, onOpen }: { points: Point[]; onOpen: (id: string) => void }) {
   const [hover, setHover] = useState<number | null>(null);
-  const wide = useMedia(WIDE) && !useMedia(DUAL);
+  const isWide = useMedia(WIDE); const dual = useMedia(DUAL);
+  const wide = isWide && !dual;
   const shown = points.filter(x => x.accuracy !== null);
   if (shown.length < 2) return <p className="muted small">The chart shows once two games are reviewed.</p>;
   const W = wide ? 1000 : 420; const H = wide ? 180 : 200; const L = 44; const R = 14; const T = 26; const Bm = 30;
