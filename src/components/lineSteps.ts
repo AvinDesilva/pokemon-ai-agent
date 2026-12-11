@@ -352,8 +352,11 @@ function ownFx(e: LogEvent, before: Snapshot, after: Snapshot, me: string, op: s
     case 'attach': {
       const card = e.card ?? '';
       const energy = isEnergyCard(card);
-      const grew = all.find(m => { const o = old.get(m.uid); return m.name === e.target && (energy ? m.energy.length > (o?.energy.length ?? 0) : m.tools.length > (o?.tools.length ?? 0)); });
-      const mon = grew ?? named(my, e.target);
+      // A card can go on the opponent's Pokémon too (a Tool that hurts them): the log names whose it is.
+      const on = (e.targetOwner && after.sides[e.targetOwner]) || my;
+      const had = new Map(mons(before.sides[on.name] ?? was).map(m => [m.uid, m]));
+      const grew = mons(on).find(m => { const o = had.get(m.uid); return m.name === e.target && (energy ? m.energy.length > (o?.energy.length ?? 0) : m.tools.length > (o?.tools.length ?? 0)); });
+      const mon = grew ?? named(on, e.target);
       return mon ? { kind: energy ? 'attach' : 'tool', to: mon.uid, card, label: energy ? 'Energy' : 'Tool' } : null;
     }
     case 'evolve': {

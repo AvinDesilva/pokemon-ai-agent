@@ -358,7 +358,7 @@ export function playedEvents(a: Analysis, t: HalfTurn): { text: string; idx: num
           case 'playToSpot': return e.spot === 'bench' ? `Bench ${e.card}` : `Put ${e.card} in the Active Spot`;
           case 'playStadium': return `Play ${e.card}`;
           case 'playTrainer': return `Play ${e.card}`;
-          case 'attach': return `Attach ${e.card} to ${e.target}`;
+          case 'attach': return `Attach ${e.card} to ${e.targetOwner && e.targetOwner !== t.player ? 'their ' : ''}${e.target}`;
           case 'evolve': return `Evolve ${e.from} into ${e.card}`;
           case 'retreat': return `Retreat ${e.card}`;
           case 'ability': return pokemon(e.card ?? '')?.at.some(x => x.n === e.attack) ? `${e.card} uses ${e.attack}` : `${e.card}: ${e.attack}`;

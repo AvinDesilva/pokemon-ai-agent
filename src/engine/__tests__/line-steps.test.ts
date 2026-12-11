@@ -256,6 +256,17 @@ describe("playing the player's own line from the log", () => {
     expect(playOwnLine(snaps, recoil, steps.slice(0, 1), 'me', 'op', 2)[0].fx).toMatchObject({ kind: 'attack', ko: false });
   });
 
+  it("marks a Tool put on the opponent's Pokémon on their Pokémon", () => {
+    const before = board(), after = structuredClone(before);
+    after.sides.op.bench[0].tools.push('Rocky Tool');
+    const events: LogEvent[] = [
+      { idx: 0, line: 1, raw: '', sub: false, kind: 'turn', turn: 3, seq: 5 },
+      { idx: 1, line: 2, raw: '', sub: false, kind: 'attach', player: 'me', card: 'Rocky Tool', targetOwner: 'op', target: 'Pidgeot ex', spot: 'bench', turn: 3, seq: 5 },
+    ];
+    const [step] = playOwnLine([before, before, after], events, [{ text: 'Attach Rocky Tool to Pidgeot ex', idx: 1 }], 'me', 'op', 1);
+    expect(step.fx).toMatchObject({ kind: 'tool', to: after.sides.op.bench[0].uid });
+  });
+
   it("marks a second copy's once-per-turn Ability on that copy", () => {
     const first = mon('Teal Mask Ogerpon ex'), second = mon('Teal Mask Ogerpon ex');
     const at = (used: number[]): Snapshot => {
