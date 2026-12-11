@@ -35,6 +35,7 @@ export function hpOf(s: GameState, m: Mon): number {
   let hp = c.hp;
   if (c.ty === 'G') hp += 20 * m.energy.filter(u => nameOf(s, u) === 'Growing Grass Energy').length;
   if (c.st === 2 && stadiumIs(s, 'Gravity Mountain')) hp -= 30;
+  if (toolIs(s, m, "Hero's Cape")) hp += 100;
   return hp;
 }
 export const isBasicPokemon = (c: Card): c is PokemonCard => c.s === 'P' && c.st === 0;
@@ -52,11 +53,17 @@ export const refsOf = (pl: Player): number[] => [...(pl.active ? [-1] : []), ...
 export const monLabel = (s: GameState, pl: Player, ref: number) => `${monName(s, monAt(pl, ref)!)} (${where(ref)})`;
 export const ownerOf = (s: GameState, m: Mon): PlayerId => (inPlay(s.p[0]).includes(m) ? 0 : 1);
 export const stadiumIs = (s: GameState, name: string) => !!s.stadium && nameOf(s, s.stadium.uid) === name;
+/** Pokémon Tool check; Jamming Tower switches every Tool's effect off. */
+export const toolIs = (s: GameState, m: Mon, name: string) =>
+  m.tool !== null && nameOf(s, m.tool) === name && !stadiumIs(s, 'Jamming Tower');
 /** Whether a player has a Pokémon in play with this Ability, and it works. */
 export const abilityInPlay = (s: GameState, p: PlayerId, ability: string) =>
   inPlay(s.p[p]).some(m => (monCard(s, m).ab ?? []).some(a => a.n === ability) && abilitiesWork(s, m));
-/** Tera Pokémon (the card data doesn't mark them; these are the ones in the simulator's decks). */
-export const TERA = new Set(['Teal Mask Ogerpon ex', 'Wellspring Mask Ogerpon ex']);
+/**
+ * Tera Pokémon (the card data doesn't mark them, so the list is by name). Terapagos ex was missing until the rules check
+ * caught Glass Trumpet played with Terapagos ex as the only Tera Pokémon.
+ */
+export const TERA = new Set(['Teal Mask Ogerpon ex', 'Wellspring Mask Ogerpon ex', 'Hearthflame Mask Ogerpon ex', 'Cornerstone Mask Ogerpon ex', 'Terapagos ex']);
 /** Future Pokémon (Initialization spares them). */
 export const FUTURE = new Set(['Iron Thorns ex', 'Iron Leaves ex']);
 /** How many Pokémon a player's Bench holds: 8 with Area Zero Underdepths and a Tera Pokémon in play, else 5. */
@@ -72,7 +79,13 @@ export function rand(s: GameState): number {
   t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
   return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
 }
-export const flip = (s: GameState) => rand(s) < 0.5;
+export function flip(s: GameState): boolean {
+  if (s.coins) {
+    if (s.coins.length) return s.coins.shift()!;
+    s.coinsShort = (s.coinsShort ?? 0) + 1;
+  }
+  return rand(s) < 0.5;
+}
 export function shuffle(s: GameState, a: number[]) {
   for (const pl of s.p) if (pl.deck === a) { pl.bottom = []; pl.top = []; }
   for (let i = a.length - 1; i > 0; i--) {
@@ -235,7 +248,8 @@ export function putOnBench(s: GameState, p: PlayerId, uid: number, fromHand: boo
   pl.bench.push(m);
   const c = card(s, uid) as PokemonCard;
   log(s, `benches ${c.n}`);
-  if (s.stadium && nameOf(s, s.stadium.uid) === 'Risky Ruins' && s.phase === 'main' && s.cur === p && c.ty !== 'D') m.dmg += 20;
+  // Risky Ruins: Basic Pokémon only (Talonflame ex's Excited Dive benches a Stage 1; the rules check caught it).
+  if (s.stadium && nameOf(s, s.stadium.uid) === 'Risky Ruins' && s.phase === 'main' && s.cur === p && c.ty !== 'D' && c.st === 0) m.dmg += 20;
   if (fromHand && abilitiesWork(s, m)) {
     for (const ab of c.ab ?? []) ABILITIES[ab.n]?.onBench?.(s, p, pl.bench.length - 1);
   }
@@ -248,6 +262,7 @@ export function clearEffects(m: Mon) {
   delete m.noAttackTurn;
   delete m.noRetreatTurn;
   delete m.guardTurn;
+  delete m.guardBy;
   delete m.lockAttack;
 }
 
@@ -282,7 +297,7 @@ export function retreatCost(s: GameState, m: Mon): number {
   // Latias ex's Skyliner: your Basic Pokémon in play have no Retreat Cost.
   if (c.st === 0 && abilityInPlay(s, ownerOf(s, m), 'Skyliner')) return 0;
   let rc = c.rc;
-  if (m.tool !== null && nameOf(s, m.tool) === 'Air Balloon') rc -= 2;
+  if (toolIs(s, m, 'Air Balloon')) rc -= 2;
   return Math.max(0, rc);
 }
 
@@ -307,8 +322,9 @@ export function hit(s: GameState, p: PlayerId, target: Mon, amount: number, o: H
   let dmg = amount;
   if (!benched) {
     const plain = !isEx(s, atk);
-    if (atk.tool !== null && nameOf(s, atk.tool) === 'Binding Mochi' && atk.cond.poisoned) dmg += 40;
-    if (atk.tool !== null && nameOf(s, atk.tool) === 'Brave Bangle' && plain && isEx(s, target)) dmg += 30;
+    if (toolIs(s, atk, 'Binding Mochi') && atk.cond.poisoned) dmg += 40;
+    if (toolIs(s, atk, 'Brave Bangle') && plain && isEx(s, target)) dmg += 30;
+    if (toolIs(s, atk, 'Maximum Belt') && isEx(s, target)) dmg += 50;
     if (s.flags.exBoost && isEx(s, target)) dmg += s.flags.exBoost;
     if (s.flags.plainBoost && plain) dmg += s.flags.plainBoost;
     if (!o.noWeakness) {
@@ -320,7 +336,7 @@ export function hit(s: GameState, p: PlayerId, target: Mon, amount: number, o: H
       if (t.r && t.r[0] === aty) dmg = Math.max(0, dmg + t.r[1]);
     }
   }
-  if (target.guardTurn === s.turn) dmg = Math.max(0, dmg - 30);
+  if (target.guardTurn === s.turn) dmg = Math.max(0, dmg - (target.guardBy ?? 30));
   if (dmg > 0) target.hitTurn = s.turn;
   target.dmg += dmg;
   log(s, `${monName(s, atk)} does ${dmg} to ${monName(s, target)}`);
@@ -378,7 +394,7 @@ function knockOut(s: GameState, owner: PlayerId, m: Mon) {
   const taker = s.p[opp(owner)];
   let prizes = monCard(s, m).pv;
   // Lillie's Pearl: 1 fewer Prize card when a Lillie's Pokémon is Knocked Out by damage from the opponent's attack.
-  if (m.tool !== null && nameOf(s, m.tool) === "Lillie's Pearl" && monName(s, m).startsWith("Lillie's ") && m.hitTurn === s.turn && owner !== s.cur) prizes -= 1;
+  if (toolIs(s, m, "Lillie's Pearl") && monName(s, m).startsWith("Lillie's ") && m.hitTurn === s.turn && owner !== s.cur) prizes -= 1;
   log(s, `${monName(s, m)} is Knocked Out`);
   pl.discard.push(...leavePlay(s, owner, m));
   pl.koTurn = s.turn;

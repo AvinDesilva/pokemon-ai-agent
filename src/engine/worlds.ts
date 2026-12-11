@@ -171,7 +171,7 @@ export function settleMootDoubts(reviews: TurnReview[], parsed: ParsedLog, snaps
     for (const w of worlds) {
       // The training row reads the snapshot before the turn's first (r.startEvent), so the change starts there.
       const alt = applyWorld(snaps, w, r.startEvent, r.endEvent + 1, r.startEvent + 1);
-      const rv = reviewGame(parsed, alt, k, user, opp, deck, oppExported, new Set([r.startEvent]))[0];
+      const rv = reviewGame(parsed, alt, k, user, opp, deck, oppExported, new Set([r.startEvent]), { noPromoteCheck: true })[0];
       if (!rv || rv.label !== r.label || rv.plan.map(p => p.text).join('|') !== plan) { same = false; break; }
       if (sameRow && trainingRow(alt, rv, user, opp, first) !== row) sameRow = false;
     }

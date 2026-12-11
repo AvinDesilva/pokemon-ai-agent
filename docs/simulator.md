@@ -158,6 +158,75 @@ half their games end with a deck running out: they don't set up an attacker earl
 matchup mean nothing until these numbers come close. The benchmark for an agent is this table: deck-outs near 0%,
 median turns near 10 to 11, first Knock Out near 4.
 
+## Rules check
+
+`npx tsx scripts/sim-rules-check.ts <prepared dir> [--md report.md] [--out report.json] [--game <id>]` replays real
+fullbench games through the simulator, move by move, and stops at the first place the simulator disagrees with the log
+(`src/sim/replayCheck.ts`). It reads the log with the app's own reader (`parseLog`, `replay`), so the reader's board
+after each line is what the simulator's board is checked against. It uses the simulator split
+(`splits/sim-games.jsonl`, games whose two decks we simulate) and always leaves out the engine test set
+(`splits/engine-test.json`). `--game` prints the simulator's own log with each question it answered.
+
+How a game is set up and steered:
+
+- **Decks.** Each side's deck is the cards its log showed (`decks.jsonl` floors), filled to 60 from the matching
+  `DECKS` list. Printings come from the log's set ids where it has them.
+- **Hidden cards.** Shuffles and draws are random in the simulator, so before each move the card the log names is
+  swapped into the hand (or onto the top of the deck for a draw, or into a search's options). These swaps are not
+  disagreements; `swaps` counts them.
+- **Coins.** The log's coin flips are fed to the simulator in order (`GameState.coins`); a flip too many or too few
+  is a `coins` disagreement.
+- **Questions inside a card** are answered from the lines under it: the cards found, discarded, attached, the
+  Pokémon hit or switched in, the mode the log says was chosen. Among same-named copies the harness tries each and keeps
+  the one closest to the reader's board.
+- **Same-named copies.** Where the log never says which copy got something and the reader guessed differently from the
+  simulator, the harness re-shares the copies' cards the reader's way (`copySyncs`). Where the log attacks with a copy
+  the reader left on the Bench, the Active is swapped with it (`readerCopyGuesses`); the review engine guesses wrong
+  there.
+- **Unnamed Abilities.** A switch line on its own ("X was switched with Y to become the Active Pokémon.", Pecharunt
+  ex's Subjugating Chains as fullbench logs it) is replayed as the Ability on the menu that fits (`unnamedAbilities`).
+- **The board check** compares, after every move, each side's Pokémon in play (name, damage, Energy by type, Tool,
+  which one is Active), Prize cards left and the Stadium with the reader's board.
+
+Kinds of disagreement: `unsupported` (a card or attack the simulator doesn't have yet), `not offered` (the logged move
+isn't on the menu), `no option` (a question the log answers with nothing the simulator offers), `missing card`,
+`board`, `coins`, `game over`, `error` (the simulator broke an invariant).
+
+First run, 2026-12-08 (61 games): 15 replayed to the end; 51% of actions before the first disagreement. Fixed along
+the way: Ruler's Roar may find nothing (it forced an attach); Terapagos ex counts as Tera (Glass Trumpet); the card
+data lacked Weakness and Resistance for every Black Bolt and White Flare Pokémon (`scripts/fill-weakness-ptcg.mjs`,
+engine 23); the review reader put Phantom Dive's counters on an Active copy (engine 23). The rest of the report:
+cards not simulated yet (Tera Orb, Jamming Tower, Punk Helmet, Prime Catcher, Dusk Ball, Handheld Fan, Hero's Cape,
+Prism Energy, Moltres, Chi-Yu, Mega Zeraora ex, Dudunsparce ex and others), and board differences that are mostly
+which copy got an Energy or counters when the log doesn't say.
+
+Second run, after tracing every stop to a cause (fullbench_battle_logs/sim-rules-check/causes.md): 30 of 61 to the
+end, 70% of actions. About half of the first stops were bugs: Risky Ruins hit Stage 1 Pokémon; Phantom Dive could hit
+a Pokémon under Spherical Shield; same-named attacks shared one effect (Alakazam's Psychic did Rabsca's 30 per Energy,
+not 50; these effects now read their numbers from the card's text); the reader put a second Risky Ruins hit and
+Phantom Dive's per-line counters on the wrong copy; and harness bugs in following the log. Added: Tera Orb, Dusk Ball,
+Ethan's Adventure, Explorer's Guidance, Prime Catcher, Hero's Cape, Maximum Belt, Jamming Tower (Tools off,
+`toolIs`), Restart, Teleportation Burst, Fighting Wings, Tenacious Tail, Destructive Drill, Thunderous Fist, Zepto Turn.
+
+**Older cards by their text** (`src/sim/aliases.ts`): an attack, Ability, Trainer or Special Energy the simulator
+doesn't know by name plays as a simulated one whose text is the same once the card's own name is taken out (attacks
+also match on damage, or on the kind of damage, "30+" vs "30", for effects that don't work it out themselves).
+A name with several wordings is linked only when every wording maps to the same effect. `ALIASES` lists them (206).
+Older-set cards real decks use but the card data lacked are imported with their text by
+`node scripts/import-legacy-ptcg.mjs` (pokemon-tcg-data Sword & Shield and Sun & Moon sets).
+**Copy picks settled later.** Which same-named copy got an Energy, a hit or an Evolution often shows only later (a
+Knock Out only one copy's damage adds up to, an Ability only an unused copy can still use). When the replay stops on the
+board or a missing move, `checkGame` reruns the game with an earlier copy pick made the other way (latest first, up
+to 30 picks, 3 rounds) and keeps a rerun that gets further (`rewinds` lists the lines). syncCopies then keeps the
+simulator's share-out of that name's cards, since the reader's was the guess the later line disproved.
+
+**TCG Live bugs.** Where the log breaks a card's rule because TCG Live did (Poison kept on a Pokémon with Energy under
+Festival Grounds, game jm0Y; a known TCG Live bug), the simulator keeps the rule and the check adds the log's counters
+so the replay goes on (`logBreaksRule`). The review reader flags those boards (`Snapshot.liveBug`): the turn gets a
+note and is left out of training. One game in the 737 has it.
+`node scripts/audit-cards-ptcg.mjs` compares every printing's HP, types, attacks, Weakness and Resistance with
+pokemon-tcg-data.
+
 ## Tests
 
 `src/sim/__tests__/sampler.test.ts`: at hundreds of decisions in whole games, a sampled world shows the player exactly
@@ -172,11 +241,14 @@ mid-game copy plays on identically; and rules on set-up boards (Phantom Dive's c
 Weakness, Prize cards for a Pokémon ex, the first turn's limits, Itchy Pollen, Risky Ruins, Confusion, Night Joker with
 Shred through Dig's shield, Checkup, Adrena-Brain).
 
+`src/sim/__tests__/replayCheck.test.ts`: two real games from the simulator split (`fixtures/rules-check/`) replay to
+the end, one with Subjugating Chains logged only as a switch line. `cards2.test.ts` also holds the rules the check
+caught (Ruler's Roar finding nothing, Terapagos ex as Tera).
+
 ## Next steps
 
-1. **Check it against real games.** Replay pasted TCG Live logs through the simulator, action by action, using the
-   app's parser, and compare the boards turn by turn. Every mismatch is a rules or card bug. The pool's games become the
-   test suite.
+1. **Check it against real games.** Started: the rules check above. Next, the cards it reports as not simulated, then
+   the board differences it still finds.
 2. **Worker protocol.** A Node worker that reads choices from stdin and writes observations to stdout (JSON lines), and
    the Python `Env` adapter for `solver/train/env.py`.
 3. **State encoding** for the network: a fixed-size tensor from an observation (cards in play as embeddings, counts,

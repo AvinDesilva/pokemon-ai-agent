@@ -1,6 +1,6 @@
 # Plan: card order, unknown draws and saving resources
 
-Status: plan for review, no code yet. Written 2026-12-07 against main at engine 22.
+Status: approved plan (PR 58). Step 2 is built (see "Step 2 as built" below). Written 2026-12-07 against main at engine 22.
 
 ## The problem
 
@@ -18,6 +18,37 @@ therefore invisible to it:
 
 Gaps 1, 2 and 4 are one problem: the value of information inside a turn. Gaps 3 and 5 are a second problem: what the
 hand and deck you leave behind are worth next turn. The plan treats them as two parts.
+
+## Step 0 results (2026-12-09)
+
+`npx tsx scripts/order-patterns.ts <prepared dir>` counts the patterns on the value model's training games less the
+engine regression set: 419 games, 2,218 of the uploader's turns. The held-out test bundle is not read. These are raw
+patterns. Whether waiting was worth anything on a turn is for the engine to say in step 2.
+
+| Pattern | Count |
+|---|---|
+| Turns with a draw or search (reveal) | 1,855 of 2,218 turns (84%) |
+| Reveals per turn: 0 / 1 / 2 / 3 / 4 / 5+ | 363 / 468 / 499 / 386 / 239 / 263 turns |
+| Turns with a commitment before the turn's last reveal | 1,509 of the 1,790 turns that have both (84%); 68% of all turns |
+| Turns where every reveal comes before any commitment | 281 of 1,790 (16%) |
+| Turns whose only commitment is a discard or whole-hand cost | 16 (left out of the two rows above) |
+| Turns with Energy attached before a reveal | 801 (43% of turns with a reveal) |
+| Turns with any discard or whole-hand cost (Ultra Ball, Earthen Vessel, Lillie's, Judge) before a pure reveal | 628 (34%) |
+| Whole-hand cards played (plays, not turns): Lillie's Determination 560, Judge 103, Unfair Stamp 63, Carmine 17, Lucian 8, Larry's Skill 1 | 752 |
+| ... plays that shuffled or threw away an Item or Basic Pokémon that could perhaps have been played first | 499 (66%), an upper bound |
+| ... plays before any attachment that shuffled or threw away a Basic Energy | 56 |
+
+What this means for the plan:
+- **Part 1 will run on most turns.** 68% of all turns (84% of turns with both) put a commitment before a reveal, so the cost estimates in "Cost and
+  speed" apply to most turns, not a few. The background check in the app is needed.
+- **Deep chains are common.** 40% of turns have 3 or more reveals and 12% have 5 or more. A fixed limit of 2 would
+  have cut off 40% of turns, which supports deepening until the verdict stops changing.
+- **The raw rate is not the gate.** Players draw first on only 16% of these turns, but most early commitments don't
+  matter (benching a Basic before Buddy-Buddy Poffin). The 50% gate is measured only on turns the engine flags at
+  over 60 points, once step 2 exists.
+- **Lillie's Determination is the main whole-hand card** in this format (560 of 752 plays). It shuffles the hand back rather than
+  discarding it, so playing Items first matters less than with Research. Those cards can still be drawn later.
+- **Not measured yet:** last-copy discards. They need deck lists (decision 3), so they are counted with Part 2.
 
 ## Ground rules
 
@@ -141,6 +172,23 @@ end of this turn, plus next turn's draw, gives each card the follow-up needs.
 5. **Risk to the hand.** A held card is only worth something if it survives their turn. `oppDisruption` already gives
    the odds of a hand refresh and its draw count. Held outs are discounted by it, as the held gust is today.
 
+### As built (engine 24, step 1)
+
+- `Outs` in `policy.ts` carries the gust, switch, Energy (per Basic kind the user plays, plus any Special Energy held or
+  left in the deck), Evolution (per Pokemon name: the next stage, or the Stage 2 with Rare Candy) and draw-Supporter odds.
+  `bestFollowUp` weighs each follow-up attack by the odds of what it needs; when the user lacks it, the same Pokemon's
+  attack without it counts instead. A switching Ability in play (Pecharunt ex) brings a Benched attacker up for free.
+- **The hand a line keeps** is the user's real hand at the end of the turn, adjusted by how the line's board and Trainers
+  differ from the user's. Not `res` less `uses`: `res` holds both the hand a draw Supporter shuffled away and what it
+  drew, and `uses` leaves out the Pokemon and Energy a line plays. A card that drew or searched counts as played by both.
+- **The deck it leaves** is `deckPool` less what a search line found, plus what the user's own search found and the line
+  didn't. Without a saved deck list, `deckPool` holds only cards the game showed, so the unknown cards it can't account
+  for are filled in like the shown ones (`withUnshown`, at most 4 copies of a name). Decision 3's guessed list should
+  replace this once Part 1 builds it.
+- **Draw Supporter** (`supporterDraws` in `effects.ts`): its draws add to every out but the gust, by the odds of having one.
+- `retention` (ADDED, weight 0, unit 40): minus the last copies of needed cards the line discarded. Only the user's own
+  line discards today, so engine lines score 0 on it.
+
 ### Limits we accept
 
 - The look-ahead stays two turns. Saving a card for three turns from now is valued only through `retention`.
@@ -234,6 +282,68 @@ with the look-ahead Part 2 improves, so building Part 1 first would mean re-runn
 stronger reviewers are available yet, so starting Part 1's review clock early gains nothing.
 
 Step 0 takes about a day. Each later step is roughly a week, including the eval and a review sample.
+
+## Step 2 as built
+
+Code: `src/engine/order.ts` (tags, sampling, deepening, note text), `checkTurnOrder` inside `reviewGame` in
+`src/engine/policy.ts` (the scoring), `orderCheckGame` in `src/engine/analyze.ts` (a whole game, a turn at a time),
+`src/orderWorker.ts` and `src/useOrderCheck.ts` (the app's background run), `scripts/order-check.ts` (training-game
+numbers and the gate). The review runs it only when asked (`analyze(..., { order })`), so labels and test speed don't
+change.
+
+How a turn is checked:
+1. **Turn script.** `turnScript` tags each of the player's top-level steps up to the attack: commit (attach, Tool,
+   evolve, bench, retreat, Stadium, other Trainers and Abilities), reveal, or mixed (a reveal with a cost). Reveals say
+   how they find cards: `draw` (random), `search` or `look` (chosen), read from the card text.
+2. **Which draw and which commitments.** The first random draw with a run of movable commitments (attach, Tool, evolve,
+   bench, retreat) right before it: the player committed first. Else the first draw with movable commitments right
+   after it, made with cards already held before it: the player drew first. A commitment the draw needs stays put (the
+   Pokemon whose Ability draws). A commitment the draw's cost would have taken (Research's discard, Judge's shuffle) leaves
+   no same-cards alternative, so that draw isn't checked (Decisions 6: cost first).
+3. **Sampled hands.** From the saved deck list, else the meta guesser's completion of the cards the player had shown by
+   then (Decisions 3), less what they could see (`deckPool`). The draw takes as many cards as it really drew. Seeded by
+   game and turn. Hands that hold the same cards a line can use are merged and weighted.
+4. **Both orders.** Drawing first: for each hand, the best finish from the board before the commitments, which must
+   still play the same cards (they may go elsewhere). Committing first: the same cards placed blind, before the draw: the
+   player's own placement and the two others `generate` finds for just those cards; the one best on average is
+   that order's value. Drawing first may also take any of those placements per hand, so the value of waiting is the
+   value of choosing after seeing, and can only be negative through a cost (the hand you could have used first). Each
+   finish is `generate` plus the review's own shortlist (`LOOK.top` by `evalBoard`, one per plan), scored with
+   `evalDeep`, so order points sit beside line points.
+5. **Deepening.** Depth 1 samples that draw; later draws (before the turn's last commitment) keep what they really
+   found. Each deeper level also samples the next draw (16, then 8, then 4 hands). Stop when the verdict holds and the
+   value moved 15 points or less, or at the last draw. `TurnReview.order` records every level.
+6. **Notes.** Over 60 points a note on the turn, from 15 to 60 a "small edge" in the turn's detail (`OrderNote`,
+   `OrderDetail` in `Panels.tsx`). Both stay hidden while `ORDER.ship` is false (the gate). With it off, `?order=1` in
+   the address turns the background check on for testing.
+
+Results at engine 25 (on top of the next-turn outs, PR 64), all 419 training games, guessed deck lists
+(`scripts/order-check.ts`, 2026-12-09):
+- 580 turns checked: the player committed first on 310, drew first on 270. Search stopped at depth 1 on 463, depth 2
+  on 116, deeper on 1.
+- 16 turns would show a note (over 60 points), 22 a small edge in the detail, 542 nothing.
+- **Gate: passed.** On the 38 turns where drawing first was worth over 60 points, the player drew first on 22 (58%).
+  `ORDER.ship` is on. The 16 turns where they didn't are listed in the project files
+  (`fullbench_battle_logs/order-check/gate-engine25.json`): mostly a draw Ability (Dudunsparce, Mega Kangaskhan ex's
+  Run Errand, N's Zoroark ex) used after attaching or retreating.
+- Reading the biggest flags of the first two runs found three bugs, fixed before this run: a retreat's board read
+  before its new Active was named, a draw's own board change (Run Away Draw) applied to one order only, and the two
+  orders' searches missing each other's lines. Committing first now only wins through a cost.
+- Speed: median 2.8 s a game (review plus check), 90th percentile 33 s. Two games take about 25 minutes: big hands
+  with Energy Switch and Crispin make each finish slow.
+- Engine-test regression (177 games) against the v24 baseline: labels unchanged, nothing worse.
+
+Limits of this version:
+- Only random draws are sampled. Searches and look-at-the-top cards (Pokégear, Bug Catching Set) keep what they really
+  found in both orders.
+- Cards a whole-hand cost shuffles back into the deck aren't added to the sample pool (a few cards in a deck of dozens).
+- Mid-turn starts know the turn's Supporter, Energy attachment and retreat are spent, but not which once-per-turn
+  Abilities were already used.
+- The app has no meta lists, so without a saved deck list the app skips the check (`orderSkipped: 'no deck list'`).
+  Scripts build meta lists from training-game deck floors (`scripts/order-check.ts`). Shipping meta lists to the app is
+  a follow-up.
+- The worker carries its own copy of the card data (about 975 kB), fetched only when the check runs. The single-file
+  build can't start a worker from disk and says so.
 
 ## Decisions (Avin, 2026-12-08 and 2026-12-09)
 

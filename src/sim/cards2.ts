@@ -1,7 +1,7 @@
 // Card effects for the decks added 2026-12-01 (docs/simulator.md, "Decks"): Grookey / Dipplin festival, Mega
 // Kangaskhan ex with Mega Rayquaza ex, Alakazam, Mega Excadrill ex with Metang, and Mega Kangaskhan ex with Ogerpon.
 // Same conventions as cards.ts: Trainers by name, Pokémon by Ability and attack name, numbers from the card data.
-import { energyType, type Card, type PokemonCard } from '../engine/cards';
+import { energyType, type Attack, type Card, type PokemonCard } from '../engine/cards';
 import { allRefs, benchRefs, distinct } from './cards';
 import {
   ABILITIES, ATTACKS, ENERGY_ON_ATTACH, K, TERA, TRAINERS, abilitiesWork, ask, benchMax, card, defineCont, draw,
@@ -116,11 +116,13 @@ defineCont('roar2', (s, [p, uid]: [PlayerId, number], picks) => {
   const look = takeTop(s, p, 4);
   const options = distinct(s, look.filter(u => isBasicEnergy(card(s, u))));
   if (!options.length) { toBottom(s, p, look); return; }
-  ask(s, { player: p, kind: 'energy', prompt: "Ruler's Roar: attach which Basic Energy?", options, cont: { fn: 'roar3', d: [p, uid, look] } });
+  // The looked-at cards aren't revealed, so finding one is optional (rules: a player may fail to find a card in a search
+  // the opponent can't check). The rules check caught this: real players sometimes attach nothing.
+  ask(s, { player: p, kind: 'energy', prompt: "Ruler's Roar: attach which Basic Energy?", options, min: 0, max: 1, cont: { fn: 'roar3', d: [p, uid, look] } });
 });
 defineCont('roar3', (s, [p, uid, look]: [PlayerId, number, number[]], picks) => {
-  const e = picks![0][0];
-  findMon(s, p, uid)!.energy.push(e);
+  const e = picks![0]?.[0];
+  if (e !== undefined) findMon(s, p, uid)!.energy.push(e);
   toBottom(s, p, look.filter(u => u !== e));
 });
 
@@ -223,12 +225,17 @@ const def = (s: GameState, p: PlayerId) => s.p[opp(p)].active;
 const recoil = (n: number) => ({ always: true, after: (s: GameState, p: PlayerId) => { const m = self(s, p); if (m) m.dmg += n; } });
 const cantAttackNextTurn = { always: true, after: (s: GameState, p: PlayerId) => { const m = self(s, p); if (m) m.noAttackTurn = s.turn + 2; } };
 
-ATTACKS['Do the Wave'] = { base: (s, p) => 20 * s.p[p].bench.length }; // Dipplin
+// Attacks the simulator knows by name: other Pokémon print the same name with other numbers ("Draw a card." on Noibat,
+// "Draw 2 cards." on Seaking), so the numbers come from the attacking card's own text (found by the rules check's audit).
+const textNum = (atk: Attack, re: RegExp, fallback: number) => { const m = re.exec(atk.t ?? ''); return m ? (m[1] === 'a' || m[1] === 'an' ? 1 : parseInt(m[1], 10)) : fallback; };
+ATTACKS['Do the Wave'] = { // Dipplin: 20 for each Benched Pokémon (Cinccino: 20 + 20 more for each)
+  base: (s, p, atk) => (atk.d.endsWith('+') ? parseInt(atk.d, 10) : 0) + textNum(atk, /(\d+) (?:more )?damage for each/, 20) * s.p[p].bench.length,
+};
 ATTACKS['Tumbling Attack'] = { base: s => 10 + (flip(s) ? 20 : 0) }; // Applin
 ATTACKS['Whirlpool'] = { // Goldeen: flip, if heads discard an Energy from their Active Pokémon
-  after: (s, p) => {
+  after: (s, p, atk) => {
     const d = def(s, p);
-    if (!d || !d.energy.length || !flip(s)) return;
+    if (!d || !d.energy.length || (/flip a coin/i.test(atk.t ?? '') && !flip(s))) return; // Floatzel's doesn't flip
     ask(s, { player: p, kind: 'discardEnergy', prompt: "Discard which Energy from your opponent's Active Pokémon?", options: distinct(s, d.energy), cont: { fn: 'whirl2', d: p } });
   },
 };
@@ -238,11 +245,11 @@ defineCont('whirl2', (s, p: PlayerId, picks) => {
   o.active!.energy.splice(o.active!.energy.indexOf(u), 1);
   o.discard.push(u);
 });
-ATTACKS['Find a Friend'] = { run: (s, p) => searchDeck(s, p, 'Search your deck for a Pokémon', c => c.s === 'P', 1, { fn: 'searchToHand', d: p }) }; // Applin
-ATTACKS['Rapid Draw'] = { always: true, after: (s, p) => { draw(s, p, 2); } }; // Seaking
+ATTACKS['Find a Friend'] = { run: (s, p, atk) => searchDeck(s, p, 'Search your deck for a Pokémon', c => c.s === 'P', textNum(atk, /up to (\d+) Pok/, 1), { fn: 'searchToHand', d: p }) }; // Applin (Zweilous: up to 2)
+ATTACKS['Rapid Draw'] = { always: true, after: (s, p, atk) => { draw(s, p, textNum(atk, /Draw (a|\d+) cards?/, 2)); } }; // Seaking (Noibat: a card)
 ATTACKS['Slight Intrusion'] = recoil(10); // Rellor
 ATTACKS['Iron Tackle'] = recoil(10); // Beldum
-ATTACKS['Psychic'] = { base: (s, p) => 10 + 30 * (def(s, p)?.energy.length ?? 0) }; // Rabsca
+ATTACKS['Psychic'] = { base: (s, p, atk) => (parseInt(atk.d, 10) || 0) + textNum(atk, /(\d+) more damage for each Energy/, 30) * (def(s, p)?.energy.length ?? 0) }; // Rabsca (Alakazam: 50 more)
 ATTACKS['Rapid-Fire Combo'] = { base: s => { let n = 200; while (flip(s)) n += 50; return n; } }; // Mega Kangaskhan ex
 ATTACKS['Storm Emerald'] = { // Mega Rayquaza ex: 50 for each Fire and Lightning Energy on your Pokémon
   base: (s, p) => 50 * inPlay(s.p[p]).flatMap(m => energyNames(s, m)).filter(n => ['R', 'L'].includes(energyType(n))).length,
@@ -268,19 +275,22 @@ defineCont('volt3', (s, [p, u]: [PlayerId, number], picks) => {
   m.energy.splice(m.energy.indexOf(u), 1);
   s.p[p].bench[picks![0][0]].energy.push(u);
 });
-const switchSelf = { // Teleportation Attack (Abra), Trading Places (Dunsparce)
+const switchSelf = { // Teleportation Attack (Abra), Trading Places (Dunsparce), Teleportation Burst (Mew ex: "you may")
   always: true,
-  after: (s: GameState, p: PlayerId) => { if (s.p[p].bench.length) pickMon(s, p, p, benchRefs(s, p), 'Switch with which Benched Pokémon?', { fn: 'switchOwn', d: p }); },
+  after: (s: GameState, p: PlayerId, atk?: Attack) => {
+    if (s.p[p].bench.length) pickMon(s, p, p, benchRefs(s, p), 'Switch with which Benched Pokémon?', { fn: 'switchOwn', d: p }, /you may switch/i.test(atk?.t ?? '') ? 0 : 1);
+  },
 };
 defineCont('switchOwn', (s, p: PlayerId, picks) => { if (picks!.length) switchIn(s, p, picks![0][0]); });
 ATTACKS['Teleportation Attack'] = switchSelf;
 ATTACKS['Trading Places'] = switchSelf;
+ATTACKS['Teleportation Burst'] = switchSelf;
 ATTACKS['Powerful Hand'] = { // Alakazam: 2 damage counters on their Active Pokémon for each card in your hand
   run: (s, p) => { const d = def(s, p); if (d) putCounters(s, d, 2 * s.p[p].hand.length); },
 };
 ATTACKS['Full Moon Rondo'] = { base: s => 20 + 20 * (s.p[0].bench.length + s.p[1].bench.length) }; // Lillie's Clefairy ex
-ATTACKS['Call for Family'] = { run: (s, p) => deckToBench(s, p, 'Put up to 2 Basic Pokémon onto your Bench', () => true, 2) }; // Drilbur
-ATTACKS['Protect Charge'] = { always: true, after: (s, p) => { const m = self(s, p); if (m) m.guardTurn = s.turn + 1; } }; // Genesect ex
+ATTACKS['Call for Family'] = { run: (s, p, atk) => { const n = textNum(atk, /up to (\d+) Basic/, 1); deckToBench(s, p, `Put up to ${n} Basic Pokémon onto your Bench`, () => true, n); } }; // Drilbur (Mimikyu: a Basic Pokémon)
+ATTACKS['Protect Charge'] = { always: true, after: (s, p, atk) => { const m = self(s, p); if (m) { m.guardTurn = s.turn + 1; m.guardBy = textNum(atk, /takes (\d+) less damage/, 30); } } }; // Genesect ex (Cloyster: 80 less)
 ATTACKS['Undermine'] = { // Mega Excadrill ex: discard the top 2 cards of their deck
   always: true,
   after: (s, p) => { const o = s.p[opp(p)]; o.discard.push(...o.deck.splice(0, 2)); o.top = o.top.filter(u => o.deck.includes(u)); },
@@ -380,7 +390,7 @@ ATTACKS['Impact Blow'] = { always: true, after: (s, p) => { const m = self(s, p)
 // ================= Trainers =================
 
 const noop = () => {};
-for (const n of ['Festival Grounds', 'Forest of Vitality', 'Legendary Pyroduct', 'Battle Cage', 'Gravity Mountain', 'Area Zero Underdepths', 'Air Balloon', 'Brave Bangle', "Lillie's Pearl"]) TRAINERS[n] = { play: noop };
+for (const n of ['Festival Grounds', 'Forest of Vitality', 'Legendary Pyroduct', 'Battle Cage', 'Gravity Mountain', 'Jamming Tower', 'Area Zero Underdepths', 'Air Balloon', 'Brave Bangle', "Lillie's Pearl"]) TRAINERS[n] = { play: noop };
 
 TRAINERS["Gladion's Final Battle"] = {
   can: (s, p) => s.p[p].hand.length === 1, // only when it is the last card in the hand
@@ -593,3 +603,53 @@ ENERGY_ON_ATTACH['Telepathic Psychic Energy'] = (s, p, ref) => { // to a Psychic
   if (monCard(s, monAt(s.p[p], ref)!).ty !== 'P') return;
   deckToBench(s, p, 'Put up to 2 Basic Psychic Pokémon onto your Bench', c => isType(c, 'P'), 2);
 };
+
+// ================= Tech cards real decks play (the rules check's stops, 2026-12-08) =================
+
+TRAINERS['Tera Orb'] = { play: (s, p) => searchDeck(s, p, 'Search your deck for a Tera Pokémon', c => c.s === 'P' && TERA.has(c.n), 1, { fn: 'searchToHand', d: p }) };
+TRAINERS['Dusk Ball'] = { // the bottom 7 cards: a Pokémon into the hand, the rest shuffled back
+  play: (s, p) => {
+    const pl = s.p[p];
+    lookAtDeck(s, p);
+    const options = distinct(s, pl.deck.slice(-7).filter(u => card(s, u).s === 'P'));
+    if (!options.length) { shuffle(s, pl.deck); return; }
+    ask(s, { player: p, kind: 'search', prompt: 'Dusk Ball: take a Pokémon from the bottom 7 cards', options, min: 0, max: 1, cont: { fn: 'searchToHand', d: p } });
+  },
+};
+TRAINERS["Ethan's Adventure"] = { // up to 3 Ethan's Pokémon and Basic Fire Energy
+  play: (s, p) => searchDeck(s, p, "Search your deck for up to 3 Ethan's Pokémon and Basic Fire Energy", c => (c.s === 'P' && c.n.startsWith("Ethan's ")) || c.n === 'Basic Fire Energy', 3, { fn: 'searchToHand', d: p }),
+};
+TRAINERS["Explorer's Guidance"] = { // the top 6: 2 into the hand, the rest discarded
+  can: (s, p) => s.p[p].deck.length > 0,
+  play: (s, p) => {
+    const look = s.p[p].deck.slice(0, 6);
+    ask(s, { player: p, kind: 'search', prompt: "Explorer's Guidance: put 2 into your hand (the rest are discarded)", options: look.map(u => ({ label: nameOf(s, u), v: [u] })), min: Math.min(2, look.length), max: Math.min(2, look.length), cont: { fn: 'guidance2', d: p } });
+  },
+};
+defineCont('guidance2', (s, p: PlayerId, picks) => {
+  const pl = s.p[p];
+  const keep = picks!.map(x => x[0]);
+  const look = pl.deck.splice(0, 6);
+  pl.hand.push(...keep);
+  pl.discard.push(...look.filter(u => !keep.includes(u)));
+});
+TRAINERS['Prime Catcher'] = { // gust, then switch your own Active
+  can: (s, p) => s.p[opp(p)].bench.length > 0,
+  play: (s, p) => pickMon(s, p, opp(p), benchRefs(s, opp(p)), "Switch in which of your opponent's Benched Pokémon?", { fn: 'prime2', d: p }),
+};
+defineCont('prime2', (s, p: PlayerId, picks) => {
+  switchIn(s, opp(p), picks![0][0]);
+  if (s.p[p].bench.length) pickMon(s, p, p, benchRefs(s, p), 'Switch in which of your Benched Pokémon?', { fn: 'switchOwn', d: p });
+});
+// Tools whose effect is in the engine's damage and HP (engine.ts): Hero's Cape +100 HP, Maximum Belt +50 to an Active ex.
+for (const n of ["Hero's Cape", 'Maximum Belt']) TRAINERS[n] = { play: () => {} };
+
+ABILITIES['Restart'] = { // Mew ex: draw until you have 3 cards in your hand
+  can: (s, p) => s.p[p].hand.length < 3 && s.p[p].deck.length > 0,
+  use: (s, p) => { draw(s, p, 3 - s.p[p].hand.length); },
+};
+ATTACKS['Fighting Wings'] = { base: (s, p, atk) => parseInt(atk.d, 10) + (def(s, p) && / ex$/.test(monName(s, def(s, p)!)) ? 90 : 0) }; // Moltres
+ATTACKS['Tenacious Tail'] = { base: (s, p) => 60 * inPlay(s.p[opp(p)]).filter(m => / ex$/.test(monName(s, m))).length }; // Dudunsparce ex
+ATTACKS['Destructive Drill'] = { ignoreEffects: true }; // Dudunsparce ex
+ATTACKS['Thunderous Fist'] = { base: (s, p) => 60 * energyNames(s, self(s, p)!).filter(n => energyType(n) === 'L').length }; // Mega Zeraora ex
+ATTACKS['Zepto Turn'] = { always: true, after: (s, p) => { if (s.p[p].bench.length) pickMon(s, p, p, benchRefs(s, p), 'Switch in which of your Benched Pokémon?', { fn: 'switchOwn', d: p }); } }; // Mega Zeraora ex

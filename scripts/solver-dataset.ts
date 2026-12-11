@@ -38,6 +38,8 @@ for (const g of b.games.map(normalizeGame)) {
     // A starting board the log leaves uncertain (which same-named copy got what) isn't trained on, unless every board
     // the doubt allows gives the same row (worlds.ts).
     if (r.uncertain && r.sameEitherWay !== 'training') { skip('turns whose board is uncertain'); continue; }
+    // A board a TCG Live bug changed against the card rules isn't what real-life play can reach.
+    if (r.liveBug) { skip('turns a TCG Live bug changed'); continue; }
     rows.push(JSON.stringify({ game: g.id, date, schema: req.schema, engineVersion: req.engineVersion, features: req.features, x: req.lines[0].x, won: winner === a.user ? 1 : 0 }));
   }
 }

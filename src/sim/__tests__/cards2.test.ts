@@ -2,8 +2,10 @@
 import { describe, expect, it } from 'vitest';
 import { DECKS, determinise, newGame, observe, randomAgent, scriptedAgent, step, unsupported, type GameState } from '../index';
 import { cardsOf } from '../engine';
-import { hpOf, newMon, retreatCost, run } from '../engine';
+import { hpOf, mainOptions, newMon, retreatCost, run } from '../engine';
 import type { Mon } from '../types';
+import { ALIASES } from '../aliases';
+import { printingFor } from '../replayCheck';
 
 const DECK_NAMES = ['festival', 'kangaskhanRayquaza', 'alakazam', 'excadrill', 'kangaskhanOgerpon'];
 
@@ -232,5 +234,53 @@ describe('rules for the new cards', () => {
     pick(s, 'Play Special Red Card');
     expect(s.p[1].hand).toHaveLength(3);
     expect([...s.p[1].deck.slice(-5)].sort()).toEqual([...hand].sort());
+  });
+});
+
+describe('rules the rules check caught', () => {
+  it("Ruler's Roar may find no Energy: the looked-at cards aren't revealed", () => {
+    const s = board({ a: ['me01-104'], b: ['me01-54'], hand: ['me06-84'], deckTop: [R, R, 'sv07-135', 'sv07-135'], deckA: DECKS.kangaskhanRayquaza });
+    const deck = s.p[0].deck.length;
+    pick(s, 'Bench Mega Rayquaza ex');
+    step(s, [s.pending!.options.findIndex(o => /yes/i.test(o.label))]);
+    expect(s.pending!.min).toBe(0);
+    step(s, []);
+    expect(s.p[0].bench[0].energy).toEqual([]);
+    expect(s.p[0].deck).toHaveLength(deck); // all four went to the bottom
+  });
+
+  it('Glass Trumpet counts Terapagos ex as a Tera Pokémon', () => {
+    const s = board({ a: ['me01-104'], b: ['me01-54'], benchA: [['sv07-128'], ['me03-62']], hand: ['sv07-135'], deckA: DECKS.kangaskhanRayquaza });
+    s.p[0].discard.push(s.keys.push(R) - 1);
+    s.pending!.options = mainOptions(s);
+    expect(labels(s)).toContain('Play Glass Trumpet');
+  });
+});
+
+// Found by the rules check against real games (scripts/sim-rules-check.ts).
+describe('rules check fixes', () => {
+  it('Jamming Tower switches Pokémon Tools off', () => {
+    const cape = board({ a: ['me01-104'], b: ['me01-54'], toolA: 'sv05-152' });
+    const jammed = board({ a: ['me01-104'], b: ['me01-54'], toolA: 'sv05-152', stadium: 'sv06-153' });
+    expect(hpOf(cape, cape.p[0].active!) - hpOf(jammed, jammed.p[0].active!)).toBe(100);
+  });
+
+  it('reads an unsimulated older attack by its text: Chi-Yu’s Allure is Rapid Draw', () => {
+    expect(ALIASES.get('Allure')).toMatch(/Rapid Draw/);
+    const s = board({ a: ['sv06-39'], b: ['me01-54'], energyA: [R], deckTop: ['sv07-135', 'sv07-135'] });
+    const hand = s.p[0].hand.length;
+    pick(s, 'Attack: Allure');
+    expect(s.p[0].hand.length).toBe(hand + 2);
+  });
+
+  it("Mew ex's Teleportation Burst may switch (min 0)", () => {
+    const s = board({ a: ['30th-66'], b: ['me01-54'], benchA: [['me01-104']], energyA: [P] });
+    pick(s, 'Attack: Teleportation Burst');
+    expect(s.pending!.min).toBe(0);
+  });
+
+  it('picks the printing with the most of the moves the log used', () => {
+    // Memory Helix uses a Benched Koraidon ex's Orichalcum Fang, which no Mew ex printing has.
+    expect(printingFor('Mew ex', ['Teleportation Burst', 'Orichalcum Fang'])).toBe('30th-66');
   });
 });

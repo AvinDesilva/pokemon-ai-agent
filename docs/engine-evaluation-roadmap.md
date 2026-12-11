@@ -129,7 +129,8 @@ Add new `evalBoard`/`Terms` terms, each fitted by Phase B's tuner. This is #7.
 
 | Term | What it measures |
 |---|---|
-| `supporterNext` | A draw or search Supporter is available next turn |
+| `supporterNext` | A draw or search Supporter is available next turn (engine 24 counts it inside next turn's outs, not as a term) |
+| `retention` | Last copies of needed cards discarded (engine 24 adds it at weight 0) |
 | `engineOnline` | Draw or search Abilities in play, for both sides. Discount those on Colorless Pokémon by the chance the opponent plays Team Rocket's Watchtower |
 | `benchLiability` | Benched Pokémon that can be gusted and KO'd (Prize value × chance of gust), plus those in spread-damage range |
 | bench-slot value | Free Bench space, plus a third "hold back" bench option in `generate` (`policy.ts`) |

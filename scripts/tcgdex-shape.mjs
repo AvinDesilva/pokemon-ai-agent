@@ -122,6 +122,8 @@ function fillGaps(o, old) {
   if (!old || old.s !== o.s) return filled;
   if (o.s === 'T' && !o.t && old.t) { o.t = old.t; filled.push('t'); }
   if (o.s === 'E' && o.k === 'Special' && !o.t && old.t) { o.t = old.t; filled.push('t'); }
+  // Weakness and Resistance TCGdex left blank (Black Bolt, White Flare): filled by scripts/fill-weakness-ptcg.mjs.
+  if (o.s === 'P' && !o.w && !o.r && (old.w || old.r)) { o.w = old.w; o.r = old.r; filled.push('w/r'); }
   filled.push(...fillEvolution(o, old));
   return filled;
 }

@@ -1,5 +1,5 @@
 // Parser for the text Battle Log exported from Pokemon TCG Live.
-import { nameKey, type CardIds } from './cards';
+import { isMoveName, nameKey, type CardIds } from './cards';
 import { FULLBENCH_RULES, fullbenchAfter, isFullbenchLog, type Reader, type ReaderRule } from './fullbenchReader';
 // Line shapes are based on public sample exports (2024-2025). Anything not recognised is
 // kept as an "unknown" event so it still shows in the timeline. GUESSES are marked.
@@ -76,6 +76,9 @@ const RULES: Rule[] = [
   { re: /^Opponent took all of their Prize cards\. (.+?) wins\.?$/i, make: m => ({ kind: 'win', player: m[1] }) },
   { re: /^.*\. (.+?) wins\.?$/i, make: m => ({ kind: 'win', player: m[1] }) },
   { re: /^(.+?) chose (heads|tails) for the opening coin flip\.?$/i, make: m => ({ kind: 'coin', player: m[1] }) },
+  // An attack picked to use or copy: under Festival Lead ("- Me chose Do the Wave"), Seek Inspiration or Night Joker. The
+  // attack line beside it does the work. Only a name some card's attack or Ability has, so other "chose" lines stay unread.
+  { re: /^(.+?) chose (.+?)\.?$/i, make: m => ({ kind: isMoveName(m[2]) ? 'info' : 'unknown', player: m[1], attack: m[2] }) },
   { re: /^(.+?) won the coin toss\.?$/i, make: m => ({ kind: 'coin', player: m[1] }) },
   { re: /^(.+?) decided to go (first|second)\.?$/i, make: m => ({ kind: 'first', player: m[1], card: m[2] }) },
   { re: /^(.+?) drew (\d+) cards? for the opening hand\.?$/i, make: m => ({ kind: 'openingHand', player: m[1], count: +m[2] }) },
