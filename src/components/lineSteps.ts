@@ -323,10 +323,14 @@ export function playOwnLine(snaps: Snapshot[], events: LogEvent[], steps: { text
     const e = events[s.idx];
     const next = n + 1 < steps.length ? steps[n + 1].idx : end + 1;
     // An attack's Knock Out comes after what the attack itself does (Energy it attaches, logged as sub-steps), so it is
-    // looked for up to your next play of your own, and only on the other side: your Pokémon Knocked Out by recoil isn't it.
+    // looked for up to your next play of your own. It is the target's: not your Pokémon Knocked Out by recoil, nor
+    // another of theirs. The board stops at the Knock Out or the next step, whichever comes first, so boards only move
+    // forward.
     const own = steps.slice(n + 1).find(x => !events[x.idx].sub);
-    const ko = e.kind === 'attack' ? events.slice(s.idx + 1, own ? own.idx : end + 1).find(x => x.kind === 'ko' && x.owner !== me) : undefined;
-    const at = Math.min(ko ? ko.idx : next, snaps.length - 1);
+    const ko = e.kind === 'attack'
+      ? events.slice(s.idx + 1, own ? own.idx : end + 1).find(x => x.kind === 'ko' && x.owner !== me && x.card === e.target)
+      : undefined;
+    const at = Math.min(ko ? ko.idx : next, next, snaps.length - 1);
     const before = snaps[s.idx], after = snaps[at];
     return { text: s.text, board: after, fx: ownFx(e, before, after, me, op, !!ko), at };
   });

@@ -251,6 +251,11 @@ describe("playing the player's own line from the log", () => {
     ];
     const steps = [{ text: 'Charmander uses Ember', idx: 1 }, { text: 'Attach Fire Energy to Pidgey', idx: 2 }];
     expect(playOwnLine(snaps, events, steps, 'me', 'op', 3)[0].fx).toMatchObject({ kind: 'attack', ko: true });
+    // Boards only move forward: the attack shows the board before its own attach, not the Knock Out after it.
+    expect(playOwnLine(snaps, events, steps, 'me', 'op', 3).map(s => s.at)).toEqual([2, 4]);
+    // Another of theirs Knocked Out (a spread attack's Bench hit) isn't the target's.
+    const spread = [...events.slice(0, 3), ev(3, { kind: 'ko', owner: 'op', card: 'Pidgeot ex' })];
+    expect(playOwnLine(snaps, spread, steps, 'me', 'op', 3)[0].fx).toMatchObject({ kind: 'attack', ko: false });
     // Recoil Knocking Out your own attacker isn't the attack's Knock Out.
     const recoil = [events[0], events[1], ev(2, { kind: 'ko', owner: 'me', card: 'Charmander' })];
     expect(playOwnLine(snaps, recoil, steps.slice(0, 1), 'me', 'op', 2)[0].fx).toMatchObject({ kind: 'attack', ko: false });

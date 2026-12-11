@@ -4,7 +4,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import type { Analysis } from '../engine/analyze';
 import { ENGINE_VERSION, uncertainNote, liveBugNote, type Label, type TurnReview, type Highlight } from '../engine/policy';
-import { playedEvents, playedSteps, type Luck, type WinPoint, type HalfTurn, type KeyTurnItem } from '../engine/summary';
+import { foldSteps, playedEvents, type Luck, type WinPoint, type HalfTurn, type KeyTurnItem } from '../engine/summary';
 import type { LabelRecord } from '../library';
 import { HandView, LabelCard, CompareCard, OrderNote, OrderDetail, type LabelInput, type LabelOpts } from './Panels';
 import { Mat } from './Mat';
@@ -362,8 +362,9 @@ export function TurnPage({ a, t, review, labelMode, mine, onSaveLabel, onNextUnl
   // moves on by itself. Opening a line plays it from the start, unless the reader asked for less motion.
   const [step, setStep] = useState(-1);
   const [playing, setPlaying] = useState(false);
-  // With less motion, your own line opens on its last step: the board as you left it, as before it could play.
-  const openLine = (key: string | null, lastStep = -1) => { const still = reducedMotion(); setView(key); setStep(still ? lastStep : -1); setPlaying(!!key && !still); };
+  const openLine = (key: string | null) => { setView(key); setStep(-1); setPlaying(!!key && !reducedMotion()); };
+  // What you did this turn, step by step, with each step's log event: your line's row and its playback both read it.
+  const ownAll = useMemo(() => playedEvents(a, t), [a, t]);
 
   // The learned solver's chance to win for each line (docs/solver-aws.md). Shown beside the engine's rating, never
   // instead of it; absent unless the site was built with VITE_SOLVER_URL.
@@ -372,15 +373,15 @@ export function TurnPage({ a, t, review, labelMode, mine, onSaveLabel, onNextUnl
     if (!review) return [];
     const alts: Row[] = review.alternatives.map((x, i) => ({ key: `e${i}`, ...lineName(x.plan), accuracy: x.accuracy, label: x.label, plan: x.plan, hl: x.highlight, solver: solver?.pWin[`e${i}`] }));
     // Your line is named like the page (by the turn's main play) and, like the engine's lines, says what else it did.
-    const played = playedSteps(a, t);
+    const played = foldSteps(ownAll);
     const once = (s: string) => s.replace(/ ×\d+$/, '');
     const key = played.find(p => { const s = once(p.text); return s === `Play ${t.move}` || s.endsWith(`: ${t.move}`) || s.includes(` uses ${t.move}`); });
     const rest = played.filter(p => p !== key).map(p => p.text).join(' · ');
     // Its steps one by one, as played, for playing it back on the board.
-    const plan = playedEvents(a, t).map(p => ({ text: p.text }));
+    const plan = ownAll.map(p => ({ text: p.text }));
     const yours: Row = { key: 'you', name: t.move, rest, accuracy: review.accuracy, label: review.label, plan: plan.length ? plan : undefined, yours: true, solver: solver?.pWin.you };
     return [yours, ...alts].sort((p, q) => (q.accuracy ?? -1) - (p.accuracy ?? -1) || (p.yours ? -1 : q.yours ? 1 : 0));
-  }, [a, t, review, solver]);
+  }, [t, review, solver, ownAll]);
 
   const viewing = rows.find(r => r.key === view);
   // An engine line shows on the board at the start of the turn, after the draw, with its targets marked.
@@ -391,7 +392,7 @@ export function TurnPage({ a, t, review, labelMode, mine, onSaveLabel, onNextUnl
   const linePlan = viewing?.plan;
   const lineHl = viewing?.hl;
   const ownLine = !!viewing?.yours;
-  const ownSteps = useMemo(() => ownLine ? playedEvents(a, t) : [], [ownLine, a, t]);
+  const ownSteps = useMemo(() => ownLine ? ownAll : [], [ownLine, ownAll]);
   const lineStart = ownLine && ownSteps.length ? ownSteps[0].idx : engineAt;
   const played = useMemo(() => ownLine
     ? (ownSteps.length ? playOwnLine(a.snaps, a.parsed.events, ownSteps, a.user, a.opponent, t.end) : null)
@@ -500,8 +501,9 @@ export function TurnPage({ a, t, review, labelMode, mine, onSaveLabel, onNextUnl
                     // closing it leaves the board at your end of turn.
                     const closing = view === r.key;
                     if (r.yours) setIdx(t.end);
-                    // With no steps to play (you passed), your line shows your end of turn.
-                    if (r.yours && !r.plan) go(t.end); else openLine(closing ? null : r.key, r.yours && r.plan ? r.plan.length - 1 : -1);
+                    // With no steps to play (you passed), or with less motion asked for, your line shows the board as
+                    // you left it at the end of your turn.
+                    if (r.yours && (!r.plan || reducedMotion())) go(t.end); else openLine(closing ? null : r.key);
                     if (!closing) setToBoard(n => n + 1);
                   }} />
                 ))}

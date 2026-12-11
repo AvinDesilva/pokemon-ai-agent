@@ -379,8 +379,13 @@ export function playedEvents(a: Analysis, t: HalfTurn): { text: string; idx: num
  * them out; Pokémon put into play by a card's effect (an Energy moved by Energy Switch, a Rare Candy evolution) stay in.
  */
 export function playedSteps(a: Analysis, t: HalfTurn): { text: string }[] {
-  // A step done more than once (an Energy attached three times by an Ability) shows once, with how many times.
+  return foldSteps(playedEvents(a, t));
+}
+
+/** Steps with a repeated one folded: a step done more than once (an Energy attached three times by an Ability) shows
+ * once, with how many times. */
+export function foldSteps(steps: { text: string }[]): { text: string }[] {
   const times = new Map<string, number>();
-  for (const s of playedEvents(a, t)) times.set(s.text, (times.get(s.text) ?? 0) + 1);
+  for (const s of steps) times.set(s.text, (times.get(s.text) ?? 0) + 1);
   return [...times].map(([text, n]) => ({ text: n > 1 ? `${text} ×${n}` : text }));
 }
