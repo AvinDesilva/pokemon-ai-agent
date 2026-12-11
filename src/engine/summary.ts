@@ -343,14 +343,12 @@ export function keyTurnList(a: Analysis, curve: WinPoint[]): KeyTurnItem[] {
 }
 
 /**
- * What the player actually did on a half-turn, as steps worded like the engine's lines ("Bench X", "Attach E to X",
- * "Evolve X into Y", "X uses Attack on Y"), in the order first played (a step repeated shows once, with ×n). The review page shows them under "your line" so a player
- * can set what they did beside the engine's lines. Draws, searches and shuffles are left out, as the engine's lines leave
- * them out; Pokémon put into play by a card's effect (an Energy moved by Energy Switch, a Rare Candy evolution) stay in.
+ * The steps of playedSteps one by one, as played (a repeated step shows each time), each with the index of the log
+ * event it comes from, so the turn page can play the player's own line on the board from the log's real boards.
  */
-export function playedSteps(a: Analysis, t: HalfTurn): { text: string }[] {
+export function playedEvents(a: Analysis, t: HalfTurn): { text: string; idx: number }[] {
   return withCardIds(a.parsed.cardIds, () => {
-    const out: { text: string }[] = [];
+    const out: { text: string; idx: number }[] = [];
     for (const e of a.parsed.events.slice(t.start + 1, t.end + 1)) {
       if (e.player !== t.player) continue;
       if (e.sub && !['playToSpot', 'drawToBench', 'attach', 'evolve'].includes(e.kind)) continue;
@@ -368,11 +366,21 @@ export function playedSteps(a: Analysis, t: HalfTurn): { text: string }[] {
           default: return undefined;
         }
       })();
-      if (step) out.push({ text: step });
+      if (step) out.push({ text: step, idx: e.idx });
     }
-    // A step done more than once (an Energy attached three times by an Ability) shows once, with how many times.
-    const times = new Map<string, number>();
-    for (const s of out) times.set(s.text, (times.get(s.text) ?? 0) + 1);
-    return [...times].map(([text, n]) => ({ text: n > 1 ? `${text} ×${n}` : text }));
+    return out;
   });
+}
+
+/**
+ * What the player actually did on a half-turn, as steps worded like the engine's lines ("Bench X", "Attach E to X",
+ * "Evolve X into Y", "X uses Attack on Y"), in the order first played (a step repeated shows once, with ×n). The review page shows them under "your line" so a player
+ * can set what they did beside the engine's lines. Draws, searches and shuffles are left out, as the engine's lines leave
+ * them out; Pokémon put into play by a card's effect (an Energy moved by Energy Switch, a Rare Candy evolution) stay in.
+ */
+export function playedSteps(a: Analysis, t: HalfTurn): { text: string }[] {
+  // A step done more than once (an Energy attached three times by an Ability) shows once, with how many times.
+  const times = new Map<string, number>();
+  for (const s of playedEvents(a, t)) times.set(s.text, (times.get(s.text) ?? 0) + 1);
+  return [...times].map(([text, n]) => ({ text: n > 1 ? `${text} ×${n}` : text }));
 }

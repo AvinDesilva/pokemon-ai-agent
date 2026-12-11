@@ -1,6 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import type { Snapshot, Mon, Side } from '../game';
-import { applyStep, playLine } from '../../components/lineSteps';
+import { applyStep, playLine, playOwnLine } from '../../components/lineSteps';
+import { halfTurns, playedEvents, playedSteps } from '../summary';
+import { reviewOk, realLog } from './reviewed';
 
 let uid = 1;
 const mon = (name: string, extra: Partial<Mon> = {}): Mon => ({ uid: uid++, name, line: [name], energy: [], tools: [], damage: 0, enteredTurn: 0, ...extra });
@@ -202,5 +204,36 @@ describe('second review: counts and copies', () => {
     expect(youngster.handKnown.length + youngster.handUnknown).toBe(5);
     expect(youngster.discard).toEqual(['Youngster']);
     expect(youngster.deck).toBe(29); // 30 + 4 shuffled in - 5 drawn
+  });
+});
+
+describe("playing the player's own line from the log", () => {
+  it("shows the log's boards step by step, each marker on a Pokémon that is on the board shown", () => {
+    const a = reviewOk(realLog(2));
+    const mons = (s: Snapshot) => Object.values(s.sides).flatMap(x => [...(x.active ? [x.active] : []), ...x.bench]);
+    let attacks = 0, marked = 0, total = 0;
+    for (const t of halfTurns(a).filter(x => x.mine)) {
+      const steps = playedEvents(a, t);
+      // Every step of the summary row is one of these, repeats folded.
+      expect(new Set(steps.map(s => s.text)).size).toBe(playedSteps(a, t).length);
+      const line = playOwnLine(a.snaps, a.parsed.events, steps, a.user, a.opponent, t.end);
+      expect(line.map(s => s.text)).toEqual(steps.map(s => s.text));
+      for (const [i, s] of line.entries()) {
+        total++;
+        // The board is the log's own, after the step and before the next one.
+        expect(s.board).toBe(a.snaps[s.at!]);
+        expect(s.at!).toBeGreaterThan(steps[i].idx);
+        expect(s.at!).toBeLessThanOrEqual(i + 1 < steps.length ? steps[i + 1].idx : t.end + 1);
+        if (s.fx?.to !== undefined) { marked++; expect(mons(s.board).map(m => m.uid)).toContain(s.fx.to); }
+        if (s.fx?.kind === 'attack') {
+          attacks++;
+          expect(s.fx.from).toBe(s.board.sides[a.user].active?.uid);
+          expect(s.fx.damage).toBe(a.parsed.events[steps[i].idx].damage || undefined);
+        }
+      }
+    }
+    expect(attacks).toBeGreaterThan(0);
+    // Every step has a marker: a card played shows its name, the rest mark a Pokémon.
+    expect(marked).toBeGreaterThan(total / 3);
   });
 });
