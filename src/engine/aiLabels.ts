@@ -123,7 +123,7 @@ function mon(m: Mon): string {
     m.damage ? `${m.damage} damage` : '',
     m.energy.length ? `Energy: ${counted(m.energy.map(named)).join(', ')}` : '',
     m.tools.length ? `Tool: ${m.tools.map(named).join(', ')}` : '',
-    m.status ?? '',
+    [m.status, ...(m.markers ?? [])].filter(Boolean).join(', '),
   ].filter(Boolean);
   return bits.length ? `${named(m.name)} (${bits.join('; ')})` : named(m.name);
 }

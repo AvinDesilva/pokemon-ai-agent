@@ -48,7 +48,7 @@ it('uses Subjugating Chains to bring up a Benched Darkness Pokemon, which is Poi
   const c = gen(start).find(x => /Subjugating Chains brings up Mega Absol ex \(now Poisoned\)/.test(planText(x)));
   expect(c, gen(start).map(planText).join('\n')).toBeDefined();
   expect(c!.board.me.active?.name).toBe('Mega Absol ex');
-  expect(c!.board.me.active?.status).toBe('Poisoned');
+  expect(c!.board.me.active?.markers).toEqual(['Poisoned']);
   expect(c!.board.me.active?.damage).toBe(10);
   // Pecharunt ex can't bring itself up.
   expect(gen(start).some(x => /Chains brings up Pecharunt ex/.test(planText(x)))).toBe(false);

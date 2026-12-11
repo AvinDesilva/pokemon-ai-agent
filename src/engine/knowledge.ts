@@ -294,7 +294,7 @@ export function bestAttack(k: Knowledge, mon: Mon, ctx: AttackCtx = {}): Planned
       }
       const fx = !a.d ? effectAttack(a.t) : null;
       if (fx?.kind === 'conditionKO') {
-        if (ctx.defender?.status && (!best || KO_DAMAGE > best.damage)) best = { name: a.n, damage: KO_DAMAGE, cost: a.c.length, fromDb: true, ko: 'effect', text: a.t };
+        if ((ctx.defender?.status || ctx.defender?.markers) && (!best || KO_DAMAGE > best.damage)) best = { name: a.n, damage: KO_DAMAGE, cost: a.c.length, fromDb: true, ko: 'effect', text: a.t };
         continue;
       }
       if (fx?.kind === 'handCounters') {

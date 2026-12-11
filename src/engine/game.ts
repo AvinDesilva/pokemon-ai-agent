@@ -11,7 +11,11 @@ export interface Mon {
   tools: string[];
   damage: number;
   enteredTurn: number;   // global half-turn (seq) it entered play or last evolved
-  status?: string;       // Special Condition on the Active (e.g. Confused); cleared when it leaves the Active Spot or evolves
+  status?: string;       // Asleep, Confused or Paralyzed on the Active; cleared when it leaves the Active Spot or evolves
+  /** Poisoned and Burned: markers that stay beside `status` (rulebook p. 15) and clear the same way. */
+  markers?: string[];
+  /** The half-turn (seq) it was Paralyzed in: Paralysis ends at the Checkup after its owner's next turn. */
+  paralyzedSeq?: number;
   /**
    * An attack it can't use on its owner's next turn ("During your next turn, this Pokémon can't use Mega Brave"; no
    * `attack`: every attack). `pending` while that turn hasn't started; then it holds for that turn and is dropped at the
@@ -179,11 +183,26 @@ function promote(side: Side, name?: string) {
   if (!pool.length) return;
   const i = side.bench.indexOf(choose(pool, pool[0], 'promote'));
   const [m] = side.bench.splice(i, 1);
-  if (side.active) { side.active.status = undefined; side.active.lock = undefined; side.active.shield = undefined; side.bench.push(side.active); }
+  if (side.active) { clearConditions(side.active); side.active.lock = undefined; side.active.shield = undefined; side.bench.push(side.active); }
   side.active = m;
 }
 
 /** Cards visible outside the deck right now (hand we know, board, discard, own Stadium). */
+/** Poisoned and Burned are markers beside the one of Asleep, Confused or Paralyzed a Pokémon can have. */
+export function setCondition(m: Mon, cond: string, seq: number) {
+  if (cond === 'Poisoned' || cond === 'Burned') { if (!m.markers?.includes(cond)) m.markers = [...(m.markers ?? []), cond]; return; }
+  m.status = cond;
+  m.paralyzedSeq = cond === 'Paralyzed' ? seq : undefined;
+}
+export function endCondition(m: Mon, cond: string) {
+  if (m.status === cond) { m.status = undefined; m.paralyzedSeq = undefined; }
+  if (m.markers) { m.markers = m.markers.filter(x => x !== cond); if (!m.markers.length) m.markers = undefined; }
+}
+/** Leaving the Active Spot or evolving removes every Special Condition. */
+export function clearConditions(m: Mon) { m.status = undefined; m.markers = undefined; m.paralyzedSeq = undefined; }
+/** Whether a Pokémon has this Special Condition. */
+export const hasCondition = (m: Mon, cond: string) => m.status === cond || !!m.markers?.includes(cond);
+
 export function visibleCounts(side: Side, stadium?: Snapshot['stadium']): Record<string, number> {
   const out: Record<string, number> = {};
   const add = (c: string) => { if (c !== '(card)') out[c] = (out[c] ?? 0) + 1; };
@@ -409,7 +428,8 @@ function replayOnce(parsed: ParsedLog, hints: AttachHints, settled: Set<number> 
     if (i < 0) return;
     const other = sd.bench[i];
     sd.bench[i] = a; sd.active = other;
-    other.status = a.status; other.lock = a.lock; other.shield = a.shield; a.status = undefined; a.lock = undefined; a.shield = undefined;
+    other.status = a.status; other.markers = a.markers; other.paralyzedSeq = a.paralyzedSeq; other.lock = a.lock; other.shield = a.shield;
+    clearConditions(a); a.lock = undefined; a.shield = undefined;
     fix(sd.name, 'copy', `${name} used ${attack} without the Energy for it, so the Active was the other ${name}: swapped them.`);
   };
   // An attack: fix which copy used it, then remember what it does to the attacker on later turns.
@@ -486,8 +506,12 @@ function replayOnce(parsed: ParsedLog, hints: AttachHints, settled: Set<number> 
     const named = e.cards ?? [];
 
     switch (e.kind) {
-      case 'turn':
+      case 'turn': {
         if (!prizesSetAside) { for (const sd of Object.values(s.sides)) sd.deck -= 6; prizesSetAside = true; }
+        // The Checkup after a player's turn ends their Active's Paralysis if it was Paralyzed before that turn began.
+        // TCG Live writes no line for it (2026-12-11).
+        const ended = s.turnPlayer ? s.sides[s.turnPlayer]?.active : undefined;
+        if (ended?.status === 'Paralyzed' && (ended.paralyzedSeq ?? -1) < s.seq) endCondition(ended, 'Paralyzed');
         s.turn = e.count!;
         s.seq = e.seq;
         s.turnPlayer = e.player;
@@ -498,6 +522,7 @@ function replayOnce(parsed: ParsedLog, hints: AttachHints, settled: Set<number> 
           if (m.shield && m.shield.seq < s.seq - 1) m.shield = undefined;
         }
         break;
+      }
       case 'openingHand':
         if (me) {
           me.deck -= e.count!;
@@ -610,7 +635,7 @@ function replayOnce(parsed: ParsedLog, hints: AttachHints, settled: Set<number> 
             const others = pool.filter(m => m.uid !== mon!.uid);
             ambiguous.push({ idx: e.idx, card: e.card, chosen: mon.uid, others: others.map(m => m.uid), unlike: others.some(o => monState(o) !== monState(mon!)) });
           }
-          if (mon) { mon.name = e.card; mon.line.push(e.card); mon.enteredTurn = s.seq; mon.status = undefined; mon.lock = undefined; mon.shield = undefined; }
+          if (mon) { mon.name = e.card; mon.line.push(e.card); mon.enteredTurn = s.seq; clearConditions(mon); mon.lock = undefined; mon.shield = undefined; }
         }
         break;
       case 'devolve': {
@@ -618,14 +643,17 @@ function replayOnce(parsed: ParsedLog, hints: AttachHints, settled: Set<number> 
         const sd = side(e.owner) ?? me;
         const mon = sd && e.from ? findMon(sd, e.from, e.spot) ?? findMon(sd, e.from) : undefined;
         const at = mon && e.card ? mon.line.lastIndexOf(e.card) : -1;
-        if (mon && at >= 0) { mon.line = mon.line.slice(0, at + 1); mon.name = e.card!; mon.enteredTurn = s.seq; mon.status = undefined; }
+        if (mon && at >= 0) { mon.line = mon.line.slice(0, at + 1); mon.name = e.card!; mon.enteredTurn = s.seq; clearConditions(mon); }
         break;
       }
       case 'retreat':
-        if (me?.active && me.active.name === e.card) { me.active.status = undefined; me.active.lock = undefined; me.active.shield = undefined; me.bench.push(me.active); me.active = null; }
+        if (me?.active && me.active.name === e.card) { clearConditions(me.active); me.active.lock = undefined; me.active.shield = undefined; me.bench.push(me.active); me.active = null; }
         break;
       case 'status':
-        if (me?.active && e.card && e.target && me.active.name === e.card) me.active.status = e.target;
+        if (me?.active && e.card && e.target && me.active.name === e.card) setCondition(me.active, e.target, s.seq);
+        break;
+      case 'statusEnd':
+        if (me?.active && e.card && e.target && me.active.name === e.card) endCondition(me.active, e.target);
         break;
       case 'nowActive':
         if (me && e.card && me.active?.name !== e.card) { promote(me, e.card); if (me.active) me.active.upSeq = s.seq; }

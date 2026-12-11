@@ -18,6 +18,7 @@ rulebook, whose Mega Evolution section only covers the older XY-era Pokémon-EX.
 | Placed damage counters ignore Weakness and Resistance. | 20 | Adrena-Brain moves counters directly | Covered (`policy-absol.test.ts`) |
 | "Up to X" on Abilities and Trainers means at least 1. On attacks it can be 0. | 21 | Adrena-Brain always moves ≥ 1 when used | Covered |
 | Pokémon Checkup order is Poisoned, Burned, Asleep, Paralyzed. Poison places 1 counter. Burn places 2, then flip to recover. | 15–16 | `checkup()` on every simulated end-of-turn board | Tested. Not modelled: Knock Outs from Checkup damage. |
+| Poisoned and Burned stay beside Asleep, Confused or Paralyzed (only one of those three at a time). Paralysis ends at the Checkup after its owner's next turn; TCG Live writes no line for it (2026-12-11). | 15–16 | Reader: `Mon.markers` beside `Mon.status`; the `turn` event ends Paralysis (`endCondition` in `game.ts`) | Tested (`log-rules.test.ts`, engine 27; Paralysis used to wipe Poison and never end) |
 | Confused: flip before attacking; on tails the attack fails and the Pokémon takes 3 counters. | 16 | `statusOdds` gives 0.5 | The 3 self-counters aren't modelled |
 | Mega Evolution Pokémon ex give up 3 Prize cards. They can be Basic, Stage 1 or Stage 2, with no special rules. | 24 | `prizeValue` uses the card data's `pv` (fallback: names `Mega … ex` count 3) | Tested |
 | Pokémon ex give up 2 Prize cards, including Tera Pokémon ex. | 28 | `pv` | Tested |
