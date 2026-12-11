@@ -653,3 +653,122 @@ ATTACKS['Tenacious Tail'] = { base: (s, p) => 60 * inPlay(s.p[opp(p)]).filter(m 
 ATTACKS['Destructive Drill'] = { ignoreEffects: true }; // Dudunsparce ex
 ATTACKS['Thunderous Fist'] = { base: (s, p) => 60 * energyNames(s, self(s, p)!).filter(n => energyType(n) === 'L').length }; // Mega Zeraora ex
 ATTACKS['Zepto Turn'] = { always: true, after: (s, p) => { if (s.p[p].bench.length) pickMon(s, p, p, benchRefs(s, p), 'Switch in which of your Benched Pokémon?', { fn: 'switchOwn', d: p }); } }; // Mega Zeraora ex
+
+// ================= Tech cards from the 2026-12-11 rules check's stops =================
+// Their text, and how TCG Live logs them, are in the fullbench training games (docs/simulator.md, "Rules check").
+
+// Passive: Memory Helix (Mew ex) lends the Benched Pokémon's attacks (engine.ts mainOptions). Lively Stadium (+30 HP to
+// Basic Pokémon) is in hpOf, Nighttime Mine (Tera Pokémon's attacks cost 1 more) in attackCost, Prism Energy in
+// energyNames, Survival Brace in hit(), and the three Tools below trigger from hit().
+ABILITIES['Memory Helix'] = {};
+for (const n of ['Lively Stadium', 'Nighttime Mine', 'Punk Helmet', 'Lucky Helmet', 'Handheld Fan', 'Survival Brace']) TRAINERS[n] = { play: () => {} };
+// Damp (Psyduck, Golduck): no simulated Ability needs its user to Knock Itself Out, so it changes nothing yet.
+ABILITIES['Damp'] = {};
+ATTACKS['Coordinated Throwing'] = { base: (s, p) => 20 * inPlay(s.p[p]).filter(m => monCard(s, m).st === 0).length }; // Passimian
+ATTACKS['Unified Beatdown'] = { // Terapagos ex
+  canUse: (s, p) => !(p !== s.first && isFirstTurnOf(s, p)),
+  base: (s, p) => 30 * s.p[p].bench.length,
+};
+ENERGY_ON_ATTACH['Prism Energy'] = null;
+
+/** After an attack damaged the Active Pokémon holding one of these Tools (`owner`'s): its effect on the attacker. */
+defineCont('onHitTool', (s, [owner, tool, type, atkUid]: [PlayerId, string, string, number]) => {
+  const atkr = inPlay(s.p[opp(owner)]).find(m => top(m) === atkUid);
+  if (tool === 'Lucky Helmet') { log(s, 'Lucky Helmet: draw 2'); draw(s, owner, 2); return; }
+  if (!atkr) return;
+  // Punk Helmet: only on a Darkness Pokémon; 4 damage counters on the Attacking Pokémon.
+  if (tool === 'Punk Helmet') { if (type === 'D') { log(s, 'Punk Helmet: 4 counters on the attacker'); putCounters(s, atkr, 4, false); } return; }
+  // Handheld Fan: an Energy from the Attacking Pokémon to 1 of its owner's Benched Pokémon (the Fan's owner chooses).
+  if (tool === 'Handheld Fan' && atkr.energy.length && s.p[opp(owner)].bench.length) {
+    ask(s, { player: owner, kind: 'energy', prompt: 'Handheld Fan: move which Energy from the Attacking Pokémon?', options: distinct(s, atkr.energy), cont: { fn: 'fan2', d: [owner, atkUid] } });
+  }
+});
+defineCont('fan2', (s, [owner, atkUid]: [PlayerId, number], picks) => {
+  pickMon(s, owner, opp(owner), benchRefs(s, opp(owner)), 'Handheld Fan: move it to which of their Benched Pokémon?', { fn: 'fan3', d: [owner, atkUid, picks![0][0]] });
+});
+defineCont('fan3', (s, [owner, atkUid, u]: [PlayerId, number, number], picks) => {
+  const atkr = inPlay(s.p[opp(owner)]).find(m => top(m) === atkUid);
+  if (!atkr || !picks?.length) return;
+  atkr.energy.splice(atkr.energy.indexOf(u), 1);
+  monAt(s.p[opp(owner)], picks[0][0])!.energy.push(u);
+});
+
+TRAINERS['Tool Scrapper'] = { // up to 2 Tools from any Pokémon in play
+  can: s => [0, 1].some(q => inPlay(s.p[q]).some(m => m.tool !== null)),
+  play: (s, p) => {
+    const options = ([p, opp(p)] as PlayerId[]).flatMap(q => refsOf(s.p[q]).flatMap(r => {
+      const m = monAt(s.p[q], r)!;
+      return m.tool === null ? [] : [{ label: `${nameOf(s, m.tool)} on ${monLabel(s, s.p[q], r)}`, v: [q, r] }];
+    }));
+    ask(s, { player: p, kind: 'discardFrom', prompt: 'Tool Scrapper: discard which Pokémon Tools?', options, min: 1, max: Math.min(2, options.length), cont: { fn: 'scrapper2', d: p } });
+  },
+};
+defineCont('scrapper2', (s, _p: PlayerId, picks) => {
+  const mons = picks!.map(([q, r]) => [q, monAt(s.p[q], r)!] as const); // read every pick before changing anything
+  for (const [q, m] of mons) { s.p[q].discard.push(m.tool!); m.tool = null; }
+});
+
+TRAINERS["N's Plan"] = { // up to 2 Energy from your Benched Pokémon to your Active Pokémon
+  can: (s, p) => !!s.p[p].active && s.p[p].bench.some(m => m.energy.length > 0),
+  play: (s, p) => {
+    const pl = s.p[p];
+    const options = pl.bench.flatMap((m, r) => m.energy.map(u => ({ label: `${nameOf(s, u)} on ${monLabel(s, pl, r)}`, v: [r, u] })));
+    ask(s, { player: p, kind: 'energy', prompt: "N's Plan: move which Energy to your Active Pokémon?", options, min: 1, max: Math.min(2, options.length), cont: { fn: 'nplan2', d: p } });
+  },
+};
+defineCont('nplan2', (s, p: PlayerId, picks) => {
+  const pl = s.p[p];
+  for (const [r, u] of picks!) { const m = pl.bench[r]; m.energy.splice(m.energy.indexOf(u), 1); pl.active!.energy.push(u); }
+});
+
+TRAINERS['Eri'] = { // the opponent reveals their hand; discard up to 2 Item cards from it
+  play: (s, p) => {
+    const o = s.p[opp(p)];
+    notePublic(s);
+    o.shown = [...o.hand];
+    const items = o.hand.filter(u => card(s, u).s === 'T' && (card(s, u) as { k?: string }).k === 'Item');
+    if (!items.length) return;
+    ask(s, { player: p, kind: 'discard', prompt: "Eri: discard which of your opponent's Item cards?", options: distinct(s, items, 2), min: 1, max: Math.min(2, items.length), cont: { fn: 'eri2', d: p } });
+  },
+};
+defineCont('eri2', (s, p: PlayerId, picks) => {
+  const o = s.p[opp(p)];
+  for (const [u] of picks!) { removeFromHand(o, u); o.discard.push(u); }
+});
+
+/** Transformation Tome's options: a Basic Pokémon in the discard pile for one of your Basic Pokémon in play. */
+function tomeOptions(s: GameState, p: PlayerId): Option[] {
+  const pl = s.p[p];
+  const from = distinct(s, pl.discard.filter(u => isBasicPokemon(card(s, u))));
+  return refsOf(pl).flatMap(r => {
+    const m = monAt(pl, r)!;
+    if (m.stack.length !== 1 || !isBasicPokemon(monCard(s, m))) return [];
+    return from.map(o => ({ label: `${o.label} for ${monLabel(s, pl, r)}`, v: [o.v[0], r] }));
+  });
+}
+TRAINERS['Transformation Tome'] = { // played 2 at once: swap a Basic in the discard pile with a Basic in play
+  can: (s, p, uid) => s.p[p].hand.filter(u => u !== uid && nameOf(s, u) === 'Transformation Tome').length > 0 && tomeOptions(s, p).length > 0,
+  play: (s, p, uid) => {
+    const pl = s.p[p];
+    const other = pl.hand.find(u => u !== uid && nameOf(s, u) === 'Transformation Tome')!;
+    removeFromHand(pl, other);
+    pl.discard.push(other);
+    ask(s, { player: p, kind: 'tome', prompt: 'Transformation Tome: which Basic Pokémon from your discard pile, for which in play?', options: tomeOptions(s, p), cont: { fn: 'tome2', d: p } });
+  },
+};
+defineCont('tome2', (s, p: PlayerId, picks) => {
+  const pl = s.p[p];
+  const [u, r] = picks![0];
+  const m = monAt(pl, r)!;
+  pl.discard.splice(pl.discard.indexOf(u), 1);
+  pl.discard.push(m.stack[0]);
+  m.stack[0] = u; // attached cards, damage counters, Special Conditions and turns in play stay
+});
+
+TRAINERS['Energy Retrieval'] = { // up to 2 Basic Energy from the discard pile into the hand
+  can: (s, p) => s.p[p].discard.some(u => isBasicEnergy(card(s, u))),
+  play: (s, p) => {
+    const targets = s.p[p].discard.filter(u => isBasicEnergy(card(s, u)));
+    ask(s, { player: p, kind: 'recover', prompt: 'Energy Retrieval: put up to 2 Basic Energy into your hand', options: distinct(s, targets, 2), min: 1, max: Math.min(2, targets.length), cont: { fn: 'discardToHand', d: p } });
+  },
+};

@@ -132,4 +132,6 @@ export interface GameState {
    */
   coins?: boolean[];
   coinsShort?: number;
+  /** A tiebreaker game after both players met a win condition at once: the first Prize card taken wins. */
+  tiebreaker?: boolean;
 }

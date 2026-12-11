@@ -130,8 +130,10 @@ export function deckFor(simDeck: string, floor: Record<string, number>, pins: Re
     const pin = pins[nameKey(name)];
     const k = pin?.startsWith('=') ? pin.slice(1) : printingFor(name, used.get(nameKey(name)));
     if (!k) { unknown.push(name); continue; }
-    for (let i = 0; i < n; i++) keys.push(k);
-    have.set(nameKey(cardByKey(k)!.n), n);
+    // Transformation Tome is played 2 at a time, and the log names it once per play: count 2 per play.
+    const copies = cardByKey(k)!.n === 'Transformation Tome' ? Math.min(4, 2 * n) : n;
+    for (let i = 0; i < copies; i++) keys.push(k);
+    have.set(nameKey(cardByKey(k)!.n), copies);
   }
   const fill = new Map<string, number>();
   for (const k of base) {
@@ -834,10 +836,14 @@ class Replayer {
         choose(all(l => l.startsWith(`Attach ${e.card} to ${e.target} ${spot}`)));
         return;
       }
-      case 'playTrainer': case 'playStadium':
-        need(e.card!); refresh();
+      case 'playTrainer': case 'playStadium': {
+        const first = need(e.card!);
+        // Transformation Tome is played 2 at once; the log names it once.
+        if (e.card === 'Transformation Tome' && typeof first === 'number') need(e.card, [first]);
+        refresh();
         choose(all(l => l === `Play ${e.card}`));
         return;
+      }
       case 'ability': case 'attack': {
         const name = e.attack!;
         const end = this.actionEnd(this.i);
@@ -968,7 +974,7 @@ class Replayer {
         const m = /^(.+?) from (.+)$/.exec(baseName(l));
         return !!m && m[1] === n && (line < 0 || this.window.some(x => x.line === line && namesOf(x).includes(m[2])));
       };
-      let cands = labels.flatMap((l, j) => (!idx.includes(j) && (baseName(l) === n || l === n || l.startsWith(`${n} on `) || from(l)) ? [j] : []));
+      let cands = labels.flatMap((l, j) => (!idx.includes(j) && (baseName(l) === n || l === n || l.startsWith(`${n} on `) || l.startsWith(`${n} for `) || from(l)) ? [j] : []));
       if (!cands.length) return -1;
       // Counters placed one at a time: a log line's counters all go on one Pokémon, and another line's on another copy.
       if (ch.kind === 'counter' && line >= 0 && cands.length > 1) {
@@ -1002,7 +1008,10 @@ class Replayer {
     } else if (ch.kind === 'yesno') {
       // "Use <Ability>?": yes if the log shows it used. Other questions: yes if the action did more than its first line.
       const ab = /^Use (.+?) \(/.exec(ch.prompt)?.[1];
-      const yes = ab ? this.window.some(x => x.kind === 'ability' && x.attack === ab) : this.window.length > 1 && this.window.slice(1).some(x => x.sub && !flipsOf(x).length);
+      // The lines up to a Knock Out: the Prize card lines after it aren't the action's own (Torrential Pump's "No").
+      const ko = this.window.findIndex((x, j) => j > 0 && x.kind === 'ko');
+      const own = this.window.slice(1, ko > 0 ? ko : undefined);
+      const yes = ab ? this.window.some(x => x.kind === 'ability' && x.attack === ab) : own.some(x => x.sub && !flipsOf(x).length);
       idx = [yes ? 0 : 1];
     } else if (ch.kind === 'mode' || ch.kind === 'copy') {
       // "<player> chose <mode or attack>" names the pick.
@@ -1013,6 +1022,15 @@ class Replayer {
       const score = labels.map(l => [...words(l)].filter(w => said.has(w)).length);
       const j = chose ? score.indexOf(Math.max(...score)) : -1;
       idx = [j >= 0 ? j : 0];
+    } else if (ch.kind === 'tome') {
+      // Transformation Tome: "moved <owner>'s X to the Active Spot" (or the Bench) and "moved <owner>'s Y to the discard
+      // pile". The parser reads only the second (the reader doesn't follow the swap yet).
+      const raw = this.window.map(x => x.raw);
+      const into = raw.map(r => /moved .+?'s (.+?) to the (Active Spot|Bench)\.?$/.exec(r)).find(Boolean);
+      const out = raw.map(r => /moved .+?'s (.+?) to the discard pile\.?$/.exec(r)).find(Boolean);
+      const j = into && out ? labels.findIndex(l => l.startsWith(`${into[1]} for ${out[1]} (`)) : -1;
+      if (j < 0) this.stop('no option', e, `Transformation Tome's swap: ${into?.[1] ?? '?'} for ${out?.[1] ?? '?'}`, ch);
+      idx = [Math.max(0, j)];
     } else if (ch.kind === 'crispinHand') {
       // Crispin: the card drawn is the one for the hand (the other is attached).
       const drawn = this.window.find(x => (x.kind === 'draw' || x.kind === 'addedToHand') && x.card && labels.includes(x.card))?.card;
