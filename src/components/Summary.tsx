@@ -362,7 +362,8 @@ export function TurnPage({ a, t, review, labelMode, mine, onSaveLabel, onNextUnl
   // moves on by itself. Opening a line plays it from the start, unless the reader asked for less motion.
   const [step, setStep] = useState(-1);
   const [playing, setPlaying] = useState(false);
-  const openLine = (key: string | null) => { setView(key); setStep(-1); setPlaying(!!key && !reducedMotion()); };
+  // With less motion, your own line opens on its last step: the board as you left it, as before it could play.
+  const openLine = (key: string | null, lastStep = -1) => { const still = reducedMotion(); setView(key); setStep(still ? lastStep : -1); setPlaying(!!key && !still); };
 
   // The learned solver's chance to win for each line (docs/solver-aws.md). Shown beside the engine's rating, never
   // instead of it; absent unless the site was built with VITE_SOLVER_URL.
@@ -500,7 +501,7 @@ export function TurnPage({ a, t, review, labelMode, mine, onSaveLabel, onNextUnl
                     const closing = view === r.key;
                     if (r.yours) setIdx(t.end);
                     // With no steps to play (you passed), your line shows your end of turn.
-                    if (r.yours && !r.plan) go(t.end); else openLine(closing ? null : r.key);
+                    if (r.yours && !r.plan) go(t.end); else openLine(closing ? null : r.key, r.yours && r.plan ? r.plan.length - 1 : -1);
                     if (!closing) setToBoard(n => n + 1);
                   }} />
                 ))}

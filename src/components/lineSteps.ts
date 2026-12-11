@@ -322,7 +322,10 @@ export function playOwnLine(snaps: Snapshot[], events: LogEvent[], steps: { text
   return steps.map((s, n) => {
     const e = events[s.idx];
     const next = n + 1 < steps.length ? steps[n + 1].idx : end + 1;
-    const ko = e.kind === 'attack' ? events.slice(s.idx + 1, next).find(x => x.kind === 'ko') : undefined;
+    // An attack's Knock Out comes after what the attack itself does (Energy it attaches, logged as sub-steps), so it is
+    // looked for up to your next play of your own, and only on the other side: your Pokémon Knocked Out by recoil isn't it.
+    const own = steps.slice(n + 1).find(x => !events[x.idx].sub);
+    const ko = e.kind === 'attack' ? events.slice(s.idx + 1, own ? own.idx : end + 1).find(x => x.kind === 'ko' && x.owner !== me) : undefined;
     const at = Math.min(ko ? ko.idx : next, snaps.length - 1);
     const before = snaps[s.idx], after = snaps[at];
     return { text: s.text, board: after, fx: ownFx(e, before, after, me, op, !!ko), at };
@@ -360,7 +363,8 @@ function ownFx(e: LogEvent, before: Snapshot, after: Snapshot, me: string, op: s
     case 'retreat':
       return my.active ? { kind: 'switch', to: my.active.uid, label: 'Switch' } : null;
     case 'ability': {
-      const mon = all.find(m => m.name === e.card && m.abilityUsed === after.seq) ?? named(my, e.card);
+      // The copy that used it just now: a second copy's use leaves the first already marked as used.
+      const mon = all.find(m => m.name === e.card && m.abilityUsed === after.seq && old.get(m.uid)?.abilityUsed !== after.seq) ?? named(my, e.card);
       return mon ? { kind: 'ability', to: mon.uid, label: 'Ability' } : null;
     }
     case 'attack': {
