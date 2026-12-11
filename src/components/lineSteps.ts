@@ -5,6 +5,7 @@
 // changing what the engine stores. A step this can't read still plays: its text is highlighted with no marker.
 import { clearConditions, type Snapshot, type Side, type Mon } from '../engine/game';
 import type { Highlight, PlanStep } from '../engine/policy';
+import type { LogEvent } from '../engine/parser';
 import { lookup, pokemon, trainer } from '../engine/cards';
 import { retreatFor, type Knowledge } from '../engine/knowledge';
 import { findCopy, plainStep } from '../engine/copies';
@@ -28,7 +29,12 @@ export interface StepFx {
   ko?: boolean;
 }
 
-export interface PlayStep { text: string; board: Snapshot; fx: StepFx | null }
+export interface PlayStep {
+  text: string; board: Snapshot; fx: StepFx | null;
+  /** For the player's own line: the index of the log's snapshot shown, so the hand under the board can show the cards
+   * the log only names later. */
+  at?: number;
+}
 
 const isEnergyCard = (c: string) => lookup(c)?.s === 'E' || /energy$/i.test(c);
 
@@ -304,4 +310,80 @@ export function playLine(start: Snapshot, plan: PlanStep[], me: string, op: stri
     board = r.board;
   }
   return out;
+}
+
+/**
+ * The player's own line played back from the log: each step shows the log's real board just after it (with the
+ * effects it set off, such as the cards a search took, up to the next step) and a marker read from the log's event,
+ * the same markers a suggested line uses. snaps[i + 1] is the board after event i. end: the turn's last event.
+ * An attack shows the board as it hits, before a Knock Out takes its target off the mat.
+ */
+export function playOwnLine(snaps: Snapshot[], events: LogEvent[], steps: { text: string; idx: number }[], me: string, op: string, end: number): PlayStep[] {
+  return steps.map((s, n) => {
+    const e = events[s.idx];
+    const next = n + 1 < steps.length ? steps[n + 1].idx : end + 1;
+    // An attack's Knock Out comes after what the attack itself does (Energy it attaches, logged as sub-steps), so it is
+    // looked for up to your next play of your own. It is the target's: not your Pokémon Knocked Out by recoil, nor
+    // another of theirs. The board stops at the Knock Out or the next step, whichever comes first, so boards only move
+    // forward.
+    const own = steps.slice(n + 1).find(x => !events[x.idx].sub);
+    const ko = e.kind === 'attack'
+      ? events.slice(s.idx + 1, own ? own.idx : end + 1).find(x => x.kind === 'ko' && x.owner !== me && x.card === e.target)
+      : undefined;
+    const at = Math.min(ko ? ko.idx : next, next, snaps.length - 1);
+    const before = snaps[s.idx], after = snaps[at];
+    return { text: s.text, board: after, fx: ownFx(e, before, after, me, op, !!ko), at };
+  });
+}
+
+/** A step's marker from the log's event and the boards before and after it. */
+function ownFx(e: LogEvent, before: Snapshot, after: Snapshot, me: string, op: string, ko: boolean): StepFx | null {
+  const my = after.sides[me], was = before.sides[me];
+  if (!my || !was) return null;
+  const all = mons(my);
+  const old = new Map(mons(was).map(m => [m.uid, m]));
+  // A Pokémon the event names, in the spot it names when it names one.
+  const named = (side: Side, name?: string) => {
+    if (e.spot !== 'bench' && side.active?.name === name) return side.active;
+    return side.bench.find(m => m.name === name) ?? (side.active?.name === name ? side.active : undefined);
+  };
+  switch (e.kind) {
+    case 'drawToBench':
+    case 'playToSpot': {
+      const mon = all.find(m => !old.has(m.uid) && m.name === e.card) ?? named(my, e.card);
+      return mon ? { kind: 'bench', to: mon.uid, label: e.spot === 'bench' ? 'Bench' : 'Active' } : null;
+    }
+    case 'attach': {
+      const card = e.card ?? '';
+      const energy = isEnergyCard(card);
+      // A card can go on the opponent's Pokémon too (a Tool that hurts them): the log names whose it is.
+      const on = (e.targetOwner && after.sides[e.targetOwner]) || my;
+      const had = new Map(mons(before.sides[on.name] ?? was).map(m => [m.uid, m]));
+      const grew = mons(on).find(m => { const o = had.get(m.uid); return m.name === e.target && (energy ? m.energy.length > (o?.energy.length ?? 0) : m.tools.length > (o?.tools.length ?? 0)); });
+      const mon = grew ?? named(on, e.target);
+      return mon ? { kind: energy ? 'attach' : 'tool', to: mon.uid, card, label: energy ? 'Energy' : 'Tool' } : null;
+    }
+    case 'evolve': {
+      const mon = all.find(m => m.name === e.card && old.get(m.uid)?.name === e.from) ?? named(my, e.card);
+      return mon ? { kind: 'evolve', to: mon.uid, label: 'Evolve' } : null;
+    }
+    case 'retreat':
+      return my.active ? { kind: 'switch', to: my.active.uid, label: 'Switch' } : null;
+    case 'ability': {
+      // The copy that used it just now: a second copy's use leaves the first already marked as used.
+      const mon = all.find(m => m.name === e.card && m.abilityUsed === after.seq && old.get(m.uid)?.abilityUsed !== after.seq) ?? named(my, e.card);
+      return mon ? { kind: 'ability', to: mon.uid, label: 'Ability' } : null;
+    }
+    case 'attack': {
+      const them = after.sides[e.targetOwner ?? op] ?? after.sides[op];
+      const attacker = was.active?.name === e.card ? was.active : named(was, e.card);
+      const hit = them && (them.active?.name === e.target ? them.active : mons(them).find(m => m.name === e.target));
+      return { kind: 'attack', from: attacker?.uid, to: hit?.uid, label: ko ? 'KO' : 'Attack', damage: e.damage || undefined, ko };
+    }
+    case 'playTrainer':
+    case 'playStadium':
+      return e.card ? { kind: 'card', card: e.card, label: e.card } : null;
+    default:
+      return null;
+  }
 }

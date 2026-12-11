@@ -1,6 +1,9 @@
 import { describe, it, expect } from 'vitest';
 import type { Snapshot, Mon, Side } from '../game';
-import { applyStep, playLine } from '../../components/lineSteps';
+import { applyStep, playLine, playOwnLine } from '../../components/lineSteps';
+import { halfTurns, playedEvents, playedSteps } from '../summary';
+import { reviewOk, realLog } from './reviewed';
+import type { LogEvent } from '../parser';
 
 let uid = 1;
 const mon = (name: string, extra: Partial<Mon> = {}): Mon => ({ uid: uid++, name, line: [name], energy: [], tools: [], damage: 0, enteredTurn: 0, ...extra });
@@ -202,5 +205,85 @@ describe('second review: counts and copies', () => {
     expect(youngster.handKnown.length + youngster.handUnknown).toBe(5);
     expect(youngster.discard).toEqual(['Youngster']);
     expect(youngster.deck).toBe(29); // 30 + 4 shuffled in - 5 drawn
+  });
+});
+
+describe("playing the player's own line from the log", () => {
+  it("shows the log's boards step by step, each marker on a Pokémon that is on the board shown", () => {
+    const a = reviewOk(realLog(2));
+    const mons = (s: Snapshot) => Object.values(s.sides).flatMap(x => [...(x.active ? [x.active] : []), ...x.bench]);
+    let attacks = 0, marked = 0, total = 0;
+    for (const t of halfTurns(a).filter(x => x.mine)) {
+      const steps = playedEvents(a, t);
+      // Every step of the summary row is one of these, repeats folded.
+      expect(new Set(steps.map(s => s.text)).size).toBe(playedSteps(a, t).length);
+      const line = playOwnLine(a.snaps, a.parsed.events, steps, a.user, a.opponent, t.end);
+      expect(line.map(s => s.text)).toEqual(steps.map(s => s.text));
+      for (const [i, s] of line.entries()) {
+        total++;
+        expect(s.fx, s.text).not.toBeNull();
+        if (s.fx?.to === undefined) expect(s.fx?.kind, s.text).toBe('card');
+        // The board is the log's own, after the step and before the next one.
+        expect(s.board).toBe(a.snaps[s.at!]);
+        expect(s.at!).toBeGreaterThan(steps[i].idx);
+        expect(s.at!).toBeLessThanOrEqual(i + 1 < steps.length ? steps[i + 1].idx : t.end + 1);
+        if (s.fx?.to !== undefined) { marked++; expect(mons(s.board).map(m => m.uid)).toContain(s.fx.to); }
+        if (s.fx?.kind === 'attack') {
+          attacks++;
+          expect(s.fx.from).toBe(s.board.sides[a.user].active?.uid);
+          expect(s.fx.damage).toBe(a.parsed.events[steps[i].idx].damage || undefined);
+        }
+      }
+    }
+    expect(attacks).toBeGreaterThan(0);
+    // Every step has a marker: a card played shows its name, the rest mark a Pokémon.
+    expect(marked).toBeGreaterThan(total / 3);
+  });
+
+  it('marks a Knock Out only on the other side, and finds it past what the attack itself attached', () => {
+    const snaps = Array.from({ length: 6 }, () => board());
+    const ev = (idx: number, x: Partial<LogEvent>): LogEvent => ({ idx, line: idx + 1, raw: '', sub: false, kind: 'info', turn: 3, seq: 5, ...x });
+    const events = [
+      ev(0, { kind: 'turn', player: 'me' }),
+      ev(1, { kind: 'attack', player: 'me', card: 'Charmander', attack: 'Ember', targetOwner: 'op', target: 'Squirtle', damage: 60 }),
+      ev(2, { kind: 'attach', player: 'me', sub: true, card: 'Fire Energy', target: 'Pidgey', spot: 'bench' }),
+      ev(3, { kind: 'ko', owner: 'op', card: 'Squirtle' }),
+    ];
+    const steps = [{ text: 'Charmander uses Ember', idx: 1 }, { text: 'Attach Fire Energy to Pidgey', idx: 2 }];
+    expect(playOwnLine(snaps, events, steps, 'me', 'op', 3)[0].fx).toMatchObject({ kind: 'attack', ko: true });
+    // Boards only move forward: the attack shows the board before its own attach, not the Knock Out after it.
+    expect(playOwnLine(snaps, events, steps, 'me', 'op', 3).map(s => s.at)).toEqual([2, 4]);
+    // Another of theirs Knocked Out (a spread attack's Bench hit) isn't the target's.
+    const spread = [...events.slice(0, 3), ev(3, { kind: 'ko', owner: 'op', card: 'Pidgeot ex' })];
+    expect(playOwnLine(snaps, spread, steps, 'me', 'op', 3)[0].fx).toMatchObject({ kind: 'attack', ko: false });
+    // Recoil Knocking Out your own attacker isn't the attack's Knock Out.
+    const recoil = [events[0], events[1], ev(2, { kind: 'ko', owner: 'me', card: 'Charmander' })];
+    expect(playOwnLine(snaps, recoil, steps.slice(0, 1), 'me', 'op', 2)[0].fx).toMatchObject({ kind: 'attack', ko: false });
+  });
+
+  it("marks a Tool put on the opponent's Pokémon on their Pokémon", () => {
+    const before = board(), after = structuredClone(before);
+    after.sides.op.bench[0].tools.push('Rocky Tool');
+    const events: LogEvent[] = [
+      { idx: 0, line: 1, raw: '', sub: false, kind: 'turn', turn: 3, seq: 5 },
+      { idx: 1, line: 2, raw: '', sub: false, kind: 'attach', player: 'me', card: 'Rocky Tool', targetOwner: 'op', target: 'Pidgeot ex', spot: 'bench', turn: 3, seq: 5 },
+    ];
+    const [step] = playOwnLine([before, before, after], events, [{ text: 'Attach Rocky Tool to Pidgeot ex', idx: 1 }], 'me', 'op', 1);
+    expect(step.fx).toMatchObject({ kind: 'tool', to: after.sides.op.bench[0].uid });
+  });
+
+  it("marks a second copy's once-per-turn Ability on that copy", () => {
+    const first = mon('Teal Mask Ogerpon ex'), second = mon('Teal Mask Ogerpon ex');
+    const at = (used: number[]): Snapshot => {
+      const b = board();
+      b.sides.me.active = { ...first, abilityUsed: used.includes(first.uid) ? 5 : undefined };
+      b.sides.me.bench = [{ ...second, abilityUsed: used.includes(second.uid) ? 5 : undefined }];
+      return b;
+    };
+    const snaps = [at([]), at([]), at([first.uid]), at([first.uid, second.uid])];
+    const use = (idx: number): LogEvent => ({ idx, line: idx + 1, raw: '', sub: false, kind: 'ability', player: 'me', card: 'Teal Mask Ogerpon ex', attack: 'Teal Dance', turn: 3, seq: 5 });
+    const events: LogEvent[] = [{ idx: 0, line: 1, raw: '', sub: false, kind: 'turn', turn: 3, seq: 5 }, use(1), use(2)];
+    const line = playOwnLine(snaps, events, [{ text: 'a', idx: 1 }, { text: 'b', idx: 2 }], 'me', 'op', 2);
+    expect(line.map(s => s.fx?.to)).toEqual([first.uid, second.uid]);
   });
 });

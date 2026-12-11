@@ -4,7 +4,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import type { Analysis } from '../engine/analyze';
 import { ENGINE_VERSION, uncertainNote, liveBugNote, type Label, type TurnReview, type Highlight } from '../engine/policy';
-import { playedSteps, type Luck, type WinPoint, type HalfTurn, type KeyTurnItem } from '../engine/summary';
+import { foldSteps, playedEvents, type Luck, type WinPoint, type HalfTurn, type KeyTurnItem } from '../engine/summary';
 import type { LabelRecord } from '../library';
 import { HandView, LabelCard, CompareCard, OrderNote, OrderDetail, type LabelInput, type LabelOpts } from './Panels';
 import { Mat } from './Mat';
@@ -13,7 +13,7 @@ import { scrollToElement } from '../viewport';
 import { RotomSays, type Mood } from './Rotom';
 import { PixelIcon } from './PixelIcon';
 import { useSolver } from '../solver/useSolver';
-import { playLine } from './lineSteps';
+import { playLine, playOwnLine } from './lineSteps';
 
 /** How long each step of a suggested line stays on the board while it plays, and the pause before the first. */
 const STEP_MS = 1800;
@@ -363,6 +363,8 @@ export function TurnPage({ a, t, review, labelMode, mine, onSaveLabel, onNextUnl
   const [step, setStep] = useState(-1);
   const [playing, setPlaying] = useState(false);
   const openLine = (key: string | null) => { setView(key); setStep(-1); setPlaying(!!key && !reducedMotion()); };
+  // What you did this turn, step by step, with each step's log event: your line's row and its playback both read it.
+  const ownAll = useMemo(() => playedEvents(a, t), [a, t]);
 
   // The learned solver's chance to win for each line (docs/solver-aws.md). Shown beside the engine's rating, never
   // instead of it; absent unless the site was built with VITE_SOLVER_URL.
@@ -371,23 +373,31 @@ export function TurnPage({ a, t, review, labelMode, mine, onSaveLabel, onNextUnl
     if (!review) return [];
     const alts: Row[] = review.alternatives.map((x, i) => ({ key: `e${i}`, ...lineName(x.plan), accuracy: x.accuracy, label: x.label, plan: x.plan, hl: x.highlight, solver: solver?.pWin[`e${i}`] }));
     // Your line is named like the page (by the turn's main play) and, like the engine's lines, says what else it did.
-    const played = playedSteps(a, t);
+    const played = foldSteps(ownAll);
     const once = (s: string) => s.replace(/ ×\d+$/, '');
     const key = played.find(p => { const s = once(p.text); return s === `Play ${t.move}` || s.endsWith(`: ${t.move}`) || s.includes(` uses ${t.move}`); });
     const rest = played.filter(p => p !== key).map(p => p.text).join(' · ');
-    const yours: Row = { key: 'you', name: t.move, rest, accuracy: review.accuracy, label: review.label, yours: true, solver: solver?.pWin.you };
+    // Its steps one by one, as played, for playing it back on the board.
+    const plan = ownAll.map(p => ({ text: p.text }));
+    const yours: Row = { key: 'you', name: t.move, rest, accuracy: review.accuracy, label: review.label, plan: plan.length ? plan : undefined, yours: true, solver: solver?.pWin.you };
     return [yours, ...alts].sort((p, q) => (q.accuracy ?? -1) - (p.accuracy ?? -1) || (p.yours ? -1 : q.yours ? 1 : 0));
-  }, [a, t, review, solver]);
+  }, [t, review, solver, ownAll]);
 
   const viewing = rows.find(r => r.key === view);
   // An engine line shows on the board at the start of the turn, after the draw, with its targets marked.
   const engineAt = Math.min(t.start + 2, a.snaps.length - 1);
   const snapIdx = viewing?.hl ? engineAt : idx + 1;
   // The line played out step by step from that board: the board after each step and the step's marker on the mat.
+  // Your own line plays from the log's real boards instead, from just before your first step.
   const linePlan = viewing?.plan;
   const lineHl = viewing?.hl;
-  const played = useMemo(() => linePlan && lineHl ? playLine(a.snaps[engineAt], linePlan, a.user, a.opponent, lineHl, a.k) : null,
-    [linePlan, lineHl, a, engineAt]);
+  const ownLine = !!viewing?.yours;
+  const ownSteps = useMemo(() => ownLine ? ownAll : [], [ownLine, ownAll]);
+  const lineStart = ownLine && ownSteps.length ? ownSteps[0].idx : engineAt;
+  const played = useMemo(() => ownLine
+    ? (ownSteps.length ? playOwnLine(a.snaps, a.parsed.events, ownSteps, a.user, a.opponent, t.end) : null)
+    : linePlan && lineHl ? playLine(a.snaps[engineAt], linePlan, a.user, a.opponent, lineHl, a.k) : null,
+  [ownLine, ownSteps, linePlan, lineHl, a, t, engineAt]);
   const last = (played?.length ?? 0) - 1;
   // It stops by itself on the last step.
   const running = !!played && playing && step < last;
@@ -414,7 +424,7 @@ export function TurnPage({ a, t, review, labelMode, mine, onSaveLabel, onNextUnl
     window.addEventListener('keydown', h);
     return () => window.removeEventListener('keydown', h);
   });
-  const snap = shown?.board ?? a.snaps[snapIdx];
+  const snap = shown?.board ?? (played ? a.snaps[lineStart] : a.snaps[snapIdx]);
   const ev = a.parsed.events[idx];
   const blind = labelMode && t.mine && !!review && (!mine || editing);
   const they = a.opponent;
@@ -487,9 +497,13 @@ export function TurnPage({ a, t, review, labelMode, mine, onSaveLabel, onNextUnl
               <tbody>
                 {rows.map(r => (
                   <LineRow key={r.key} r={r} open={view === r.key} step={view === r.key && played ? step : undefined} onStep={toStep} onView={() => {
-                    // Closing a line stays put; opening one (or your own, which shows your end of turn) goes to the board.
-                    const closing = !r.yours && view === r.key;
-                    if (r.yours) go(t.end); else openLine(closing ? null : r.key);
+                    // Closing a line stays put; opening one goes to the board. Your own line plays what you did, and
+                    // closing it leaves the board at your end of turn.
+                    const closing = view === r.key;
+                    if (r.yours) setIdx(t.end);
+                    // With no steps to play (you passed), your line shows the board as you left it. With less motion
+                    // asked for, it opens like a suggested line: paused before its first step, stepped through by hand.
+                    if (r.yours && !r.plan) go(t.end); else openLine(closing ? null : r.key);
                     if (!closing) setToBoard(n => n + 1);
                   }} />
                 ))}
@@ -504,11 +518,11 @@ export function TurnPage({ a, t, review, labelMode, mine, onSaveLabel, onNextUnl
       <div className="turn-board" ref={board} role="region" aria-label="Board">
         {/* While a line plays, each step's marker stands in for the line's marks; before its first step and with no
             steps to play, the board shows the line's marks as before. */}
-        <Mat snap={snap} user={a.user} opponent={a.opponent} k={a.k} activeNames={viewing?.hl || !ev ? [] : [ev.card, ev.target].filter(Boolean) as string[]}
+        <Mat snap={snap} user={a.user} opponent={a.opponent} k={a.k} activeNames={viewing?.hl || played || !ev ? [] : [ev.card, ev.target].filter(Boolean) as string[]}
           engine={shown ? null : viewing?.hl ?? null} fx={shown?.fx ?? null} fxKey={`${view}-${step}`}
-          before={shown ? (step > 0 ? played![step - 1].board : a.snaps[engineAt]) : undefined} />
+          before={shown ? (step > 0 ? played![step - 1].board : a.snaps[lineStart]) : undefined} />
         {t.mine
-          ? snap.sides[a.user] && <HandView side={snap.sides[a.user]} inferred={shown ? [] : a.hidden[snapIdx] ?? []} a={a} />
+          ? snap.sides[a.user] && <HandView side={snap.sides[a.user]} inferred={(shown ? shown.at === undefined ? [] : a.hidden[shown.at] : a.hidden[played ? lineStart : snapIdx]) ?? []} a={a} />
           : <p className="tray muted small">{they}'s hand: {(snap.sides[they]?.handKnown.length ?? 0) + (snap.sides[they]?.handUnknown ?? 0)} cards, hidden</p>}
         {played ? (
           <div className="controls line-controls">
@@ -517,7 +531,7 @@ export function TurnPage({ a, t, review, labelMode, mine, onSaveLabel, onNextUnl
             <div className="event-text" aria-live="polite">
               {shown
                 ? <span><span className="step-count">Step {step + 1} of {played.length}</span> {shown.text}</span>
-                : <span className="engine-note">The engine's line from the start of the turn</span>}
+                : <span className="engine-note">{ownLine ? 'Your line, from your first play' : "The engine's line from the start of the turn"}</span>}
             </div>
             <button className="icon-btn" onClick={() => { if (step >= last) { setStep(-1); setPlaying(true); } else setPlaying(!running); }}
               aria-label={running ? 'Pause' : step >= last ? 'Play the line again' : 'Play the line'}>
@@ -561,7 +575,7 @@ function LineRow({ r, open, onView, step, onStep }: {
           {r.solver !== undefined && <span className="muted small solver" title="The learned solver's chance that this line goes on to win (experimental)">Solver: {Math.round(r.solver * 100)}% to win</span>}
         </td>
         <td className="view-cell">
-          <button className={`btn small ${open ? 'on' : 'ghost'}`} onClick={onView} aria-expanded={r.yours ? undefined : open}>View</button>
+          <button className={`btn small ${open ? 'on' : 'ghost'}`} onClick={onView} aria-expanded={r.yours && !r.plan ? undefined : open}>View</button>
         </td>
       </tr>
       {open && r.plan && (
