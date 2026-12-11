@@ -123,7 +123,7 @@ export function Library({ games, labels, labeler: typed, onLabeler, onOpen, onDe
   const [sharingId, setSharingId] = useState<string>();
   const mb = (bytes / 1024 / 1024).toFixed(2);
   return (
-    <main className="review-screen">
+    <main className="review-screen library-screen">
       <SiteBar title={<b>Battle logs</b>} sub={<span className="muted"> {games.length} games · {labels.length} labels</span>}>
         <button className="btn small" onClick={onStats} disabled={!labels.length}>Stats</button>
       </SiteBar>

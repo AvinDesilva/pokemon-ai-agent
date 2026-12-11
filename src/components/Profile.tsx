@@ -25,7 +25,7 @@ export function Profile({ games, facts, onOpen }: {
   const reading = p.read < p.games - [...facts.values()].filter(f => f === null).length;
   return (
     <section className="profile" aria-label="Your profile">
-      <div className="card profile-head">
+      <div className="card profile-head p-head">
         <div className="profile-id">
           <div className="profile-avatar" aria-hidden>{(p.name || '?').slice(0, 1).toUpperCase()}</div>
           <div>
@@ -62,7 +62,7 @@ export function Profile({ games, facts, onOpen }: {
         {reading && <p className="muted small">Reading your games: {p.read} of {p.games} reviewed so far.</p>}
       </div>
 
-      <div className="card">
+      <div className="card p-skill">
         <div className="card-title">Skill chart <span className="muted small">engine's view</span></div>
         <Radar axes={p.axes} />
         <details className="small muted">
@@ -71,27 +71,27 @@ export function Profile({ games, facts, onOpen }: {
           <p>Each turn axis is the turn's accuracy counting only that part of the engine's score: 100 when the engine found nothing better there. Grades: S 95+, A 88+, B 80+, C 70+.</p>
         </details>
       </div>
-      <div className="card">
+      <div className="card p-ratings">
         <div className="card-title">Turn ratings</div>
         <RatingBars p={p} />
       </div>
 
-      <div className="card">
+      <div className="card p-results">
         <div className="card-title">Results <span className="muted small">accuracy per game, oldest to newest</span></div>
         <Results points={p.points} onOpen={onOpen} />
       </div>
 
-      <DeckTable title="Your decks" rows={p.decks} />
-      <DeckTable title="Matchups" rows={p.matchups} />
+      <DeckTable title="Your decks" rows={p.decks} className="p-decks" />
+      <DeckTable title="Matchups" rows={p.matchups} className="p-matchups" />
     </section>
   );
 }
 
-function DeckTable({ title, rows }: { title: string; rows: DeckRow[] }) {
+function DeckTable({ title, rows, className }: { title: string; rows: DeckRow[]; className: string }) {
   const [all, setAll] = useState(false);
   const shown = all ? rows : rows.slice(0, 6);
   return (
-    <div className="card">
+    <div className={`card ${className}`}>
       <div className="card-title">{title}</div>
       <table className="confusion breakdown">
         <thead><tr><th /><th>Games</th><th>Record</th><th>Win</th></tr></thead>

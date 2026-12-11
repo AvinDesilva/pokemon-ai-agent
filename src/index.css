@@ -870,3 +870,26 @@ a { padding-block: 13px; }
 .result-dot.loss { fill: var(--mistake); }
 .result-read { margin: 6px 0 0; min-height: 1.5em; }
 .review-screen > .section-title { margin: 4px 12px 0; }
+
+/* Wide screens and opened dual-screen devices: like cards side by side, as on the reviewer's turn page (same breakpoints).
+   The profile pairs its overview with the results chart, the skill chart with the turn ratings, and your decks with
+   your matchups; the battle log history runs in two columns. No card spans both columns, so none crosses a hinge. */
+@media (min-width: 800px) and (min-height: 460px) and (min-aspect-ratio: 1/1) {
+  #root:has(.library-screen) { max-width: 1120px; }
+  .library-screen { --lib-gap: 24px; }
+}
+@media (horizontal-viewport-segments: 2) {
+  #root:has(.library-screen) { max-width: none; }
+  .library-screen { --lib-gap: calc(env(viewport-segment-left 1 0, 0px) - env(viewport-segment-right 0 0, 0px) + 24px); }
+}
+@media (min-width: 800px) and (min-height: 460px) and (min-aspect-ratio: 1/1), (horizontal-viewport-segments: 2) {
+  .profile {
+    display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: var(--lib-gap); row-gap: 12px; align-items: stretch;
+    grid-template-areas: "head results" "skill ratings" "decks matchups"; padding: 0 12px;
+  }
+  .profile > .card { margin: 0; }
+  .p-head { grid-area: head; } .p-results { grid-area: results; } .p-skill { grid-area: skill; }
+  .p-ratings { grid-area: ratings; } .p-decks { grid-area: decks; } .p-matchups { grid-area: matchups; }
+  .p-decks, .p-matchups { align-self: start; }
+  .library { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: var(--lib-gap); row-gap: 10px; align-items: stretch; }
+}
