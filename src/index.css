@@ -893,3 +893,17 @@ a { padding-block: 13px; }
   .p-decks, .p-matchups { align-self: start; }
   .library { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: var(--lib-gap); row-gap: 10px; align-items: stretch; }
 }
+/* Wide screens (not a dual screen, whose cards keep to one screen): the overview and the results chart span the page,
+   the overview in one short band (name and rank beside the tiles). */
+@media (min-width: 800px) and (min-height: 460px) and (min-aspect-ratio: 1/1) {
+  .profile { grid-template-areas: "head head" "results results" "skill ratings" "decks matchups"; }
+  .p-head { display: grid; grid-template-columns: minmax(240px, 1fr) minmax(0, 2fr); column-gap: 24px; align-items: center; }
+  .p-head > .profile-id { grid-column: 1; grid-row: 1 / span 2; margin: 0; }
+  .p-head > .profile-tiles { grid-column: 2; grid-row: 1; grid-template-columns: repeat(4, 1fr); }
+  .p-head > .profile-split { grid-column: 2; grid-row: 2; }
+  .p-head > :not(.profile-id, .profile-tiles, .profile-split) { grid-column: 1 / -1; }
+}
+@media (horizontal-viewport-segments: 2) {
+  .profile { grid-template-areas: "head results" "skill ratings" "decks matchups"; }
+  .p-head { display: block; }
+}

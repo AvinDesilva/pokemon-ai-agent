@@ -583,7 +583,7 @@ export interface PageRef { id: string; title: string; sub?: string; key?: boolea
 const ONE_ROW = '(min-width: 800px)';
 
 /** Whether a media query matches, kept up to date. Rendered on a server (no matchMedia): false. */
-function useMedia(query: string): boolean {
+export function useMedia(query: string): boolean {
   const subscribe = useCallback((change: () => void) => {
     if (typeof matchMedia !== 'function') return () => {};
     const mq = matchMedia(query);

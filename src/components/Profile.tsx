@@ -3,6 +3,11 @@ import { useMemo, useState } from 'react';
 import { buildProfile, loadRank, RANKS, RATED, saveRank, type Axis, type GameFacts, type Point, type Profile as P, type Record3, type DeckRow } from '../profile';
 import type { GameRecord, Store } from '../library';
 import { LabelBadge } from './Panels';
+import { useMedia } from './Summary';
+
+/** When the results chart spans the page: the wide-screen rules in index.css, but not on an opened dual screen (its cards keep to one screen). */
+const WIDE = '(min-width: 800px) and (min-height: 460px) and (min-aspect-ratio: 1/1)';
+const DUAL = '(horizontal-viewport-segments: 2)';
 
 const pct = (x: number | null) => (x === null ? '–' : `${Math.round(100 * x)}%`);
 const wl = (r: Record3) => `${r.wins}–${r.losses}`;
@@ -173,9 +178,10 @@ function RatingBars({ p }: { p: P }) {
 /** Each game's accuracy, oldest left, with W or L over its point. A point opens its game. */
 function Results({ points, onOpen }: { points: Point[]; onOpen: (id: string) => void }) {
   const [hover, setHover] = useState<number | null>(null);
+  const wide = useMedia(WIDE) && !useMedia(DUAL);
   const shown = points.filter(x => x.accuracy !== null);
   if (shown.length < 2) return <p className="muted small">The chart shows once two games are reviewed.</p>;
-  const W = 420; const H = 200; const L = 44; const R = 14; const T = 26; const Bm = 30;
+  const W = wide ? 1000 : 420; const H = wide ? 180 : 200; const L = 44; const R = 14; const T = 26; const Bm = 30;
   const x = (i: number) => L + ((W - L - R) * i) / (shown.length - 1);
   const y = (v: number) => T + ((H - T - Bm) * (100 - v)) / 100;
   const path = shown.map((q, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)},${y(q.accuracy!).toFixed(1)}`).join(' ');
@@ -196,7 +202,7 @@ function Results({ points, onOpen }: { points: Point[]; onOpen: (id: string) => 
               onFocus={() => setHover(i)} onKeyDown={e => { if (e.key === 'Enter') onOpen(q.id); }}>
               <rect x={x(i) - 10} y={T - 24} width={20} height={H - T} fill="transparent" />
               <circle cx={x(i)} cy={y(q.accuracy!)} r={6} className={`result-dot ${q.result}`} />
-              {shown.length <= 25 && <text className="axis" x={x(i)} y={y(q.accuracy!) - 12} textAnchor="middle">{q.result === 'win' ? 'W' : q.result === 'loss' ? 'L' : '–'}</text>}
+              {shown.length <= (wide ? 50 : 25) && <text className="axis" x={x(i)} y={y(q.accuracy!) - 12} textAnchor="middle">{q.result === 'win' ? 'W' : q.result === 'loss' ? 'L' : '–'}</text>}
             </g>
           ))}
           {h && <line className="crosshair" x1={x(hover!)} x2={x(hover!)} y1={T} y2={H - Bm} />}
