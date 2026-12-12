@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { IMPORT_LIMITS, SOURCE_LABEL, STORAGE_WARN_BYTES, isAiLabeler, localDate, type GameRecord, type LabelRecord } from '../library';
+import { IMPORT_LIMITS, STORAGE_WARN_BYTES, isAiLabeler, localDate, type GameRecord, type LabelRecord } from '../library';
 import { analyzeSaved, type LogHealth } from '../engine/health';
 import { RotomSays } from './Rotom';
 import { SiteBar } from './SiteNav';
@@ -79,11 +79,11 @@ function LogCheck({ h }: { h: LogHealth }) {
   );
 }
 
-export function Library({ savedDecks, games, labels, labeler: typed, onLabeler, onOpen, onDelete, onPlayedOn, onExport, onImport, onStats, message, bytes, accountBar, signedIn = false, browserOnly = 0, onAddBrowser, pool, footer }: {
+export function Library({ savedDecks, games, labels, labeler: typed, onLabeler, onOpen, onPlayedOn, onExport, onImport, onStats, message, bytes, accountBar, signedIn = false, browserOnly = 0, onAddBrowser, pool, footer }: {
   games: GameRecord[]; labels: LabelRecord[]; labeler: string; onLabeler: (n: string) => void;
   /** The signed-in player's saved decks, for the profile's "Your decks" table. */
   savedDecks?: SavedDeck[];
-  onOpen: (id: string, label: boolean) => void; onDelete: (id: string) => void; onPlayedOn: (id: string, date: string) => void;
+  onOpen: (id: string, label: boolean) => void; onPlayedOn: (id: string, date: string) => void;
   onExport: () => void; onImport: (file: File) => void; onStats: () => void;
   message?: string; bytes: number;
   /** Who is signed in (when the app is set up for accounts). Signed in, the list is the account's games. */
@@ -153,29 +153,25 @@ export function Library({ savedDecks, games, labels, labeler: typed, onLabeler, 
           return (
             <li key={g.id} className={`library-row${sharingId === g.id ? ' open' : ''}`}>
               <div className="lib-main">
-                <div><b>{cleanDeck(g.userDeck) || g.user}</b> <span className="muted">vs</span> {cleanDeck(g.oppDeck) || g.opponent}</div>
-                <div className="muted small">
+                <div className="lib-top"><b>{cleanDeck(g.userDeck) || g.user}</b> <span className="muted">vs</span> {cleanDeck(g.oppDeck) || g.opponent}</div>
+                <div className="muted lib-top">
                   <span className={`result-chip ${result.toLowerCase()}`}>{result}</span>
-                  {g.wentFirst !== undefined && <> · {g.wentFirst ? 'Went first' : 'Went second'}</>} · {SOURCE_LABEL[g.source]} · labeled {n}/{g.turns} ·{' '}
-                  <input
-                    type="date" className="date-input" value={g.playedOn ?? ''} max={localDate()} aria-label="Date played"
-                    title="Date played (the log doesn't record it)" onChange={e => onPlayedOn(g.id, e.target.value)}
-                  />
+                  {g.wentFirst !== undefined && <> · {g.wentFirst ? 'Went first' : 'Went second'}</>}
                 </div>
+                <div className="muted small">Labeled {n}/{g.turns}</div>
                 {h && <LogCheck h={h} />}
                 {pool && share && <ShareStatus share={share} onWithdraw={pool.onWithdraw} />}
               </div>
-              <div className="row gap">
-                <button className="btn small ghost" onClick={() => onOpen(g.id, false)}>Review</button>
-                <button className={`btn small ${n < g.turns ? 'on' : ''}`} onClick={() => onOpen(g.id, true)}>Label</button>
+              <div className="row gap lib-actions">
+                <input
+                  type="date" className="date-input" value={g.playedOn ?? ''} max={localDate()} aria-label="Date played"
+                  title="Date played (the log doesn't record it)" onChange={e => onPlayedOn(g.id, e.target.value)}
+                />
+                <button className="btn small on" onClick={() => onOpen(g.id, false)}>Review</button>
                 {pool && share === null && (
                   <button className={`btn small ${sharingId === g.id ? 'on' : 'ghost'}`} aria-expanded={sharingId === g.id}
                     onClick={() => setSharingId(sharingId === g.id ? undefined : g.id)}>Share</button>
                 )}
-                <button className="icon-btn" aria-label="Delete game" onClick={() => {
-                  const ask = share ? 'Delete this game and its labels from your battle logs?\n\nIt stays in the training pool: withdraw it there first if you want it gone too.' : 'Delete this game and its labels?';
-                  if (confirm(ask)) onDelete(g.id);
-                }}>✕</button>
               </div>
               {pool && share === null && sharingId === g.id && (
                 <div className="share-panel">

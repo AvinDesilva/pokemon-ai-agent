@@ -12,19 +12,21 @@ const g: GameRecord = normalizeGame({
 const l: LabelRecord = { gameId: g.id, seq: 2, turn: 1, labeler: 'me', label: 'Good', confidence: 2, at: '2026-11-20T13:00:00Z', engine: { label: 'Best', gap: 0, version: 4 } };
 const noop = () => {};
 
-it('renders the library with who went first and the date played', () => {
+it('renders the library with who went first, the date played and the labeled count', () => {
   const html = renderToString(
-    <Library games={[g]} labels={[l]} labeler="me" onLabeler={noop} onOpen={noop} onDelete={noop} onPlayedOn={noop}
+    <Library games={[g]} labels={[l]} labeler="me" onLabeler={noop} onOpen={noop} onPlayedOn={noop}
       onExport={noop} onImport={noop} onStats={noop} bytes={1000} />,
   );
   expect(html).toContain('Went second');
+  expect(html).not.toContain('>Label<');
   expect(html).toContain('value="2026-11-20"');
+  expect(html.replace(/<!-- -->/g, '')).toContain('Labeled 1/');
   // Log checks fill in after the list shows (one game at a time), so the first render lists the game without one.
   expect(html).toContain('Gardevoir ex');
   // Imported games without addedAt or a date still sort without crashing.
   const bare = { ...g, addedAt: undefined as unknown as string, playedOn: undefined };
   expect(() => renderToString(
-    <Library games={[bare, { ...bare, id: 'b2' }]} labels={[]} labeler="me" onLabeler={noop} onOpen={noop} onDelete={noop} onPlayedOn={noop}
+    <Library games={[bare, { ...bare, id: 'b2' }]} labels={[]} labeler="me" onLabeler={noop} onOpen={noop} onPlayedOn={noop}
       onExport={noop} onImport={noop} onStats={noop} bytes={0} />,
   )).not.toThrow();
 });
@@ -59,7 +61,7 @@ it('starts You vs the engine on your own labels, and warns off labeling under an
   expect(html).toContain(' 1 labeled turns');
   expect(html).toMatch(/<option value="me" selected="">/);
   const lib = (labeler: string) => renderToString(
-    <Library games={[g]} labels={[l, claude]} labeler={labeler} onLabeler={noop} onOpen={noop} onDelete={noop} onPlayedOn={noop}
+    <Library games={[g]} labels={[l, claude]} labeler={labeler} onLabeler={noop} onOpen={noop} onPlayedOn={noop}
       onExport={noop} onImport={noop} onStats={noop} bytes={0} />,
   );
   const warning = 'is an AI model&#x27;s labeler name';
@@ -195,7 +197,7 @@ it('renders the share consent, a shared game\'s status, and the share card', asy
 
 it('renders the library with sharing on, before the games\' pool keys are worked out', () => {
   const html = renderToString(
-    <Library games={[g]} labels={[l]} labeler="me" onLabeler={noop} onOpen={noop} onDelete={noop} onPlayedOn={noop}
+    <Library games={[g]} labels={[l]} labeler="me" onLabeler={noop} onOpen={noop} onPlayedOn={noop}
       onExport={noop} onImport={noop} onStats={noop} bytes={1000} signedIn
       pool={{ shares: new Map(), onShare: async () => null, onWithdraw: async () => null }} />,
   );
