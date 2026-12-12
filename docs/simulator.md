@@ -127,6 +127,8 @@ and random agents still get the full state (they only read their own hand and th
 - Mulligan hands are revealed in the real game; the sampler doesn't use that (the cards are back in the deck).
 - The sampler keeps the order of the known bottom cards, though Metal Maker and Ruler's Roar shuffle them first.
 - A turn limit (120 game turns) ends a game as a draw, a guard against agents that never attack.
+- Meganium's Wild Growth makes a Basic Grass Energy provide GrassGrass for attack costs and for "each Energy attached"
+  counts (Myriad Leaf Shower, Giant Bouquet, Psychic), but it still pays 1, not 2, toward a Retreat Cost.
 - Searches may fail on purpose, as the rules allow; identical cards are offered once per copy that could be taken, so
   four Dreepy in the deck don't make four identical choices.
 
@@ -159,6 +161,41 @@ and essentially no deck-outs. The scripted agents take nearly three times as lon
 half their games end with a deck running out: they don't set up an attacker early or press for Prizes. Win rates by
 matchup mean nothing until these numbers come close. The benchmark for an agent is this table: deck-outs near 0%,
 median turns near 10 to 11, first Knock Out near 4.
+
+## Deck comparison
+
+Added 2026-12-12 for Avin's two Teal Mask Ogerpon ex lists. `compareDecks` (`src/sim/compare.ts`) plays two or more
+lists against the same opponent decks with the same seeds (each list takes each seat half the time) and reports, per
+matchup, the win rate with a 95% Wilson interval (a draw counts half), the difference between the first two lists with
+a 95% interval, and a win rate over the opponents weighted by their meta share (`simMeta`, today Avin's lists in
+`DECKS`, equal weight). It returns numbers only, no boards or moves, so it can run in a worker in the app.
+
+```
+npx tsx scripts/deck-compare.ts --a ogerponMeganium --b ogerponRegigigas --games 2000 [--md report.md] [--json r.json]
+```
+
+`--a`/`--b` take a TCG Live deck export file (read by `deckKeys`, `src/sim/deckList.ts`: set code and number pick
+the printing, `SET_CODES` maps TCG Live codes to TCGdex sets, the name is the fallback) or a name in `COMPARE_LISTS`
+or `DECKS` (`src/sim/decks.ts`). The lists under test stay out of `DECKS`, so they don't join the meta model.
+
+**How far to trust it** (`CompareReport.trust`): a list with any card the simulator can't play is not rated
+(`coverage().unsupported`); effects played by another card's text (`ALIASES`) and simplifications that touch the list
+(`SIM_GAPS`) are listed; and the bots' games are measured against real ones (`REAL_GAMES`, from "Realism" above:
+deck-outs, median turns, first Knock Out). Deck-outs over 25% make the trust low; over 10%, or games 1.5 times as long
+as real ones, medium. Each matchup also splits wins and losses that came from a deck running out.
+
+First run, 2026-12-12 (2,000 games a matchup, seeds 1 and 777 agree within a point): Venusaur/Meganium 67.4%
+against the seven decks, Venusaur/Tera Orb/Regigigas 69.4%, a difference of −2.1 points (−3.2 to −1.0). Meganium
+does better against Zoroark and Festival (+4), Regigigas against Kangaskhan/Rayquaza, Alakazam, Excadrill and
+Kangaskhan/Ogerpon (+4 to +6.5). Trust low: 31% of the games end in a deck-out, median 21 turns, first Knock Out on
+turn 9 (real: 0%, 11, 4). Deck-outs decide a lot: the Meganium list wins 23% of its games against Dragapult and
+Zoroark by the opponent decking out (the Regigigas list 11–13%), and the Regigigas list loses 16–30% of its games by
+decking out itself. The gap says more about which list the beginner bots play better than which list is stronger.
+
+The cards these lists brought (`src/sim/cards3.ts`): Wild Growth, Solar Transfer ("as often as you like":
+`AbilityImpl.repeat`), Jungle Dump, Giant Bouquet, Push Down, Growl (`Mon.weakTurn`), Bug's Cannon, Mountain Stroll,
+Ogre Comeback, Traverse Time, Wood Hammer, Jewel Breaker, Max Rod, Scoop Up Cyclone. The scripted bot uses Solar
+Transfer only to move Grass Energy from the Bench to an Active Pokémon that can't attack yet.
 
 ## Rules check
 
@@ -252,6 +289,9 @@ after every move that all 60 cards of each player are in exactly one place; the 
 mid-game copy plays on identically; and rules on set-up boards (Phantom Dive's counters and the Knock Outs after it,
 Weakness, Prize cards for a Pokémon ex, the first turn's limits, Itchy Pollen, Risky Ruins, Confusion, Night Joker with
 Shred through Dig's shield, Checkup, Adrena-Brain).
+
+`src/sim/__tests__/ogerpon-venusaur.test.ts`: the Ogerpon lists' cards on set-up boards and whole games against every deck.
+`src/sim/__tests__/compare.test.ts`: deck exports, the comparison's intervals and weights, and lists it won't rate.
 
 `src/sim/__tests__/replayCheck.test.ts`: two real games from the simulator split (`fixtures/rules-check/`) replay to
 the end, one with Subjugating Chains logged only as a switch line. `cards2.test.ts` also holds the rules the check
