@@ -1,12 +1,14 @@
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { IMPORT_LIMITS, SOURCE_LABEL, STORAGE_WARN_BYTES, isAiLabeler, localDate, type GameRecord, type LabelRecord } from '../library';
-import { analyzeSaved, logHealth, type LogHealth } from '../engine/health';
+import { analyzeSaved, type LogHealth } from '../engine/health';
 import { RotomSays } from './Rotom';
 import { SiteBar } from './SiteNav';
 import { ShareConsent, ShareStatus } from './Share';
-import { shareKey, type PoolShare } from '../share';
+import type { PoolShare } from '../share';
 import type { Analysis } from '../engine/analyze';
-import { gameFacts, resultOf, type GameFacts } from '../profile';
+import { resultOf } from '../profile';
+import { newestFirst } from '../summaries';
+import { useSummaries } from '../useSummaries';
 import { Profile } from './Profile';
 
 /** Sharing games into the training pool, signed in only (Share.tsx). */
@@ -93,52 +95,10 @@ export function Library({ games, labels, labeler: typed, onLabeler, onOpen, onDe
   // An empty box means the default name, "me".
   const labeler = typed.trim() || 'me';
   const done = (g: GameRecord) => new Set(labels.filter(l => l.gameId === g.id && l.labeler === labeler).map(l => l.seq)).size;
-  const sorted = [...games].sort((a, b) => (b.playedOn ?? '').localeCompare(a.playedOn ?? '') || (b.addedAt ?? '').localeCompare(a.addedAt ?? ''));
-  // Log checks need the full review of each game, so they're worked out one game at a time after the list shows,
-  // instead of freezing the screen while every game is analysed.
-  const [health, setHealth] = useState<Map<string, LogHealth | null>>(() => new Map());
-  // Signed in, the same pass works out each game's key in the training pool, to find which games are shared.
-  const [keys, setKeys] = useState<Map<string, string>>(() => new Map());
-  // The same pass reads what the profile needs from each review (null: the review failed).
-  const [facts, setFacts] = useState<Map<string, GameFacts | null>>(() => new Map());
-  const sharing = !!pool;
-  // Which record (deck list and Swap) each game's facts were read from: a changed record's old facts are dropped at once,
-  // so the profile never shows them from the other player's side, and deleted games' facts go too.
-  const factKeys = useRef(new Map<string, string>());
-  useEffect(() => {
-    let cancelled = false;
-    const todo = [...games];
-    const recordKey = (g: GameRecord) => `${g.swap}|${g.deck}`;
-    setFacts(prev => new Map(games.flatMap(g => (prev.has(g.id) && factKeys.current.get(g.id) === recordKey(g) ? [[g.id, prev.get(g.id)!] as const] : []))));
-    // Results are kept and handed on in batches (at most every 200 ms), so the profile isn't rebuilt once per game: with
-    // the reviews cached (a second pass, after a date edit say) the whole library can take only a few batches.
-    let health1 = new Map<string, LogHealth | null>(); let facts1 = new Map<string, GameFacts | null>(); let last = Date.now();
-    const flush = () => {
-      const h = health1; const f = facts1;
-      health1 = new Map(); facts1 = new Map(); last = Date.now();
-      if (h.size) setHealth(m => new Map([...m, ...h]));
-      if (f.size) setFacts(m => new Map([...m, ...f]));
-    };
-    const step = () => {
-      if (cancelled) return;
-      const g = todo.shift();
-      if (!g) { flush(); return; }
-      const a = analyzeSaved(g);
-      health1.set(g.id, 'error' in a ? null : logHealth(a));
-      // A game whose facts can't be worked out counts as failed, so the pass goes on to the games after it.
-      let f: GameFacts | null = null;
-      if (!('error' in a)) { try { f = gameFacts(a); } catch { f = null; } }
-      facts1.set(g.id, f);
-      factKeys.current.set(g.id, recordKey(g));
-      if (sharing && !('error' in a)) {
-        shareKey(a, g.log).then(k => { if (!cancelled && k) setKeys(m => new Map(m).set(g.id, k)); }, () => {});
-      }
-      if (Date.now() - last >= 200 || !todo.length) flush();
-      setTimeout(step, 0);
-    };
-    const t = setTimeout(step, 0);
-    return () => { cancelled = true; clearTimeout(t); };
-  }, [games, sharing]);
+  const sorted = [...games].sort(newestFirst);
+  // Log checks, profile facts and pool keys need each game's review: kept ones show at once, the rest are worked out in
+  // the background, newest game first (useSummaries.ts), so the page never freezes while the library is read.
+  const { health, facts, keys, updating } = useSummaries(games);
   /** The game whose consent panel is open. */
   const [sharingId, setSharingId] = useState<string>();
   const mb = (bytes / 1024 / 1024).toFixed(2);
@@ -147,7 +107,7 @@ export function Library({ games, labels, labeler: typed, onLabeler, onOpen, onDe
       <SiteBar title={<b>Battle logs</b>} sub={<span className="muted"> {games.length} games · {labels.length} labels</span>}>
         <button className="btn small" onClick={onStats} disabled={!labels.length}>Stats</button>
       </SiteBar>
-      <Profile games={games} facts={facts} onOpen={id => onOpen(id, false)} />
+      <Profile games={games} facts={facts} updating={updating} onOpen={id => onOpen(id, false)} />
       {games.length > 0 && <h2 className="section-title">Battle log history</h2>}
       <div className="card row gap wrap">
         <label className="row gap small">Your labeler name
