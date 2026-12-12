@@ -23,6 +23,11 @@ export interface CompareOptions {
   seed?: number;
   /** The bots on both sides (default heuristic: docs/simulator.md, "Deck comparison"). */
   agent?: 'heuristic' | 'scripted';
+  /**
+   * Games per pair of opponents for the calibration check (0: skip). Real meta decks win about half their games
+   * against each other; a deck the bots win far less (or more) with is one they play badly, and its matchups are flagged.
+   */
+  calibrate?: number;
   /** Called every few games, for a progress bar. */
   onProgress?: (done: number, total: number) => void;
 }
@@ -34,6 +39,8 @@ export interface Interval { rate: number; lo: number; hi: number }
 
 export interface Matchup extends Interval {
   opp: string;
+  /** The bots play this opponent deck badly (calibration): its win rate here is not to be trusted. */
+  oppMisplayed?: boolean;
   games: number; wins: number; losses: number; draws: number;
   /** Share of games that ended with a deck running out (either side), and with the turn limit. */
   deckOutShare: number;
@@ -61,6 +68,8 @@ export interface DeckReport {
   matchups: Matchup[];
   /** Win rate over the opponents, weighted by their meta share. */
   overall: Interval | null;
+  /** The same over the opponents the bots play evenly (calibration), when any were flagged. */
+  overallEven?: Interval | null;
 }
 
 export interface Difference extends Interval { opp: string; /** The interval leaves out 0. */ clear: boolean }
@@ -70,6 +79,8 @@ export interface Trust { level: TrustLevel; reasons: string[]; bots: { deckOutSh
 
 export interface CompareReport {
   games: number;
+  /** Each opponent's win rate against the other opponents with these bots (calibration), when run. */
+  oppStrength?: Record<string, number>;
   agent: 'heuristic' | 'scripted';
   decks: DeckReport[];
   /** decks[0] minus decks[1], per opponent and overall (only with two rated lists). */
@@ -143,6 +154,8 @@ export function compareDecks(o: CompareOptions): CompareReport {
   const make = o.agent === 'scripted' ? scriptedAgent : heuristicAgent;
   const rated = o.decks.map(d => ({ d, cov: coverage(d.keys) }));
   const oppsOk = o.opponents.filter(x => !unsupported(x.keys).length);
+  const oppStrength = o.calibrate ? calibrate(oppsOk, o.calibrate, seed0, make) : undefined;
+  const misplayed = new Set(Object.entries(oppStrength ?? {}).filter(([, r]) => Math.abs(r - 0.5) > MISPLAY_GAP).map(([n]) => n));
   const total = rated.filter(r => !r.cov.unsupported.length).length * oppsOk.length * o.games;
   let done = 0;
   const all: GameOut[] = [];
@@ -160,7 +173,7 @@ export function compareDecks(o: CompareOptions): CompareReport {
       const draws = outs.filter(x => x.result === 0.5).length;
       const kos = outs.map(x => x.firstKO).filter((x): x is number => x !== null);
       return {
-        opp: opp.name, games: outs.length, wins, draws, losses: outs.length - wins - draws,
+        opp: opp.name, ...(misplayed.has(opp.name) ? { oppMisplayed: true } : {}), games: outs.length, wins, draws, losses: outs.length - wins - draws,
         ...wilson((wins + draws / 2) / outs.length, outs.length),
         deckOutShare: outs.filter(x => x.reason === DECK_OUT).length / outs.length,
         winsByDeckOut: outs.filter(x => x.reason === DECK_OUT && x.result === 1).length,
@@ -170,7 +183,11 @@ export function compareDecks(o: CompareOptions): CompareReport {
         medianFirstKO: kos.length ? median(kos) : null,
       };
     });
-    return { name: d.name, coverage: cov, matchups, overall: weighted(matchups, oppsOk) };
+    const even = oppsOk.map((x, i) => [x, matchups[i]] as const).filter(([x]) => !misplayed.has(x.name));
+    return {
+      name: d.name, coverage: cov, matchups, overall: weighted(matchups, oppsOk),
+      ...(misplayed.size ? { overallEven: weighted(even.map(e => e[1]), even.map(e => e[0])) } : {}),
+    };
   });
   o.onProgress?.(total, total);
 
@@ -183,8 +200,36 @@ export function compareDecks(o: CompareOptions): CompareReport {
     });
     const x = weightedDiff(a.matchups, b.matchups, oppsOk);
     diff.push({ opp: 'overall', ...x, clear: x.lo > 0 || x.hi < 0 });
+    const keep = oppsOk.map((_, i) => i).filter(i => !misplayed.has(oppsOk[i].name));
+    if (misplayed.size && keep.length) {
+      const y = weightedDiff(keep.map(i => a.matchups[i]), keep.map(i => b.matchups[i]), keep.map(i => oppsOk[i]));
+      diff.push({ opp: 'overall, evenly played decks', ...y, clear: y.lo > 0 || y.hi < 0 });
+    }
   }
-  return { games: o.games, agent: o.agent ?? 'heuristic', decks, diff, trust: trust(o, decks, o.opponents.filter(x => !oppsOk.includes(x)).map(x => x.name), all) };
+  const t = trust(o, decks, o.opponents.filter(x => !oppsOk.includes(x)).map(x => x.name), all);
+  if (misplayed.size) {
+    if (t.level === 'high') t.level = 'medium';
+    t.reasons.push(`The bots play ${[...misplayed].map(n => `${n} (${pct(oppStrength![n])} against the other meta decks)`).join(', ')} far from evenly, so results against ${misplayed.size > 1 ? 'those decks' : 'that deck'} are flagged; real meta decks win about half their games against each other.`);
+  }
+  return { games: o.games, agent: o.agent ?? 'heuristic', ...(oppStrength ? { oppStrength } : {}), decks, diff, trust: t };
+}
+
+/** How far from 50% an opponent's win rate against the other meta decks may be before its matchups are flagged. */
+export const MISPLAY_GAP = 0.15;
+
+/** Each opponent's win rate against the others (round robin, `n` games a pair, seats alternating). */
+function calibrate(opps: Opponent[], n: number, seed0: number, make: (seed: number) => Agent): Record<string, number> {
+  const score: Record<string, number> = {}, games: Record<string, number> = {};
+  for (let i = 0; i < opps.length; i++) for (let j = i + 1; j < opps.length; j++) {
+    for (let g = 0; g < n; g++) {
+      const r = play(opps[i].keys, opps[j].keys, (g % 2) as 0 | 1, seed0 + 7_000_003 + i * 1_009 + j * 101 + g, make).result;
+      score[opps[i].name] = (score[opps[i].name] ?? 0) + r;
+      score[opps[j].name] = (score[opps[j].name] ?? 0) + 1 - r;
+      games[opps[i].name] = (games[opps[i].name] ?? 0) + 1;
+      games[opps[j].name] = (games[opps[j].name] ?? 0) + 1;
+    }
+  }
+  return Object.fromEntries(opps.map(x => [x.name, games[x.name] ? score[x.name] / games[x.name] : 0.5]));
 }
 
 const shares = (opps: Opponent[]) => { const t = opps.reduce((n, x) => n + x.weight, 0) || 1; return opps.map(x => x.weight / t); };

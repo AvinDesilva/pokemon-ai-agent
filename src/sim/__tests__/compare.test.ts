@@ -50,6 +50,16 @@ describe('compareDecks', () => {
     expect(r.trust.reasons.length).toBeGreaterThan(0);
   });
 
+  it('calibrates the opponents against each other and flags the ones the bots play unevenly', () => {
+    const opponents = ['zoroark', 'festival', 'dragapult'].map(n => ({ name: n, keys: DECKS[n], weight: 1 }));
+    const r = compareDecks({ decks: [{ name: 'A', keys: COMPARE_LISTS.ogerponMeganium }], opponents, games: 4, calibrate: 6 });
+    const st = r.oppStrength!;
+    expect(Object.keys(st).sort()).toEqual(['dragapult', 'festival', 'zoroark']);
+    // A round robin: the three shares average one half.
+    expect((st.zoroark + st.festival + st.dragapult) / 3).toBeCloseTo(0.5);
+    for (const m of r.decks[0].matchups) expect(!!m.oppMisplayed).toBe(Math.abs(st[m.opp] - 0.5) > 0.15);
+  });
+
   it("won't rate a list with cards the simulator can't play, and says why", () => {
     const keys = [...COMPARE_LISTS.ogerponMeganium.slice(1), 'sv08-57']; // a Pokémon we don't simulate
     expect(coverage(keys).unsupported.length).toBeGreaterThan(0);

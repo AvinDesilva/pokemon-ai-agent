@@ -155,7 +155,7 @@ two decks we simulate, 737 in all; 1,322 simulated):
 | real, simulated pairings | 43% | 0% | 57% | 0% | 11 | 4 | 42% |
 | simulated, scripted agents | 46% | 3% | 0% | 51% | 28 | 11 | 51% |
 | simulated, random agents | 4% | 3% | 0% | 93% | 51 | 27 | 47% |
-| simulated, heuristic agents (2026-12-12) | 79% | 7% | 0% | 15% | 19 | 8 | 49% |
+| simulated, heuristic agents (2026-12-12, second round) | 84% | 9% | 0% | 7% | 17 | 6 | 52% |
 
 Real games are decided by Prize cards (or a concession) around half-turn 10, with the first Knock Out on half-turn 4
 and essentially no deck-outs. The scripted agents take nearly three times as long, first Knock Out on half-turn 11, and
@@ -170,6 +170,16 @@ Boss's Orders only for a Knock Out and aims gusts and Bench damage at Knock Outs
 from 53% to 15% and games from 28 to 19 turns. What's left is mostly decks starved of Supporters (Zoroark, Festival)
 drawing one card a turn with nothing to do, and no planning across turns; real games also end by concession, which the
 bots never do. Next levers: a one-move lookahead on copied states, or the learned solver.
+
+Second round (Avin, 2026-12-12: win rates over 70% looked like the losing decks being misplayed): the bot now works out
+an attack's real damage on the board (`damageNow` runs the simulator's own damage rule with the random state put back;
+Alakazam's Powerful Hand counts the hand), values a Pokémon by the best attack in its evolution line, copies the
+strongest attack with Night Joker, discards its least useful cards, takes the most useful ones from searches and
+recoveries, puts Tools on its attacker, starts with a Pokémon worth few Prizes, develops before retreating, and uses
+switching Abilities (Subjugating Chains) only to free a stuck Active. Deck-outs 15% → 7%, first Knock Out turn 8 → 6.
+Zoroark and Festival still win only a quarter to a third of their games against the other meta decks, so the bots
+still misplay them (Zoroark needs N's Pokémon benched for Night Joker before it can hit; Festival needs Thwackey's
+search every turn); the comparison flags them (calibration, below).
 
 ## Deck comparison
 
@@ -193,13 +203,18 @@ or `DECKS` (`src/sim/decks.ts`). The lists under test stay out of `DECKS`, so th
 deck-outs, median turns, first Knock Out). Deck-outs over 25% make the trust low; over 10%, or games 1.5 times as long
 as real ones, medium. Each matchup also splits wins and losses that came from a deck running out.
 
+**Calibration** (`calibrate`, default 100 games a pair in the script): the opponent decks play a round robin with the
+same bots. Real meta decks win about half their games against each other, so an opponent whose share is more than 15
+points from 50% (`MISPLAY_GAP`) is one the bots play badly (or too well): its matchups are flagged and a second
+meta-weighted line leaves it out.
+
 First run, 2026-12-12, 2,000 games a matchup. With the scripted beginner on both sides: Venusaur/Meganium 67.4%,
-Venusaur/Tera Orb/Regigigas 69.4% over the seven decks (−2.1 points), trust low (31% deck-outs, median 21 turns, first
-Knock Out turn 9). With the heuristic bots (the default since): Meganium 66.3%, Regigigas 74.8%, a difference of −8.5
-points (−9.5 to −7.5); Regigigas ahead against Dragapult, Kangaskhan/Rayquaza, Alakazam, Excadrill and
-Kangaskhan/Ogerpon (+7 to +19), Meganium slightly ahead against Zoroark; trust medium (10% deck-outs, 18 turns, first
-Knock Out turn 8). The gap moved from 2 to 8.5 points when the bots changed, so a result is only as good as the bots:
-read it as "which list rule-of-thumb play wins more with", and re-run it when the bots improve.
+Venusaur/Tera Orb/Regigigas 69.4% over the seven decks (−2.1 points), trust low (31% deck-outs). With the first heuristic
+bot: 66.3% and 74.8% (−8.5), trust medium. With the second-round bot and calibration: 67.7% and 76.6% (−8.8; −10.4
+against only the evenly played decks), trust medium; Regigigas ahead in every matchup. Calibration flags Zoroark
+(25% against the other meta decks), Festival (31%), Alakazam (70%) and Dragapult (66%). Against the evenly played
+decks (Kangaskhan/Rayquaza, Excadrill, Kangaskhan/Ogerpon) the lists win 58–80%: either Avin's lists are strong or the
+bots suit Ogerpon's simple plan (attach, Teal Dance, hit) better than these decks'; the numbers can't tell which.
 
 The cards these lists brought (`src/sim/cards3.ts`): Wild Growth, Solar Transfer ("as often as you like":
 `AbilityImpl.repeat`), Jungle Dump, Giant Bouquet, Push Down, Growl (`Mon.weakTurn`), Bug's Cannon, Mountain Stroll,

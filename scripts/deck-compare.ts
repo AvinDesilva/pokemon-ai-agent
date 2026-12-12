@@ -1,6 +1,6 @@
 // Compares deck lists in the simulator against the meta decks (docs/simulator.md, "Deck comparison"):
 //
-//   npx tsx scripts/deck-compare.ts --a listA.txt --b listB.txt [--games 500] [--seed 1] [--opp dragapult,zoroark] [--agent heuristic|scripted]
+//   npx tsx scripts/deck-compare.ts --a listA.txt --b listB.txt [--games 500] [--seed 1] [--opp dragapult,zoroark] [--agent heuristic|scripted] [--calibrate 100]
 //                                   [--md report.md] [--json report.json]
 //
 // --a / --b: a TCG Live deck export (a file), or a list name from COMPARE_LISTS or DECKS in src/sim/decks.ts. Opponents default to
@@ -28,7 +28,7 @@ const oppNames = arg('opp')?.split(',') ?? Object.keys(DECKS);
 const opponents = oppNames.map(n => ({ name: n, keys: DECKS[n], weight: meta.decks[n] ?? 0 }));
 
 const t0 = performance.now();
-const r = compareDecks({ decks, opponents, games, seed: Number(arg('seed', '1')), agent: arg('agent', 'heuristic') as 'heuristic' | 'scripted', onProgress: (d, t) => { if (d % 1000 === 0) process.stderr.write(`${d}/${t}\r`); } });
+const r = compareDecks({ decks, opponents, games, seed: Number(arg('seed', '1')), agent: arg('agent', 'heuristic') as 'heuristic' | 'scripted', calibrate: Number(arg('calibrate', '100')), onProgress: (d, t) => { if (d % 1000 === 0) process.stderr.write(`${d}/${t}\r`); } });
 const md = report(r);
 console.log(md);
 console.log(`\n${((performance.now() - t0) / 1000).toFixed(1)} s`);
@@ -46,10 +46,14 @@ function report(r: CompareReport): string {
   const opps = r.decks.find(d => d.matchups.length)?.matchups.map(m => m.opp) ?? [];
   for (const [i, o] of opps.entries()) {
     const dd = r.diff[i];
-    out.push(`| ${o} | ${r.decks.map(d => (d.matchups[i] ? ci(d.matchups[i]) : '–')).join(' | ')} |${dd ? ` ${sp(dd.rate)} (${sp(dd.lo)} to ${sp(dd.hi)})${dd.clear ? '' : ', unclear'} |` : ''}`);
+    const flag = r.decks.some(d => d.matchups[i]?.oppMisplayed) ? ' ⚠︎ bots misplay it' : '';
+    const strength = r.oppStrength ? ` (${p(r.oppStrength[o])} vs meta)` : '';
+    out.push(`| ${o}${strength}${flag} | ${r.decks.map(d => (d.matchups[i] ? ci(d.matchups[i]) : '–')).join(' | ')} |${dd ? ` ${sp(dd.rate)} (${sp(dd.lo)} to ${sp(dd.hi)})${dd.clear ? '' : ', unclear'} |` : ''}`);
   }
   const od = r.diff.find(x => x.opp === 'overall');
   out.push(`| **Meta-weighted** | ${r.decks.map(d => (d.overall ? ci(d.overall) : '–')).join(' | ')} |${od ? ` ${sp(od.rate)} (${sp(od.lo)} to ${sp(od.hi)})${od.clear ? '' : ', unclear'} |` : ''}`);
+  const ed = r.diff.find(x => x.opp === 'overall, evenly played decks');
+  if (r.decks.some(d => d.overallEven)) out.push(`| **Meta-weighted, evenly played decks only** | ${r.decks.map(d => (d.overallEven ? ci(d.overallEven) : '–')).join(' | ')} |${ed ? ` ${sp(ed.rate)} (${sp(ed.lo)} to ${sp(ed.hi)})${ed.clear ? '' : ', unclear'} |` : ''}`);
   out.push('', 'How the games went: games ending in a deck-out, wins because the opponent decked out, losses because this list did, median turns, median first Knock Out turn.', '');
   out.push('| Opponent | ' + r.decks.map(d => d.name).join(' | ') + ' |', '|---|' + r.decks.map(() => '---|').join(''));
   for (const [i, o] of opps.entries()) out.push(`| ${o} | ${r.decks.map(d => { const m = d.matchups[i]; return m ? `${p(m.deckOutShare)}; won ${p(m.winsByDeckOut / m.games)}, lost ${p(m.lossesByDeckOut / m.games)}; ${m.medianTurns} turns; KO ${m.medianFirstKO ?? '–'}` : '–'; }).join(' | ')} |`);
