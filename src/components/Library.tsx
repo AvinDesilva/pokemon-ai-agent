@@ -79,7 +79,7 @@ function LogCheck({ h }: { h: LogHealth }) {
   );
 }
 
-export function Library({ savedDecks, games, labels, labeler: typed, onLabeler, onOpen, onPlayedOn, onExport, onImport, onStats, message, bytes, accountBar, signedIn = false, browserOnly = 0, onAddBrowser, pool, footer }: {
+export function Library({ savedDecks, games, labels, labeler: typed, onLabeler, onOpen, onPlayedOn, onExport, onImport, onStats, message, bytes, signedIn = false, browserOnly = 0, onAddBrowser, pool, footer }: {
   games: GameRecord[]; labels: LabelRecord[]; labeler: string; onLabeler: (n: string) => void;
   /** The signed-in player's saved decks, for the profile's "Your decks" table. */
   savedDecks?: SavedDeck[];
@@ -87,7 +87,7 @@ export function Library({ savedDecks, games, labels, labeler: typed, onLabeler, 
   onExport: () => void; onImport: (file: File) => void; onStats: () => void;
   message?: string; bytes: number;
   /** Who is signed in (when the app is set up for accounts). Signed in, the list is the account's games. */
-  accountBar?: React.ReactNode; signedIn?: boolean;
+  signedIn?: boolean;
   /** Games saved in this browser that the account doesn't have, and the action that adds them. */
   browserOnly?: number; onAddBrowser?: () => void;
   /** Sharing into the training pool: given only when signed in. */
@@ -128,7 +128,6 @@ export function Library({ savedDecks, games, labels, labeler: typed, onLabeler, 
         </RotomSays>
       )}
       {message && <RotomSays><p>{message}</p></RotomSays>}
-      {accountBar}
       {signedIn && browserOnly > 0 && onAddBrowser && (
         <RotomSays mood="surprised">
           <p>{browserOnly} game{browserOnly === 1 ? ' is' : 's are'} saved in this browser but not in your account.</p>

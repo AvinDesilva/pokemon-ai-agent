@@ -96,7 +96,7 @@ a.btn { text-decoration: none; }
 .pixel-icon.inline { display: inline-block; vertical-align: -1px; color: var(--cyan); }
 
 /* A framed panel, in the dialogue box's border. */
-.card, .account-bar, .library-row {
+.card, .library-row {
   background: var(--surface); border: 2px solid var(--b1); box-shadow: var(--frame); clip-path: var(--px-corners); border-radius: 0;
 }
 
@@ -452,18 +452,31 @@ select, .text-input { font-size: 13.5px; padding: 6px 10px; border-radius: 0; bo
 .pager-bar .btn { padding: 11px; font-size: 18px; }
 
 /* Accounts */
-.account-bar { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 0 12px; padding: 12px 14px; }
-.paste .account-bar { margin: 0; }
-.account-bar b { overflow-wrap: anywhere; color: var(--yellow); font-weight: 400; }
 .sign-in { display: flex; flex-direction: column; gap: 12px; }
 .text-input.wide { width: 100%; font-size: 18px; padding: 10px 12px; }
-.account-bar .btn { flex: none; white-space: nowrap; }
 /* Google's sign-in button keeps Google's branding (near-black with a grey outline on dark pages, in Roboto). */
 .google-btn { display: flex; align-items: center; justify-content: center; gap: 10px; width: 100%; height: 48px; border-radius: 999px; border: 1px solid #8e918f; background: #131314; color: #e3e3e3; font: 500 15px/1 Roboto, system-ui, sans-serif; -webkit-font-smoothing: antialiased; }
 .google-btn:active { background: #202124; }
 .or { display: flex; align-items: center; gap: 10px; color: var(--muted); font-size: 13.5px; text-transform: uppercase; }
 .or::before, .or::after { content: ''; flex: 1; border-top: 2px solid var(--line); }
-.account-bar .unsaved { color: var(--mistake); }
+.account-menu .unsaved { color: var(--mistake); }
+/* The account button at the right end of every top bar: an outline person signed out, a filled yellow one on a badge
+   signed in (a red dot when changes aren't saved), and the menu it opens. */
+.account-wrap { position: relative; flex: none; margin-left: auto; }
+.account-btn { position: relative; }
+.account-btn.signed-in { color: var(--yellow); }
+.account-btn.signed-in .person-icon { box-sizing: content-box; padding: 5px; background: var(--accent-soft); box-shadow: inset 0 0 0 2px var(--b1); }
+.account-btn.signed-in:hover:not(:disabled) { color: var(--b3); }
+.account-btn.open .person-icon { background: var(--b5); }
+.person-icon { display: block; flex: none; }
+.account-dot { position: absolute; top: 5px; right: 5px; width: 8px; height: 8px; background: var(--mistake); box-shadow: 0 0 0 2px var(--surface); }
+.account-menu {
+  position: absolute; top: calc(100% + 8px); right: 0; z-index: 6; width: max-content; max-width: min(300px, calc(100vw - 20px));
+  display: flex; flex-direction: column; align-items: flex-start; gap: 10px; padding: 14px 16px;
+  background: var(--surface); border: 2px solid var(--b1); box-shadow: var(--frame); clip-path: var(--px-corners);
+}
+.account-menu p { margin: 0; }
+.account-menu b { overflow-wrap: anywhere; color: var(--yellow); font-weight: 400; }
 .paste-note { margin: 0; }
 
 /* Rotom, the guide: a portrait and a dialogue box in the style of the Pokémon Mystery Dungeon text box. One art pixel is
