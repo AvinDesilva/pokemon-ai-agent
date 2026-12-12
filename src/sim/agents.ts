@@ -246,6 +246,18 @@ export const heuristicAgent = (seed: number): Agent => {
       const share = locksNext(atk) ? lockShare(s, p) : 1;
       return def && dmg >= hpLeft(s, def) ? 10_000 - (share < 1 ? 1000 : 0) - dmg / 1000 : raw * share;
     })];
+    // Phantom Dive's counters, one at a time: onto a Benched Pokémon the counters left can Knock Out (most Prizes, then
+    // fewest counters needed), else onto the one with the least HP left.
+    if (c.kind === 'counter') {
+      const left = +(/\((\d+) left\)/.exec(c.prompt)?.[1] ?? 1);
+      const o = s.p[opp(p)];
+      return [best(c.options, x => {
+        const m = o.bench[x.v[0]];
+        const hp = hpLeft(s, m);
+        if (hp <= 0) return -10_000; // already Knocked Out once the attack is done
+        return (hp <= left * 10 ? 1000 * prizeOf(s, m) : 0) - hp / 10;
+      })];
+    }
     // Adrena-Brain and the like: move damage counters onto a Pokémon they Knock Out, most Prizes first, else the Active.
     if (c.kind === 'target' && c.owner === opp(p) && /onto which/.test(c.prompt)) {
       const o = s.p[opp(p)];

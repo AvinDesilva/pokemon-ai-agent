@@ -194,7 +194,8 @@ is in play or in the hand; the Active a deck's Abilities need (Festival Lead for
 searches take a Stadium an Ability in play names; Adrena-Brain gets its Darkness Energy and moves 3 counters onto a
 Knock Out or the Active; Janine's Secret Art picks both targets; Switch, switching Abilities and "this turn, more
 damage" Supporters wait for a turn they help; Lillie's Determination and Judge still draw a full hand that can't
-attack. Deck-outs 7% → 4%.
+attack. Deck-outs 7% → 4%. Then Phantom Dive's six counters, which the bot had placed at random (the scripted bot still does): onto a Benched
+Pokémon the counters left can Knock Out (most Prizes first), else the one with the least HP left.
 
 ## Deck comparison
 
@@ -219,12 +220,16 @@ deck-outs, median turns, first Knock Out). Deck-outs over 25% make the trust low
 as real ones, medium. Each matchup also splits wins and losses that came from a deck running out.
 
 **Calibration** (`calibrate`, default 100 games a pair in the script): the opponent decks play a round robin with the
-same bots, and each deck's share is checked against its real win rate (`REAL_WIN_RATES`: fullbench games played
-2026-10-14 to 2026-12-01, both sides, the held-out test games left out; Avin, 2026-12-12). A deck more than
-`realGap` from it (10 points, or the 95% margin of its real rate when that is wider) is one the bots play badly (or
-too well): its matchups are flagged and a second meta-weighted line leaves it out. A deck with no real rate is
-checked against 50% ± 15 (`MISPLAY_GAP`). Real rates are against the whole field, not only these decks, so they are a
-target rather than an exact match.
+same bots, and each deck's bot win rate is checked against its real record against the other decks in the comparison
+(`REAL_RECORDS`, `realTarget`: fullbench games played 2026-10-14 to 2026-12-01, both sides, mirrors and the held-out
+test games left out). The bots' rate is weighted like the real record, by real games a pair (`botRate`), so both face
+the same mix of opponents. A deck more than 10 points off, or more than its real record's 95% margin when that is wider,
+is one the bots play badly (or too well): its matchups are flagged and a second meta-weighted line leaves it out. A
+deck with no real games against the others is checked, over an even mix, against 50% ± 15 (`MISPLAY_GAP`). Until
+2026-12-12 the target was each deck's rate against the whole field (`REAL_WIN_RATES`, kept for context); Avin chose
+the head-to-head records after Dragapult turned out to be 46% against everyone but 16–16 against the sim's decks (its
+losses were to Mew Box, Slowking and Ogerpon/Hydrapple, which the sim doesn't have). The records are small (8 to 32
+games a deck), so the margins are wide.
 
 First run, 2026-12-12, 2,000 games a matchup. With the scripted beginner on both sides: Venusaur/Meganium 67.4%,
 Venusaur/Tera Orb/Regigigas 69.4% over the seven decks (−2.1 points), trust low (31% deck-outs). With the first heuristic
@@ -239,6 +244,12 @@ Third-round bot, checked against real win rates (2,000 games a matchup, 200 a ca
 Regigigas ahead in every matchup. Bots against real: Dragapult 62% (real 46%), Zoroark 57% (68%), Festival 42% (52%),
 Kangaskhan/Rayquaza 52% (51%), Alakazam 58% (59%), Excadrill 41% (59%), Kangaskhan/Ogerpon 38% (45%). Flagged:
 Dragapult (too strong), Excadrill, and Zoroark by 0.2 points over its 11-point margin (59% in a second 200-a-pair run).
+
+Against head-to-head records, with Phantom Dive's counters aimed (2026-12-12): Meganium 61.3%, Regigigas 71.5% (−10.2;
+−10.8 against only the evenly played decks), trust medium. Bots against real (games): Dragapult 67% (50%, 32),
+Zoroark 53% (50%, 12), Festival 40% (37%, 19), Kangaskhan/Rayquaza 47% (38%, 13), Alakazam 56% (50%, 8), Excadrill 30%
+(70%, 10) ⚠︎, Kangaskhan/Ogerpon 28% (75%, 8) ⚠︎. Both flags come from Dragapult: real Excadrill beat it 5–2 and
+Kangaskhan/Ogerpon 4–1, where the bots' Dragapult wins 75% and 80%.
 
 The cards these lists brought (`src/sim/cards3.ts`): Wild Growth, Solar Transfer ("as often as you like":
 `AbilityImpl.repeat`), Jungle Dump, Giant Bouquet, Push Down, Growl (`Mon.weakTurn`), Bug's Cannon, Mountain Stroll,
@@ -340,7 +351,8 @@ Shred through Dig's shield, Checkup, Adrena-Brain).
 
 `src/sim/__tests__/ogerpon-venusaur.test.ts`: the Ogerpon lists' cards on set-up boards and whole games against every deck.
 `src/sim/__tests__/agents.test.ts`: the heuristic bot's attacker picks, fewer deck-outs than the scripted one, Night
-Joker's copy when Rampaging Thunder locks, Energy only toward payable attacks, and Festival Lead's second attack.
+Joker's copy when Rampaging Thunder locks, Energy only toward payable attacks, Festival Lead's second attack, and Phantom
+Dive's counters aimed at Knock Outs.
 `src/sim/__tests__/compare.test.ts`: deck exports, the comparison's intervals and weights, and lists it won't rate.
 
 `src/sim/__tests__/replayCheck.test.ts`: two real games from the simulator split (`fixtures/rules-check/`) replay to

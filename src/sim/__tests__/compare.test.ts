@@ -1,7 +1,7 @@
 // Deck comparison (src/sim/compare.ts) and reading TCG Live deck exports (src/sim/deckList.ts).
 import { describe, expect, it } from 'vitest';
 import { COMPARE_LISTS, DECKS } from '../index';
-import { compareDecks, coverage, realGap, targetRate, wilson } from '../compare';
+import { botRate, compareDecks, coverage, realTarget, wilson } from '../compare';
 import { deckKeys } from '../deckList';
 
 const EXPORT = `Pokémon: 3
@@ -53,11 +53,19 @@ describe('compareDecks', () => {
   it('calibrates the opponents against each other and flags the ones far from their real win rate', () => {
     const opponents = ['zoroark', 'festival', 'dragapult'].map(n => ({ name: n, keys: DECKS[n], weight: 1 }));
     const r = compareDecks({ decks: [{ name: 'A', keys: COMPARE_LISTS.ogerponMeganium }], opponents, games: 4, calibrate: 6 });
-    const st = r.oppStrength!;
+    const st = r.oppStrength!, vs = r.oppVs!, tg = r.oppTarget!;
     expect(Object.keys(st).sort()).toEqual(['dragapult', 'festival', 'zoroark']);
-    // A round robin: the three shares average one half.
-    expect((st.zoroark + st.festival + st.dragapult) / 3).toBeCloseTo(0.5);
-    for (const m of r.decks[0].matchups) expect(!!m.oppMisplayed).toBe(Math.abs(st[m.opp] - targetRate(m.opp)) > realGap(m.opp));
+    // A round robin: each pair's two rates add to one.
+    expect(vs.zoroark.festival + vs.festival.zoroark).toBeCloseTo(1);
+    // Real records among these three: Dragapult 2-4 v Zoroark and 5-7 v Festival, so 7 of 11, weighted the same way.
+    expect(tg.dragapult).toMatchObject({ rate: 7 / 11, games: 11 });
+    expect(st.dragapult).toBeCloseTo((4 * vs.dragapult.zoroark + 7 * vs.dragapult.festival) / 11);
+    for (const m of r.decks[0].matchups) expect(!!m.oppMisplayed).toBe(Math.abs(st[m.opp] - tg[m.opp].rate) > tg[m.opp].gap);
+  });
+
+  it('checks a deck with no real games against an even mix and 50% ± 15', () => {
+    expect(realTarget('dragapult', ['ogerponMeganium'])).toEqual({ rate: 0.5, games: 0, gap: 0.15 });
+    expect(botRate('x', ['x', 'y', 'z'], { x: { y: 0.2, z: 0.6 } })).toBeCloseTo(0.4);
   });
 
   it("won't rate a list with cards the simulator can't play, and says why", () => {

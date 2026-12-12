@@ -25,8 +25,8 @@ export interface CompareOptions {
   agent?: 'heuristic' | 'scripted';
   /**
    * Games per pair of opponents for the calibration check (0: skip). Each opponent's win rate against the others is
-   * checked against its real one (REAL_WIN_RATES; 50% when unknown): a deck far off is one the bots misplay, and its
-   * matchups are flagged.
+   * checked against its real record against them (REAL_RECORDS, `realTarget`; 50% when unknown): a deck far off is
+   * one the bots misplay, and its matchups are flagged.
    */
   calibrate?: number;
   /** Called every few games, for a progress bar. */
@@ -80,8 +80,13 @@ export interface Trust { level: TrustLevel; reasons: string[]; bots: { deckOutSh
 
 export interface CompareReport {
   games: number;
-  /** Each opponent's win rate against the other opponents with these bots (calibration), when run. */
+  /**
+   * Calibration, when run: each opponent's win rate against the other opponents with these bots (weighted like its
+   * real record, `botRate`), the real record it is checked against, and the bots' rate for each pair.
+   */
   oppStrength?: Record<string, number>;
+  oppTarget?: Record<string, Target>;
+  oppVs?: Record<string, Record<string, number>>;
   agent: 'heuristic' | 'scripted';
   decks: DeckReport[];
   /** decks[0] minus decks[1], per opponent and overall (only with two rated lists). */
@@ -155,8 +160,11 @@ export function compareDecks(o: CompareOptions): CompareReport {
   const make = o.agent === 'scripted' ? scriptedAgent : heuristicAgent;
   const rated = o.decks.map(d => ({ d, cov: coverage(d.keys) }));
   const oppsOk = o.opponents.filter(x => !unsupported(x.keys).length);
-  const oppStrength = o.calibrate ? calibrate(oppsOk, o.calibrate, seed0, make) : undefined;
-  const misplayed = new Set(Object.entries(oppStrength ?? {}).filter(([n, r]) => Math.abs(r - targetRate(n)) > realGap(n)).map(([n]) => n));
+  const vs = o.calibrate ? calibrate(oppsOk, o.calibrate, seed0, make) : undefined;
+  const names = oppsOk.map(x => x.name);
+  const oppStrength = vs && Object.fromEntries(names.map(n => [n, botRate(n, names, vs)]));
+  const oppTarget = vs && Object.fromEntries(names.map(n => [n, realTarget(n, names)]));
+  const misplayed = new Set(names.filter(n => oppStrength && oppTarget && Math.abs(oppStrength[n] - oppTarget[n].rate) > oppTarget[n].gap));
   const total = rated.filter(r => !r.cov.unsupported.length).length * oppsOk.length * o.games;
   let done = 0;
   const all: GameOut[] = [];
@@ -210,46 +218,79 @@ export function compareDecks(o: CompareOptions): CompareReport {
   const t = trust(o, decks, o.opponents.filter(x => !oppsOk.includes(x)).map(x => x.name), all);
   if (misplayed.size) {
     if (t.level === 'high') t.level = 'medium';
-    t.reasons.push(`With the bots, ${[...misplayed].map(n => `${n} wins ${pct(oppStrength![n])} against the other meta decks (real: ${pct(targetRate(n))})`).join('; ')}. The bots misplay ${misplayed.size > 1 ? 'those decks' : 'that deck'}, so results against ${misplayed.size > 1 ? 'them' : 'it'} are flagged.`);
+    t.reasons.push(`With the bots, ${[...misplayed].map(n => `${n} wins ${pct(oppStrength![n])} against the other meta decks (real: ${pct(oppTarget![n].rate)} in ${oppTarget![n].games} games)`).join('; ')}. The bots misplay ${misplayed.size > 1 ? 'those decks' : 'that deck'}, so results against ${misplayed.size > 1 ? 'them' : 'it'} are flagged.`);
   }
-  return { games: o.games, agent: o.agent ?? 'heuristic', ...(oppStrength ? { oppStrength } : {}), decks, diff, trust: t };
+  return { games: o.games, agent: o.agent ?? 'heuristic', ...(oppStrength && oppTarget ? { oppStrength, oppTarget, oppVs: vs } : {}), decks, diff, trust: t };
 }
 
 /** How far from 50% an opponent's win rate against the other meta decks may be before its matchups are flagged. */
 export const MISPLAY_GAP = 0.15;
 
 /**
- * Real win rates of the simulator's meta decks: fullbench replays (docs/fullbench-dataset.md) played 2026-10-14 to
- * 2026-12-01, both sides of each game, by the archetype the prepared data maps to each DECKS list (decks.jsonl simDeck).
- * The held-out test games (from 2026-12-02) are left out. Against the whole field, not only these decks, and uploaders
- * win a little more than half their games, so a target, not an exact match.
+ * Real records of the simulator's meta decks against each other: fullbench replays (docs/fullbench-dataset.md) played
+ * 2026-10-14 to 2026-12-01, both sides of each game, by the archetype the prepared data maps to each DECKS list
+ * (games.jsonl playerSimDeck/opponentSimDeck; mirrors left out). The held-out test games (from 2026-12-02) are left out.
+ * `[wins, games]` for the first deck against the second. Few games a pair, so the check uses a deck's whole record
+ * against the decks in the comparison, with its margin.
+ */
+export const REAL_RECORDS: Record<string, Record<string, [number, number]>> = {
+  dragapult: { alakazam: [2, 4], excadrill: [2, 7], festival: [5, 7], kangaskhanOgerpon: [1, 5], kangaskhanRayquaza: [4, 5], zoroark: [2, 4] },
+  zoroark: { alakazam: [1, 1], dragapult: [2, 4], excadrill: [0, 1], festival: [1, 4], kangaskhanOgerpon: [1, 1], kangaskhanRayquaza: [1, 1] },
+  festival: { alakazam: [1, 2], dragapult: [2, 7], excadrill: [1, 1], kangaskhanOgerpon: [0, 1], kangaskhanRayquaza: [0, 4], zoroark: [3, 4] },
+  kangaskhanRayquaza: { alakazam: [0, 1], dragapult: [1, 5], excadrill: [0, 1], festival: [4, 4], kangaskhanOgerpon: [0, 1], zoroark: [0, 1] },
+  alakazam: { dragapult: [2, 4], festival: [1, 2], kangaskhanRayquaza: [1, 1], zoroark: [0, 1] },
+  excadrill: { dragapult: [5, 7], festival: [0, 1], kangaskhanRayquaza: [1, 1], zoroark: [1, 1] },
+  kangaskhanOgerpon: { dragapult: [4, 5], festival: [1, 1], kangaskhanRayquaza: [1, 1], zoroark: [0, 1] },
+};
+/**
+ * Win rates against the whole field (the same games, every opponent): for context only. Decks the simulator lacks
+ * (Mew Box, Slowking, Ogerpon/Hydrapple) pull Dragapult's down to 46% while it went 16–16 against the sim's decks.
  */
 export const REAL_WIN_RATES: Record<string, { rate: number; games: number }> = {
   dragapult: { rate: 0.458, games: 131 }, zoroark: { rate: 0.681, games: 69 }, festival: { rate: 0.523, games: 44 },
   kangaskhanRayquaza: { rate: 0.509, games: 53 }, alakazam: { rate: 0.591, games: 22 }, excadrill: { rate: 0.587, games: 46 },
   kangaskhanOgerpon: { rate: 0.448, games: 29 },
 };
-/** How far the bots' win rate with a deck may be from its real one: 10 points, or the real rate's own 95% margin. */
-export const realGap = (deck: string) => {
-  const r = REAL_WIN_RATES[deck];
-  return r ? Math.max(0.1, 1.96 * Math.sqrt(r.rate * (1 - r.rate) / r.games)) : MISPLAY_GAP;
-};
-/** The win rate a deck should have against the meta: its real one when known, else even. */
-export const targetRate = (deck: string) => REAL_WIN_RATES[deck]?.rate ?? 0.5;
 
-/** Each opponent's win rate against the others (round robin, `n` games a pair, seats alternating). */
-function calibrate(opps: Opponent[], n: number, seed0: number, make: (seed: number) => Agent): Record<string, number> {
-  const score: Record<string, number> = {}, games: Record<string, number> = {};
+/** What a deck's bot win rate is checked against. */
+export interface Target {
+  /** Its real win rate against the decks in the comparison (50% with no real games). */
+  rate: number;
+  /** The real games behind it. */
+  games: number;
+  /** How far the bots may be from it: 10 points, or the real rate's own 95% margin; 15 points with no real games. */
+  gap: number;
+}
+/** A deck's real record against `others` (the other decks in the comparison). */
+export function realTarget(deck: string, others: string[]): Target {
+  let w = 0, n = 0;
+  for (const o of others) { const r = REAL_RECORDS[deck]?.[o]; if (r && o !== deck) { w += r[0]; n += r[1]; } }
+  if (!n) return { rate: 0.5, games: 0, gap: MISPLAY_GAP };
+  const rate = w / n;
+  return { rate, games: n, gap: Math.max(0.1, 1.96 * Math.sqrt(Math.max(rate * (1 - rate), 0.25 / n) / n)) };
+}
+/**
+ * The bots' win rate for `deck` against `others`, weighted like its real record (by real games a pair), so both
+ * numbers face the same mix of opponents; an even mix when it has no real games.
+ */
+export function botRate(deck: string, others: string[], vs: Record<string, Record<string, number>>): number {
+  const opps = others.filter(o => o !== deck && vs[deck]?.[o] !== undefined);
+  const real = opps.map(o => REAL_RECORDS[deck]?.[o]?.[1] ?? 0);
+  const total = real.reduce((a, b) => a + b, 0);
+  const w = total ? real.map(x => x / total) : opps.map(() => 1 / Math.max(1, opps.length));
+  return opps.reduce((n, o, i) => n + w[i] * vs[deck][o], 0);
+}
+
+/** Each opponent's win rate against each other one (round robin, `n` games a pair, seats alternating). */
+function calibrate(opps: Opponent[], n: number, seed0: number, make: (seed: number) => Agent): Record<string, Record<string, number>> {
+  const vs: Record<string, Record<string, number>> = Object.fromEntries(opps.map(x => [x.name, {}]));
   for (let i = 0; i < opps.length; i++) for (let j = i + 1; j < opps.length; j++) {
-    for (let g = 0; g < n; g++) {
-      const r = play(opps[i].keys, opps[j].keys, (g % 2) as 0 | 1, seed0 + 7_000_003 + i * 1_009 + j * 101 + g, make).result;
-      score[opps[i].name] = (score[opps[i].name] ?? 0) + r;
-      score[opps[j].name] = (score[opps[j].name] ?? 0) + 1 - r;
-      games[opps[i].name] = (games[opps[i].name] ?? 0) + 1;
-      games[opps[j].name] = (games[opps[j].name] ?? 0) + 1;
-    }
+    let score = 0;
+    for (let g = 0; g < n; g++) score += play(opps[i].keys, opps[j].keys, (g % 2) as 0 | 1, seed0 + 7_000_003 + i * 1_009 + j * 101 + g, make).result;
+    vs[opps[i].name][opps[j].name] = score / n;
+    vs[opps[j].name][opps[i].name] = 1 - score / n;
   }
-  return Object.fromEntries(opps.map(x => [x.name, games[x.name] ? score[x.name] / games[x.name] : 0.5]));
+  return vs;
 }
 
 const shares = (opps: Opponent[]) => { const t = opps.reduce((n, x) => n + x.weight, 0) || 1; return opps.map(x => x.weight / t); };

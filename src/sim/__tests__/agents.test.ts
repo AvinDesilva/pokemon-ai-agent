@@ -69,4 +69,15 @@ describe('heuristicAgent', () => {
     expect(s.pending!.kind).toBe('attackAgain');
     expect(s.pending!.options[heuristicAgent(1)(s, s.pending!)[0]].label).toMatch(/^Attack again/);
   });
+
+  it("aims Phantom Dive's counters at Knock Outs, then the Pokémon closest to one", () => {
+    // Dragapult ex Active; their Bench: Applin (40 HP), Dreepy (70), Drakloak (90).
+    const s = board({ a: ['sv06-128', 'sv06-129', 'sv06-130'], b: ['me01-54'], benchB: [['sv06-17'], ['sv06-128'], ['sv06-128', 'sv06-129']], energyA: ['mee-10', 'mee-13'] });
+    pick(s, /Phantom Dive/);
+    const bot = heuristicAgent(1);
+    while (s.pending?.kind === 'counter') step(s, bot(s, s.pending));
+    // 4 counters Knock Out Applin; the other 2 go on Dreepy (fewest HP left of the rest).
+    expect(s.p[1].bench.map(m => m.dmg)).toEqual([20, 0]);
+    expect(s.p[1].discard.length).toBeGreaterThan(0);
+  });
 });
