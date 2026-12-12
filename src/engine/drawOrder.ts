@@ -24,8 +24,9 @@ export interface Find {
   ability: boolean;
   /** Cards it put in the hand (or straight onto the Bench: Buddy-Buddy Poffin). */
   gains: string[];
-  /** The whole hand went back into the deck or the discard pile first. */
-  wipes: boolean;
+  /** The whole hand went back into the deck (Judge, Iono, Lillie's Determination) or to the discard pile (Professor's
+   *  Research) first. */
+  wipes?: 'deck' | 'discard';
   /** Other hand cards it sent away (Ultra Ball's discards). */
   lost: string[];
   /** One of the user's Pokémon left play with it (Run Away Draw shuffles its user into the deck): the engine's lines
@@ -38,7 +39,11 @@ export interface Step { text: string }
 const countOf = (xs: string[]) => { const c: Record<string, number> = {}; for (const x of xs) c[x] = (c[x] ?? 0) + 1; return c; };
 const without = (cards: string[], remove: string[]) => { const r = countOf(remove); return cards.filter(c => (r[c] ?? 0) > 0 ? (r[c]--, false) : true); };
 
-const WIPES = /(?:shuffles? (?:your|their) hand into (?:your|their) deck|discard your hand)/i;
+// A hand reset that comes before the draw: into the deck (Judge, Lillie's Determination, N), to its bottom (Iono), or to
+// the discard pile (Professor's Research). Amarys's "at the end of this turn ... discard your hand" is not one.
+const WIPE_DECK = /shuffles? (?:your|their|his or her) hand (?:into (?:your|their|his or her) deck|and puts? it on the bottom of (?:your|their|his or her) deck)/i;
+const WIPE_DISCARD = /discard your hand and draw/i;
+const wipeOf = (text?: string): Find['wipes'] => !text ? undefined : WIPE_DECK.test(text) ? 'deck' : WIPE_DISCARD.test(text) ? 'discard' : undefined;
 
 /**
  * The user's draws and searches between events `from` and `to` (inclusive), in the order they made them, read from the
@@ -59,7 +64,7 @@ export function turnFinds(evs: LogEvent[], snaps: Snapshot[], user: string, from
     const benched = subs.flatMap(s => s.player === user && s.kind === 'drawManyToBench' ? s.cards ?? [] : s.player === user && s.kind === 'drawToBench' && s.card ? [s.card] : []);
     const ability = e.kind === 'ability';
     const text = ability ? undefined : trainer(e.card)?.t;
-    const wipes = !!text && WIPES.test(text);
+    const wipes = wipeOf(text);
     // After a hand shuffle the whole hand is new, a card held before and drawn again included.
     const gains = [...(wipes ? after : without(after, before)), ...benched];
     if (!gains.length) continue;
@@ -69,7 +74,7 @@ export function turnFinds(evs: LogEvent[], snaps: Snapshot[], user: string, from
     const ids = (sn: Snapshot) => { const sd = sn.sides[user]; return sd ? [...(sd.active ? [sd.active] : []), ...sd.bench].map(m => m.uid) : []; };
     const now = new Set(ids(snaps[j]));
     const leaves = ids(snaps[i]).some(u => !now.has(u));
-    out.push({ by: ability ? e.attack ?? e.card : e.card, user: ability ? e.card : undefined, ability, gains, wipes, lost, ...(leaves ? { leaves } : {}) });
+    out.push({ by: ability ? e.attack ?? e.card : e.card, user: ability ? e.card : undefined, ability, gains, lost, ...(wipes ? { wipes } : {}), ...(leaves ? { leaves } : {}) });
   }
   return out;
 }
@@ -91,6 +96,9 @@ interface Parsed {
   last: boolean;
   /** A once-per-turn Ability ("Pokémon|Ability"): each use needs another copy of the Pokémon in play. */
   once?: string;
+  /** It names a copy ("2nd Benched X"), counted on the board as the line was written: it keeps its place after the
+   *  steps before it that bring a Pokémon of that name into play or evolve one. */
+  copy: boolean;
 }
 
 const plain = (name: string) => plainStep(name).trim();
@@ -98,7 +106,7 @@ const plain = (name: string) => plainStep(name).trim();
 /** What a step plays from the hand and what it needs in play, read from its text (the forms policy.ts writes). */
 function parse(text: string, inPlay: (n: string) => boolean): Parsed {
   const t = text.trim();
-  const p: Parsed = { text, needs: [], requires: [], last: false, toHand: [] };
+  const p: Parsed = { text, needs: [], requires: [], last: false, toHand: [], copy: plainStep(t) !== t };
   let m: RegExpMatchArray | null;
   if (/ uses /.test(t) || /^Festival Lead:/.test(t) || /^Discard their /.test(t) || / goes back to your hand/.test(t)) { p.last = true; return p; }
   if ((m = t.match(/^Bench (.+)$/))) { p.needs = [m[1]]; p.gives = m[1]; return p; }
@@ -157,20 +165,26 @@ export const FOUND = '; you get ';
  * "Pidgeot ex: Quick Search; you get Rare Candy". components/lineSteps.ts reads these.
  */
 export const findStep = (f: Find) => `${f.ability && f.user ? `${f.user}: ${f.by}` : f.by}${foundText(f)}`;
-const foundText = (f: Find) => `${FOUND}${f.gains.join(', ')}${f.wipes ? ' (your hand went into your deck first)' : f.lost.length ? ` (${f.lost.join(', ')} went to the discard pile)` : ''}`;
-/** Reads FOUND off a step: the step's own text, the cards found, and whether the hand went back first / what it sent away. */
-export function splitFound(text: string): { text: string; found: string[]; wipes: boolean; lost: string[] } {
+const WIPE_TEXT = { deck: ' (your hand went into your deck first)', discard: ' (your hand went to the discard pile first)' } as const;
+const foundText = (f: Find) => `${FOUND}${f.gains.join(', ')}${f.wipes ? WIPE_TEXT[f.wipes] : f.lost.length ? ` (${f.lost.join(', ')} went to the discard pile)` : ''}`;
+/** Reads FOUND off a step: the step's own text, the cards found, and where the hand went first / what it sent away. */
+export function splitFound(text: string): { text: string; found: string[]; wipes?: 'deck' | 'discard'; lost: string[] } {
   const i = text.indexOf(FOUND);
-  if (i < 0) return { text, found: [], wipes: false, lost: [] };
+  if (i < 0) return { text, found: [], lost: [] };
   let rest = text.slice(i + FOUND.length);
-  const wipes = / \(your hand went into your deck first\)$/.test(rest);
-  const lostM = rest.match(/ \((.+) went to the discard pile\)$/);
-  rest = rest.replace(/ \((?:your hand went into your deck first|.+ went to the discard pile)\)$/, '');
-  return { text: text.slice(0, i), found: rest.split(', ').filter(Boolean), wipes, lost: lostM ? lostM[1].split(', ') : [] };
+  const wipes = rest.endsWith(WIPE_TEXT.deck) ? 'deck' as const : rest.endsWith(WIPE_TEXT.discard) ? 'discard' as const : undefined;
+  if (wipes) rest = rest.slice(0, -WIPE_TEXT[wipes].length);
+  const lostM = wipes ? null : rest.match(/ \((.+) went to the discard pile\)$/);
+  if (lostM) rest = rest.slice(0, -lostM[0].length);
+  return { text: text.slice(0, i), found: rest.split(', ').filter(Boolean), ...(wipes ? { wipes } : {}), lost: lostM ? lostM[1].split(', ') : [] };
 }
 
 /** An Ability that only draws or searches (no Energy to attach): the engine has no step for it, a line just uses what it found. */
 const drawOnly = (f: Find) => f.ability && !pokemon(f.user ?? '')?.at?.some(a => a.n === f.by) && !/attach[^.]*Energy/i.test(pokemon(f.user ?? '')?.ab?.find(x => x.n === f.by)?.t ?? 'attach Energy');
+
+/** An ordered line: its steps, the Trainers its written-in draws play (Judge, a Bug Catching Set), and the hand it ends
+ *  with (null when the line needed no reordering: the start hand less what it plays). */
+export interface Ordered { plan: Step[]; played: string[]; hand: string[] | null }
 
 /**
  * The line's steps in an order the player could play them, with the draws it relies on written in, or null when there is
@@ -178,13 +192,13 @@ const drawOnly = (f: Find) => f.ability && !pokemon(f.user ?? '')?.at?.some(a =>
  * finds: the user's draws this turn (turnFinds), in order. supporter: may the line make the turn's Supporter draws (it
  * plays the user's Supporter rather than another)?
  */
-export function orderLine(plan: Step[], startHand: string[], startMons: string[], finds: Find[], supporter: boolean): Step[] | null {
+export function orderLine(plan: Step[], startHand: string[], startMons: string[], finds: Find[], supporter: boolean): Ordered | null {
   // First with each draw as late as it can be (a hand shuffle after the cards it would send away are played); failing
   // that, with each draw as soon as it helps (a draw-only Ability before its Pokémon evolves away).
   return orderWith(plan, startHand, startMons, finds, supporter, false) ?? orderWith(plan, startHand, startMons, finds, supporter, true);
 }
 
-function orderWith(plan: Step[], startHand: string[], startMons: string[], finds: Find[], supporter: boolean, eager: boolean): Step[] | null {
+function orderWith(plan: Step[], startHand: string[], startMons: string[], finds: Find[], supporter: boolean, eager: boolean): Ordered | null {
   let hand = countOf(startHand);
   const play = countOf(startMons);
   const inPlay = (n: string) => (play[n] ?? 0) > 0;
@@ -192,11 +206,12 @@ function orderWith(plan: Step[], startHand: string[], startMons: string[], finds
   const steps = plan.map(s => parse(s.text, inPlay));
   // Nothing to order: every card the line plays was in hand at the start. (The common case: the line stays as written.)
   const needAll = countOf(steps.flatMap(s => s.needs));
-  if (Object.entries(needAll).every(([c, n]) => has(c, n))) return plan;
+  if (Object.entries(needAll).every(([c, n]) => has(c, n))) return { plan, played: [], hand: null };
 
   const allowed = finds.map(f => !f.leaves && (f.ability || trainer(f.by)?.k !== 'Supporter' || supporter));
   const done = finds.map(() => false);
   const out: Step[] = [];
+  const played: string[] = [];
   const take = (i: number) => {
     const f = finds[i];
     done[i] = true;
@@ -205,8 +220,11 @@ function orderWith(plan: Step[], startHand: string[], startMons: string[], finds
     for (const c of f.gains) hand[c] = (hand[c] ?? 0) + 1;
   };
   const usedOnce: Record<string, number> = {};
-  const ready = (s: Parsed) => Object.entries(countOf(s.needs)).every(([c, n]) => has(c, n)) && s.requires.every(inPlay)
-    && (!s.once || (play[s.requires[0]] ?? 0) > (usedOnce[s.once] ?? 0));
+  const onceOk = (key: string, mon: string) => (play[mon] ?? 0) > (usedOnce[key] ?? 0);
+  // `before`: the pending steps written ahead of it, for a step that names a copy.
+  const ready = (s: Parsed, before: Parsed[] = []) => Object.entries(countOf(s.needs)).every(([c, n]) => has(c, n)) && s.requires.every(inPlay)
+    && (!s.once || onceOk(s.once, s.requires[0]))
+    && (!s.copy || !before.some(b => s.requires.some(r => r === b.gives || r === b.replaces)));
   const apply = (s: Parsed) => {
     if (s.once) usedOnce[s.once] = (usedOnce[s.once] ?? 0) + 1;
     for (const c of s.needs) hand[c]--;
@@ -214,7 +232,8 @@ function orderWith(plan: Step[], startHand: string[], startMons: string[], finds
     if (s.gives) play[s.gives] = (play[s.gives] ?? 0) + 1;
     for (const c of s.toHand) hand[c] = (hand[c] ?? 0) + 1;
     // The draw this step sets off, as the turn made it: the next one by the same card, or the same Ability of that Pokémon.
-    const fi = s.trigger === undefined ? -1 : finds.findIndex((f, i) => !done[i] && allowed[i] && f.by === s.trigger
+    // A step that names what it searched out (Petrel, Crispin) made its own search instead.
+    const fi = s.trigger === undefined || s.toHand.length ? -1 : finds.findIndex((f, i) => !done[i] && allowed[i] && f.by === s.trigger
       && (!f.ability || !f.user || f.user === s.requires[0]));
     if (fi < 0) { out.push({ text: s.text }); return; }
     const f = finds[fi];
@@ -228,13 +247,15 @@ function orderWith(plan: Step[], startHand: string[], startMons: string[], finds
     const short = (c: string) => (want[c] ?? 0) > (hand[c] ?? 0);
     const triggers = new Set(pending.flatMap(s => s.trigger ? [s.trigger] : []));
     const free = (f: Find, i: number) => !done[i] && allowed[i] && !triggers.has(f.by)
-      && (f.ability ? drawOnly(f) && inPlay(f.user ?? '') : has(f.by));
+      && (f.ability ? drawOnly(f) && inPlay(f.user ?? '') && onceOk(`${f.user}|${f.by}`, f.user ?? '') : has(f.by));
     // A draw helps when it finds a card a waiting step needs, or the card for a draw that does (a Bug Catching Set Judge found).
     const helps = (f: Find, depth = 0): boolean => f.gains.some(c => short(c)
       || (depth < 3 && finds.some((g, j) => !done[j] && allowed[j] && !g.ability && g.by === c && g !== f && helps(g, depth + 1))));
     const i = finds.findIndex((f, j) => free(f, j) && helps(f));
     if (i < 0) return false;
-    if (!finds[i].ability) hand[finds[i].by]--;
+    const f = finds[i];
+    if (f.ability) usedOnce[`${f.user}|${f.by}`] = (usedOnce[`${f.user}|${f.by}`] ?? 0) + 1;
+    else { hand[f.by]--; played.push(f.by); }
     out.push({ text: findStep(finds[i]) });
     take(i);
     return true;
@@ -245,13 +266,13 @@ function orderWith(plan: Step[], startHand: string[], startMons: string[], finds
   const tail = cut < 0 ? [] : steps.slice(cut);
   while (pending.length) {
     if (eager && runFind(pending)) continue;
-    const i = pending.findIndex(ready);
+    const i = pending.findIndex((s, j) => ready(s, pending.slice(0, j)));
     if (i >= 0) { apply(pending[i]); pending = [...pending.slice(0, i), ...pending.slice(i + 1)]; continue; }
     if (!runFind(pending)) return null;
   }
-  while (!tail.every(ready)) if (!runFind(tail)) return null;
+  while (!tail.every(s => ready(s))) if (!runFind(tail)) return null;
   for (const s of tail) apply(s);
-  return out;
+  return { plan: out, played, hand: Object.entries(hand).flatMap(([c, n]) => Array<string>(Math.max(0, n)).fill(c)) };
 }
 
 /** The names of a side's Pokémon in play. */

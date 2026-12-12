@@ -106,7 +106,8 @@ export function applyStep(board: Snapshot, text: string, me: string, op: string,
   /** The game's card knowledge, for a Retreat Cost as the engine counts it (Tools that lower it). */
   k?: Knowledge): { board: Snapshot; fx: StepFx | null } {
   // A step that drew or searched names what it found ("...; you get A, B", drawOrder.ts): the step itself, then those
-  // cards into the hand (after the hand went back into the deck, for Judge or Lillie's Determination).
+  // cards into the hand (after the hand went into the deck for Judge or Iono, or to the discard pile for Professor's
+  // Research).
   const found = splitFound(text.trim());
   if (found.found.length && board.sides[me]) {
     const u0 = board.sides[me].handUnknown;
@@ -122,7 +123,9 @@ export function applyStep(board: Snapshot, text: string, me: string, op: string,
     // The step's own unnamed draws (Teal Dance's "draw a card") are these cards.
     const unnamed = Math.max(0, my.handUnknown - u0);
     my.handUnknown -= unnamed; my.deck += unnamed;
-    if (found.wipes) { my.deck += my.handKnown.length + my.handUnknown; my.handKnown = []; my.handPublic = []; my.handUnknown = 0; }
+    if (found.wipes === 'deck') my.deck += my.handKnown.length + my.handUnknown;
+    if (found.wipes === 'discard') my.discard.push(...my.handKnown, ...Array<string>(my.handUnknown).fill('Unknown card'));
+    if (found.wipes) { my.handKnown = []; my.handPublic = []; my.handUnknown = 0; }
     for (const c of found.lost) { fromHand(my, c); my.discard.push(c); }
     toHand(my, found.found);
     return { board: b, fx };

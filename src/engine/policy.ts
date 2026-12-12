@@ -195,7 +195,10 @@
  *    without the Ability, a Supporter's draws while it plays another Supporter, what a Precious Trolley found when the
  *    Petrel that found the Trolley isn't played) is dropped. A draw that takes its own Pokémon out of play (Run Away Draw)
  *    isn't one the lines can make, so a turn whose only better lines used it can come out Unrated (the engine doesn't
- *    simulate it). The mat's hand follows the written-in draws.
+ *    simulate it). The mat's hand follows the written-in draws. A Judge or Item written in for its draw counts as played
+ *    (its disruption is scored, the hand kept for next turn drops it), and any other disruption card must still be in
+ *    hand after the line's hand shuffles. Iono and N count as hand resets; Professor's Research sends the hand to the
+ *    discard pile; Amarys is no reset.
  */
 export const ENGINE_VERSION = 28;
 import { copyName, plainStep } from './copies';
@@ -1028,7 +1031,10 @@ function evalDeep(b: SimBoard, c: EvalCtx, next: NextOuts): { total: number; ter
  *  the line didn't play drew), against the deck the user's own turn left; handBack / handOut: cards the line keeps that
  *  the user's hand at the end of the turn doesn't hold (the draw Supporter it didn't play), or that it does but the line
  *  never got (what that Supporter drew). For next turn's outs. */
-interface Candidate { board: SimBoard; plan: PlanStep[]; hl: Highlight; koP: number; uses: string[]; claw?: boolean; supporterFree?: boolean; deckOut?: string[]; deckBack?: string[]; handBack?: string[]; handOut?: string[] }
+interface Candidate { board: SimBoard; plan: PlanStep[]; hl: Highlight; koP: number; uses: string[]; claw?: boolean; supporterFree?: boolean; deckOut?: string[]; deckBack?: string[]; handBack?: string[]; handOut?: string[];
+  /** Trainers its written-in draws play (drawOrder.ts: the user's Judge, a Bug Catching Set), and the hand it ends with
+   *  once ordered (absent when it needed no reordering). */
+  implicit?: string[]; endHand?: string[] }
 
 interface GenArgs {
   start: Snapshot; user: string; opp: string; res: string[]; k: Knowledge; seq: number; ownTurn: number;
@@ -2508,8 +2514,9 @@ export function reviewGame(parsed: ParsedLog, snaps: Snapshot[], k0: Knowledge, 
       const mons0 = monNames(start.sides[user]);
       const ordered = cands.flatMap(c => {
         const ownSupporter = !c.supporterFree && !c.uses.some(x => isSupporter(x) && !playedSupporters.includes(x));
-        const plan = orderLine(c.plan, [...startHand, ...extra], mons0, finds, ownSupporter);
-        return plan ? [plan === c.plan ? c : { ...c, plan }] : [];
+        const o = orderLine(c.plan, [...startHand, ...extra], mons0, finds, ownSupporter);
+        if (!o) return [];
+        return [o.plan === c.plan ? c : { ...c, plan: o.plan, ...(o.played.length ? { implicit: o.played } : {}), ...(o.hand ? { endHand: o.hand } : {}) }];
       });
       cands.length = 0;
       cands.push(...ordered);
@@ -2540,7 +2547,7 @@ export function reviewGame(parsed: ParsedLog, snaps: Snapshot[], k0: Knowledge, 
     const trainers = (xs: string[]) => xs.filter(x => !!trainer(x) && trainer(x)!.k !== 'Pokémon Tool');
     const keptFor = (c: Candidate) => {
       const mine = boardCards(actualBoard.me); const theirs = boardCards(c.board.me);
-      const played = trainers([...c.uses, ...c.plan.filter(p => /^Rare Candy /.test(p.text)).map(() => 'Rare Candy')]);
+      const played = trainers([...c.uses, ...(c.implicit ?? []), ...c.plan.filter(p => /^Rare Candy /.test(p.text)).map(() => 'Rare Candy')]);
       return without(
         // (The line's handBack is added by outsFor, not here, so it isn't counted twice.)
         [...endHand, ...without(mine, theirs), ...without(trainers(fromHand), played).filter(x => !drew(x))],
@@ -2644,9 +2651,12 @@ export function reviewGame(parsed: ParsedLog, snaps: Snapshot[], k0: Knowledge, 
     const scored: { c: Candidate; total: number; terms: Terms; look: LookParts; raw: Raw }[] = [];
     for (const { c } of shortlist) {
       const left = without(res, c.uses);
-      const canPlay = (d: Disruption) => left.includes(d.card) && (!isSupporter(d.card)
+      // A disruption card the line plays for its draw (its written-in Judge) is scored as played; any other must still be
+      // in hand when the line ends, after any hand shuffle it wrote in.
+      const own = disruptors.filter(d => c.implicit?.includes(d.card));
+      const canPlay = (d: Disruption) => left.includes(d.card) && (!c.endHand || c.endHand.includes(d.card)) && (!isSupporter(d.card)
         || (!first && !c.uses.some(isSupporter) && (!!c.supporterFree || playedSupporters.includes(d.card))));
-      for (const d of [null, ...disruptors.filter(canPlay)]) {
+      for (const d of own.length ? own : [null, ...disruptors.filter(canPlay)]) {
         const ds = d ? [d] : [];
         const g = outsFor(d ? without(keptFor(c), [d.card]) : keptFor(c), c.board, ctxFor(ds, false).opp, c, d?.selfShuffle ? d : undefined);
         // A hand-discarding attack: the discard that weakens their reply most (each card they were known to hold).
