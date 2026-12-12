@@ -67,7 +67,7 @@ export function Profile({ games, facts, updating = 0, onOpen }: {
           </div>
         )}
         {reading && <p className="muted small">Reading your games: {p.read} of {p.games} reviewed so far.</p>}
-        {updating > 0 && <p className="muted small">The engine was updated: re-reviewing {updating} game{updating === 1 ? '' : 's'}, so these numbers may shift a little.</p>}
+        {updating > 0 && <p className="muted small">The engine or card data was updated: re-reviewing {updating} game{updating === 1 ? '' : 's'}, so these numbers may shift a little.</p>}
       </div>
 
       <div className="card p-skill">

@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
-import { analyzeSaved, deckReadiness, logHealth, TRUST_MAX_UNRATED } from '../engine/health';
+import { deckReadiness, TRUST_MAX_UNRATED } from '../engine/health';
+import { useSummaries } from '../useSummaries';
 import { ENGINE_VERSION, type Label } from '../engine/policy';
 import { agreement, busiestPair, confusion, distance, ENGINE_COLS, HUMAN_ROWS, ORDINAL, raterAgreement, raterConfusion, raterPairs, type Pair } from '../engine/agreement';
 import { SOURCE_LABEL, firstLabel, type GameRecord, type LabelRecord } from '../library';
@@ -27,20 +28,18 @@ export function Stats({ games, labels, labeler, onOpenTurn, onBack, onDownload, 
   const [chosen, setWho] = useState<string>();
   /** The two labelers compared with each other (the pair with the most shared turns until one is picked). */
   const [pick, setPick] = useState<[string, string]>();
-  // The current engine's label for every turn: re-run the review on each stored log (deterministic).
+  // The current engine's label for every turn, from each game's kept summary or its review in the background
+  // (useSummaries.ts), so the page never freezes; a turn not read yet falls back to the label stored with it.
+  const sums = useSummaries(games);
   const live = useMemo(() => {
     const m = new Map<string, Label>();
-    for (const g of games) {
-      const a = analyzeSaved(g);
-      if ('error' in a) continue;
-      for (const r of a.reviews) m.set(`${g.id}#${r.seq}`, r.label);
-    }
+    for (const [id, ls] of sums.labels) for (const [seq, label] of ls) m.set(`${id}#${seq}`, label);
     return m;
-  }, [games]);
+  }, [sums.labels]);
   const ready = useMemo(() => deckReadiness(games.flatMap(g => {
-    const a = analyzeSaved(g);
-    return 'error' in a ? [] : [{ deck: g.userDeck || '–', health: logHealth(a) }];
-  })), [games]);
+    const h = sums.health.get(g.id);
+    return h ? [{ deck: g.userDeck || '–', health: h }] : [];
+  })), [games, sums.health]);
   const trust = new Map(ready.map(d => [d.deck, d]));
   const labelers = [...new Set(labels.map(l => l.labeler))].sort();
   // Until one is picked: the user's own labels when they have any, else everyone's.
@@ -91,6 +90,9 @@ export function Stats({ games, labels, labeler, onOpenTurn, onBack, onDownload, 
           </select>
         )}
       </div>
+      {basis === 'live' && sums.unread + sums.updating > 0 && (
+        <p className="muted small">Reviewing {sums.unread + sums.updating} game{sums.unread + sums.updating === 1 ? '' : 's'} with the current engine: until each is done, its turns show the engine's label from when they were labeled.</p>
+      )}
       {stale > 0 && <p className="callout">{stale} labels were made with an older engine. “Current engine” re-runs the review on those games.</p>}
 
       <div className="card">

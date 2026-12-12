@@ -3,9 +3,11 @@
 import { summarise, type GameSummary } from './summaries';
 
 export interface SummaryJob { id: string; log: string; deck: string; swap: boolean }
-export type SummaryMessage = { id: string; summary: GameSummary };
+/** 'ready' once the worker has loaded, so the page can tell a worker that can't start from one game's error. */
+export type SummaryMessage = { kind: 'ready' } | { kind: 'done'; id: string; summary: GameSummary };
 
+const post = (m: SummaryMessage) => (self as unknown as Worker).postMessage(m);
 self.onmessage = async (e: MessageEvent<SummaryJob>) => {
-  const summary = await summarise(e.data);
-  (self as unknown as Worker).postMessage({ id: e.data.id, summary } satisfies SummaryMessage);
+  post({ kind: 'done', id: e.data.id, summary: await summarise(e.data) });
 };
+post({ kind: 'ready' });

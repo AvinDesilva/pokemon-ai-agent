@@ -3,10 +3,10 @@
 // the single-file build opened from disk) the reviews run on the page a game at a time, as they used to.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { LogHealth } from './engine/health';
-import { ENGINE_VERSION } from './engine/policy';
 import type { GameRecord } from './library';
 import type { GameFacts } from './profile';
-import { fits, loadSummaries, recordKey, saveSummaries, summarise, toReview, type GameSummary } from './summaries';
+import type { Label } from './engine/policy';
+import { current, failedSummary, fits, forgetSummaries, loadSummaries, recordKey, saveSummaries, summarise, summaryVersion, toReview, type GameSummary } from './summaries';
 import type { SummaryJob, SummaryMessage } from './summaryWorker';
 
 export interface Summaries {
@@ -15,8 +15,12 @@ export interface Summaries {
   facts: Map<string, GameFacts | null>;
   /** Each game's key in the training pool, where it could be worked out. */
   keys: Map<string, string>;
-  /** Games showing an older engine's summary while this engine's review runs. */
+  /** Each game's turn labels by half-turn, from this engine or the one before it while it re-reviews. */
+  labels: Map<string, Map<number, Label>>;
+  /** Games showing an older engine's or card data's summary while the game is reviewed again. */
   updating: number;
+  /** Games with no summary yet. */
+  unread: number;
 }
 
 /** Results reach the page in batches (at most every 200 ms), so the profile isn't rebuilt once per game. */
@@ -28,7 +32,8 @@ const workerCount = () => Math.max(1, Math.min(3, ((typeof navigator !== 'undefi
 /** The review queue: hands games to idle workers and reports each summary. One per page visit. */
 class Runner {
   private queue: GameRecord[] = [];
-  private workers: { w: Worker; job?: { g: GameRecord; record: string } }[] = [];
+  private workers: { w: Worker; ready: boolean; job?: { g: GameRecord; record: string } }[] = [];
+  private pageJob: { g: GameRecord; record: string } | undefined;
   private inPage = typeof Worker === 'undefined';
   private pageTimer: ReturnType<typeof setTimeout> | undefined;
   private stopped = false;
@@ -37,7 +42,7 @@ class Runner {
 
   /** What to review next, in order. Games already being reviewed under the same record aren't queued again. */
   set(todo: GameRecord[]) {
-    const busy = new Set(this.workers.flatMap(x => (x.job ? [`${x.job.g.id}#${x.job.record}`] : [])));
+    const busy = new Set([...this.workers.map(x => x.job), this.pageJob].flatMap(j => (j ? [`${j.g.id}#${j.record}`] : [])));
     this.queue = todo.filter(g => !busy.has(`${g.id}#${recordKey(g)}`));
     this.pump();
   }
@@ -65,15 +70,26 @@ class Runner {
   private start() {
     try {
       for (let i = 0; i < workerCount(); i++) {
-        const x: (typeof this.workers)[number] = { w: new Worker(new URL('./summaryWorker.ts', import.meta.url), { type: 'module' }) };
+        const x: (typeof this.workers)[number] = { w: new Worker(new URL('./summaryWorker.ts', import.meta.url), { type: 'module' }), ready: false };
         x.w.onmessage = (e: MessageEvent<SummaryMessage>) => {
-          x.job = undefined;
           if (this.stopped) return;
+          if (e.data.kind === 'ready') { x.ready = true; return; }
+          x.job = undefined;
           this.done(e.data.id, e.data.summary);
           this.pump();
         };
-        // A worker that can't start: every game goes back in the queue and the reviews run on the page instead.
-        x.w.onerror = () => this.fallBack();
+        x.w.onerror = e => {
+          if (this.stopped) return;
+          // A worker that never loaded: every game goes back in the queue and the reviews run on the page instead.
+          if (!x.ready) { this.fallBack(); return; }
+          // An error in one game's review (summarise catches its own, so this is unexpected): that game counts as failed
+          // and the worker goes on to the next.
+          e.preventDefault();
+          const j = x.job;
+          x.job = undefined;
+          if (j) this.done(j.g.id, failedSummary(j.g));
+          this.pump();
+        };
         this.workers.push(x);
       }
     } catch { this.fallBack(); }
@@ -93,7 +109,12 @@ class Runner {
     if (this.pageTimer !== undefined) return;
     this.pageTimer = setTimeout(async () => {
       const g = this.queue.shift();
-      if (g && !this.stopped) this.done(g.id, await summarise(g));
+      if (g && !this.stopped) {
+        this.pageJob = { g, record: recordKey(g) };
+        const s = await summarise(g);
+        this.pageJob = undefined;
+        if (!this.stopped) this.done(g.id, s);
+      }
       this.pageTimer = undefined;
       if (this.queue.length && !this.stopped) this.pageStep();
     }, 0);
@@ -143,27 +164,32 @@ export function useSummaries(games: GameRecord[]): Summaries {
       const have = new Map([...latest.current.sums, ...pending.current]);
       // A kept summary never replaces one this engine has already worked out this visit.
       for (const [id, s] of kept) {
-        if (have.get(id)?.engine === ENGINE_VERSION) continue;
+        const h = have.get(id);
+        if (h && h.version === summaryVersion()) continue;
         have.set(id, s);
         add.current(id, s, false);
       }
       flush.current();
       runner.current?.set(toReview(latest.current.games, have));
+      // Deleted games' summaries go (and, signed out, the account's: they come back if it signs in again).
+      void forgetSummaries(latest.current.games.map(g => g.id));
     })();
     return () => { cancelled = true; };
   }, [games]);
 
   return useMemo(() => {
     const health = new Map<string, LogHealth | null>(), facts = new Map<string, GameFacts | null>(), keys = new Map<string, string>();
-    let updating = 0;
+    const labels = new Map<string, Map<number, Label>>();
+    let updating = 0, unread = 0;
     for (const g of games) {
       const s = sums.get(g.id);
-      if (!fits(s, g)) continue;
+      if (!fits(s, g)) { unread++; continue; }
       health.set(g.id, s.health);
       facts.set(g.id, s.facts);
+      labels.set(g.id, new Map(s.labels ?? []));
       if (s.poolKey) keys.set(g.id, s.poolKey);
-      if (s.engine !== ENGINE_VERSION) updating++;
+      if (!current(s)) updating++;
     }
-    return { health, facts, keys, updating };
+    return { health, facts, keys, labels, updating, unread };
   }, [games, sums]);
 }

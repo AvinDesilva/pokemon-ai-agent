@@ -22,6 +22,7 @@ import { GameScreen, type Start } from './components/Game';
 import { Library } from './components/Library';
 import { RotomSays, Announce } from './components/Rotom';
 import { Stats } from './components/Stats';
+import { forgetSummaries } from './summaries';
 import { AboutPage } from './components/About';
 import { ReviewerIndex, GameMissing, NotFound } from './components/Pages';
 import { SiteBar, SiteFooter, SiteMenu } from './components/SiteNav';
@@ -396,6 +397,8 @@ export default function App() {
     if (saver.unsaved && !confirm("Some changes aren't saved to your account yet. Sign out anyway and lose them?")) return;
     // This device only: signing out here shouldn't sign the player out of their other devices.
     await cloud?.auth.signOut({ scope: 'local' });
+    // The account's game summaries leave this device with it (they'd otherwise go on the next battle logs visit).
+    void forgetSummaries([]);
     setRemote(null); saver.reset();
     setMessage(undefined);
   };
