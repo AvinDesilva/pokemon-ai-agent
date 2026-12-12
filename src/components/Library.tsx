@@ -153,8 +153,8 @@ export function Library({ savedDecks, games, labels, labeler: typed, onLabeler, 
           return (
             <li key={g.id} className={`library-row${sharingId === g.id ? ' open' : ''}`}>
               <div className="lib-main">
-                <div><b>{cleanDeck(g.userDeck) || g.user}</b> <span className="muted">vs</span> {cleanDeck(g.oppDeck) || g.opponent}</div>
-                <div className="muted small">
+                <div className="lib-top"><b>{cleanDeck(g.userDeck) || g.user}</b> <span className="muted">vs</span> {cleanDeck(g.oppDeck) || g.opponent}</div>
+                <div className="muted lib-top">
                   <span className={`result-chip ${result.toLowerCase()}`}>{result}</span>
                   {g.wentFirst !== undefined && <> · {g.wentFirst ? 'Went first' : 'Went second'}</>}
                 </div>
