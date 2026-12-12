@@ -7,6 +7,7 @@ import { ShareConsent, ShareStatus } from './Share';
 import type { PoolShare } from '../share';
 import type { Analysis } from '../engine/analyze';
 import { resultOf } from '../profile';
+import { cleanDeck } from '../meta/archetypes';
 import { newestFirst } from '../summaries';
 import { useSummaries } from '../useSummaries';
 import { Profile } from './Profile';
@@ -149,7 +150,7 @@ export function Library({ games, labels, labeler: typed, onLabeler, onOpen, onDe
           return (
             <li key={g.id} className={`library-row${sharingId === g.id ? ' open' : ''}`}>
               <div className="lib-main">
-                <div><b>{g.userDeck || g.user}</b> <span className="muted">vs</span> {g.oppDeck || g.opponent}</div>
+                <div><b>{cleanDeck(g.userDeck) || g.user}</b> <span className="muted">vs</span> {cleanDeck(g.oppDeck) || g.opponent}</div>
                 <div className="muted small">
                   <span className={`result-chip ${result.toLowerCase()}`}>{result}</span>
                   {g.wentFirst !== undefined && <> · {g.wentFirst ? 'Went first' : 'Went second'}</>} · {SOURCE_LABEL[g.source]} · labeled {n}/{g.turns} ·{' '}

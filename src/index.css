@@ -315,6 +315,10 @@ select, .text-input { font-size: 13.5px; padding: 6px 10px; border-radius: 0; bo
 .confusion td.diag { background: color-mix(in srgb, var(--best) 25%, transparent); }
 .confusion td.off { background: color-mix(in srgb, var(--mistake) 15%, transparent); }
 .breakdown tbody th { max-width: 200px; overflow: hidden; text-overflow: ellipsis; }
+.deck-toggle { all: unset; cursor: pointer; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: inline-block; vertical-align: bottom; }
+.deck-toggle:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
+.deck-variant th { padding-left: 1.4em; font-weight: normal; color: var(--muted); font-size: 0.9em; }
+.deck-variant td { color: var(--muted); font-size: 0.9em; }
 .disagree { list-style: none; margin: 0; padding: 0; }
 .disagree .move { border-bottom: 2px solid var(--line); }
 

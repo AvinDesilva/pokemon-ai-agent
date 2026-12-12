@@ -1,5 +1,5 @@
 // The player profile at the top of the battle logs page (profile.ts works out the numbers).
-import { useMemo, useRef, useState } from 'react';
+import { Fragment, useMemo, useRef, useState } from 'react';
 import { buildProfile, loadRank, RANKS, RATED, saveRank, type Axis, type GameFacts, type Point, type Profile as P, type Record3, type DeckRow } from '../profile';
 import type { GameRecord, Store } from '../library';
 import { LabelBadge } from './Panels';
@@ -97,13 +97,33 @@ export function Profile({ games, facts, updating = 0, onOpen }: {
 
 function DeckTable({ title, rows, className }: { title: string; rows: DeckRow[]; className: string }) {
   const [all, setAll] = useState(false);
+  const [open, setOpen] = useState<string | null>(null);
   const shown = all ? rows : rows.slice(0, 6);
+  const toggle = (deck: string) => setOpen(o => (o === deck ? null : deck));
   return (
     <div className={`card ${className}`}>
-      <div className="card-title">{title}</div>
+      <div className="card-title">{title} <span className="muted small">by archetype</span></div>
       <table className="confusion breakdown">
         <thead><tr><th /><th>Games</th><th>Record</th><th>Win</th></tr></thead>
-        <tbody>{shown.map(r => <tr key={r.deck}><th title={r.deck}>{r.deck}</th><td>{r.games}</td><td>{wl(r)}</td><td>{pct(r.rate)}</td></tr>)}</tbody>
+        <tbody>{shown.map(r => {
+          // A row that groups more than one deck name opens to list them.
+          const many = r.variants.length > 1 || (r.variants.length === 1 && r.variants[0].deck !== r.deck);
+          return (
+            <Fragment key={r.deck}>
+              <tr>
+                <th title={r.variants.map(v => v.deck).join('\n')}>
+                  {many
+                    ? <button className="deck-toggle" aria-expanded={open === r.deck} onClick={() => toggle(r.deck)}>{open === r.deck ? '▾' : '▸'} {r.deck}</button>
+                    : r.deck}
+                </th>
+                <td>{r.games}</td><td>{wl(r)}</td><td>{pct(r.rate)}</td>
+              </tr>
+              {many && open === r.deck && r.variants.map(v => (
+                <tr key={v.deck} className="deck-variant"><th title={v.deck}>{v.deck}</th><td>{v.games}</td><td /><td /></tr>
+              ))}
+            </Fragment>
+          );
+        })}</tbody>
       </table>
       {rows.length > 6 && <button className="btn small ghost" onClick={() => setAll(!all)}>{all ? 'Show fewer' : `Show all ${rows.length}`}</button>}
     </div>

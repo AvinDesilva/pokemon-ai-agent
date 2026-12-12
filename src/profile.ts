@@ -9,6 +9,7 @@
 import type { Analysis } from './engine/analyze';
 import { accuracyFor, type Label, type Terms } from './engine/policy';
 import type { GameRecord, Store } from './library';
+import { cleanDeck, groupDeck, groupName } from './meta/archetypes';
 
 /** The skill chart's axes. Each is read from the review's score terms except consistency (spread of game accuracy). */
 export type AxisKey = 'prizes' | 'defence' | 'pressure' | 'setup' | 'consistency';
@@ -94,12 +95,50 @@ function record(gs: GameRecord[]): Record3 {
   return { wins, losses, games: gs.length, rate: wins + losses ? wins / (wins + losses) : null };
 }
 
-export interface DeckRow extends Record3 { deck: string }
-function byDeck(gs: GameRecord[], key: (g: GameRecord) => string): DeckRow[] {
-  const m = new Map<string, GameRecord[]>();
-  for (const g of gs) { const k = key(g) || 'Unknown deck'; m.set(k, [...(m.get(k) ?? []), g]); }
-  return [...m.entries()].map(([deck, xs]) => ({ deck, ...record(xs) }))
-    .sort((a, b) => b.games - a.games || (b.rate ?? -1) - (a.rate ?? -1) || a.deck.localeCompare(b.deck));
+export interface DeckRow extends Record3 {
+  deck: string;
+  /** The deck names grouped in this row (ids stripped), most games first: shown when the row is opened. */
+  variants: { deck: string; games: number }[];
+}
+
+/** Past this many groups, decks off the archetype list with a single game go into one "Other decks" row. */
+export const DECK_ROWS = 8;
+export const OTHER_DECKS = 'Other decks';
+
+const sortRows = (rows: DeckRow[]) =>
+  rows.sort((a, b) => b.games - a.games || (b.rate ?? -1) - (a.rate ?? -1) || a.deck.localeCompare(b.deck));
+
+/** Games grouped by deck archetype (meta/archetypes.ts), so variants of one deck share a row. */
+export function byDeck(gs: GameRecord[], key: (g: GameRecord) => string): DeckRow[] {
+  const m = new Map<string, { name: string; listed: boolean; mains: string[]; games: GameRecord[]; names: string[] }>();
+  for (const g of gs) {
+    const raw = key(g) || 'Unknown deck';
+    const d = groupDeck(raw);
+    const e = m.get(d.key) ?? { name: d.name, listed: d.listed, mains: [], games: [], names: [] };
+    e.mains.push(d.name); e.games.push(g); e.names.push(cleanDeck(raw) || 'Unknown deck');
+    m.set(d.key, e);
+  }
+  const variants = (names: string[]) => {
+    const c = new Map<string, number>();
+    for (const n of names) c.set(n, (c.get(n) ?? 0) + 1);
+    return [...c.entries()].map(([deck, games]) => ({ deck, games })).sort((a, b) => b.games - a.games || a.deck.localeCompare(b.deck));
+  };
+  const groups = [...m.values()];
+  const loose = groups.length > DECK_ROWS ? groups.filter(e => !e.listed && e.games.length === 1 && e.name !== 'Unknown deck') : [];
+  const rows = groups.filter(e => !loose.includes(e)).map(e => ({
+    deck: e.listed ? e.name : groupName(e.mains), ...record(e.games), variants: variants(e.names),
+  }));
+  sortRows(rows);
+  // "Other decks" goes last, whatever its size: it isn't one deck.
+  if (loose.length > 1) {
+    const games = loose.flatMap(e => e.games);
+    rows.push({ deck: OTHER_DECKS, ...record(games), variants: variants(loose.flatMap(e => e.names)) });
+  } else if (loose.length === 1) {
+    const e = loose[0];
+    rows.push({ deck: groupName(e.mains), ...record(e.games), variants: variants(e.names) });
+    sortRows(rows);
+  }
+  return rows;
 }
 
 export interface Tag { text: string; tone: 'deck' | 'hot' | 'cold' | 'plain'; why: string }
@@ -173,7 +212,7 @@ export function buildProfile(games: GameRecord[], facts: Map<string, GameFacts |
   const decks = byDeck(range, g => g.userDeck);
   const tags: Tag[] = [];
   const top = decks[0];
-  if (top && top.deck !== 'Unknown deck' && top.games >= MIN_GAMES.tags && top.games / range.length >= 0.4) {
+  if (top && top.deck !== 'Unknown deck' && top.deck !== OTHER_DECKS && top.games >= MIN_GAMES.tags && top.games / range.length >= 0.4) {
     tags.push({ text: `${top.deck} main`, tone: 'deck', why: `${top.games} of your last ${range.length} games.` });
   }
   // The streak runs from the newest finished game back.
@@ -217,7 +256,7 @@ export function buildProfile(games: GameRecord[], facts: Map<string, GameFacts |
     tags,
     axes,
     points: [...range].reverse().map(g => ({
-      id: g.id, result: resultOf(g), accuracy: facts.get(g.id)?.accuracy ?? null, opp: g.oppDeck || g.opponent, deck: g.userDeck,
+      id: g.id, result: resultOf(g), accuracy: facts.get(g.id)?.accuracy ?? null, opp: cleanDeck(g.oppDeck) || g.opponent, deck: cleanDeck(g.userDeck),
       playedOn: g.playedOn, wentFirst: g.wentFirst,
     })),
   };
