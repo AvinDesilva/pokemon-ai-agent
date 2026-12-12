@@ -155,12 +155,21 @@ two decks we simulate, 737 in all; 1,322 simulated):
 | real, simulated pairings | 43% | 0% | 57% | 0% | 11 | 4 | 42% |
 | simulated, scripted agents | 46% | 3% | 0% | 51% | 28 | 11 | 51% |
 | simulated, random agents | 4% | 3% | 0% | 93% | 51 | 27 | 47% |
+| simulated, heuristic agents (2026-12-12) | 79% | 7% | 0% | 15% | 19 | 8 | 49% |
 
 Real games are decided by Prize cards (or a concession) around half-turn 10, with the first Knock Out on half-turn 4
 and essentially no deck-outs. The scripted agents take nearly three times as long, first Knock Out on half-turn 11, and
 half their games end with a deck running out: they don't set up an attacker early or press for Prizes. Win rates by
 matchup mean nothing until these numbers come close. The benchmark for an agent is this table: deck-outs near 0%,
 median turns near 10 to 11, first Knock Out near 4.
+
+`heuristicAgent` (`src/sim/agents.ts`, 2026-12-12, `--agent heuristic`) keeps the scripted bot's habits but picks its
+attacker: Energy goes where it pays toward the hardest hitter's attack (by type), a stuck Active gets Energy to retreat,
+it retreats for a Benched Pokémon that can hit harder now, promotes and switches in the strongest ready Pokémon, plays
+Boss's Orders only for a Knock Out and aims gusts and Bench damage at Knock Outs worth the most Prizes. It cut deck-outs
+from 53% to 15% and games from 28 to 19 turns. What's left is mostly decks starved of Supporters (Zoroark, Festival)
+drawing one card a turn with nothing to do, and no planning across turns; real games also end by concession, which the
+bots never do. Next levers: a one-move lookahead on copied states, or the learned solver.
 
 ## Deck comparison
 
@@ -184,18 +193,18 @@ or `DECKS` (`src/sim/decks.ts`). The lists under test stay out of `DECKS`, so th
 deck-outs, median turns, first Knock Out). Deck-outs over 25% make the trust low; over 10%, or games 1.5 times as long
 as real ones, medium. Each matchup also splits wins and losses that came from a deck running out.
 
-First run, 2026-12-12 (2,000 games a matchup, seeds 1 and 777 agree within a point): Venusaur/Meganium 67.4%
-against the seven decks, Venusaur/Tera Orb/Regigigas 69.4%, a difference of −2.1 points (−3.2 to −1.0). Meganium
-does better against Zoroark and Festival (+4), Regigigas against Kangaskhan/Rayquaza, Alakazam, Excadrill and
-Kangaskhan/Ogerpon (+4 to +6.5). Trust low: 31% of the games end in a deck-out, median 21 turns, first Knock Out on
-turn 9 (real: 0%, 11, 4). Deck-outs decide a lot: the Meganium list wins 23% of its games against Dragapult and
-Zoroark by the opponent decking out (the Regigigas list 11–13%), and the Regigigas list loses 16–30% of its games by
-decking out itself. The gap says more about which list the beginner bots play better than which list is stronger.
+First run, 2026-12-12, 2,000 games a matchup. With the scripted beginner on both sides: Venusaur/Meganium 67.4%,
+Venusaur/Tera Orb/Regigigas 69.4% over the seven decks (−2.1 points), trust low (31% deck-outs, median 21 turns, first
+Knock Out turn 9). With the heuristic bots (the default since): Meganium 66.3%, Regigigas 74.8%, a difference of −8.5
+points (−9.5 to −7.5); Regigigas ahead against Dragapult, Kangaskhan/Rayquaza, Alakazam, Excadrill and
+Kangaskhan/Ogerpon (+7 to +19), Meganium slightly ahead against Zoroark; trust medium (10% deck-outs, 18 turns, first
+Knock Out turn 8). The gap moved from 2 to 8.5 points when the bots changed, so a result is only as good as the bots:
+read it as "which list rule-of-thumb play wins more with", and re-run it when the bots improve.
 
 The cards these lists brought (`src/sim/cards3.ts`): Wild Growth, Solar Transfer ("as often as you like":
 `AbilityImpl.repeat`), Jungle Dump, Giant Bouquet, Push Down, Growl (`Mon.weakTurn`), Bug's Cannon, Mountain Stroll,
 Ogre Comeback, Traverse Time, Wood Hammer, Jewel Breaker, Max Rod, Scoop Up Cyclone. The scripted bot uses Solar
-Transfer only to move Grass Energy from the Bench to an Active Pokémon that can't attack yet.
+Transfer only to move Grass Energy from the Bench to an Active Pokémon that can't attack yet (both bots).
 
 ## Rules check
 
@@ -291,6 +300,7 @@ Weakness, Prize cards for a Pokémon ex, the first turn's limits, Itchy Pollen, 
 Shred through Dig's shield, Checkup, Adrena-Brain).
 
 `src/sim/__tests__/ogerpon-venusaur.test.ts`: the Ogerpon lists' cards on set-up boards and whole games against every deck.
+`src/sim/__tests__/agents.test.ts`: the heuristic bot's attacker picks, and fewer deck-outs than the scripted one.
 `src/sim/__tests__/compare.test.ts`: deck exports, the comparison's intervals and weights, and lists it won't rate.
 
 `src/sim/__tests__/replayCheck.test.ts`: two real games from the simulator split (`fixtures/rules-check/`) replay to

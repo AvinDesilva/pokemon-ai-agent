@@ -12,7 +12,7 @@ export { unsupported } from './cards';
 export { determinise, sampleWorlds, type DeterminiseOptions } from './sampler';
 export { metaWorlds, oppGuesses, oppSeen, simMeta, SIM_META_LISTS } from './beliefs';
 export { COMPARE_LISTS, DECKS, DRAGAPULT, ZOROARK } from './decks';
-export { randomAgent, scriptedAgent, type Agent } from './agents';
+export { heuristicAgent, randomAgent, scriptedAgent, type Agent } from './agents';
 export type { GameState, Choice, Option } from './types';
 
 /** Plays one game to the end. Returns the final state (result: 1 if player 0 won, 0 if player 1 won, 0.5 a draw). */

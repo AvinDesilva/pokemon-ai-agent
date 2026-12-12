@@ -1,6 +1,6 @@
 // Compares deck lists in the simulator against the meta decks (docs/simulator.md, "Deck comparison"):
 //
-//   npx tsx scripts/deck-compare.ts --a listA.txt --b listB.txt [--games 500] [--seed 1] [--opp dragapult,zoroark]
+//   npx tsx scripts/deck-compare.ts --a listA.txt --b listB.txt [--games 500] [--seed 1] [--opp dragapult,zoroark] [--agent heuristic|scripted]
 //                                   [--md report.md] [--json report.json]
 //
 // --a / --b: a TCG Live deck export (a file), or a list name from COMPARE_LISTS or DECKS in src/sim/decks.ts. Opponents default to
@@ -28,7 +28,7 @@ const oppNames = arg('opp')?.split(',') ?? Object.keys(DECKS);
 const opponents = oppNames.map(n => ({ name: n, keys: DECKS[n], weight: meta.decks[n] ?? 0 }));
 
 const t0 = performance.now();
-const r = compareDecks({ decks, opponents, games, seed: Number(arg('seed', '1')), onProgress: (d, t) => { if (d % 1000 === 0) process.stderr.write(`${d}/${t}\r`); } });
+const r = compareDecks({ decks, opponents, games, seed: Number(arg('seed', '1')), agent: arg('agent', 'heuristic') as 'heuristic' | 'scripted', onProgress: (d, t) => { if (d % 1000 === 0) process.stderr.write(`${d}/${t}\r`); } });
 const md = report(r);
 console.log(md);
 console.log(`\n${((performance.now() - t0) / 1000).toFixed(1)} s`);
@@ -39,7 +39,7 @@ function report(r: CompareReport): string {
   const p = (x: number) => `${(x * 100).toFixed(1)}%`;
   const ci = (x: { rate: number; lo: number; hi: number }) => `${p(x.rate)} (${p(x.lo)}–${p(x.hi)})`;
   const sp = (x: number) => `${x >= 0 ? '+' : ''}${(x * 100).toFixed(1)}`;
-  const out: string[] = [`# Deck comparison: ${r.decks.map(d => d.name).join(' vs ')}`, '', `${r.games} games per list per opponent, scripted bots on both sides. Win rate with a 95% interval; a draw counts half.`, ''];
+  const out: string[] = [`# Deck comparison: ${r.decks.map(d => d.name).join(' vs ')}`, '', `${r.games} games per list per opponent, ${r.agent} bots on both sides. Win rate with a 95% interval; a draw counts half.`, ''];
   out.push(`**Trust: ${r.trust.level}.** Bots: ${p(r.trust.bots.deckOutShare)} of games end in a deck-out, median ${r.trust.bots.medianTurns} turns, first Knock Out on turn ${r.trust.bots.medianFirstKO ?? '–'} (real games: 0%, 11, 4).`, '');
   for (const x of r.trust.reasons) out.push(`- ${x}`);
   out.push('', `| Opponent | ${r.decks.map(d => d.name).join(' | ')} |${r.diff.length ? ' Difference (points) |' : ''}`, `|---|${r.decks.map(() => '---|').join('')}${r.diff.length ? '---|' : ''}`);

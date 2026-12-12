@@ -979,7 +979,7 @@ defineCont('searchToHand', (s, p: PlayerId, picks) => {
 export function pickMon(s: GameState, chooser: PlayerId, owner: PlayerId, refs: number[], prompt: string, cont: Cont, min = 1) {
   const pl = s.p[owner];
   if (!refs.length) { K[cont.fn](s, cont.d, []); return; }
-  ask(s, { player: chooser, kind: 'target', prompt, options: refs.map(r => ({ label: monLabel(s, pl, r), v: [r] })), min, max: 1, cont });
+  ask(s, { player: chooser, kind: 'target', prompt, options: refs.map(r => ({ label: monLabel(s, pl, r), v: [r] })), min, max: 1, cont, owner });
 }
 
 defineCont('promote', (s, p: PlayerId, picks) => {

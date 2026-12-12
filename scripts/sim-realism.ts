@@ -2,12 +2,12 @@
 // docs/fullbench-dataset.md) with simulated games between the same decks: how games end, how long they last, when the
 // first Knock Out comes, and how often the first player wins. Big gaps mean the agents (or the rules) play unlike people.
 //
-//   npx tsx scripts/sim-realism.ts <prepared dir>/games.jsonl [--games 40] [--agent scripted|random]
+//   npx tsx scripts/sim-realism.ts <prepared dir>/games.jsonl [--games 40] [--agent scripted|heuristic|random]
 //
 // Only games where both decks map to the simulator's DECKS are compared pairing by pairing; all real games give the
 // overall baseline. Turns are game half-turns in both (1 = the first player's first turn).
 import fs from 'node:fs';
-import { DECKS, newGame, randomAgent, scriptedAgent, step, type GameState } from '../src/sim/index';
+import { DECKS, heuristicAgent, newGame, randomAgent, scriptedAgent, step, type GameState } from '../src/sim/index';
 
 interface Row {
   status: string; playerSimDeck: string | null; opponentSimDeck: string | null; winner: 'player' | 'opponent';
@@ -17,9 +17,9 @@ interface Shape { n: number; endings: Record<string, number>; turns: number[]; f
 
 const arg = (name: string, d: string) => { const i = process.argv.indexOf(`--${name}`); return i > 0 ? process.argv[i + 1] : d; };
 const file = process.argv[2];
-if (!file || !fs.existsSync(file)) throw new Error('Usage: npx tsx scripts/sim-realism.ts <games.jsonl> [--games 40] [--agent scripted|random]');
+if (!file || !fs.existsSync(file)) throw new Error('Usage: npx tsx scripts/sim-realism.ts <games.jsonl> [--games 40] [--agent scripted|heuristic|random]');
 const perPair = Number(arg('games', '40'));
-const make = arg('agent', 'scripted') === 'random' ? randomAgent : scriptedAgent;
+const make = { random: randomAgent, scripted: scriptedAgent, heuristic: heuristicAgent }[arg('agent', 'scripted')] ?? scriptedAgent;
 
 const rows: Row[] = fs.readFileSync(file, 'utf8').split('\n').filter(Boolean).map(l => JSON.parse(l)).filter((r: Row) => r.status === 'ok');
 const blank = (): Shape => ({ n: 0, endings: {}, turns: [], firstKo: [], firstWins: 0 });

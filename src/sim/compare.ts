@@ -5,7 +5,7 @@
 //
 // Results only: no board and no moves leave this module. The simulator stays a headless tool (Avin, 2026-12-01).
 import { newGame, step } from './engine';
-import { scriptedAgent, type Agent } from './agents';
+import { heuristicAgent, scriptedAgent, type Agent } from './agents';
 import { unsupported } from './cards';
 import { ALIASES } from './aliases';
 import { cardByKey, type Card, type PokemonCard } from '../engine/cards';
@@ -21,6 +21,8 @@ export interface CompareOptions {
   /** Games per list per opponent. */
   games: number;
   seed?: number;
+  /** The bots on both sides (default heuristic: docs/simulator.md, "Deck comparison"). */
+  agent?: 'heuristic' | 'scripted';
   /** Called every few games, for a progress bar. */
   onProgress?: (done: number, total: number) => void;
 }
@@ -68,6 +70,7 @@ export interface Trust { level: TrustLevel; reasons: string[]; bots: { deckOutSh
 
 export interface CompareReport {
   games: number;
+  agent: 'heuristic' | 'scripted';
   decks: DeckReport[];
   /** decks[0] minus decks[1], per opponent and overall (only with two rated lists). */
   diff: Difference[];
@@ -120,9 +123,9 @@ const DECK_OUT = 'no card to draw';
 interface GameOut { result: number; turns: number; firstKO: number | null; reason: string }
 
 /** One game, `mine` as player `seat`. Returns the result from `mine`'s side (1 win, 0 loss, 0.5 draw). */
-function play(mine: string[], theirs: string[], seat: 0 | 1, seed: number): GameOut {
+function play(mine: string[], theirs: string[], seat: 0 | 1, seed: number, make: (seed: number) => Agent): GameOut {
   const s: GameState = newGame({ deckA: seat === 0 ? mine : theirs, deckB: seat === 0 ? theirs : mine, seed });
-  const agents: [Agent, Agent] = [scriptedAgent(seed * 2 + 1), scriptedAgent(seed * 2 + 2)];
+  const agents: [Agent, Agent] = [make(seed * 2 + 1), make(seed * 2 + 2)];
   let firstKO: number | null = null;
   let n = 0;
   while (s.result === null && s.pending) {
@@ -137,6 +140,7 @@ function play(mine: string[], theirs: string[], seat: 0 | 1, seed: number): Game
 /** Plays the comparison. Synchronous: run it in a worker in the app. */
 export function compareDecks(o: CompareOptions): CompareReport {
   const seed0 = o.seed ?? 1;
+  const make = o.agent === 'scripted' ? scriptedAgent : heuristicAgent;
   const rated = o.decks.map(d => ({ d, cov: coverage(d.keys) }));
   const oppsOk = o.opponents.filter(x => !unsupported(x.keys).length);
   const total = rated.filter(r => !r.cov.unsupported.length).length * oppsOk.length * o.games;
@@ -148,7 +152,7 @@ export function compareDecks(o: CompareOptions): CompareReport {
       const outs: GameOut[] = [];
       for (let g = 0; g < o.games; g++) {
         // The same seeds for every list, so lists meet the same shuffles as far as their cards allow.
-        outs.push(play(d.keys, opp.keys, (g % 2) as 0 | 1, seed0 + oi * 100_003 + g));
+        outs.push(play(d.keys, opp.keys, (g % 2) as 0 | 1, seed0 + oi * 100_003 + g, make));
         if (++done % 25 === 0) o.onProgress?.(done, total);
       }
       all.push(...outs);
@@ -180,7 +184,7 @@ export function compareDecks(o: CompareOptions): CompareReport {
     const x = weightedDiff(a.matchups, b.matchups, oppsOk);
     diff.push({ opp: 'overall', ...x, clear: x.lo > 0 || x.hi < 0 });
   }
-  return { games: o.games, decks, diff, trust: trust(decks, o.opponents.filter(x => !oppsOk.includes(x)).map(x => x.name), all) };
+  return { games: o.games, agent: o.agent ?? 'heuristic', decks, diff, trust: trust(o, decks, o.opponents.filter(x => !oppsOk.includes(x)).map(x => x.name), all) };
 }
 
 const shares = (opps: Opponent[]) => { const t = opps.reduce((n, x) => n + x.weight, 0) || 1; return opps.map(x => x.weight / t); };
@@ -199,9 +203,11 @@ function weightedDiff(a: Matchup[], b: Matchup[], opps: Opponent[]): Interval {
 }
 
 /** How far the numbers can be trusted, in words a player can read. */
-function trust(decks: DeckReport[], unratedOpps: string[], games: GameOut[]): Trust {
+function trust(o: CompareOptions, decks: DeckReport[], unratedOpps: string[], games: GameOut[]): Trust {
   const reasons: string[] = [
-    "Both sides are played by simple scripted bots: they develop, then hit as hard as they can. They don't plan turns ahead, pick Boss's Orders targets at random and never hold cards back.",
+    o.agent === 'scripted'
+      ? "Both sides are played by beginner bots: they develop, power up whatever is Active and hit as hard as they can, with random targets."
+      : "Both sides are played by rule-of-thumb bots: they power up their hardest hitter, keep the strongest ready Pokémon Active and use Boss's Orders for Knock Outs, but don't plan turns ahead or hold cards back.",
   ];
   let level: TrustLevel = 'high';
   const lower = (to: TrustLevel) => { if (to === 'low' || (to === 'medium' && level === 'high')) level = to; };

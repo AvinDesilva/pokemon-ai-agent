@@ -93,6 +93,8 @@ export interface Choice {
   min: number;
   max: number;
   cont: Cont;
+  /** For a choice of Pokémon (pickMon): whose they are. */
+  owner?: PlayerId;
 }
 
 export interface TurnFlags {
