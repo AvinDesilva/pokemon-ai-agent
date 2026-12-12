@@ -16,7 +16,16 @@ const DB = data as unknown as { cards: Card[]; ids: Record<string, number>; sets
  * "Nidoran ♀", and no log has shown which TCG Live prints, so both match. The parser writes names without the space too.
  */
 // Spacing evened too: a fullbench log writes "Victini  " with a trailing space.
-export const nameKey = (name: string) => name.replace(/\s+(?=[♀♂])/g, '').replace(/\s+/g, ' ').trim().toLowerCase();
+// Cached: the engine looks cards up by name hundreds of thousands of times per game, from a few hundred names.
+const nameKeys = new Map<string, string>();
+export const nameKey = (name: string) => {
+  let k = nameKeys.get(name);
+  if (k === undefined) {
+    k = name.replace(/\s+(?=[♀♂])/g, '').replace(/\s+/g, ' ').trim().toLowerCase();
+    nameKeys.set(name, k);
+  }
+  return k;
+};
 
 const byName = new Map<string, Card>();
 for (const c of DB.cards) {
@@ -162,9 +171,22 @@ export function evolutionCost(name: string): number {
   return evoCosts.get(nameKey(name)) ?? 0;
 }
 
+// lookup's answers, by log id (or none) and name. What a lookup returns depends only on those two and the card data, so
+// one game's answers can't leak into another's: a game whose log prints another id for a name is keyed by that id.
+const found = new Map<string, Map<string, Card | undefined>>();
+
 export function lookup(name: string, ids: CardIds = scope): Card | undefined {
+  const id = ids[nameKey(name)] ?? '';
+  let byLogId = found.get(id);
+  if (!byLogId) { byLogId = new Map(); found.set(id, byLogId); }
+  if (byLogId.has(name)) return byLogId.get(name);
+  const c = lookupOnce(name, id);
+  byLogId.set(name, c);
+  return c;
+}
+
+function lookupOnce(name: string, id: string): Card | undefined {
   const key = nameKey(name);
-  const id = ids[key];
   const exact = id ? byId(id, name) : undefined;
   if (exact) return exact;
   const numbered = id ? byNumber(id, name) : undefined;
@@ -186,7 +208,14 @@ export const trainer = (name: string, ids?: CardIds): TrainerCard | undefined =>
 };
 
 /** Energy type a card provides. Special energy counts as Colorless (approximation). */
+const energyTypes = new Map<string, TypeLetter>();
 export function energyType(name: string): TypeLetter {
+  let t = energyTypes.get(name);
+  if (t === undefined) { t = energyTypeOnce(name); energyTypes.set(name, t); }
+  return t;
+}
+
+function energyTypeOnce(name: string): TypeLetter {
   const m = name.toLowerCase().match(/(grass|fire|water|lightning|psychic|fighting|darkness|metal|fairy)/);
   if (m && /^(basic )?\w+ energy$/i.test(name)) return ENERGY_NAMES[m[1]];
   return 'C';

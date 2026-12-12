@@ -2,6 +2,7 @@
 import type { LogEvent, ParsedLog, Spot } from './parser';
 import { canPay, effectText, energyType, lookup, pokemon, trainer } from './cards';
 import { abilityNeedsEnergy, attackLock, attackShield, boostedTypes, returnsToHand } from './effects';
+import { deepCopy } from './copy';
 
 export interface Mon {
   uid: number;
@@ -100,7 +101,7 @@ function newSide(name: string): Side {
   };
 }
 
-const clone = (s: Snapshot): Snapshot => structuredClone(s);
+const clone = (s: Snapshot): Snapshot => deepCopy(s);
 
 /** False when the hand as replayed doesn't hold the card (no named copy, no unknown card): a draw the replay missed. */
 function removeFromHand(side: Side, card: string): boolean {

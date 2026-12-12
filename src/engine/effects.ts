@@ -9,14 +9,25 @@ const TYPE_LETTER: Record<string, TypeLetter> = {
 
 export type Stadium = { name: string; owner: string } | undefined;
 
+// Stadium text -> the kind of Pokemon it switches Abilities off for ('colorless', 'evolution'), or '' for none. Keyed by
+// the text itself, so each printing answers for its own text; the engine asks for every Pokemon on every board it tries.
+const noAbilities = new Map<string, string>();
+function noAbilitiesFor(text: string): string {
+  let w = noAbilities.get(text);
+  if (w === undefined) {
+    w = text.match(/(\w+) Pok[eé]mon in play \(both yours and your opponent's\) have no Abilities/i)?.[1].toLowerCase() ?? '';
+    noAbilities.set(text, w);
+  }
+  return w;
+}
+
 /** False when the Stadium in play switches off this Pokemon's Abilities (e.g. Team Rocket's Watchtower). */
 export function abilitiesOn(name: string, stadium: Stadium): boolean {
   if (!stadium) return true;
-  const m = (trainer(stadium.name)?.t ?? '').match(/(\w+) Pok[eé]mon in play \(both yours and your opponent's\) have no Abilities/i);
-  if (!m) return true;
+  const w = noAbilitiesFor(trainer(stadium.name)?.t ?? '');
+  if (!w) return true;
   const c = pokemon(name);
   if (!c) return true;
-  const w = m[1].toLowerCase();
   if (w === 'evolution') return c.st === 0;
   const t = TYPE_LETTER[w];
   return !(t && c.ty.includes(t));

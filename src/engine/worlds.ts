@@ -18,6 +18,7 @@ import type { Knowledge } from './knowledge';
 import type { DeckEntry } from './prizes';
 import { reviewGame, type TurnReview } from './policy';
 import { winFeatures, WIN_KEYS } from './summary';
+import { deepCopy } from './copy';
 
 /** Most boards tried per turn; a turn whose doubt allows more stays uncertain. */
 const MAX_WORLDS = 24;
@@ -136,7 +137,7 @@ export function applyWorld(snaps: Snapshot[], world: World, from: number, to: nu
   const out = snaps.slice();
   const base = new Map(allMons(snaps[at]).map(m => [m.uid, stateOf(m)]));
   for (let i = from; i <= Math.min(to, out.length - 1); i++) {
-    const s = structuredClone(out[i]);
+    const s = deepCopy(out[i]);
     for (const m of allMons(s)) {
       const alt = world.get(m.uid), was = base.get(m.uid);
       if (alt && was) Object.assign(m, shifted(alt, stateOf(m), was));
