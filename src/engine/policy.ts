@@ -201,6 +201,7 @@
  *    discard pile; Amarys is no reset.
  */
 export const ENGINE_VERSION = 28;
+import { deepCopy } from './copy';
 import { copyName, plainStep } from './copies';
 import { type ParsedLog, type LogEvent, isUnread, turnDraw } from './parser';
 import { type Snapshot, type Side, type Mon, attachSource, attackText, clearConditions, hasCondition, inferHiddenHand, setCondition, visibleCounts } from './game';
@@ -397,7 +398,7 @@ const lineWins = (b: SimBoard) => b.me.prizesLeft <= 0.01 || (!mons(b.opp).lengt
 const koOddsOf = (b: SimBoard) => b.koOdds ?? (b.prizesTaken > 0 ? 1 : 0);
 
 const cloneSide = (s: Side | SimSide): SimSide => ({
-  active: s.active ? structuredClone(s.active) : null, bench: structuredClone(s.bench), prizesLeft: s.prizesLeft,
+  active: s.active ? deepCopy(s.active) : null, bench: deepCopy(s.bench), prizesLeft: s.prizesLeft,
   hand: 'handUnknown' in s ? s.handKnown.length + s.handUnknown : s.hand,
   ...('promoted' in s && s.promoted !== undefined ? { promoted: s.promoted } : {}),
 });
