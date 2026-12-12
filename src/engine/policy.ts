@@ -1609,13 +1609,14 @@ function generate({ start, user, opp, res, k, seq, ownTurn, canAttack, canSuppor
         m.energy.push(...pool);
         steps0.push({ text: `${copyName(me0, m)}: ${ie.name} (${pool.length} ${pool[0]} to ${copyName(me0, m)})` });
       };
-      // Forest of Vitality lets a Grass Pokemon played (or evolved) this turn evolve too: lower stages first, so Bulbasaur
-      // can go to Ivysaur and on to Mega Venusaur ex in one turn; the copy in play longest is the one that evolves.
+      // Forest of Vitality lets a Grass Pokemon played (or evolved) this turn evolve too, after any copy in play since
+      // before the turn: lower stages first then, so Bulbasaur can go to Ivysaur and on to Mega Venusaur ex in one turn.
       const stageOf = (c: string) => pokemon(c)?.st ?? 1;
-      for (const evo of [...evos].sort((a, b) => stageOf(a) - stageOf(b))) {
+      const sameTurn = (evo: string) => evolvesSameTurn(stadium, evolvesFrom(k, evo)!, evo);
+      const order = evos.some(sameTurn) ? [...evos].sort((a, b) => stageOf(a) - stageOf(b)) : evos;
+      for (const evo of order) {
         const from = evolvesFrom(k, evo)!;
-        const m = mons(me0).filter(x => x.name === from && (x.enteredTurn < seq || evolvesSameTurn(stadium, from, evo)))
-          .sort((x, y) => x.enteredTurn - y.enteredTurn)[0];
+        const m = mons(me0).find(x => x.name === from && x.enteredTurn < seq) ?? (sameTurn(evo) ? mons(me0).find(x => x.name === from) : undefined);
         if (m) { const was = copyName(me0, m); m.name = evo; m.line.push(evo); m.enteredTurn = seq; clearConditions(m); m.lock = undefined; m.shield = undefined; steps0.push({ text: `Evolve ${was} into ${evo}` }); hl0.evolved!.push(evo); onEvolve(m); }
       }
       let candies = resCount['Rare Candy'] ?? 0;
