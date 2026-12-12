@@ -30,7 +30,7 @@ import { PATHS, gamePath, linkProps, navigate, pathOf, scrollForPage, sectionOf,
 import { forgetSaved } from './engine/health';
 import { DEMO_LOG, DEMO_DECKLIST } from './sample/demoGame';
 import {
-  KEYS, SOURCE_LABEL, hashLog, archetypeKey, loadGames, loadLabels, saveAll, upsertGame, upsertLabel, removeGame,
+  KEYS, SOURCE_LABEL, hashLog, archetypeKey, loadGames, loadLabels, saveAll, upsertGame, upsertLabel,
   exportBundle, importBundle, newLabelsUnder, IMPORT_LIMITS, storageBytes, localDate, isDate, chooseDate, setPlayedOn, type GameRecord, type LabelRecord, type Source, type Store,
 } from './library';
 
@@ -577,7 +577,6 @@ export default function App() {
             accountBar={accountBar} signedIn={!!userId} browserOnly={browserOnly.length} onAddBrowser={addBrowserGames}
             pool={cloud && userId ? { shares, onShare: (g, a, m) => shareGame(a, g, m), onWithdraw: withdrawGame } : undefined}
             onOpen={(id, label) => openGame(id, label)}
-            onDelete={id => { const r = removeGame(games, labels, id); commit(r.games, r.labels); }}
             onPlayedOn={(id, date) => commit(setPlayedOn(games, id, date), labels)}
             onExport={() => download(`battle-review-${new Date().toISOString().slice(0, 10)}.json`, JSON.stringify(exportBundle(games, labels), null, 1))}
             onImport={async f => {
