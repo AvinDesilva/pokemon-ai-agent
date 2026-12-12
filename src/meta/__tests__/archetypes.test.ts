@@ -1,5 +1,5 @@
 import { it, expect } from 'vitest';
-import { cleanDeck, groupDeck, groupName } from '../archetypes';
+import { cleanDeck, groupDeck, groupMyDeck, groupName, savedDeckFor } from '../archetypes';
 import { buildProfile, OTHER_DECKS } from '../../profile';
 import type { GameRecord } from '../../library';
 
@@ -78,4 +78,34 @@ it('shortens the profile tables: variants share a row and stray decks go to "Oth
   expect(p.matchups.length).toBe(3);
   expect(other.variants.some(v => v.deck === 'Eelektrik / Mega Manectric ex')).toBe(true);
   expect(JSON.stringify(p)).not.toMatch(/_ph/);
+});
+
+const venusaur = {
+  name: 'Venusaur Meganium', updatedAt: '2026-12-10T00:00:00Z',
+  list: 'Pokémon: 14\n3 Bulbasaur MEG 1\n3 Ivysaur MEG 2\n2 Mega Venusaur ex MEG 3\n2 Chikorita MEG 10\n1 Bayleef MEG 11\n1 Meganium MEG 12\n4 Teal Mask Ogerpon ex TWM 25\n1 Genesect BLK 3\nTrainer: 30\n4 Ultra Ball MEG 131\nEnergy: 12\n12 Basic {G} Energy',
+};
+const absol = {
+  name: 'Absol', updatedAt: '2026-12-01T00:00:00Z',
+  list: 'Pokémon: 8\n3 Mega Absol ex MEG 86\n2 Mega Audino ex MEG 7\n2 Meowth ex POR 55\nTrainer: 40\n4 Ultra Ball MEG 131\nEnergy: 12\n12 Basic {D} Energy',
+};
+
+it('groups your own games under the saved deck that holds their key Pokemon', () => {
+  const saved = [venusaur, absol];
+  expect(savedDeckFor('Meganium / Teal Mask Ogerpon ex', '', saved)?.name).toBe('Venusaur Meganium');
+  expect(savedDeckFor('Genesect / Teal Mask Ogerpon ex', '', saved)?.name).toBe('Venusaur Meganium');
+  expect(savedDeckFor('Mega Absol ex / Meowth ex', '', saved)?.name).toBe('Absol');
+  // A Pokemon the list doesn't hold: not that deck.
+  expect(savedDeckFor('Mega Lucario ex / Riolu', '', saved)).toBeUndefined();
+  // Reviewed with a list: that list's deck, whatever the game showed.
+  expect(savedDeckFor('Unknown deck', absol.list + '\n', saved)?.name).toBe('Absol');
+  expect(groupMyDeck('Mega Lucario ex / Riolu', '', saved).name).toBe('Mega Lucario ex');
+
+  const gs = [
+    game('Meganium / Teal Mask Ogerpon ex', 'Tornadus', true),
+    game('Mega Venusaur ex / Teal Mask Ogerpon ex', 'Tornadus', false),
+    game('Mega Absol ex / Mega Audino ex', 'Tornadus', true),
+    game('Mega Lucario ex / Riolu', 'Tornadus', true),
+  ];
+  const p = buildProfile(gs, new Map(), 0, saved);
+  expect(p.decks.map(d => [d.deck, d.games, !!d.saved])).toEqual([['Venusaur Meganium', 2, true], ['Absol', 1, true], ['Mega Lucario ex', 1, false]]);
 });

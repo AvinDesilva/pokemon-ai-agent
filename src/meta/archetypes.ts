@@ -5,7 +5,12 @@
 // The list follows the archetypes Limitless (limitlesstcg.com/decks) showed for the standard format on 2026-12-11. It is
 // our own short mapping of Pokemon names to those archetypes, not a copy of their data. Update it by hand when the meta
 // moves; a deck missing from it still lands in a sensible group (its main Pokemon's evolution line, see groupDeck).
+//
+// The player's own games go under their saved decks first (groupMyDeck): a game joins a saved deck when it was reviewed
+// with that list, or when the deck's list holds the key Pokemon the game showed.
 import { pokemon } from '../engine/cards';
+import { parseDecklist } from '../engine/prizes';
+import { sameList, similarLists, type SavedDeck } from '../decks';
 
 export interface Archetype {
   name: string;
@@ -89,8 +94,10 @@ export interface DeckGroup {
   key: string;
   /** The archetype's name, or the main Pokemon's when the deck isn't on the list. */
   name: string;
-  /** True when the name came from the archetype list. */
+  /** True when the name came from the archetype list or a saved deck (never folded into "Other decks"). */
   listed: boolean;
+  /** True when the name is one of the player's saved decks. */
+  saved?: boolean;
 }
 
 /**
@@ -115,4 +122,36 @@ export function groupName(mains: string[]): string {
   // The latest stage names the line: Meganium over Bayleef.
   const top = mainOf(set.filter(m => (pokemon(m)?.st ?? 0) === Math.max(...set.map(n => pokemon(n)?.st ?? 0))))!;
   return species(top);
+}
+
+/** The Pokemon names in a saved deck list (TCG Live's export), lower-cased for matching. */
+function listMons(list: string): Set<string> {
+  return new Set(parseDecklist(list).filter(e => e.kind === 'pokemon').map(e => e.name.toLowerCase()));
+}
+
+/**
+ * The saved deck a game was played with: the deck whose list the game was reviewed with (the same list, or an edit of
+ * it), else the deck whose list holds every key Pokemon the game showed ("Meganium / Teal Mask Ogerpon ex"), so a game
+ * reviewed without a list still joins the player's deck. With more than one such deck, the most recently saved wins.
+ */
+export function savedDeckFor(userDeck: string, gameList: string, saved: SavedDeck[]): SavedDeck | undefined {
+  if (!saved.length) return undefined;
+  const newest = (ds: SavedDeck[]) => [...ds].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt) || a.name.localeCompare(b.name))[0];
+  if (gameList.trim()) {
+    const same = saved.filter(d => sameList(d.list, gameList));
+    if (same.length) return newest(same);
+    const edit = saved.filter(d => similarLists(d.list, gameList));
+    if (edit.length) return newest(edit);
+  }
+  const clean = cleanDeck(userDeck);
+  if (!clean || clean === 'Unknown deck') return undefined;
+  const mons = clean.split(' / ').map(m => m.toLowerCase());
+  const holds = saved.filter(d => { const have = listMons(d.list); return mons.every(m => have.has(m)); });
+  return holds.length ? newest(holds) : undefined;
+}
+
+/** groupDeck, but a game played with one of the player's saved decks groups under that deck's name. */
+export function groupMyDeck(userDeck: string, gameList: string, saved: SavedDeck[]): DeckGroup {
+  const d = savedDeckFor(userDeck, gameList, saved);
+  return d ? { key: `saved:${d.name.toLowerCase()}`, name: d.name, listed: true, saved: true } : groupDeck(userDeck);
 }

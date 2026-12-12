@@ -9,7 +9,8 @@
 import type { Analysis } from './engine/analyze';
 import { accuracyFor, type Label, type Terms } from './engine/policy';
 import type { GameRecord, Store } from './library';
-import { cleanDeck, groupDeck, groupName } from './meta/archetypes';
+import { cleanDeck, groupDeck, groupMyDeck, groupName, type DeckGroup } from './meta/archetypes';
+import type { SavedDeck } from './decks';
 
 /** The skill chart's axes. Each is read from the review's score terms except consistency (spread of game accuracy). */
 export type AxisKey = 'prizes' | 'defence' | 'pressure' | 'setup' | 'consistency';
@@ -97,6 +98,8 @@ function record(gs: GameRecord[]): Record3 {
 
 export interface DeckRow extends Record3 {
   deck: string;
+  /** True when the row is one of the player's saved decks. */
+  saved?: boolean;
   /** The deck names grouped in this row (ids stripped), most games first: shown when the row is opened. */
   variants: { deck: string; games: number }[];
 }
@@ -109,12 +112,12 @@ const sortRows = (rows: DeckRow[]) =>
   rows.sort((a, b) => b.games - a.games || (b.rate ?? -1) - (a.rate ?? -1) || a.deck.localeCompare(b.deck));
 
 /** Games grouped by deck archetype (meta/archetypes.ts), so variants of one deck share a row. */
-export function byDeck(gs: GameRecord[], key: (g: GameRecord) => string): DeckRow[] {
-  const m = new Map<string, { name: string; listed: boolean; mains: string[]; games: GameRecord[]; names: string[] }>();
+export function byDeck(gs: GameRecord[], key: (g: GameRecord) => string, group: (raw: string, g: GameRecord) => DeckGroup = groupDeck): DeckRow[] {
+  const m = new Map<string, { name: string; listed: boolean; saved?: boolean; mains: string[]; games: GameRecord[]; names: string[] }>();
   for (const g of gs) {
     const raw = key(g) || 'Unknown deck';
-    const d = groupDeck(raw);
-    const e = m.get(d.key) ?? { name: d.name, listed: d.listed, mains: [], games: [], names: [] };
+    const d = group(raw, g);
+    const e = m.get(d.key) ?? { name: d.name, listed: d.listed, saved: d.saved, mains: [], games: [], names: [] };
     e.mains.push(d.name); e.games.push(g); e.names.push(cleanDeck(raw) || 'Unknown deck');
     m.set(d.key, e);
   }
@@ -126,7 +129,7 @@ export function byDeck(gs: GameRecord[], key: (g: GameRecord) => string): DeckRo
   const groups = [...m.values()];
   const loose = groups.length > DECK_ROWS ? groups.filter(e => !e.listed && e.games.length === 1 && e.name !== 'Unknown deck') : [];
   const rows = groups.filter(e => !loose.includes(e)).map(e => ({
-    deck: e.listed ? e.name : groupName(e.mains), ...record(e.games), variants: variants(e.names),
+    deck: e.listed ? e.name : groupName(e.mains), ...record(e.games), variants: variants(e.names), ...(e.saved ? { saved: true } : {}),
   }));
   sortRows(rows);
   // "Other decks" goes last, whatever its size: it isn't one deck.
@@ -182,7 +185,8 @@ export const MIN_GAMES = { tags: 3, split: 4, consistency: 3 };
  * The profile of the newest `last` games (all of them when last is 0). facts holds the reviews read so far, by game id;
  * a game whose review failed or isn't read yet counts in the record but not in the review numbers.
  */
-export function buildProfile(games: GameRecord[], facts: Map<string, GameFacts | null>, last = 0): Profile {
+/** `saved`: the player's saved decks; their own games group under these first (meta/archetypes.ts groupMyDeck). */
+export function buildProfile(games: GameRecord[], facts: Map<string, GameFacts | null>, last = 0, saved: SavedDeck[] = []): Profile {
   const range = newestFirst(games).slice(0, last > 0 ? last : undefined);
   const fs = range.flatMap(g => { const f = facts.get(g.id); return f ? [f] : []; });
   const labels = { Best: 0, Good: 0, Inaccuracy: 0, Mistake: 0 };
@@ -209,7 +213,7 @@ export function buildProfile(games: GameRecord[], facts: Map<string, GameFacts |
   const rec = record(range);
   const first = record(range.filter(g => g.wentFirst === true));
   const second = record(range.filter(g => g.wentFirst === false));
-  const decks = byDeck(range, g => g.userDeck);
+  const decks = byDeck(range, g => g.userDeck, (raw, g) => groupMyDeck(raw, g.deck ?? '', saved));
   const tags: Tag[] = [];
   const top = decks[0];
   if (top && top.deck !== 'Unknown deck' && top.deck !== OTHER_DECKS && top.games >= MIN_GAMES.tags && top.games / range.length >= 0.4) {
