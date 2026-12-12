@@ -97,6 +97,8 @@ function record(gs: GameRecord[]): Record3 {
 }
 
 export interface DeckRow extends Record3 {
+  /** Unique in a table: two rows can share a name (a saved deck named after an archetype). */
+  key: string;
   deck: string;
   /** True when the row is one of the player's saved decks. */
   saved?: boolean;
@@ -113,11 +115,11 @@ const sortRows = (rows: DeckRow[]) =>
 
 /** Games grouped by deck archetype (meta/archetypes.ts), so variants of one deck share a row. */
 export function byDeck(gs: GameRecord[], key: (g: GameRecord) => string, group: (raw: string, g: GameRecord) => DeckGroup = groupDeck): DeckRow[] {
-  const m = new Map<string, { name: string; listed: boolean; saved?: boolean; mains: string[]; games: GameRecord[]; names: string[] }>();
+  const m = new Map<string, { key: string; name: string; listed: boolean; saved?: boolean; mains: string[]; games: GameRecord[]; names: string[] }>();
   for (const g of gs) {
     const raw = key(g) || 'Unknown deck';
     const d = group(raw, g);
-    const e = m.get(d.key) ?? { name: d.name, listed: d.listed, saved: d.saved, mains: [], games: [], names: [] };
+    const e = m.get(d.key) ?? { key: d.key, name: d.name, listed: d.listed, saved: d.saved, mains: [], games: [], names: [] };
     e.mains.push(d.name); e.games.push(g); e.names.push(cleanDeck(raw) || 'Unknown deck');
     m.set(d.key, e);
   }
@@ -129,16 +131,16 @@ export function byDeck(gs: GameRecord[], key: (g: GameRecord) => string, group: 
   const groups = [...m.values()];
   const loose = groups.length > DECK_ROWS ? groups.filter(e => !e.listed && e.games.length === 1 && e.name !== 'Unknown deck') : [];
   const rows = groups.filter(e => !loose.includes(e)).map(e => ({
-    deck: e.listed ? e.name : groupName(e.mains), ...record(e.games), variants: variants(e.names), ...(e.saved ? { saved: true } : {}),
+    key: e.key, deck: e.listed ? e.name : groupName(e.mains), ...record(e.games), variants: variants(e.names), ...(e.saved ? { saved: true } : {}),
   }));
   sortRows(rows);
   // "Other decks" goes last, whatever its size: it isn't one deck.
   if (loose.length > 1) {
     const games = loose.flatMap(e => e.games);
-    rows.push({ deck: OTHER_DECKS, ...record(games), variants: variants(loose.flatMap(e => e.names)) });
+    rows.push({ key: 'other', deck: OTHER_DECKS, ...record(games), variants: variants(loose.flatMap(e => e.names)) });
   } else if (loose.length === 1) {
     const e = loose[0];
-    rows.push({ deck: groupName(e.mains), ...record(e.games), variants: variants(e.names) });
+    rows.push({ key: e.key, deck: groupName(e.mains), ...record(e.games), variants: variants(e.names) });
     sortRows(rows);
   }
   return rows;

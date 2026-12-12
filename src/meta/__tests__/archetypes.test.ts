@@ -109,3 +109,33 @@ it('groups your own games under the saved deck that holds their key Pokemon', ()
   const p = buildProfile(gs, new Map(), 0, saved);
   expect(p.decks.map(d => [d.deck, d.games, !!d.saved])).toEqual([['Venusaur Meganium', 2, true], ['Absol', 1, true], ['Mega Lucario ex', 1, false]]);
 });
+
+it("doesn't put a game reviewed with another list under a saved deck", () => {
+  const saved = [venusaur, absol];
+  // The same staples as the Absol list but other Pokemon: a deck the player didn't save.
+  const bolt = 'Pokémon: 8\n4 Raging Bolt ex TEF 123\n4 Teal Mask Ogerpon ex TWM 25\nTrainer: 40\n4 Ultra Ball MEG 131\nEnergy: 12\n12 Basic {D} Energy';
+  expect(savedDeckFor('Raging Bolt ex / Teal Mask Ogerpon ex', bolt, saved)).toBeUndefined();
+  // A list with other Pokemon, though the game showed two the saved Absol list holds.
+  const otherAbsol = 'Pokémon: 8\n3 Mega Absol ex MEG 86\n2 Meowth ex POR 55\n2 Pecharunt ex SFA 39\n2 Munkidori TWM 95\n2 Fezandipiti ex SFA 38\nEnergy: 12\n12 Basic {D} Energy';
+  expect(savedDeckFor('Mega Absol ex / Meowth ex', otherAbsol, saved)).toBeUndefined();
+  // An edit that swaps one Pokemon is still the saved deck.
+  const edited = absol.list.replace('2 Meowth ex POR 55', '2 Fezandipiti ex SFA 38');
+  expect(savedDeckFor('Mega Absol ex / Mega Audino ex', edited, saved)?.name).toBe('Absol');
+  // Curly apostrophes match straight ones.
+  const ethan = { name: 'Ethan', updatedAt: '2026-12-11T00:00:00Z', list: "Pokémon: 4\n2 Ethan's Quilava DRI 33\n2 Ethan's Typhlosion DRI 34" };
+  expect(savedDeckFor('Ethan’s Quilava / Ethan’s Typhlosion', '', [ethan])?.name).toBe('Ethan');
+});
+
+it('keeps rows apart that share a name', () => {
+  const dragapult = { name: 'Dragapult ex', updatedAt: '2026-12-11T00:00:00Z', list: 'Pokémon: 4\n4 Dreepy TWM 128\n2 Dragapult ex TWM 130' };
+  const loud = { name: 'ABSOL', updatedAt: '2026-11-01T00:00:00Z', list: absol.list.replace('2 Meowth ex POR 55', '2 Pecharunt ex SFA 39') };
+  const gs = [
+    game('Dragapult ex / Dreepy', 'Tornadus', true),
+    game('Dragapult ex / Pidgeot ex', 'Tornadus', true), // Pidgeot ex isn't in the saved list: the archetype row
+    game('Unknown deck', 'Tornadus', true),
+  ];
+  gs[2].deck = loud.list;
+  const p = buildProfile(gs, new Map(), 0, [dragapult, absol, loud]);
+  expect(p.decks.map(d => [d.deck, !!d.saved])).toEqual([['ABSOL', true], ['Dragapult ex', false], ['Dragapult ex', true]]);
+  expect(new Set(p.decks.map(d => d.key)).size).toBe(3);
+});

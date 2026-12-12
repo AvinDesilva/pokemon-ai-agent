@@ -7,10 +7,10 @@
 // moves; a deck missing from it still lands in a sensible group (its main Pokemon's evolution line, see groupDeck).
 //
 // The player's own games go under their saved decks first (groupMyDeck): a game joins a saved deck when it was reviewed
-// with that list, or when the deck's list holds the key Pokemon the game showed.
+// with that list, or (reviewed without a list) when the deck's list holds the key Pokemon the game showed.
 import { pokemon } from '../engine/cards';
 import { parseDecklist } from '../engine/prizes';
-import { sameList, similarLists, type SavedDeck } from '../decks';
+import { sameList, type SavedDeck } from '../decks';
 
 export interface Archetype {
   name: string;
@@ -124,15 +124,32 @@ export function groupName(mains: string[]): string {
   return species(top);
 }
 
-/** The Pokemon names in a saved deck list (TCG Live's export), lower-cased for matching. */
+/** A name as the deck list parser writes it, lower-cased for matching ("Ethan’s" and "Ethan's" are one name). */
+const monKey = (n: string) => n.replace(/[’‘]/g, "'").trim().toLowerCase();
+
+/** The Pokemon names in a deck list (TCG Live's export), as monKey writes them. */
 function listMons(list: string): Set<string> {
-  return new Set(parseDecklist(list).filter(e => e.kind === 'pokemon').map(e => e.name.toLowerCase()));
+  return new Set(parseDecklist(list).filter(e => e.kind === 'pokemon').map(e => monKey(e.name)));
 }
 
 /**
- * The saved deck a game was played with: the deck whose list the game was reviewed with (the same list, or an edit of
- * it), else the deck whose list holds every key Pokemon the game showed ("Meganium / Teal Mask Ogerpon ex"), so a game
- * reviewed without a list still joins the player's deck. With more than one such deck, the most recently saved wins.
+ * Whether two lists play the same Pokemon, give or take a few: at least half of the bigger set of names in both. Only
+ * the Pokemon count, since most trainer and Energy lines are staples every deck shares.
+ */
+function samePokemon(a: string, b: string): boolean {
+  const x = listMons(a), y = listMons(b);
+  const most = Math.max(x.size, y.size);
+  if (!most) return false;
+  let shared = 0;
+  for (const n of x) if (y.has(n)) shared++;
+  return shared * 2 >= most;
+}
+
+/**
+ * The saved deck a game was played with. A game reviewed with a list joins the deck with that list (the same list, or
+ * one playing mostly the same Pokemon), and no other: a list that fits no saved deck is a deck the player didn't save.
+ * A game reviewed without a list joins the deck whose list holds every key Pokemon the game showed ("Meganium / Teal
+ * Mask Ogerpon ex"). With more than one such deck, the most recently saved wins.
  */
 export function savedDeckFor(userDeck: string, gameList: string, saved: SavedDeck[]): SavedDeck | undefined {
   if (!saved.length) return undefined;
@@ -140,12 +157,12 @@ export function savedDeckFor(userDeck: string, gameList: string, saved: SavedDec
   if (gameList.trim()) {
     const same = saved.filter(d => sameList(d.list, gameList));
     if (same.length) return newest(same);
-    const edit = saved.filter(d => similarLists(d.list, gameList));
-    if (edit.length) return newest(edit);
+    const close = saved.filter(d => samePokemon(d.list, gameList));
+    return close.length ? newest(close) : undefined;
   }
   const clean = cleanDeck(userDeck);
   if (!clean || clean === 'Unknown deck') return undefined;
-  const mons = clean.split(' / ').map(m => m.toLowerCase());
+  const mons = clean.split(' / ').map(monKey);
   const holds = saved.filter(d => { const have = listMons(d.list); return mons.every(m => have.has(m)); });
   return holds.length ? newest(holds) : undefined;
 }
@@ -153,5 +170,5 @@ export function savedDeckFor(userDeck: string, gameList: string, saved: SavedDec
 /** groupDeck, but a game played with one of the player's saved decks groups under that deck's name. */
 export function groupMyDeck(userDeck: string, gameList: string, saved: SavedDeck[]): DeckGroup {
   const d = savedDeckFor(userDeck, gameList, saved);
-  return d ? { key: `saved:${d.name.toLowerCase()}`, name: d.name, listed: true, saved: true } : groupDeck(userDeck);
+  return d ? { key: `saved:${d.name}`, name: d.name, listed: true, saved: true } : groupDeck(userDeck);
 }

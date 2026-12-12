@@ -112,17 +112,17 @@ function DeckTable({ title, rows, className, note }: { title: string; rows: Deck
           // A row that groups more than one deck name opens to list them.
           const many = r.variants.length > 1 || (r.variants.length === 1 && r.variants[0].deck !== r.deck);
           return (
-            <Fragment key={r.deck}>
+            <Fragment key={r.key}>
               <tr>
                 <th title={r.variants.map(v => v.deck).join('\n')}>
                   {many
-                    ? <button className="deck-toggle" aria-expanded={open === r.deck} onClick={() => toggle(r.deck)}>{open === r.deck ? '▾' : '▸'} {r.deck}</button>
+                    ? <button className="deck-toggle" aria-expanded={open === r.key} onClick={() => toggle(r.key)}>{open === r.key ? '▾' : '▸'} {r.deck}</button>
                     : r.deck}
                   {r.saved && <span className="muted small" title="One of your saved decks"> ★</span>}
                 </th>
                 <td>{r.games}</td><td>{wl(r)}</td><td>{pct(r.rate)}</td>
               </tr>
-              {many && open === r.deck && r.variants.map(v => (
+              {many && open === r.key && r.variants.map(v => (
                 <tr key={v.deck} className="deck-variant"><th title={v.deck}>{v.deck}</th><td>{v.games}</td><td /><td /></tr>
               ))}
             </Fragment>
