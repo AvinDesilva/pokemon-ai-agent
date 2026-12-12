@@ -9,7 +9,7 @@ import { AdminPage } from './components/Admin';
 import { PoolQueuePage } from './components/PoolQueue';
 import { ShareCard } from './components/Share';
 import { fitForAccount, createSaver } from './sync';
-import { AccountBar, SignIn } from './components/Account';
+import { SignIn } from './components/Account';
 import { AccountContext, type AccountState } from './components/accountContext';
 import { DeckPicker } from './components/Decks';
 import { upsertDeck, type SavedDeck } from './decks';
@@ -404,9 +404,6 @@ export default function App() {
   const accountState: AccountState = cloud
     ? { signedIn: !!userId, email: session?.user.email, loading: account === 'loading', unsaved, onRetry: () => { saver.retry(); }, onSignIn: goSignIn, onSignOut: signOut }
     : null;
-  const accountBar = cloud ? (
-    <AccountBar email={session?.user.email} loading={account === 'loading'} unsaved={unsaved} onRetry={() => { saver.retry(); }} onSignIn={goSignIn} onSignOut={signOut} />
-  ) : undefined;
   /** Re-save a library game after it's reviewed differently (Swap, or an edited deck list). */
   const resync = (l: string, d: string, sw: boolean, playedOn?: string) => {
     const g = games.find(x => x.id === hashLog(l));
@@ -576,7 +573,7 @@ export default function App() {
             savedDecks={Array.isArray(savedDecks) ? savedDecks : undefined}
             games={games} labels={labels} labeler={labelerInput} onLabeler={n => setLabeler(n.slice(0, IMPORT_LIMITS.labelerChars))}
             message={message} bytes={storageBytes(games, labels)}
-            accountBar={accountBar} signedIn={!!userId} browserOnly={browserOnly.length} onAddBrowser={addBrowserGames}
+            signedIn={!!userId} browserOnly={browserOnly.length} onAddBrowser={addBrowserGames}
             pool={cloud && userId ? { shares, onShare: (g, a, m) => shareGame(a, g, m), onWithdraw: withdrawGame } : undefined}
             onOpen={(id, label) => openGame(id, label)}
             onPlayedOn={(id, date) => commit(setPlayedOn(games, id, date), labels)}

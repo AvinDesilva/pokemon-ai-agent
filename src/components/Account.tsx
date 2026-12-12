@@ -1,35 +1,7 @@
-// Signing in (with Google, or by an emailed link), and the bar on the battle logs that shows who is signed in.
+// Signing in (with Google, or by an emailed link). Who is signed in shows in the top bar's account button.
 import { useEffect, useState } from 'react';
 import { RotomSays, Announce } from './Rotom';
 import { SiteBar } from './SiteNav';
-
-/** Who is signed in, or an offer to sign in. Shown on the battle logs (every top bar has the account button too). */
-export function AccountBar({ email, loading, unsaved, onRetry, onSignIn, onSignOut }: {
-  email?: string; loading?: boolean;
-  /** Changes on the page that didn't reach the account, and the action that sends them again. */
-  unsaved?: boolean; onRetry?: () => void;
-  onSignIn: () => void; onSignOut: () => void;
-}) {
-  return (
-    <div className="account-bar">
-      {email ? (
-        <>
-          <span className="small">
-            Signed in as <b>{email}</b>{loading && <span className="muted"> · loading your games…</span>}
-            {unsaved && <span className="unsaved"> · some changes aren't saved</span>}
-          </span>
-          {unsaved && onRetry && <button className="btn small" onClick={onRetry}>Retry</button>}
-          <button className="btn small ghost" onClick={onSignOut}>Sign out</button>
-        </>
-      ) : (
-        <>
-          <span className="small muted">Sign in to keep your games in your account, on any device.</span>
-          <button className="btn small" onClick={onSignIn}>Sign in</button>
-        </>
-      )}
-    </div>
-  );
-}
 
 /** The multicolour Google "G", as Google's sign-in branding guidelines ask for on the button. */
 function GoogleG() {
