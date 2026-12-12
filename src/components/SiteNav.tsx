@@ -7,6 +7,7 @@ import FONT_README from '../assets/fonts/pmd/readme.txt?raw';
 // The MIT notice has to ship with the card data, so the About page's legal section carries it.
 import TCGDEX_LICENSE from '../data/LICENSE-tcgdex.txt?raw';
 import { RotomSays } from './Rotom';
+import { AccountButton } from './AccountButton';
 
 /** Opens the side menu. Provided once by SiteMenu, so any top bar can hold the button. */
 const MenuContext = createContext<() => void>(() => {});
@@ -44,11 +45,16 @@ export function MenuButton() {
   );
 }
 
-/** A top bar with the menu button: a page's name, an optional line under it, and buttons on the right. */
-export function SiteBar({ title, sub, children, barRef, back }: {
+/**
+ * A top bar with the menu button: a page's name, an optional line under it, buttons on the right, and the account
+ * button at the right end (when the app has accounts).
+ */
+export function SiteBar({ title, sub, children, barRef, back, account = true }: {
   title: ReactNode; sub?: ReactNode; children?: ReactNode; barRef?: React.Ref<HTMLElement>;
   /** A sub-page's way back to its parent page (Stats goes back to Battle logs). */
   back?: { label: string; onClick: () => void };
+  /** False leaves out the account button (the sign-in page itself). */
+  account?: boolean;
 }) {
   return (
     <header className="topbar" ref={barRef}>
@@ -56,6 +62,7 @@ export function SiteBar({ title, sub, children, barRef, back }: {
       {back && <button className="icon-btn" onClick={back.onClick} aria-label={back.label}>←</button>}
       <div className="matchup">{title}{sub}</div>
       {children}
+      {account && <AccountButton />}
     </header>
   );
 }

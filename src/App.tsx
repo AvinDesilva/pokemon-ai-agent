@@ -10,6 +10,7 @@ import { PoolQueuePage } from './components/PoolQueue';
 import { ShareCard } from './components/Share';
 import { fitForAccount, createSaver } from './sync';
 import { AccountBar, SignIn } from './components/Account';
+import { AccountContext, type AccountState } from './components/accountContext';
 import { DeckPicker } from './components/Decks';
 import { upsertDeck, type SavedDeck } from './decks';
 import { tryAnalyze, type Analysis } from './engine/analyze';
@@ -107,7 +108,7 @@ function rememberReviewed(log: string, deck: string) {
   }
 }
 
-function PasteScreen({ onAnalyze, onSave, libraryCount, initialLog, initialDeck, error, openDeck, savedDate, account, notice, decks, boxesRef, footer }: {
+function PasteScreen({ onAnalyze, onSave, libraryCount, initialLog, initialDeck, error, openDeck, savedDate, notice, decks, boxesRef, footer }: {
   /** playedOn is the date the user picked, or undefined when they left it alone (or cleared it). */
   onAnalyze: (log: string, deck: string, playedOn?: string) => void;
   onSave: (log: string, deck: string, source: Source, playedOn?: string) => void;
@@ -117,8 +118,6 @@ function PasteScreen({ onAnalyze, onSave, libraryCount, initialLog, initialDeck,
   initialLog: string; initialDeck: string; openDeck?: boolean;
   /** Why the log in `log` couldn't be reviewed or saved. Shown only while that log is still the one in the box. */
   error?: { text: string; log: string };
-  /** The account bar, when the app is set up for accounts. */
-  account?: React.ReactNode;
   /** A note about saving to the account. */
   notice?: string;
   /** The saved-decks row's data and actions, when the app is set up for accounts. */
@@ -155,7 +154,6 @@ function PasteScreen({ onAnalyze, onSave, libraryCount, initialLog, initialDeck,
     <main className="review-screen home">
       <SiteBar title={<b>Home</b>} sub={<span className="muted"> · review a battle log</span>} />
       <div className="paste">
-      {account}
       <Announce text={failed} />
       {/* index.html repeats this name, and the tagline in Rotom's first box below (its meta description and static
           placeholder, which Google's verification reads): change them there too. */}
@@ -402,6 +400,10 @@ export default function App() {
     setRemote(null); saver.reset();
     setMessage(undefined);
   };
+  // The account button in every top bar: signed in or out, and what it offers.
+  const accountState: AccountState = cloud
+    ? { email: session?.user.email, loading: account === 'loading', unsaved, onRetry: () => { saver.retry(); }, onSignIn: goSignIn, onSignOut: signOut }
+    : null;
   const accountBar = cloud ? (
     <AccountBar email={session?.user.email} loading={account === 'loading'} unsaved={unsaved} onRetry={() => { saver.retry(); }} onSignIn={goSignIn} onSignOut={signOut} />
   ) : undefined;
@@ -652,7 +654,7 @@ export default function App() {
     }
     return (
       <PasteScreen
-        initialLog={log} initialDeck={deck} boxesRef={boxesRef} openDeck={openDeck} libraryCount={games.length} account={accountBar} notice={message}
+        initialLog={log} initialDeck={deck} boxesRef={boxesRef} openDeck={openDeck} libraryCount={games.length} notice={message}
         decks={deckActions}
         savedDate={l => { const id = hashLog(l); return games.find(g => g.id === id)?.playedOn; }}
         error={pasteError}
@@ -689,7 +691,7 @@ export default function App() {
   return (
     <SiteMenu current={sectionOf(route)} page={routePath} signedIn={!!cloud && !!userId} admin={!!admin}>
       <Announce text={message} />
-      {screen()}
+      <AccountContext.Provider value={accountState}>{screen()}</AccountContext.Provider>
     </SiteMenu>
   );
 }

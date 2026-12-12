@@ -1,9 +1,9 @@
-// Signing in (with Google, or by an emailed link), and the bar that shows who is signed in.
+// Signing in (with Google, or by an emailed link), and the bar on the battle logs that shows who is signed in.
 import { useEffect, useState } from 'react';
 import { RotomSays, Announce } from './Rotom';
 import { SiteBar } from './SiteNav';
 
-/** Who is signed in, or an offer to sign in. Shown on the home page and the battle logs. */
+/** Who is signed in, or an offer to sign in. Shown on the battle logs (every top bar has the account button too). */
 export function AccountBar({ email, loading, unsaved, onRetry, onSignIn, onSignOut }: {
   email?: string; loading?: boolean;
   /** Changes on the page that didn't reach the account, and the action that sends them again. */
@@ -72,7 +72,7 @@ export function SignIn({ onSend, onGoogle, methods, onBack, footer }: {
   };
   return (
     <main className="review-screen">
-      <SiteBar title={<b>Sign in</b>} back={{ label: 'Back', onClick: onBack }} />
+      <SiteBar title={<b>Sign in</b>} back={{ label: 'Back', onClick: onBack }} account={false} />
       <section className="page">
         <Announce text={state.step === 'sent' ? `Sign-in link sent to ${email.trim()}. Check your email.` : undefined} />
         {state.step === 'sent' ? (
