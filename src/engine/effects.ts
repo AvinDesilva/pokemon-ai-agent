@@ -312,7 +312,9 @@ export function supporterDraws(card: string, hand: number, prizes: number): numb
   if (tr?.k !== 'Supporter') return null;
   const t = tr.t.replace(/\s+/g, ' ');
   let m = t.match(/^(?:Discard your hand and draw|Shuffle your hand into your deck\. Then, draw|Draw|Each player shuffles their hand into their deck and draws) (\d+) cards/i);
-  if (m) return +m[1];
+  // "If you have exactly 6 Prize cards remaining, draw 8 cards instead" (Lillie's Determination).
+  const more = t.match(/If you have exactly (\d+) Prize cards? remaining, draw (\d+) cards instead/i);
+  if (m) return more && prizes === +more[1] ? +more[2] : +m[1];
   m = t.match(/^Draw cards until you have (\d+) cards in your hand/i);
   if (m) return Math.max(0, +m[1] - hand);
   if (/^Each player shuffles (?:their|his or her) hand.*draws? a card for each of (?:their|his or her) remaining Prize cards/i.test(t)) return prizes;
@@ -773,3 +775,81 @@ function blockedClass(cls: string, name: string, c: PokemonCard): boolean {
     return !!letter && c.ty.includes(letter);
   });
 }
+
+// ---------------------------------------------------------------------------------------------------------
+// Engine 29: the cards of Avin's two Ogerpon / Mega Venusaur ex lists (2026-12-12).
+// ---------------------------------------------------------------------------------------------------------
+
+/**
+ * "Each player's Grass Pokémon can evolve into Grass Pokémon during the turn they play those Pokémon, except during their
+ * first turn" (Forest of Vitality): may `from`, put into play (or evolved) this turn, evolve into `into` now? The first-turn
+ * rule is the caller's, as for any evolution.
+ */
+export function evolvesSameTurn(stadium: Stadium, from: string, into: string): boolean {
+  const m = (stadium ? trainer(stadium.name)?.t ?? '' : '').match(/Each player's (\w+) Pok[eé]mon can evolve into (\w+) Pok[eé]mon during the turn they play those Pok[eé]mon/i);
+  if (!m) return false;
+  const a = TYPE_LETTER[m[1].toLowerCase()], b = TYPE_LETTER[m[2].toLowerCase()];
+  return !!a && !!b && !!pokemon(from)?.ty.includes(a) && !!pokemon(into)?.ty.includes(b);
+}
+
+/**
+ * Tera Pokémon. The card data doesn't mark them, so the list is by name; src/sim/engine.ts TERA holds the same names
+ * (the simulator keeps its own copy).
+ */
+const TERA = new Set(['Teal Mask Ogerpon ex', 'Wellspring Mask Ogerpon ex', 'Hearthflame Mask Ogerpon ex', 'Cornerstone Mask Ogerpon ex', 'Terapagos ex']);
+export const isTera = (name: string | undefined) => !!name && TERA.has(name);
+
+/** "If your opponent's Active Pokémon is a Tera Pokémon, this attack does 230 more damage" (Jewel Breaker): the bonus. */
+export function teraBonus(text: string | undefined): number {
+  const m = (text ?? '').match(/If your opponent's Active Pok[eé]mon is a Tera Pok[eé]mon, this attack does (\d+) more damage/i);
+  return m ? +m[1] : 0;
+}
+
+/**
+ * What an attack does to its own user after the damage: "Heal 30 damage from this Pokémon" (Jungle Dump) and "This
+ * Pokémon also does 30 damage to itself" (Wood Hammer).
+ */
+export function attackSelf(text: string | undefined): { heal: number; recoil: number } {
+  const t = text ?? '';
+  const h = t.match(/^Heal (\d+) damage from this Pok[eé]mon\.?$/i);
+  const r = t.match(/This Pok[eé]mon also does (\d+) damage to itself/i);
+  return { heal: h ? +h[1] : 0, recoil: r ? +r[1] : 0 };
+}
+
+/**
+ * What an attack leaves on the Defending Pokémon for its owner's next turn: "During your opponent's next turn, attacks
+ * used by the Defending Pokémon do 20 less damage (before applying Weakness and Resistance)" (Growl) and "During your
+ * opponent's next turn, the Defending Pokémon can't retreat" (Bind Down). Null for neither.
+ */
+export function defenderEffect(text: string | undefined): { less: number; noRetreat: boolean } | null {
+  const t = text ?? '';
+  if (/flip a coin/i.test(t)) return null;
+  const l = t.match(/During your opponent's next turn, attacks used by the Defending Pok[eé]mon do (\d+) less damage \(before applying Weakness and Resistance\)/i);
+  const r = /During your opponent's next turn, the Defending Pok[eé]mon can't retreat/i.test(t);
+  return l || r ? { less: l ? +l[1] : 0, noRetreat: r } : null;
+}
+
+/** "Switch out your opponent's Active Pokémon to the Bench. (Your opponent chooses the new Active Pokémon.)" (Push Down). */
+export const pushesOut = (text: string | undefined) => /^Switch out your opponent's Active Pok[eé]mon to the Bench\. \(Your opponent chooses the new Active Pok[eé]mon\.\)$/i.test((text ?? '').trim());
+
+/**
+ * The Energy a Pokemon discards to retreat for `cost`: the set that pays it with the least Energy thrown away (then the
+ * fewest cards), with boosted Basic Energy paying 2 (Wild Growth: each Basic Grass Energy provides GrassGrass). Null when
+ * its Energy can't pay.
+ */
+export function retreatDiscard(energies: string[], cost: number, boost: TypeLetter[] = []): string[] | null {
+  if (cost <= 0) return [];
+  const units = energies.map(e => energyUnits([e], boost));
+  if (units.reduce((a, b) => a + b, 0) < cost) return null;
+  if (energies.length > 10) return energies.slice(0, cost); // never seen; keep the search small
+  let best: number | null = null, bestU = Infinity, bestN = Infinity;
+  for (let mask = 1; mask < 1 << energies.length; mask++) {
+    let u = 0, n = 0;
+    for (let i = 0; i < energies.length; i++) if (mask & (1 << i)) { u += units[i]; n++; }
+    if (u >= cost && (u < bestU || (u === bestU && n < bestN))) { best = mask; bestU = u; bestN = n; }
+  }
+  return energies.filter((_, i) => best! & (1 << i));
+}
+
+/** "Put 1 of your Pokémon and all attached cards into your hand" (Scoop Up Cyclone). */
+export const scoopsUp = (card: string) => /^Put 1 of your Pok[eé]mon and all attached cards into your hand\.?$/i.test((trainer(card)?.t ?? '').trim());

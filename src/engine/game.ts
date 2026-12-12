@@ -1,7 +1,7 @@
 // Replays parsed log events into a sequence of board snapshots.
 import type { LogEvent, ParsedLog, Spot } from './parser';
 import { canPay, effectText, energyType, lookup, pokemon, trainer } from './cards';
-import { abilityNeedsEnergy, attackLock, attackShield, boostedTypes, returnsToHand } from './effects';
+import { abilityNeedsEnergy, attackLock, attackShield, boostedTypes, defenderEffect, evolvesSameTurn, returnsToHand } from './effects';
 import { deepCopy } from './copy';
 
 export interface Mon {
@@ -30,6 +30,12 @@ export interface Mon {
    * half-turn it was used on. It holds during the next half-turn (seq + 1); leaving the Active Spot or evolving ends it.
    */
   shield?: { seq: number; effects: boolean };
+  /**
+   * Set on the Defending Pokemon by an attack in half-turn `seq`, for its owner's next turn (seq + 1): its attacks do
+   * `less` less damage (Growl), and it can't retreat (Bind Down). Leaving the Active Spot or evolving ends it.
+   */
+  weak?: { seq: number; less: number };
+  noRetreat?: number;
   /** The half-turn it last moved up to the Active Spot by a switch or promotion. */
   upSeq?: number;
 }
@@ -200,7 +206,7 @@ export function endCondition(m: Mon, cond: string) {
   if (m.markers) { m.markers = m.markers.filter(x => x !== cond); if (!m.markers.length) m.markers = undefined; }
 }
 /** Leaving the Active Spot or evolving removes every Special Condition. */
-export function clearConditions(m: Mon) { m.status = undefined; m.markers = undefined; m.paralyzedSeq = undefined; }
+export function clearConditions(m: Mon) { m.status = undefined; m.markers = undefined; m.paralyzedSeq = undefined; m.weak = undefined; m.noRetreat = undefined; }
 /** Whether a Pokémon has this Special Condition. */
 export const hasCondition = (m: Mon, cond: string) => m.status === cond || !!m.markers?.includes(cond);
 
@@ -447,6 +453,13 @@ function replayOnce(parsed: ParsedLog, hints: AttachHints, settled: Set<number> 
     // "During your opponent's next turn, prevent all damage from attacks done to this Pokémon".
     const shield = attackShield(text);
     if (shield) a.shield = { seq: snap.seq, ...shield };
+    // "During your opponent's next turn, the Defending Pokémon ..." (Growl, Bind Down).
+    const fx = defenderEffect(text);
+    const foe = Object.values(snap.sides).find(x => x !== sd)?.active;
+    if (fx && foe) {
+      if (fx.less) foe.weak = { seq: snap.seq, less: fx.less };
+      if (fx.noRetreat) foe.noRetreat = snap.seq;
+    }
   };
   // A once-per-turn Ability that needs Energy on its own Pokemon (Adrena-Brain: "if this Pokémon has any Darkness Energy
   // attached"): it was a copy that hasn't used it this turn and has that Energy. If none has it but a copy holds a spare
@@ -521,6 +534,10 @@ function replayOnce(parsed: ParsedLog, hints: AttachHints, settled: Set<number> 
         for (const m of me ? allMons(me) : []) {
           if (m.lock?.pending) m.lock.pending = false; else m.lock = undefined;
           if (m.shield && m.shield.seq < s.seq - 1) m.shield = undefined;
+        }
+        for (const sd of Object.values(s.sides)) for (const m of allMons(sd)) {
+          if (m.weak && m.weak.seq < s.seq - 1) m.weak = undefined;
+          if (m.noRetreat !== undefined && m.noRetreat < s.seq - 1) m.noRetreat = undefined;
         }
         break;
       }
@@ -625,7 +642,7 @@ function replayOnce(parsed: ParsedLog, hints: AttachHints, settled: Set<number> 
           if (e.sub) removeFromHand(me, e.card); else fromHand(me, e.card);
           // Only a copy that has been in play since before this turn can evolve: when one copy is, there is no choice.
           const pool = (e.spot === 'active' ? [me.active] : e.spot === 'bench' ? me.bench : allMons(me))
-            .filter((m): m is Mon => !!m && m.name === e.from && m.enteredTurn < s.seq).sort((x, y) => x.enteredTurn - y.enteredTurn);
+            .filter((m): m is Mon => !!m && m.name === e.from && (m.enteredTurn < s.seq || evolvesSameTurn(s.stadium, m.name, e.card!))).sort((x, y) => x.enteredTurn - y.enteredTurn);
           const hinted = hints.has(e.idx) ? pool.find(m => m.uid === hints.get(e.idx)) : undefined;
           // With no spot named, the Active (if it is one of them) as before; otherwise the copy in play longest.
           let mon: Mon | undefined = hinted ?? (!e.spot && me.active && pool.includes(me.active) ? me.active : pool[0]);

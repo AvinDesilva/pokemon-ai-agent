@@ -199,8 +199,21 @@
  *    (its disruption is scored, the hand kept for next turn drops it), and any other disruption card must still be in
  *    hand after the line's hand shuffles. Iono and N count as hand resets; Professor's Research sends the hand to the
  *    discard pile; Amarys is no reset.
+ * 29 (2026-12-12; the cards of Avin's two Ogerpon / Mega Venusaur ex lists, checked card by card): under Forest of
+ *    Vitality a Grass Pokemon played or evolved this turn may evolve into a Grass Pokemon (engine lines, lower stages
+ *    first, so Bulbasaur > Ivysaur > Mega Venusaur ex in one turn; the replay's pick of which copy evolved too). Retreat
+ *    Costs are paid by the Energy provided, so under Wild Growth a Basic Grass Energy pays 2 (the engine's retreats, the
+ *    opponent's escape odds, the next-turn switch odds). "For each Grass Energy attached to this Pokemon" counts that type
+ *    only, boosted Energy twice (Giant Bouquet, Bug's Cannon). Jewel Breaker's 230 against a Tera Pokemon (Tera listed by
+ *    name, effects.ts isTera). Jungle Dump's heal and Wood Hammer's recoil apply to the engine's own attacker. Growl and
+ *    Bind Down put their effect on the Defending Pokemon (Mon.weak, Mon.noRetreat) in the replay and on engine lines, and
+ *    the look-ahead reads them for that Pokemon's next turn (AttackCtx.attackSeq); a turn that used them is no longer
+ *    blind. Push Down on an engine line sends the Defending Pokemon to the Bench and brings up their Benched Pokemon with
+ *    the most Energy. Lillie's Determination counts 8 cards at 6 Prize cards. Scoop Up Cyclone is read from the log
+ *    ("moved ... to their hand") instead of blinding the turn. Not done: engine lines don't play a Stadium (Forest of
+ *    Vitality) from hand, or use Growl / Bind Down / Scoop Up Cyclone themselves.
  */
-export const ENGINE_VERSION = 28;
+export const ENGINE_VERSION = 29;
 import { deepCopy } from './copy';
 import { copyName, plainStep } from './copies';
 import { type ParsedLog, type LogEvent, isUnread, turnDraw } from './parser';
@@ -224,7 +237,7 @@ import {
   isRetreatTool, toolHelps, turnBoost, boostDamage, energySearchSupporter, returnsToHand, attacksTwice,
   accelFits, onEvolveAttach, attackLock, attackShield, snipeAttack, tutor, handOnly, energyAccel, accelTargets, type Accel,
   counterPlace, selfShuffleSwitch, evolveGust, megaFullHeal, effectAttack, evolveHeal, boardAttack, copiesAttack, devolveItem,
-  spreadCounters, supporterDraws,
+  spreadCounters, supporterDraws, evolvesSameTurn, retreatDiscard, attackSelf, defenderEffect, pushesOut, scoopsUp,
 } from './effects';
 
 export type Label = 'Best' | 'Good' | 'Inaccuracy' | 'Mistake' | 'Unrated';
@@ -606,7 +619,7 @@ function lossFrom(opp: SimSide, me: SimSide, c: EvalCtx, when: 'now' | 'next' = 
     for (const t of mons(me)) {
       // A shield set on this turn holds during their next one.
       if (when === 'next' && shielded(t, c.seq === undefined ? undefined : c.seq + 1)) continue;
-      const ctx = { ...atkCtx(opp, me, t, oppBoost, myBoost, c.stadium), twice: attacksTwice(a0.name, c.stadium), when, topDeck: oppTopDeck(c) };
+      const ctx = { ...atkCtx(opp, me, t, oppBoost, myBoost, c.stadium), twice: attacksTwice(a0.name, c.stadium), when, topDeck: oppTopDeck(c), attackSeq: when === 'next' && c.seq !== undefined ? c.seq + 1 : undefined };
       for (const [m, pe] of [[a0, 1], [powered, pe1], ...(pw.alone ? [[pw.alone.mon, pw.alone.p]] : [])] as [Mon, number][]) {
         for (const o of attackOptions(c.k, m, ctx, me.active?.uid === t.uid, c.pGust)) {
           // An attack that Knocks Out its own attacker too (Destined Fight) gives the user that Prize card back, unless the
@@ -757,7 +770,7 @@ function bestReply(me: SimSide, opp: SimSide, c: EvalCtx): Reply {
     const pe1 = pw.p ?? c.pAttach;
     for (const t of mons(me)) {
       if (shielded(t, c.seq === undefined ? undefined : c.seq + 1)) continue;
-      const ctx = { ...atkCtx(opp, me, t, oppBoost, myBoost, c.stadium), twice: attacksTwice(a0.name, c.stadium), when: 'next' as const, topDeck: oppTopDeck(c) };
+      const ctx = { ...atkCtx(opp, me, t, oppBoost, myBoost, c.stadium), twice: attacksTwice(a0.name, c.stadium), when: 'next' as const, topDeck: oppTopDeck(c), attackSeq: c.seq === undefined ? undefined : c.seq + 1 };
       const onActive = me.active?.uid === t.uid;
       // The reply is one attack on one target, so it gusts at most once: well within the format's limits (format.ts).
       for (const [m, pe] of [[a0, 1], [powered, pe1], ...(pw.alone ? [[pw.alone.mon, pw.alone.p]] : [])] as [Mon, number][]) for (const { atk, reach } of attackOptions(c.k, m, ctx, onActive, c.pGust)) {
@@ -796,10 +809,14 @@ function switchOdds(o?: OppCards): number {
 function escapeOdds(m: Mon, opp: SimSide, c: EvalCtx): number {
   if (!opp.bench.length) return 0;
   let retreat = 0;
-  if (m.status !== 'Asleep' && m.status !== 'Paralyzed') {
+  // Bind Down this turn: it can't retreat on their next one.
+  if (m.status !== 'Asleep' && m.status !== 'Paralyzed' && (m.noRetreat === undefined || m.noRetreat !== c.seq)) {
     const cost = retreatFor(c.k, m);
-    if (m.energy.length >= cost || freeRetreat(mons(opp), m, c.stadium)) retreat = 1;
-    else if (m.energy.length + 1 >= cost) retreat = c.pAttach;
+    // Wild Growth: a Basic Grass Energy pays 2 (and so does the one they attach, if it is one).
+    const boost = boostedTypes(mons(opp), c.stadium);
+    const have = energyUnits(m.energy, boost);
+    if (have >= cost || freeRetreat(mons(opp), m, c.stadium)) retreat = 1;
+    else if (have + (boost.length ? 2 : 1) >= cost) retreat = c.pAttach;
   }
   return 1 - (1 - retreat) * (1 - switchOdds(c.opp));
 }
@@ -856,7 +873,7 @@ function bestFollowUp(me: SimSide, opp: SimSide, c: EvalCtx, next: NextOuts, esc
       const sw = abilitiesOn(x.name, c.stadium) ? abilitySwitch(x.name) : null;
       return !!sw && (!sw.type || !!pokemon(m.name)?.ty?.includes(sw.type)) && (!sw.except || m.name !== sw.except);
     })) return 1;
-    const retreat = me.active.energy.length >= retreatFor(c.k, me.active) ? 0.9 : 0;
+    const retreat = energyUnits(me.active.energy, boostedTypes(mons(me), c.stadium)) >= retreatFor(c.k, me.active) ? 0.9 : 0;
     // Without switch odds (the old look-ahead): half a chance when the Active can't pay its Retreat Cost.
     if (outs.switch === undefined) return retreat || 0.5;
     return 1 - (1 - retreat) * (1 - outs.switch);
@@ -886,7 +903,7 @@ function bestFollowUp(me: SimSide, opp: SimSide, c: EvalCtx, next: NextOuts, esc
       const stay = onActive && opp.active?.uid === t.uid ? 1 - escape + escape * gustNext : 1;
       let bare = 0; // its best odds with nothing it might not have (no evolution, no attachment)
       for (const f of forms) {
-        const ctx = { ...atkCtx(me, opp, hitT, myBoost, oppBoost, c.stadium), twice: attacksTwice(f.mon.name, c.stadium), when: 'next' as const };
+        const ctx = { ...atkCtx(me, opp, hitT, myBoost, oppBoost, c.stadium), twice: attacksTwice(f.mon.name, c.stadium), when: 'next' as const, attackSeq: c.seq === undefined ? undefined : c.seq + 2 };
         for (const a of adds) {
           const pm = a.e ? { ...f.mon, energy: [...f.mon.energy, a.e] } : f.mon;
           const need = f.p * a.p;
@@ -1350,7 +1367,7 @@ function strike(k: Knowledge, me: SimSide, op: SimSide, stadium: Stadium, turn: 
   // The Active, or a Benched Pokemon a snipe can reach (Roaring Scream): whichever takes more Prize cards.
   const aim = (t: Mon, onBench: boolean) => {
     const ctx = atkCtx(me, op, t, myB, opB, stadium);
-    const atk = bestAttack(k, me.active!, { ...ctx, copied, attackerTaken: (ctx.attackerTaken ?? 0) + takenSoFar, turn, ...(onBench ? { benched: true, snipeOnly: true } : {}) });
+    const atk = bestAttack(k, me.active!, { ...ctx, copied, attackerTaken: (ctx.attackerTaken ?? 0) + takenSoFar, turn, attackSeq: seq, ...(onBench ? { benched: true, snipeOnly: true } : {}) });
     if (!atk) return null;
     // Chaos Crawler and the like: the attack does nothing to it this turn (a Knock Out by effect still works, unless the
     // shield stops effects too).
@@ -1376,6 +1393,25 @@ function strike(k: Knowledge, me: SimSide, op: SimSide, stadium: Stadium, turn: 
   if (koP >= 0.5) {
     taken = koP * Math.min(prizeValue(tgt.name), left);
     if (onBench) op.bench = op.bench.filter(x => x.uid !== tgt.uid); else op.active = null;
+  }
+  // What the attack does to its user afterwards: Jungle Dump heals 30, Wood Hammer does 30 to itself.
+  const own = attackSelf(atk.text);
+  if (own.heal || own.recoil) me.active.damage = Math.max(0, me.active.damage - own.heal) + own.recoil;
+  // On a Defending Pokemon still standing: Growl, Bind Down for their next turn; Push Down sends it to the Bench (they
+  // choose the new Active: taken to be the one with the most Energy, their likeliest attacker).
+  if (!onBench && op.active?.uid === tgt.uid) {
+    const fx = defenderEffect(atk.text);
+    if (fx && seq !== undefined) {
+      if (fx.less) tgt.weak = { seq, less: fx.less };
+      if (fx.noRetreat) tgt.noRetreat = seq;
+    }
+    if (pushesOut(atk.text) && op.bench.length) {
+      const oppB = boostedTypes(mons(op), stadium);
+      const i = op.bench.reduce((bi, b, j) => (energyUnits(b.energy, oppB) > energyUnits(op.bench[bi].energy, oppB) ? j : bi), 0);
+      const up = op.bench[i];
+      clearConditions(tgt); tgt.lock = undefined; tgt.shield = undefined;
+      op.bench.splice(i, 1, tgt); op.active = up;
+    }
   }
   // "During your next turn, this Pokémon can't use ...": the look-ahead's follow-up attack respects it.
   const lock = attackLock(atk.text);
@@ -1574,9 +1610,14 @@ function generate({ start, user, opp, res, k, seq, ownTurn, canAttack, canSuppor
         m.energy.push(...pool);
         steps0.push({ text: `${copyName(me0, m)}: ${ie.name} (${pool.length} ${pool[0]} to ${copyName(me0, m)})` });
       };
-      for (const evo of evos) {
+      // Forest of Vitality lets a Grass Pokemon played (or evolved) this turn evolve too, after any copy in play since
+      // before the turn: lower stages first then, so Bulbasaur can go to Ivysaur and on to Mega Venusaur ex in one turn.
+      const stageOf = (c: string) => pokemon(c)?.st ?? 1;
+      const sameTurn = (evo: string) => evolvesSameTurn(stadium, evolvesFrom(k, evo)!, evo);
+      const order = evos.some(sameTurn) ? [...evos].sort((a, b) => stageOf(a) - stageOf(b)) : evos;
+      for (const evo of order) {
         const from = evolvesFrom(k, evo)!;
-        const m = mons(me0).find(x => x.name === from && x.enteredTurn < seq);
+        const m = mons(me0).find(x => x.name === from && x.enteredTurn < seq) ?? (sameTurn(evo) ? mons(me0).find(x => x.name === from) : undefined);
         if (m) { const was = copyName(me0, m); m.name = evo; m.line.push(evo); m.enteredTurn = seq; clearConditions(m); m.lock = undefined; m.shield = undefined; steps0.push({ text: `Evolve ${was} into ${evo}` }); hl0.evolved!.push(evo); onEvolve(m); }
       }
       let candies = resCount['Rare Candy'] ?? 0;
@@ -1686,7 +1727,8 @@ function generate({ start, user, opp, res, k, seq, ownTurn, canAttack, canSuppor
         let status: string | undefined;
         let gone = false; // Teleporter: the old Active goes into the deck, not to the Bench
         // Asleep or Paralyzed Pokemon can't retreat (switching by card or Ability still works).
-        const canRetreat = !retreatDone && me.active.status !== 'Asleep' && me.active.status !== 'Paralyzed';
+        // Nor can one under Bind Down from the opponent's last turn.
+        const canRetreat = !retreatDone && me.active.status !== 'Asleep' && me.active.status !== 'Paralyzed' && me.active.noRetreat !== seq - 1;
         const teleport = abilitiesOn(me.active.name, stadium) ? selfShuffleSwitch(me.active.name) : null;
         if (switchCard) { plan.push({ text: `${switchCard}: bring up ${copyName(me, newA)}` }); uses.push(switchCard); }
         else if (canRetreat && freeRetreat(mons(me), me.active, stadium)) plan.push({ text: `Retreat ${copyName(me, me.active)} for ${copyName(me, newA)} (no Retreat Cost)` });
@@ -1701,9 +1743,11 @@ function generate({ start, user, opp, res, k, seq, ownTurn, canAttack, canSuppor
           const cost0 = retreatFor(k, me.active);
           const bal = retreatTool && !me.active.tools.length ? retreatTool : undefined;
           const cost = bal ? Math.min(cost0, retreatFor(k, { ...me.active, tools: [bal] })) : cost0;
-          if (canRetreat && me.active.energy.length >= cost) {
+          // Wild Growth: a Basic Grass Energy pays 2 toward the cost.
+          const paid = canRetreat ? retreatDiscard(me.active.energy, cost, boostedTypes(mons(me), stadium)) : null;
+          if (paid) {
             if (cost < cost0) { me.active.tools.push(bal!); uses.push(bal!); plan.push({ text: `Attach ${bal} to ${copyName(me, me.active)}` }); }
-            me.active.energy.splice(0, cost);
+            for (const e of paid) me.active.energy.splice(me.active.energy.indexOf(e), 1);
             plan.push({ text: `Retreat ${copyName(me, me.active)} for ${copyName(me, newA)}` });
           } else if (supSwitch && !uses.some(isSupporter)) {
             plan.push({ text: `${supSwitch}: bring up ${copyName(me, newA)}` }); uses.push(supSwitch);
@@ -2048,7 +2092,9 @@ function unmodeled(e: LogEvent, evs: LogEvent[]): string | null {
     const abText = pokemon(e.card)?.ab?.find(a => a.n === e.attack)?.t;
     const elsewhere = /may use an attack it has twice/i.test(abText ?? '') || !!snipeAttack(attackText) || !!effectAttack(attackText)
       || counterPlace(e.card)?.ability === e.attack || selfShuffleSwitch(e.card) === e.attack || evolveGust(e.card) === e.attack
-      || evolveHeal(e.card) === e.attack || !!boardAttack(attackText) || copiesAttack(attackText);
+      || evolveHeal(e.card) === e.attack || !!boardAttack(attackText) || copiesAttack(attackText)
+      // Growl and Bind Down: the replay puts their effect on the Defending Pokemon (game.ts), and the look-ahead reads it.
+      || !!defenderEffect(attackText);
     if (elsewhere || counterMove(e.card)?.ability === e.attack || abilitySwitch(e.card)?.ability === e.attack || exactCounterKO(attackText)) {
       return unread() ? `Engine can't simulate ${e.card}'s ${e.attack}: the log lines after it weren't recognised.` : null;
     }
@@ -2065,7 +2111,7 @@ function unmodeled(e: LogEvent, evs: LogEvent[]): string | null {
     // Strange Timepiece and the like, when the user evolves again later in the turn: what it does is the evolution's
     // Ability (Psychic Draw), which the log names.
     const reEvolves = devolveItem(e.card) && evs.slice(e.idx + 1).some(x => x.turn === e.turn && x.seq === e.seq && x.kind === 'evolve' && x.player === e.player);
-    if (healItem(e.card) || energySearchSupporter(e.card) || energyAccel(t.t) || megaFullHeal(e.card) || reEvolves) return unread() ? `Engine can't simulate ${e.card}: the log lines after it weren't recognised.` : null;
+    if (healItem(e.card) || energySearchSupporter(e.card) || energyAccel(t.t) || megaFullHeal(e.card) || reEvolves || scoopsUp(e.card)) return unread() ? `Engine can't simulate ${e.card}: the log lines after it weren't recognised.` : null;
     if (/attach|move|damage counter|devolve|heal/i.test(t.t)) return `Engine can't simulate ${e.card}.`;
   }
   return null;
