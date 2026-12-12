@@ -11,7 +11,14 @@ it('strips TCG Live card ids from saved deck names', () => {
 
 it('puts decks on the archetype list in their archetype, support Pokemon or not', () => {
   const name = (d: string) => groupDeck(d).name;
-  expect(name('Mega Venusaur ex / Teal Mask Ogerpon ex')).toBe('Mega Venusaur ex');
+  expect(name('Mega Venusaur ex / Teal Mask Ogerpon ex')).toBe('Grass Ogerpon');
+  expect(name('Genesect / Teal Mask Ogerpon ex')).toBe('Grass Ogerpon');
+  expect(name('Meganium / Teal Mask Ogerpon ex')).toBe('Grass Ogerpon');
+  expect(name('Teal Mask Ogerpon ex / Teal Mask Ogerpon ex')).toBe('Grass Ogerpon');
+  expect(name('Mega Venusaur ex / Ivysaur')).toBe('Mega Venusaur ex');
+  expect(name('Hydrapple ex / Teal Mask Ogerpon ex')).toBe('Hydrapple ex');
+  // Metal or another type alongside: not the Grass deck.
+  expect(name('Mega Excadrill ex / Teal Mask Ogerpon ex')).toBe('Mega Excadrill ex');
   expect(name('Hariyama / Mega Lucario ex')).toBe('Mega Lucario ex');
   expect(name('Mega Lucario ex / Solrock')).toBe('Mega Lucario ex');
   expect(name('Mega Lucario ex / Riolu')).toBe('Mega Lucario ex');
@@ -25,13 +32,13 @@ it('puts decks on the archetype list in their archetype, support Pokemon or not'
 
 it('groups a deck off the list by its main Pokemon and evolution line', () => {
   const key = (d: string) => groupDeck(d).key;
-  expect(key('Meganium / Teal Mask Ogerpon ex')).toBe(key('Bayleef / Teal Mask Ogerpon ex'));
-  expect(key('Meganium / Teal Mask Ogerpon ex')).toBe(key('Mega Meganium ex / Teal Mask Ogerpon ex'));
+  expect(key('Meganium / Munkidori')).toBe(key('Bayleef / Munkidori'));
+  expect(key('Meganium / Munkidori')).toBe(key('Mega Meganium ex / Fezandipiti ex'));
   expect(groupName(['Meganium', 'Bayleef', 'Mega Meganium ex'])).toBe('Meganium');
   expect(groupDeck('Mega Darkrai ex / Talonflame ex').name).toBe('Mega Darkrai ex');
   expect(groupDeck('Mega Kangaskhan ex / Talonflame ex').key).toBe(groupDeck('Annihilape / Mega Kangaskhan ex').key);
   expect(groupDeck('Latias ex / Yveltal').name).toBe('Yveltal');
-  expect(groupDeck('Teal Mask Ogerpon ex / Teal Mask Ogerpon ex').name).toBe('Teal Mask Ogerpon ex');
+  expect(groupDeck('Meowth ex / Munkidori').name).toBe('Meowth ex');
   expect(groupDeck('').name).toBe('Unknown deck');
 });
 
@@ -60,9 +67,10 @@ it('shortens the profile tables: variants share a row and stray decks go to "Oth
     game('Mega Venusaur ex / Teal Mask Ogerpon ex', 'Latias ex / Yveltal', true),
   ];
   const p = buildProfile(gs, new Map(), 0);
-  expect(p.decks.map(d => [d.deck, d.games])).toEqual([['Mega Venusaur ex', 9], ['Meganium', 3]]);
-  expect(p.decks[1].variants.map(v => v.deck)).toEqual([
-    'Bayleef / Teal Mask Ogerpon ex', 'Mega Meganium ex / Teal Mask Ogerpon ex', 'Meganium / Teal Mask Ogerpon ex',
+  expect(p.decks.map(d => [d.deck, d.games])).toEqual([['Grass Ogerpon', 12]]);
+  expect(p.decks[0].variants.map(v => v.deck)).toEqual([
+    'Mega Venusaur ex / Teal Mask Ogerpon ex', 'Bayleef / Teal Mask Ogerpon ex', 'Mega Meganium ex / Teal Mask Ogerpon ex',
+    'Meganium / Teal Mask Ogerpon ex',
   ]);
   expect(p.matchups.slice(0, 2).map(d => [d.deck, d.games])).toEqual([['Mega Lucario ex', 2], ['Mega Rayquaza ex', 2]]);
   const other = p.matchups[p.matchups.length - 1];

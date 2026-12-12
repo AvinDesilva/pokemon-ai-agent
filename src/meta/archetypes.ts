@@ -11,6 +11,8 @@ export interface Archetype {
   name: string;
   /** Each of these Pokemon (or one of its earlier stages) must be in the deck name. */
   all: string[];
+  /** And every Pokemon in the deck name must be of this type. */
+  type?: string;
 }
 
 /** Checked in order, so a pair (Talonflame Dusknoir) comes before a single Pokemon (Dragapult ex). */
@@ -20,10 +22,15 @@ export const ARCHETYPES: Archetype[] = [
   { name: 'Alakazam Dusknoir', all: ['Alakazam', 'Dusknoir'] },
   { name: 'Sharpedo Toxtricity', all: ['Sharpedo', 'Toxtricity'] },
   { name: 'Festival Lead', all: ['Thwackey', 'Dipplin'] },
+  { name: 'Hydrapple ex', all: ['Hydrapple ex'] },
+  { name: 'Beedrill ex', all: ['Beedrill ex'] },
+  // Ogerpon with Grass attackers is one deck whichever one a game shows (Mega Venusaur ex, Meganium, Genesect): the
+  // player who plays it says so (2026-12-12). Not on Limitless's list, which names Mega Venusaur ex on its own.
+  { name: 'Grass Ogerpon', all: ['Teal Mask Ogerpon ex'], type: 'G' },
   ...[
-    'Dragapult ex', "N's Zoroark ex", 'Mega Excadrill ex', 'Hydrapple ex', 'Mega Rayquaza ex', 'Mega Lucario ex',
+    'Dragapult ex', "N's Zoroark ex", 'Mega Excadrill ex', 'Mega Rayquaza ex', 'Mega Lucario ex',
     "Rocket's Honchkrow", 'Mega Sharpedo ex', 'Mega Lopunny ex', "Cynthia's Garchomp ex", "Ethan's Typhlosion", 'Greninja ex',
-    'Mega Venusaur ex', "Marnie's Grimmsnarl ex", 'Raging Bolt ex', 'Beedrill ex', "Rocket's Mewtwo ex", 'Mega Starmie ex',
+    'Mega Venusaur ex', "Marnie's Grimmsnarl ex", 'Raging Bolt ex', "Rocket's Mewtwo ex", 'Mega Starmie ex',
   ].map(n => ({ name: n, all: [n] })),
   { name: 'Slowking', all: ['Slowking'] },
   { name: 'Crustle', all: ['Crustle'] },
@@ -59,9 +66,9 @@ function earlier(name: string): string[] {
 /** True when `have` is `want` or one of its earlier stages ("Riolu" for Mega Lucario ex). */
 const fits = (have: string, want: string) => have === want || earlier(want).includes(have);
 
-/** The archetype list's group for the deck's Pokemon, if any. */
+/** The archetype list's group for the deck's Pokemon, if any: the first entry that fits. */
 export function listed(mons: string[]): string | undefined {
-  return ARCHETYPES.find(a => a.all.every(w => mons.some(m => fits(m, w))))?.name;
+  return ARCHETYPES.find(a => a.all.every(w => mons.some(m => fits(m, w))) && (!a.type || mons.every(m => pokemon(m)?.ty === a.type)))?.name;
 }
 
 /** The deck's main Pokemon: not a support Pokemon when there's another, then the most Prize cards, stage and HP. */
