@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { IMPORT_LIMITS, SOURCE_LABEL, STORAGE_WARN_BYTES, isAiLabeler, localDate, type GameRecord, type LabelRecord } from '../library';
+import { IMPORT_LIMITS, STORAGE_WARN_BYTES, isAiLabeler, localDate, type GameRecord, type LabelRecord } from '../library';
 import { analyzeSaved, type LogHealth } from '../engine/health';
 import { RotomSays } from './Rotom';
 import { SiteBar } from './SiteNav';
@@ -155,13 +155,13 @@ export function Library({ savedDecks, games, labels, labeler: typed, onLabeler, 
               <div className="lib-main">
                 <div><b>{cleanDeck(g.userDeck) || g.user}</b> <span className="muted">vs</span> {cleanDeck(g.oppDeck) || g.opponent}</div>
                 <div className="muted small">
-                  <span className={`result-chip ${result.toLowerCase()}`}>{result}</span>
-                  {g.wentFirst !== undefined && <> · {g.wentFirst ? 'Went first' : 'Went second'}</>} · {SOURCE_LABEL[g.source]} · labeled {n}/{g.turns} ·{' '}
+                  <span className={`result-chip ${result.toLowerCase()}`}>{result}</span> ·{' '}
                   <input
                     type="date" className="date-input" value={g.playedOn ?? ''} max={localDate()} aria-label="Date played"
                     title="Date played (the log doesn't record it)" onChange={e => onPlayedOn(g.id, e.target.value)}
                   />
                 </div>
+                <div className="muted small">Labeled {n}/{g.turns}</div>
                 {h && <LogCheck h={h} />}
                 {pool && share && <ShareStatus share={share} onWithdraw={pool.onWithdraw} />}
               </div>
