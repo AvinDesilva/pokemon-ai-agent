@@ -1,7 +1,8 @@
 // The player profile at the top of the battle logs page (profile.ts works out the numbers).
-import { useMemo, useRef, useState } from 'react';
+import { Fragment, useMemo, useRef, useState } from 'react';
 import { buildProfile, loadRank, RANKS, RATED, saveRank, type Axis, type GameFacts, type Point, type Profile as P, type Record3, type DeckRow } from '../profile';
 import type { GameRecord, Store } from '../library';
+import type { SavedDeck } from '../decks';
 import { LabelBadge } from './Panels';
 import { useMedia } from '../useMedia';
 
@@ -16,8 +17,10 @@ const RANGES = [[20, 'Last 20'], [50, 'Last 50'], [0, 'All games']] as const;
 /** The browser's storage when there is one (the rank is kept there), or none in node tests. */
 const browserStore = (): Store | undefined => { try { return typeof localStorage === 'undefined' ? undefined : localStorage; } catch { return undefined; } };
 
-export function Profile({ games, facts, updating = 0, onOpen }: {
+export function Profile({ games, facts, updating = 0, onOpen, savedDecks }: {
   games: GameRecord[];
+  /** The signed-in player's saved decks: "Your decks" groups their games under these first. */
+  savedDecks?: SavedDeck[];
   /** Each game's review facts, by game id, as the battle logs page reads them (null: the review failed). */
   facts: Map<string, GameFacts | null>;
   /** Games whose facts are from an older engine version while the new engine reviews them. */
@@ -27,7 +30,7 @@ export function Profile({ games, facts, updating = 0, onOpen }: {
   const [last, setLast] = useState<number>(20);
   const store = browserStore();
   const [rank, setRank] = useState(() => (store ? loadRank(store) : ''));
-  const p = useMemo(() => buildProfile(games, facts, last), [games, facts, last]);
+  const p = useMemo(() => buildProfile(games, facts, last, savedDecks), [games, facts, last, savedDecks]);
   if (!games.length) return null;
   const reading = p.read + p.failed < p.games;
   return (
@@ -89,21 +92,42 @@ export function Profile({ games, facts, updating = 0, onOpen }: {
         <Results points={p.points} onOpen={onOpen} />
       </div>
 
-      <DeckTable title="Your decks" rows={p.decks} className="p-decks" />
-      <DeckTable title="Matchups" rows={p.matchups} className="p-matchups" />
+      <DeckTable title="Your decks" rows={p.decks} className="p-decks" note={p.decks.some(d => d.saved) ? 'by saved deck' : 'by archetype'} />
+      <DeckTable title="Matchups" rows={p.matchups} className="p-matchups" note="by archetype" />
     </section>
   );
 }
 
-function DeckTable({ title, rows, className }: { title: string; rows: DeckRow[]; className: string }) {
+function DeckTable({ title, rows, className, note }: { title: string; rows: DeckRow[]; className: string; note: string }) {
   const [all, setAll] = useState(false);
+  const [open, setOpen] = useState<string | null>(null);
   const shown = all ? rows : rows.slice(0, 6);
+  const toggle = (deck: string) => setOpen(o => (o === deck ? null : deck));
   return (
     <div className={`card ${className}`}>
-      <div className="card-title">{title}</div>
+      <div className="card-title">{title} <span className="muted small">{note}</span></div>
       <table className="confusion breakdown">
         <thead><tr><th /><th>Games</th><th>Record</th><th>Win</th></tr></thead>
-        <tbody>{shown.map(r => <tr key={r.deck}><th title={r.deck}>{r.deck}</th><td>{r.games}</td><td>{wl(r)}</td><td>{pct(r.rate)}</td></tr>)}</tbody>
+        <tbody>{shown.map(r => {
+          // A row that groups more than one deck name opens to list them.
+          const many = r.variants.length > 1 || (r.variants.length === 1 && r.variants[0].deck !== r.deck);
+          return (
+            <Fragment key={r.key}>
+              <tr>
+                <th title={r.variants.map(v => v.deck).join('\n')}>
+                  {many
+                    ? <button className="deck-toggle" aria-expanded={open === r.key} onClick={() => toggle(r.key)}>{open === r.key ? '▾' : '▸'} {r.deck}</button>
+                    : r.deck}
+                  {r.saved && <span className="muted small" title="One of your saved decks"> ★</span>}
+                </th>
+                <td>{r.games}</td><td>{wl(r)}</td><td>{pct(r.rate)}</td>
+              </tr>
+              {many && open === r.key && r.variants.map(v => (
+                <tr key={v.deck} className="deck-variant"><th title={v.deck}>{v.deck}</th><td>{v.games}</td><td /><td /></tr>
+              ))}
+            </Fragment>
+          );
+        })}</tbody>
       </table>
       {rows.length > 6 && <button className="btn small ghost" onClick={() => setAll(!all)}>{all ? 'Show fewer' : `Show all ${rows.length}`}</button>}
     </div>
