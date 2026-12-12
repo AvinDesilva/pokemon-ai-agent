@@ -62,12 +62,14 @@ export function AccountButton() {
   const [open, setOpen] = useState(false);
   const wrap = useRef<HTMLDivElement>(null);
   const menuId = useId();
-  const signedIn = !!account?.email;
+  const signedIn = !!account?.signedIn;
+  const button = useRef<HTMLButtonElement>(null);
   // A tap anywhere else, or Esc, closes the menu.
   useEffect(() => {
     if (!open) return;
     const away = (e: PointerEvent) => { if (!wrap.current?.contains(e.target as Node)) setOpen(false); };
-    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false); };
+    // Esc hands focus back to the button, so a keyboard user isn't dropped at the top of the page.
+    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') { setOpen(false); button.current?.focus(); } };
     document.addEventListener('pointerdown', away);
     document.addEventListener('keydown', esc);
     return () => { document.removeEventListener('pointerdown', away); document.removeEventListener('keydown', esc); };
@@ -84,19 +86,20 @@ export function AccountButton() {
       </div>
     );
   }
-  const label = `Account: signed in as ${account.email}${account.unsaved ? ". Some changes aren't saved" : ''}`;
+  const who = account.email ?? 'your account';
+  const label = `Account: signed in as ${who}${account.unsaved ? ". Some changes aren't saved" : ''}`;
   return (
     <div className="account-wrap" ref={wrap}>
       <button
-        className={`icon-btn account-btn signed-in ${open ? 'open' : ''}`} onClick={() => setOpen(o => !o)}
-        aria-label={label} title={label} aria-expanded={open} aria-controls={menuId}
+        ref={button} className={`icon-btn account-btn signed-in ${open ? 'open' : ''}`} onClick={() => setOpen(o => !o)}
+        aria-label={label} title={label} aria-expanded={open} aria-controls={open ? menuId : undefined}
       >
         <PersonIcon filled />
         {account.unsaved && <span className="account-dot" aria-hidden />}
       </button>
       {open && (
         <div className="account-menu" id={menuId} role="group" aria-label="Account">
-          <p className="small">Signed in as <b>{account.email}</b></p>
+          <p className="small">Signed in as <b>{who}</b></p>
           {account.loading && <p className="small muted">Loading your games…</p>}
           {account.unsaved && (
             <div className="row gap">
@@ -104,7 +107,7 @@ export function AccountButton() {
               {account.onRetry && <button className="btn small" onClick={account.onRetry}>Retry</button>}
             </div>
           )}
-          <button className="btn small ghost" onClick={() => { setOpen(false); account.onSignOut(); }}>Sign out</button>
+          <button className="btn small ghost" onClick={() => { setOpen(false); button.current?.focus(); account.onSignOut(); }}>Sign out</button>
         </div>
       )}
     </div>

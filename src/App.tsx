@@ -402,7 +402,7 @@ export default function App() {
   };
   // The account button in every top bar: signed in or out, and what it offers.
   const accountState: AccountState = cloud
-    ? { email: session?.user.email, loading: account === 'loading', unsaved, onRetry: () => { saver.retry(); }, onSignIn: goSignIn, onSignOut: signOut }
+    ? { signedIn: !!userId, email: session?.user.email, loading: account === 'loading', unsaved, onRetry: () => { saver.retry(); }, onSignIn: goSignIn, onSignOut: signOut }
     : null;
   const accountBar = cloud ? (
     <AccountBar email={session?.user.email} loading={account === 'loading'} unsaved={unsaved} onRetry={() => { saver.retry(); }} onSignIn={goSignIn} onSignOut={signOut} />
