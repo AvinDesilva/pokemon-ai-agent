@@ -285,9 +285,12 @@ select, .text-input { font-size: 13.5px; padding: 6px 10px; border-radius: 0; bo
 
 .library { list-style: none; margin: 0 12px; padding: 0; display: flex; flex-direction: column; gap: 10px; }
 /* The game's facts take the row's width; the buttons sit beside them when the row has room and drop below on a phone,
-   so neither squeezes the other. */
+   so neither squeezes the other. Beside the facts the buttons keep their size (the facts' large grow takes the spare
+   width); on a line of their own they share the card's width. */
 .library-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding: 14px 14px; }
-.lib-main { flex: 1 1 13rem; min-width: 0; font-size: 13.5px; }
+.lib-main { flex: 999 1 13rem; min-width: 0; font-size: 13.5px; }
+.lib-actions { flex: 1 1 auto; }
+.lib-actions > .btn { flex: 1 1 auto; }
 .lib-main .date-input { max-width: 100%; }
 .lib-main > div:first-child { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .lib-main b { color: var(--yellow); font-weight: 400; }

@@ -165,7 +165,7 @@ export function Library({ savedDecks, games, labels, labeler: typed, onLabeler, 
                 {h && <LogCheck h={h} />}
                 {pool && share && <ShareStatus share={share} onWithdraw={pool.onWithdraw} />}
               </div>
-              <div className="row gap">
+              <div className="row gap lib-actions">
                 <button className="btn small ghost" onClick={() => onOpen(g.id, false)}>Review</button>
                 <button className={`btn small ${n < g.turns ? 'on' : ''}`} onClick={() => onOpen(g.id, true)}>Label</button>
                 {pool && share === null && (
