@@ -571,6 +571,7 @@ export default function App() {
       case 'battlelogs':
         return (
           <Library
+            savedDecks={Array.isArray(savedDecks) ? savedDecks : undefined}
             games={games} labels={labels} labeler={labelerInput} onLabeler={n => setLabeler(n.slice(0, IMPORT_LIMITS.labelerChars))}
             message={message} bytes={storageBytes(games, labels)}
             accountBar={accountBar} signedIn={!!userId} browserOnly={browserOnly.length} onAddBrowser={addBrowserGames}

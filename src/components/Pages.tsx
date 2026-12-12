@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 import type { Analysis } from '../engine/analyze';
 import { PATHS, gamePath, linkProps } from '../router';
 import { localDate, type GameRecord } from '../library';
+import { cleanDeck } from '../meta/archetypes';
 import { RotomSays } from './Rotom';
 import { SiteBar } from './SiteNav';
 
@@ -56,7 +57,7 @@ export function ReviewerIndex({ games, pasted, sampleId, loading, footer }: {
             {recent.map(g => (
               <GameLink
                 key={g.id} id={g.id} result={outcome(g.winner, g.user)}
-                title={<><b>{g.userDeck || g.user}</b> <span className="muted">vs</span> {g.oppDeck || g.opponent}</>}
+                title={<><b>{cleanDeck(g.userDeck) || g.user}</b> <span className="muted">vs</span> {cleanDeck(g.oppDeck) || g.opponent}</>}
                 sub={<>{g.playedOn ?? (g.addedAt ? localDate(new Date(g.addedAt)) : 'No date')} · {g.turns} turns</>}
               />
             ))}

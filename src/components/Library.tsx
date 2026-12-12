@@ -7,6 +7,8 @@ import { ShareConsent, ShareStatus } from './Share';
 import type { PoolShare } from '../share';
 import type { Analysis } from '../engine/analyze';
 import { resultOf } from '../profile';
+import { cleanDeck } from '../meta/archetypes';
+import type { SavedDeck } from '../decks';
 import { newestFirst } from '../summaries';
 import { useSummaries } from '../useSummaries';
 import { Profile } from './Profile';
@@ -77,8 +79,10 @@ function LogCheck({ h }: { h: LogHealth }) {
   );
 }
 
-export function Library({ games, labels, labeler: typed, onLabeler, onOpen, onDelete, onPlayedOn, onExport, onImport, onStats, message, bytes, accountBar, signedIn = false, browserOnly = 0, onAddBrowser, pool, footer }: {
+export function Library({ savedDecks, games, labels, labeler: typed, onLabeler, onOpen, onDelete, onPlayedOn, onExport, onImport, onStats, message, bytes, accountBar, signedIn = false, browserOnly = 0, onAddBrowser, pool, footer }: {
   games: GameRecord[]; labels: LabelRecord[]; labeler: string; onLabeler: (n: string) => void;
+  /** The signed-in player's saved decks, for the profile's "Your decks" table. */
+  savedDecks?: SavedDeck[];
   onOpen: (id: string, label: boolean) => void; onDelete: (id: string) => void; onPlayedOn: (id: string, date: string) => void;
   onExport: () => void; onImport: (file: File) => void; onStats: () => void;
   message?: string; bytes: number;
@@ -107,7 +111,7 @@ export function Library({ games, labels, labeler: typed, onLabeler, onOpen, onDe
       <SiteBar title={<b>Battle logs</b>} sub={<span className="muted"> {games.length} games · {labels.length} labels</span>}>
         <button className="btn small" onClick={onStats} disabled={!labels.length}>Stats</button>
       </SiteBar>
-      <Profile games={games} facts={facts} updating={updating} onOpen={id => onOpen(id, false)} />
+      <Profile games={games} facts={facts} updating={updating} onOpen={id => onOpen(id, false)} savedDecks={savedDecks} />
       {games.length > 0 && <h2 className="section-title">Battle log history</h2>}
       <div className="card row gap wrap">
         <label className="row gap small">Your labeler name
@@ -149,7 +153,7 @@ export function Library({ games, labels, labeler: typed, onLabeler, onOpen, onDe
           return (
             <li key={g.id} className={`library-row${sharingId === g.id ? ' open' : ''}`}>
               <div className="lib-main">
-                <div><b>{g.userDeck || g.user}</b> <span className="muted">vs</span> {g.oppDeck || g.opponent}</div>
+                <div><b>{cleanDeck(g.userDeck) || g.user}</b> <span className="muted">vs</span> {cleanDeck(g.oppDeck) || g.opponent}</div>
                 <div className="muted small">
                   <span className={`result-chip ${result.toLowerCase()}`}>{result}</span>
                   {g.wentFirst !== undefined && <> · {g.wentFirst ? 'Went first' : 'Went second'}</>} · {SOURCE_LABEL[g.source]} · labeled {n}/{g.turns} ·{' '}

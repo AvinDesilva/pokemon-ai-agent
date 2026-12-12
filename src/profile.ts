@@ -9,6 +9,8 @@
 import type { Analysis } from './engine/analyze';
 import { accuracyFor, type Label, type Terms } from './engine/policy';
 import type { GameRecord, Store } from './library';
+import { cleanDeck, groupDeck, groupMyDeck, groupName, type DeckGroup } from './meta/archetypes';
+import type { SavedDeck } from './decks';
 
 /** The skill chart's axes. Each is read from the review's score terms except consistency (spread of game accuracy). */
 export type AxisKey = 'prizes' | 'defence' | 'pressure' | 'setup' | 'consistency';
@@ -94,12 +96,54 @@ function record(gs: GameRecord[]): Record3 {
   return { wins, losses, games: gs.length, rate: wins + losses ? wins / (wins + losses) : null };
 }
 
-export interface DeckRow extends Record3 { deck: string }
-function byDeck(gs: GameRecord[], key: (g: GameRecord) => string): DeckRow[] {
-  const m = new Map<string, GameRecord[]>();
-  for (const g of gs) { const k = key(g) || 'Unknown deck'; m.set(k, [...(m.get(k) ?? []), g]); }
-  return [...m.entries()].map(([deck, xs]) => ({ deck, ...record(xs) }))
-    .sort((a, b) => b.games - a.games || (b.rate ?? -1) - (a.rate ?? -1) || a.deck.localeCompare(b.deck));
+export interface DeckRow extends Record3 {
+  /** Unique in a table: two rows can share a name (a saved deck named after an archetype). */
+  key: string;
+  deck: string;
+  /** True when the row is one of the player's saved decks. */
+  saved?: boolean;
+  /** The deck names grouped in this row (ids stripped), most games first: shown when the row is opened. */
+  variants: { deck: string; games: number }[];
+}
+
+/** Past this many groups, decks off the archetype list with a single game go into one "Other decks" row. */
+export const DECK_ROWS = 8;
+export const OTHER_DECKS = 'Other decks';
+
+const sortRows = (rows: DeckRow[]) =>
+  rows.sort((a, b) => b.games - a.games || (b.rate ?? -1) - (a.rate ?? -1) || a.deck.localeCompare(b.deck));
+
+/** Games grouped by deck archetype (meta/archetypes.ts), so variants of one deck share a row. */
+export function byDeck(gs: GameRecord[], key: (g: GameRecord) => string, group: (raw: string, g: GameRecord) => DeckGroup = groupDeck): DeckRow[] {
+  const m = new Map<string, { key: string; name: string; listed: boolean; saved?: boolean; mains: string[]; games: GameRecord[]; names: string[] }>();
+  for (const g of gs) {
+    const raw = key(g) || 'Unknown deck';
+    const d = group(raw, g);
+    const e = m.get(d.key) ?? { key: d.key, name: d.name, listed: d.listed, saved: d.saved, mains: [], games: [], names: [] };
+    e.mains.push(d.name); e.games.push(g); e.names.push(cleanDeck(raw) || 'Unknown deck');
+    m.set(d.key, e);
+  }
+  const variants = (names: string[]) => {
+    const c = new Map<string, number>();
+    for (const n of names) c.set(n, (c.get(n) ?? 0) + 1);
+    return [...c.entries()].map(([deck, games]) => ({ deck, games })).sort((a, b) => b.games - a.games || a.deck.localeCompare(b.deck));
+  };
+  const groups = [...m.values()];
+  const loose = groups.length > DECK_ROWS ? groups.filter(e => !e.listed && e.games.length === 1 && e.name !== 'Unknown deck') : [];
+  const rows = groups.filter(e => !loose.includes(e)).map(e => ({
+    key: e.key, deck: e.listed ? e.name : groupName(e.mains), ...record(e.games), variants: variants(e.names), ...(e.saved ? { saved: true } : {}),
+  }));
+  sortRows(rows);
+  // "Other decks" goes last, whatever its size: it isn't one deck.
+  if (loose.length > 1) {
+    const games = loose.flatMap(e => e.games);
+    rows.push({ key: 'other', deck: OTHER_DECKS, ...record(games), variants: variants(loose.flatMap(e => e.names)) });
+  } else if (loose.length === 1) {
+    const e = loose[0];
+    rows.push({ key: e.key, deck: groupName(e.mains), ...record(e.games), variants: variants(e.names) });
+    sortRows(rows);
+  }
+  return rows;
 }
 
 export interface Tag { text: string; tone: 'deck' | 'hot' | 'cold' | 'plain'; why: string }
@@ -143,7 +187,8 @@ export const MIN_GAMES = { tags: 3, split: 4, consistency: 3 };
  * The profile of the newest `last` games (all of them when last is 0). facts holds the reviews read so far, by game id;
  * a game whose review failed or isn't read yet counts in the record but not in the review numbers.
  */
-export function buildProfile(games: GameRecord[], facts: Map<string, GameFacts | null>, last = 0): Profile {
+/** `saved`: the player's saved decks; their own games group under these first (meta/archetypes.ts groupMyDeck). */
+export function buildProfile(games: GameRecord[], facts: Map<string, GameFacts | null>, last = 0, saved: SavedDeck[] = []): Profile {
   const range = newestFirst(games).slice(0, last > 0 ? last : undefined);
   const fs = range.flatMap(g => { const f = facts.get(g.id); return f ? [f] : []; });
   const labels = { Best: 0, Good: 0, Inaccuracy: 0, Mistake: 0 };
@@ -170,10 +215,10 @@ export function buildProfile(games: GameRecord[], facts: Map<string, GameFacts |
   const rec = record(range);
   const first = record(range.filter(g => g.wentFirst === true));
   const second = record(range.filter(g => g.wentFirst === false));
-  const decks = byDeck(range, g => g.userDeck);
+  const decks = byDeck(range, g => g.userDeck, (raw, g) => groupMyDeck(raw, g.deck ?? '', saved));
   const tags: Tag[] = [];
   const top = decks[0];
-  if (top && top.deck !== 'Unknown deck' && top.games >= MIN_GAMES.tags && top.games / range.length >= 0.4) {
+  if (top && top.deck !== 'Unknown deck' && top.deck !== OTHER_DECKS && top.games >= MIN_GAMES.tags && top.games / range.length >= 0.4) {
     tags.push({ text: `${top.deck} main`, tone: 'deck', why: `${top.games} of your last ${range.length} games.` });
   }
   // The streak runs from the newest finished game back.
@@ -217,7 +262,7 @@ export function buildProfile(games: GameRecord[], facts: Map<string, GameFacts |
     tags,
     axes,
     points: [...range].reverse().map(g => ({
-      id: g.id, result: resultOf(g), accuracy: facts.get(g.id)?.accuracy ?? null, opp: g.oppDeck || g.opponent, deck: g.userDeck,
+      id: g.id, result: resultOf(g), accuracy: facts.get(g.id)?.accuracy ?? null, opp: cleanDeck(g.oppDeck) || g.opponent, deck: cleanDeck(g.userDeck),
       playedOn: g.playedOn, wentFirst: g.wentFirst,
     })),
   };
