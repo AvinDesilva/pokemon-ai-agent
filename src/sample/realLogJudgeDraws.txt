@@ -1,0 +1,226 @@
+Setup
+PlayerOpp chose tails for the opening coin flip.
+PlayerMe won the coin toss.
+PlayerMe decided to go first.
+PlayerOpp drew 7 cards for the opening hand.
+- 7 drawn cards.
+PlayerMe drew 7 cards for the opening hand.
+- 7 drawn cards.
+   • (me1_119) Lillie's Determination, (me1_117) Forest of Vitality, (me1_2) Ivysaur, (me2_87) Dawn, (me1_177) Mega Venusaur ex, (mee_1) Basic Grass Energy, (mee_1) Basic Grass Energy
+PlayerMe took a mulligan.
+- Cards revealed from Mulligan 1
+   • (me1_119) Lillie's Determination, (me1_117) Forest of Vitality, (me1_2) Ivysaur, (me2_87) Dawn, (me1_177) Mega Venusaur ex, (mee_1) Basic Grass Energy, (mee_1) Basic Grass Energy
+PlayerOpp drew 1 more card because PlayerMe took at least 1 mulligan.
+- PlayerOpp drew a card.
+PlayerOpp played (sv9_97) N's Zorua to the Active Spot.
+PlayerMe played (sv6_25) Teal Mask Ogerpon ex to the Active Spot.
+PlayerMe played (me1_1) Bulbasaur to the Bench.
+
+PlayerMe's Turn
+PlayerMe drew (me1_177) Mega Venusaur ex.
+PlayerMe's (sv6_25) Teal Mask Ogerpon ex used Teal Dance.
+- PlayerMe attached (mee_1) Basic Grass Energy to (sv6_25) Teal Mask Ogerpon ex in the Active Spot.
+- PlayerMe drew (me1_119) Lillie's Determination.
+PlayerMe ended their turn.
+
+PlayerOpp's Turn
+PlayerOpp drew a card.
+PlayerOpp played (sv6-5_39) Pecharunt ex to the Bench.
+PlayerOpp played (sv9_96) N's Purrloin to the Bench.
+PlayerOpp played (sv6-5_59) Janine's Secret Art.
+- PlayerOpp attached (mee_15) Basic Darkness Energy to (sv9_97) N's Zorua in the Active Spot.
+- PlayerOpp attached (mee_15) Basic Darkness Energy to (sv6-5_39) Pecharunt ex on the Bench.
+- PlayerOpp shuffled their deck.
+- PlayerOpp's (sv9_97) N's Zorua is now Poisoned.
+PlayerOpp's (sv6-5_39) Pecharunt ex used Subjugating Chains.
+- PlayerOpp's (sv9_96) N's Purrloin was switched with PlayerOpp's (sv9_97) N's Zorua to become the Active Pokémon.
+- PlayerOpp's (sv9_96) N's Purrloin is now Poisoned.
+PlayerOpp's (sv9_96) N's Purrloin is now in the Active Spot.
+PlayerOpp attached (mee_15) Basic Darkness Energy to (sv9_97) N's Zorua on the Bench.
+PlayerOpp ended their turn.
+
+Pokémon Checkup
+1 damage counter was placed on PlayerOpp's (sv9_96) N's Purrloin for the Special Condition Poisoned.
+
+PlayerMe's Turn
+PlayerMe drew (mee_1) Basic Grass Energy.
+PlayerMe played (me1_117) Forest of Vitality to the Stadium spot.
+PlayerMe's (sv6_25) Teal Mask Ogerpon ex used Teal Dance.
+- PlayerMe attached (mee_1) Basic Grass Energy to (sv6_25) Teal Mask Ogerpon ex in the Active Spot.
+- PlayerMe drew (me1_2) Ivysaur.
+PlayerMe played (me1_119) Lillie's Determination.
+- PlayerMe shuffled 5 cards into their deck.
+   • (me1_9) Bayleef, (me2-5_10) Mega Meganium ex, (me1_10) Meganium, (me1_177) Mega Venusaur ex, (me1_2) Ivysaur
+- PlayerMe drew 8 cards.
+   • (me3_76) Judge, (sv6_143) Bug Catching Set, (mee_1) Basic Grass Energy, (mee_1) Basic Grass Energy, (mee_1) Basic Grass Energy, (me1_117) Forest of Vitality, (me2-5_8) Chikorita, (mee_9) Basic Grass Energy
+PlayerMe played (me2-5_8) Chikorita to the Bench.
+PlayerMe played (sv6_143) Bug Catching Set.
+- PlayerMe drew 2 cards.
+   • (me1_177) Mega Venusaur ex, (mee_1) Basic Grass Energy
+- PlayerMe shuffled their deck.
+PlayerMe attached (mee_1) Basic Grass Energy to (sv6_25) Teal Mask Ogerpon ex in the Active Spot.
+PlayerMe's (sv6_25) Teal Mask Ogerpon ex used Myriad Leaf Shower on PlayerOpp’s (sv9_96) N's Purrloin for 240 damage. PlayerOpp's (sv9_96) N's Purrloin took 120 more damage because of Grass Weakness.
+- Damage breakdown:
+   • Base damage: 30 damage
+   • 3 attached Energy: 90 damage
+   • Weakness to Grass: 120 damage
+   • Total damage: 240 damage
+
+PlayerOpp's (sv9_96) N's Purrloin was Knocked Out!
+PlayerMe took a Prize card.
+(me1_1) Bulbasaur was added to PlayerMe's hand.
+PlayerOpp's (sv6-5_39) Pecharunt ex is now in the Active Spot.
+
+PlayerOpp's Turn
+PlayerOpp drew a card.
+PlayerOpp evolved (sv9_97) N's Zorua to (sv9_98) N's Zoroark ex on the Bench.
+PlayerOpp's (sv9_98) N's Zoroark ex used Trade.
+- PlayerOpp discarded (me2-5_99_ph2) Munkidori.
+- PlayerOpp drew 2 cards.
+PlayerOpp played (sv9_152) N's Castle to the Stadium spot.
+- PlayerMe discarded (me1_117) Forest of Vitality.
+PlayerOpp played (sv9_116) N's Reshiram to the Bench.
+PlayerOpp retreated (sv6-5_39) Pecharunt ex to the Bench.
+- (mee_15) Basic Darkness Energy was discarded from PlayerOpp's (sv6-5_39) Pecharunt ex.
+PlayerOpp's (sv9_116) N's Reshiram is now in the Active Spot.
+PlayerOpp ended their turn.
+
+PlayerMe's Turn
+PlayerMe drew (me1_2) Ivysaur.
+PlayerMe played (me1_117) Forest of Vitality to the Stadium spot.
+- PlayerOpp discarded (sv9_152) N's Castle.
+PlayerMe evolved (me1_1) Bulbasaur to (me1_2) Ivysaur on the Bench.
+PlayerMe evolved (me1_2) Ivysaur to (me1_177) Mega Venusaur ex on the Bench.
+PlayerMe's (sv6_25) Teal Mask Ogerpon ex used Teal Dance.
+- PlayerMe attached (mee_1) Basic Grass Energy to (sv6_25) Teal Mask Ogerpon ex in the Active Spot.
+- PlayerMe drew (me2-5_196) Night Stretcher.
+PlayerMe retreated (sv6_25) Teal Mask Ogerpon ex to the Bench.
+- (mee_1) Basic Grass Energy was discarded from PlayerMe's (sv6_25) Teal Mask Ogerpon ex.
+PlayerMe's (me1_177) Mega Venusaur ex is now in the Active Spot.
+PlayerMe's (me1_177) Mega Venusaur ex used Solar Transfer.
+- PlayerMe attached (mee_1) Basic Grass Energy to (me1_177) Mega Venusaur ex in the Active Spot.
+- PlayerMe attached (mee_1) Basic Grass Energy to (me1_177) Mega Venusaur ex in the Active Spot.
+- PlayerMe attached (mee_1) Basic Grass Energy to (me1_177) Mega Venusaur ex in the Active Spot.
+PlayerMe attached (mee_1) Basic Grass Energy to (me1_177) Mega Venusaur ex in the Active Spot.
+PlayerMe's (me1_177) Mega Venusaur ex used Jungle Dump on PlayerOpp’s (sv9_116) N's Reshiram for 240 damage.
+PlayerOpp's (sv9_116) N's Reshiram was Knocked Out!
+PlayerMe took a Prize card.
+(me1_117) Forest of Vitality was added to PlayerMe's hand.
+PlayerOpp's (sv6-5_39) Pecharunt ex is now in the Active Spot.
+
+PlayerOpp's Turn
+PlayerOpp drew a card.
+PlayerOpp's (sv9_98) N's Zoroark ex used Trade.
+- PlayerOpp discarded (sv9_152) N's Castle.
+- PlayerOpp drew 2 cards.
+PlayerOpp played (sv6_163) Secret Box.
+- PlayerOpp discarded 3 cards.
+   • (sv9_97) N's Zorua, (sv9_98) N's Zoroark ex, (me2-5_264) Ultra Ball
+- PlayerOpp drew 4 cards.
+   • (sv5_144) Buddy-Buddy Poffin, (sv6-5_55) Binding Mochi, (me1_184) Lillie's Determination, (sv10_180) Team Rocket's Watchtower
+- PlayerOpp shuffled their deck.
+PlayerOpp played (sv5_144) Buddy-Buddy Poffin.
+- PlayerOpp drew 2 cards and played them to the Bench.
+   • (sv9_97) N's Zorua, (sv9_97) N's Zorua
+- PlayerOpp shuffled their deck.
+PlayerOpp attached (sv6-5_55) Binding Mochi to (sv9_98) N's Zoroark ex on the Bench.
+PlayerOpp attached (mee_15) Basic Darkness Energy to (sv9_97) N's Zorua on the Bench.
+PlayerOpp played (sv10_180) Team Rocket's Watchtower to the Stadium spot.
+- PlayerMe discarded (me1_117) Forest of Vitality.
+PlayerOpp played (me1_184) Lillie's Determination.
+- PlayerOpp drew 8 cards.
+PlayerOpp played (sv9_153) N's PP Up.
+- PlayerOpp attached (mee_15) Basic Darkness Energy to (sv9_97) N's Zorua on the Bench.
+PlayerOpp's (sv6-5_39) Pecharunt ex used Subjugating Chains.
+- PlayerOpp's (sv9_97) N's Zorua was switched with PlayerOpp's (sv6-5_39) Pecharunt ex to become the Active Pokémon.
+- PlayerOpp's (sv9_97) N's Zorua is now Poisoned.
+PlayerOpp's (sv9_97) N's Zorua is now in the Active Spot.
+PlayerOpp ended their turn.
+
+Pokémon Checkup
+1 damage counter was placed on PlayerOpp's (sv9_97) N's Zorua for the Special Condition Poisoned.
+
+PlayerMe's Turn
+PlayerMe drew (me1_9) Bayleef.
+PlayerMe evolved (me2-5_8) Chikorita to (me1_9) Bayleef on the Bench.
+PlayerMe's (sv6_25) Teal Mask Ogerpon ex used Teal Dance.
+- PlayerMe attached (mee_1) Basic Grass Energy to (sv6_25) Teal Mask Ogerpon ex on the Bench.
+- PlayerMe drew (me2_8) Genesect.
+PlayerMe attached (mee_9) Basic Grass Energy to (sv6_25) Teal Mask Ogerpon ex on the Bench.
+PlayerMe played (me1_117) Forest of Vitality to the Stadium spot.
+- PlayerOpp discarded (sv10_180) Team Rocket's Watchtower.
+PlayerMe played (me3_76) Judge.
+- PlayerMe shuffled 3 cards into their deck.
+   • (me1_1) Bulbasaur, (me2-5_196) Night Stretcher, (me2_8) Genesect
+- PlayerOpp shuffled 7 cards into their deck.
+- PlayerMe drew 4 cards.
+   • (mee_1) Basic Grass Energy, (sv6_143) Bug Catching Set, (me2-5_196) Night Stretcher, (sv6_25) Teal Mask Ogerpon ex
+- PlayerOpp drew 4 cards.
+PlayerMe played (sv6_25) Teal Mask Ogerpon ex to the Bench.
+PlayerMe's (sv6_25) Teal Mask Ogerpon ex used Teal Dance.
+- PlayerMe attached (mee_1) Basic Grass Energy to (sv6_25) Teal Mask Ogerpon ex on the Bench.
+- PlayerMe drew (sv6_24) Teal Mask Ogerpon.
+PlayerMe played (sv6_143) Bug Catching Set.
+- PlayerMe drew (mee_1) Basic Grass Energy.
+- PlayerMe shuffled their deck.
+PlayerMe's (me1_177) Mega Venusaur ex used Jungle Dump on PlayerOpp’s (sv9_97) N's Zorua for 480 damage. PlayerOpp's (sv9_97) N's Zorua took 240 more damage because of Grass Weakness.
+- Damage breakdown:
+   • Base damage: 240 damage
+   • Weakness to Grass: 240 damage
+   • Total damage: 480 damage
+
+PlayerOpp's (sv9_97) N's Zorua was Knocked Out!
+PlayerMe took a Prize card.
+(me1_119) Lillie's Determination was added to PlayerMe's hand.
+PlayerOpp's (sv6-5_39) Pecharunt ex is now in the Active Spot.
+
+PlayerOpp's Turn
+PlayerOpp drew a card.
+PlayerOpp's (sv9_98) N's Zoroark ex used Trade.
+- PlayerOpp discarded (me1_88) Yveltal.
+- PlayerOpp drew 2 cards.
+PlayerOpp played (sv6-5_61) Night Stretcher.
+- PlayerOpp moved PlayerOpp's (sv9_98) N's Zoroark ex to their hand.
+PlayerOpp evolved (sv9_97) N's Zorua to (sv9_98) N's Zoroark ex on the Bench.
+PlayerOpp's (sv9_98) N's Zoroark ex used Trade.
+- PlayerOpp discarded (me2-5_16_ph2) Budew.
+- PlayerOpp drew 2 cards.
+PlayerOpp attached (mee_15) Basic Darkness Energy to (sv6-5_39) Pecharunt ex in the Active Spot.
+PlayerOpp played (me1_184) Lillie's Determination.
+- PlayerOpp shuffled 4 cards into their deck.
+- PlayerOpp drew 8 cards.
+PlayerOpp played (me4_82) Special Red Card.
+- PlayerMe shuffled their hand.
+- PlayerMe put 4 cards on the bottom of their deck.
+   • (mee_1) Basic Grass Energy, (sv6_24) Teal Mask Ogerpon, (me2-5_196) Night Stretcher, (me1_119) Lillie's Determination
+- PlayerMe drew 3 cards.
+   • (me1_119) Lillie's Determination, (me1_117) Forest of Vitality, (me1_131) Ultra Ball
+PlayerOpp played (me2-5_155) N's Zekrom to the Bench.
+PlayerOpp's (sv6-5_39) Pecharunt ex used Subjugating Chains.
+- PlayerOpp's (sv9_98) N's Zoroark ex was switched with PlayerOpp's (sv6-5_39) Pecharunt ex to become the Active Pokémon.
+- PlayerOpp's (sv9_98) N's Zoroark ex is now Poisoned.
+PlayerOpp's (sv9_98) N's Zoroark ex is now in the Active Spot.
+PlayerOpp's (sv9_98) N's Zoroark ex used Night Joker on PlayerMe’s (me1_177) Mega Venusaur ex for 290 damage.
+- Damage breakdown:
+   • Base damage: 250 damage
+   • (Pokémon Tool) (sv6-5_55) Binding Mochi: 40 damage
+   • Total damage: 290 damage
+
+- PlayerOpp chose Rampaging Thunder
+
+Pokémon Checkup
+1 damage counter was placed on PlayerOpp's (sv9_98) N's Zoroark ex for the Special Condition Poisoned.
+
+PlayerMe's Turn
+PlayerMe drew (me3_81) Poké Pad.
+PlayerMe played (me3_81) Poké Pad.
+- PlayerMe drew (me2-5_8) Chikorita.
+- PlayerMe shuffled their deck.
+PlayerMe played (me2-5_8) Chikorita to the Bench.
+PlayerMe played (me1_119) Lillie's Determination.
+- PlayerMe shuffled 2 cards into their deck.
+   • (me1_117) Forest of Vitality, (me1_131) Ultra Ball
+- PlayerMe drew 6 cards.
+   • (me1_131) Ultra Ball, (mee_1) Basic Grass Energy, (me2-5_288) Fezandipiti ex, (me1_114) Boss's Orders, (sv6_143) Bug Catching Set, (me2-5_10) Mega Meganium ex
+PlayerMe evolved (me1_9) Bayleef to (me2-5_10) Mega Meganium ex on the Bench.
+Opponent conceded. PlayerMe wins.
