@@ -1,6 +1,6 @@
 // Simple agents for the simulator: a uniform random one, and a scripted one that plays like a beginner (develop the
 // board, then attack with the hardest-hitting attack). They are opponents and baselines for self-play, not the policy.
-import { monCard } from './engine';
+import { monCard, nameOf } from './engine';
 import type { Choice, GameState, Option } from './types';
 
 export type Agent = (s: GameState, c: Choice) => number[];
@@ -35,6 +35,9 @@ export const randomAgent = (seed: number): Agent => {
 export const scriptedAgent = (seed: number): Agent => {
   const r = seeded(seed);
   return (s, c) => {
+    // Solar Transfer: move Grass Energy from the Bench to the Active Pokémon (never back, so it ends).
+    if (c.prompt.startsWith('Solar Transfer: move which')) { const i = c.options.findIndex(o => o.v[0] >= 0); return [Math.max(0, i)]; }
+    if (c.prompt.startsWith('Solar Transfer: move it to')) { const i = c.options.findIndex(o => o.v[0] === -1); if (i >= 0) return [i]; }
     if (c.kind !== 'main') {
       // Take as much as a search or a Bench placement allows; otherwise any allowed number of options.
       const want = Math.max(c.min, c.kind === 'search' || c.kind === 'setupBench' || c.kind === 'energy' ? c.max : c.min);
@@ -55,6 +58,10 @@ export const scriptedAgent = (seed: number): Agent => {
       }
       if (a === 2) return 100; // evolve
       if (a === 8) return 85; // an Ability used from the hand (Excited Dive)
+      if (a === 6 && /Solar Transfer/.test(label)) {
+        const benchGrass = pl.bench.some(m => m.energy.some(u => nameOf(s, u) === 'Basic Grass Energy'));
+        return !canAttack && benchGrass ? 95 : -1;
+      }
       if (a === 6) return lowDeck && /Trade|Run Away Draw|Recon/.test(label) ? -1 : 90;
       if (a === 1) return pl.bench.length >= 4 ? -1 : 80;
       if (a === 3) return o.v[2] < 0 ? 75 : 70; // Energy: the Active first

@@ -47,12 +47,25 @@ export const isBasicEnergy = (c: Card) => c.s === 'E' && c.k === 'Basic';
 /** What each Special Energy provides, as the name of the Basic Energy it counts as (unlisted: Colorless). */
 const PROVIDES: Record<string, string> = { 'Growing Grass Energy': 'Grass Energy', 'Telepathic Psychic Energy': 'Psychic Energy' };
 /** The attached Energy as the names `canPay` reads: Special Energy as what it provides. */
-export const energyNames = (s: GameState, m: Mon) => m.energy.map(u => {
-  const n = nameOf(s, u);
-  // Prism Energy: every type (1 at a time) on a Basic Pokémon, else Colorless.
-  if (n === 'Prism Energy') return monCard(s, m).st === 0 ? ANY_TYPE : n;
-  return PROVIDES[n] ?? n;
-});
+export const energyNames = (s: GameState, m: Mon) => {
+  // Meganium's Wild Growth: each Basic Grass Energy on its owner's Pokémon provides GrassGrass (listed twice).
+  const doubled = m.energy.length > 0 && grassDoubled(s, ownerOf(s, m));
+  return m.energy.flatMap(u => {
+    const n = nameOf(s, u);
+    // Prism Energy: every type (1 at a time) on a Basic Pokémon, else Colorless.
+    if (n === 'Prism Energy') return [monCard(s, m).st === 0 ? ANY_TYPE : n];
+    if (doubled && n === 'Basic Grass Energy') return [n, n];
+    return [PROVIDES[n] ?? n];
+  });
+};
+/** Meganium's Wild Growth works for player `p` (it doesn't stack, so one is enough). */
+export const grassDoubled = (s: GameState, p: PlayerId) => abilityInPlay(s, p, 'Wild Growth');
+/**
+ * Energy attached to a Pokémon, counted as the Energy it provides: "for each Energy attached" counts a Basic Grass
+ * Energy under Wild Growth as 2 (TCG Live: Teal Mask Ogerpon ex with 2 Grass and Meganium counts 4; see the review
+ * engine's energyUnits).
+ */
+export const energyUnits = (s: GameState, m: Mon | null | undefined) => (m ? energyNames(s, m).length : 0);
 /** The name `energyNames` gives an Energy that provides any 1 type (`canPayAttack` tries each). */
 export const ANY_TYPE = 'Prism Energy (any type)';
 const TYPE_ENERGY: Record<string, string> = { G: 'Grass Energy', R: 'Fire Energy', W: 'Water Energy', L: 'Lightning Energy', P: 'Psychic Energy', F: 'Fighting Energy', D: 'Darkness Energy', M: 'Metal Energy', C: 'Colorless' };
@@ -150,6 +163,8 @@ export interface AbilityImpl {
   use?: (s: GameState, p: PlayerId, ref: number) => void;
   /** "You can't use more than 1 <name> Ability each turn": the name every copy shares. */
   onePerPlayer?: string;
+  /** "As often as you like during your turn" (Solar Transfer): using it doesn't use it up. */
+  repeat?: boolean;
   /** Triggered when this Pokémon is played from the hand onto the Bench. */
   onBench?: (s: GameState, p: PlayerId, ref: number) => void;
   /** Triggered when this card is played from the hand to evolve a Pokémon (Rare Candy too). */
@@ -284,6 +299,8 @@ export function clearEffects(m: Mon) {
   delete m.guardTurn;
   delete m.guardBy;
   delete m.lockAttack;
+  delete m.weakTurn;
+  delete m.weakBy;
 }
 
 /** Switches the Active Pokémon with a Benched one. The one that goes to the Bench loses its Special Conditions and
@@ -342,6 +359,8 @@ export function hit(s: GameState, p: PlayerId, target: Mon, amount: number, o: H
   // Rabsca's Spherical Shield, and Shaymin's Flower Curtain for Pokémon without a Rule Box: no damage to the Bench.
   if (benched && (abilityInPlay(s, opp(p), 'Spherical Shield') || (!isEx(s, target) && abilityInPlay(s, opp(p), 'Flower Curtain')))) return;
   let dmg = amount;
+  // Growl: the attacker's attacks do less damage this turn (before Weakness and Resistance).
+  if (atk.weakTurn === s.turn) dmg = Math.max(0, dmg - (atk.weakBy ?? 0));
   if (!benched) {
     const plain = !isEx(s, atk);
     if (toolIs(s, atk, 'Binding Mochi') && atk.cond.poisoned) dmg += 40;
@@ -709,7 +728,7 @@ function abilityReady(s: GameState, p: PlayerId, ref: number, abName: string): b
   return impl.can(s, p, ref);
 }
 export function markUsed(s: GameState, p: PlayerId, m: Mon, abName: string) {
-  s.flags.used.push(`${top(m)}:${abName}`);
+  if (!ABILITIES[abName]?.repeat) s.flags.used.push(`${top(m)}:${abName}`);
   const one = ABILITIES[abName]?.onePerPlayer;
   if (one) s.flags.used.push(`p${p}:${one}`);
 }
