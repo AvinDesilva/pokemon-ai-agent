@@ -155,7 +155,10 @@ export function Library({ savedDecks, games, labels, labeler: typed, onLabeler, 
               <div className="lib-main">
                 <div><b>{cleanDeck(g.userDeck) || g.user}</b> <span className="muted">vs</span> {cleanDeck(g.oppDeck) || g.opponent}</div>
                 <div className="muted small">
-                  <span className={`result-chip ${result.toLowerCase()}`}>{result}</span> ·{' '}
+                  <span className={`result-chip ${result.toLowerCase()}`}>{result}</span>
+                  {g.wentFirst !== undefined && <> · {g.wentFirst ? 'Went first' : 'Went second'}</>}
+                </div>
+                <div>
                   <input
                     type="date" className="date-input" value={g.playedOn ?? ''} max={localDate()} aria-label="Date played"
                     title="Date played (the log doesn't record it)" onChange={e => onPlayedOn(g.id, e.target.value)}
@@ -166,8 +169,7 @@ export function Library({ savedDecks, games, labels, labeler: typed, onLabeler, 
                 {pool && share && <ShareStatus share={share} onWithdraw={pool.onWithdraw} />}
               </div>
               <div className="row gap lib-actions">
-                <button className="btn small ghost" onClick={() => onOpen(g.id, false)}>Review</button>
-                <button className={`btn small ${n < g.turns ? 'on' : ''}`} onClick={() => onOpen(g.id, true)}>Label</button>
+                <button className="btn small on" onClick={() => onOpen(g.id, false)}>Review</button>
                 {pool && share === null && (
                   <button className={`btn small ${sharingId === g.id ? 'on' : 'ghost'}`} aria-expanded={sharingId === g.id}
                     onClick={() => setSharingId(sharingId === g.id ? undefined : g.id)}>Share</button>

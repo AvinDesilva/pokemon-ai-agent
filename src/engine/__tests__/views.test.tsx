@@ -12,12 +12,13 @@ const g: GameRecord = normalizeGame({
 const l: LabelRecord = { gameId: g.id, seq: 2, turn: 1, labeler: 'me', label: 'Good', confidence: 2, at: '2026-11-20T13:00:00Z', engine: { label: 'Best', gap: 0, version: 4 } };
 const noop = () => {};
 
-it('renders the library with the result, the date played and the labeled count (who went first is on the review)', () => {
+it('renders the library with who went first, the date played and the labeled count', () => {
   const html = renderToString(
     <Library games={[g]} labels={[l]} labeler="me" onLabeler={noop} onOpen={noop} onDelete={noop} onPlayedOn={noop}
       onExport={noop} onImport={noop} onStats={noop} bytes={1000} />,
   );
-  expect(html).not.toContain('Went second');
+  expect(html).toContain('Went second');
+  expect(html).not.toContain('>Label<');
   expect(html).toContain('value="2026-11-20"');
   expect(html.replace(/<!-- -->/g, '')).toContain('Labeled 1/');
   // Log checks fill in after the list shows (one game at a time), so the first render lists the game without one.
