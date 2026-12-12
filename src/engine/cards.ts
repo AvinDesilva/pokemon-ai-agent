@@ -16,16 +16,24 @@ const DB = data as unknown as { cards: Card[]; ids: Record<string, number>; sets
  * "Nidoran ♀", and no log has shown which TCG Live prints, so both match. The parser writes names without the space too.
  */
 // Spacing evened too: a fullbench log writes "Victini  " with a trailing space.
-// Cached: the engine looks cards up by name hundreds of thousands of times per game, from a few hundred names.
-const nameKeys = new Map<string, string>();
-export const nameKey = (name: string) => {
-  let k = nameKeys.get(name);
-  if (k === undefined) {
-    k = name.replace(/\s+(?=[♀♂])/g, '').replace(/\s+/g, ' ').trim().toLowerCase();
-    nameKeys.set(name, k);
-  }
-  return k;
-};
+/**
+ * Remembers fn's answers by key. Emptied when it holds `cap` answers, so a worker that reviews a whole library doesn't keep
+ * every string every log ever named (a game names a few hundred).
+ */
+export function remembered<K, V>(fn: (k: K) => V, cap = 20000): (k: K) => V {
+  const m = new Map<K, V>();
+  return k => {
+    if (m.has(k)) return m.get(k) as V;
+    const v = fn(k);
+    if (m.size >= cap) m.clear();
+    m.set(k, v);
+    return v;
+  };
+}
+
+// Remembered: the engine looks cards up by name hundreds of thousands of times per game, from a few hundred names.
+const nameKeyOnce = (name: string) => name.replace(/\s+(?=[♀♂])/g, '').replace(/\s+/g, ' ').trim().toLowerCase();
+export const nameKey: (name: string) => string = remembered(nameKeyOnce);
 
 const byName = new Map<string, Card>();
 for (const c of DB.cards) {
@@ -174,13 +182,16 @@ export function evolutionCost(name: string): number {
 // lookup's answers, by log id (or none) and name. What a lookup returns depends only on those two and the card data, so
 // one game's answers can't leak into another's: a game whose log prints another id for a name is keyed by that id.
 const found = new Map<string, Map<string, Card | undefined>>();
+let foundCount = 0;
 
 export function lookup(name: string, ids: CardIds = scope): Card | undefined {
   const id = ids[nameKey(name)] ?? '';
   let byLogId = found.get(id);
-  if (!byLogId) { byLogId = new Map(); found.set(id, byLogId); }
-  if (byLogId.has(name)) return byLogId.get(name);
+  if (byLogId?.has(name)) return byLogId.get(name);
   const c = lookupOnce(name, id);
+  // Emptied past 20,000 answers, like `remembered`.
+  if (++foundCount > 20000) { found.clear(); foundCount = 1; byLogId = undefined; }
+  if (!byLogId) { byLogId = new Map(); found.set(id, byLogId); }
   byLogId.set(name, c);
   return c;
 }
@@ -194,7 +205,8 @@ function lookupOnce(name: string, id: string): Card | undefined {
   const c = byName.get(key);
   if (c) return c;
   const m = key.match(/^(?:basic )?(\w+) energy$/);
-  if (m && ENERGY_NAMES[m[1]]) return { n: name, s: 'E', k: 'Basic' };
+  // Frozen: lookup hands the same object to every later caller, so a change to it would leak into other games.
+  if (m && ENERGY_NAMES[m[1]]) return Object.freeze({ n: name, s: 'E', k: 'Basic' }) as EnergyCard;
   return undefined;
 }
 
@@ -208,12 +220,7 @@ export const trainer = (name: string, ids?: CardIds): TrainerCard | undefined =>
 };
 
 /** Energy type a card provides. Special energy counts as Colorless (approximation). */
-const energyTypes = new Map<string, TypeLetter>();
-export function energyType(name: string): TypeLetter {
-  let t = energyTypes.get(name);
-  if (t === undefined) { t = energyTypeOnce(name); energyTypes.set(name, t); }
-  return t;
-}
+export const energyType: (name: string) => TypeLetter = remembered(energyTypeOnce);
 
 function energyTypeOnce(name: string): TypeLetter {
   const m = name.toLowerCase().match(/(grass|fire|water|lightning|psychic|fighting|darkness|metal|fairy)/);

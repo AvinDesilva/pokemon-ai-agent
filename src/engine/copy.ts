@@ -3,8 +3,11 @@
  * times faster: the engine copies boards hundreds of thousands of times per game (each move it tries starts from a copy).
  * Anything that isn't a plain object or array (a Map, a Set, a Date) is handed to structuredClone, so it copies as before.
  *
- * One difference: structuredClone keeps two references to one object as one shared copy, and this copies it twice. Engine
- * boards (Snapshot, Side, Mon) hold no object twice; copy.test.ts checks that on real games.
+ * Differences, none of which engine boards (Snapshot, Side, Mon: plain data, no loops) run into:
+ * - structuredClone keeps two references to one object as one shared copy; this copies it twice. engine-speed.test.ts
+ *   checks, on real games, that nothing the engine copies holds an object twice.
+ * - An object that leads back to itself overflows the stack here; structuredClone copied it.
+ * - A function is kept by reference here; structuredClone threw.
  */
 export function deepCopy<T>(v: T): T {
   if (typeof v !== 'object' || v === null) return v;

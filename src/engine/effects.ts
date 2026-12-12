@@ -1,7 +1,7 @@
 // Card effects the policy can simulate, recognised from card text. Each helper returns null/false when the
 // card doesn't have the effect, so unknown cards fall through to "the engine can't simulate this".
 import type { Mon } from './game';
-import { pokemon, trainer, lookup, energyType, type TypeLetter, type PokemonCard } from './cards';
+import { pokemon, trainer, lookup, energyType, remembered, type TypeLetter, type PokemonCard } from './cards';
 
 const TYPE_LETTER: Record<string, TypeLetter> = {
   grass: 'G', fire: 'R', water: 'W', lightning: 'L', psychic: 'P', fighting: 'F', darkness: 'D', metal: 'M', fairy: 'Y', colorless: 'C',
@@ -11,15 +11,8 @@ export type Stadium = { name: string; owner: string } | undefined;
 
 // Stadium text -> the kind of Pokemon it switches Abilities off for ('colorless', 'evolution'), or '' for none. Keyed by
 // the text itself, so each printing answers for its own text; the engine asks for every Pokemon on every board it tries.
-const noAbilities = new Map<string, string>();
-function noAbilitiesFor(text: string): string {
-  let w = noAbilities.get(text);
-  if (w === undefined) {
-    w = text.match(/(\w+) Pok[eé]mon in play \(both yours and your opponent's\) have no Abilities/i)?.[1].toLowerCase() ?? '';
-    noAbilities.set(text, w);
-  }
-  return w;
-}
+const noAbilitiesFor = remembered((text: string) =>
+  text.match(/(\w+) Pok[eé]mon in play \(both yours and your opponent's\) have no Abilities/i)?.[1].toLowerCase() ?? '');
 
 /** False when the Stadium in play switches off this Pokemon's Abilities (e.g. Team Rocket's Watchtower). */
 export function abilitiesOn(name: string, stadium: Stadium): boolean {
