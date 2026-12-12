@@ -157,6 +157,7 @@ two decks we simulate, 737 in all; 1,322 simulated):
 | simulated, random agents | 4% | 3% | 0% | 93% | 51 | 27 | 47% |
 | simulated, heuristic agents (2026-12-12, second round) | 84% | 9% | 0% | 7% | 17 | 6 | 52% |
 | simulated, heuristic agents (2026-12-12, third round) | 88% | 9% | 0% | 4% | 17 | 6 | 54% |
+| simulated, heuristic agents (2026-12-12, Excadrill round) | 88% | 9% | 0% | 2% | 14 | 6 | 51% |
 
 Real games are decided by Prize cards (or a concession) around half-turn 10, with the first Knock Out on half-turn 4
 and essentially no deck-outs. The scripted agents take nearly three times as long, first Knock Out on half-turn 11, and
@@ -196,6 +197,15 @@ Knock Out or the Active; Janine's Secret Art picks both targets; Switch, switchi
 damage" Supporters wait for a turn they help; Lillie's Determination and Judge still draw a full hand that can't
 attack. Deck-outs 7% → 4%. Then Phantom Dive's six counters, which the bot had placed at random (the scripted bot still does): onto a Benched
 Pokémon the counters left can Knock Out (most Prizes first), else the one with the least HP left.
+
+Excadrill round (Avin, 2026-12-12), from Excadrill's games: attacking ends the turn, so an attack now scores below
+every useful move (it used to outscore Energy when it could Knock Out, so Mega Excadrill ex hit with Undermine and
+never reached Maximum Drilling's five Energy); Energy an effect attaches (Metal Maker, Crispin) goes where attaching
+from the hand would (`energyScore`), counting the extra Energy an attack asks for (`fullCost`); evolving picks the
+Pokémon with the most Energy, the Active on a tie; a Pokémon that can't attack is a worse wall the more Prizes it is
+worth, and a free retreat swaps it out (Mega Skarmory ex sat Active); a search after this turn's Supporter (Team
+Rocket's Petrel) prefers an Item to another Supporter, and Bench-filling Items while the Bench is short. Deck-outs
+4% → 2%, median turns 17 → 14.
 
 ## Deck comparison
 
@@ -250,6 +260,12 @@ Against head-to-head records, with Phantom Dive's counters aimed (2026-12-12): M
 Zoroark 53% (50%, 12), Festival 40% (37%, 19), Kangaskhan/Rayquaza 47% (38%, 13), Alakazam 56% (50%, 8), Excadrill 30%
 (70%, 10) ⚠︎, Kangaskhan/Ogerpon 28% (75%, 8) ⚠︎. Both flags come from Dragapult: real Excadrill beat it 5–2 and
 Kangaskhan/Ogerpon 4–1, where the bots' Dragapult wins 75% and 80%.
+
+Excadrill round (2026-12-12): Meganium 56.7%, Regigigas 60.0% (−3.3, −4.4 to −2.2; −2.9 against only the evenly
+played decks), trust medium. The gap shrank from 10 points once no bot attacked before powering up; Meganium is now
+ahead against Excadrill (+3.2) and even against Alakazam. Bots against real (games): Dragapult 63% (50%, 32), Zoroark
+44% (50%, 12), Festival 43% (37%, 19), Kangaskhan/Rayquaza 47% (38%, 13), Alakazam 51% (50%, 8), Excadrill 51% (70%,
+10; 41% → 55% over an even mix), Kangaskhan/Ogerpon 27% (75%, 8) ⚠︎, the only deck still flagged.
 
 The cards these lists brought (`src/sim/cards3.ts`): Wild Growth, Solar Transfer ("as often as you like":
 `AbilityImpl.repeat`), Jungle Dump, Giant Bouquet, Push Down, Growl (`Mon.weakTurn`), Bug's Cannon, Mountain Stroll,
@@ -352,7 +368,7 @@ Shred through Dig's shield, Checkup, Adrena-Brain).
 `src/sim/__tests__/ogerpon-venusaur.test.ts`: the Ogerpon lists' cards on set-up boards and whole games against every deck.
 `src/sim/__tests__/agents.test.ts`: the heuristic bot's attacker picks, fewer deck-outs than the scripted one, Night
 Joker's copy when Rampaging Thunder locks, Energy only toward payable attacks, Festival Lead's second attack, and Phantom
-Dive's counters aimed at Knock Outs.
+Dive's counters aimed at Knock Outs, Energy before the attack, and an Ability's Energy put where it pays.
 `src/sim/__tests__/compare.test.ts`: deck exports, the comparison's intervals and weights, and lists it won't rate.
 
 `src/sim/__tests__/replayCheck.test.ts`: two real games from the simulator split (`fixtures/rules-check/`) replay to

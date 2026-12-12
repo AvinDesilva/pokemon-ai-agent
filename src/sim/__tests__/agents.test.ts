@@ -80,4 +80,19 @@ describe('heuristicAgent', () => {
     expect(s.p[1].bench.map(m => m.dmg)).toEqual([20, 0]);
     expect(s.p[1].discard.length).toBeGreaterThan(0);
   });
+
+  it('attaches Energy toward its main attack before attacking, even when the attack would Knock Out', () => {
+    // Mega Excadrill ex (Metal, Metal) Active against a Dreepy that Undermine Knocks Out; a Metal Energy in hand.
+    const s = board({ deckA: DECKS.excadrill, a: ['me05-46', 'me05-65'], b: ['sv06-128'], energyA: ['mee-16', 'mee-16'], hand: ['mee-16'] });
+    const c = s.pending!;
+    expect(c.options[heuristicAgent(1)(s, c)[0]].label).toMatch(/^Attach Basic Metal Energy to Mega Excadrill ex/);
+  });
+
+  it("puts an Ability's Energy (Metal Maker) where it pays toward an attack, not on a Pokémon that can already attack", () => {
+    // Beldum (Headbutt paid) Active; Mega Excadrill ex with 1 Metal on the Bench.
+    const s = board({ deckA: DECKS.excadrill, a: ['sv05-113'], b: ['me01-54'], benchA: [['me05-46', 'me05-65']], energyA: ['mee-16'] });
+    s.p[0].bench[0].energy.push(s.keys.push('mee-16') - 1);
+    s.pending = { player: 0, kind: 'target', owner: 0, prompt: 'Attach Basic Metal Energy to which Pokémon?', options: [{ label: 'Beldum (Active)', v: [-1] }, { label: 'Mega Excadrill ex (Bench 1)', v: [0] }], min: 1, max: 1, cont: { fn: 'noop' } } as never;
+    expect(heuristicAgent(1)(s, s.pending!)).toEqual([1]);
+  });
 });

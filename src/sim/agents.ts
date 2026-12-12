@@ -226,7 +226,8 @@ const asActive = (s: GameState, m: Mon, def: Mon | null | undefined) => {
   // Not ready: worth its best attack only as far as the Energy it still lacks allows, less what it costs to get out.
   const top = topOf(s, m);
   const short = top ? missing(top.c, energyNames(s, m)) : 4;
-  return potential(s, m) / (1 + short) - 30 * Math.max(0, retreatCost(s, m) - m.energy.length) + hpLeft(s, m) / 100;
+  // A Pokémon worth more Prizes is a worse wall while it can't hit back (Mega Skarmory ex, 3).
+  return potential(s, m) / (1 + short) - 30 * Math.max(0, retreatCost(s, m) - m.energy.length) - 20 * prizeOf(s, m) + hpLeft(s, m) / 100;
 };
 const GUSTS = /Boss's Orders|Prime Catcher|Counter Catcher|Pokémon Catcher/;
 
@@ -246,6 +247,15 @@ export const heuristicAgent = (seed: number): Agent => {
       const share = locksNext(atk) ? lockShare(s, p) : 1;
       return def && dmg >= hpLeft(s, def) ? 10_000 - (share < 1 ? 1000 : 0) - dmg / 1000 : raw * share;
     })];
+    // Energy from an effect (Metal Maker, Crispin): the same choice as attaching from the hand.
+    if (c.kind === 'target' && c.owner === p && /^Attach (.+) to which Pokémon\?$/.test(c.prompt)) {
+      const name = /^Attach (.+) to which/.exec(c.prompt)![1];
+      const uid = s.keys.findIndex(k => cardByKey(k)?.n === name);
+      if (uid >= 0 && cardByKey(s.keys[uid])?.s === 'E') {
+        const canAttack = !!pl.active && ready(s, pl.active, def) > 0;
+        return [best(c.options, o => energyScore(s, p, o.v[0], uid, canAttack, def))];
+      }
+    }
     // Phantom Dive's counters, one at a time: onto a Benched Pokémon the counters left can Knock Out (most Prizes, then
     // fewest counters needed), else onto the one with the least HP left.
     if (c.kind === 'counter') {
@@ -319,9 +329,13 @@ export const heuristicAgent = (seed: number): Agent => {
         const atk = a === 7 ? monCard(s, active!).at[o.v[1]] : monCard(s, pl.bench[o.v[1]]).at[o.v[2]];
         const dmg = (a === 7 && active ? damageNow(s, p, active, atk) : printed(atk)) * (active ? weakTo(s, active, def) : 1);
         const ko = !!def && dmg >= hpLeft(s, def);
-        return 50 + Math.min(dmg, def ? hpLeft(s, def) : dmg) / 10 * (locksNext(atk) && !ko ? lockShare(s, p) : 1) + (ko ? 20 : 0);
+        // Attacking ends the turn, so it scores below every useful move (Energy toward an attack 72+, gusts 65,
+        // Trainers 60) and above idle ones: 56 to 60 by the share of the Defending Pokémon's HP it takes.
+        const share = Math.min(1, Math.min(dmg, def ? hpLeft(s, def) : dmg) / Math.max(1, def ? hpLeft(s, def) : 300));
+        return 56 + 3.5 * share * (locksNext(atk) && !ko ? lockShare(s, p) : 1) + (ko ? 0.4 : 0);
       }
-      if (a === 2) return 100;
+      // Evolve the Pokémon with the most Energy first (it attacks soonest), the Active on a tie.
+      if (a === 2) { const m = monAt(pl, o.v[2]); return 100 + (m ? m.energy.length / 10 : 0) + (o.v[2] < 0 ? 0.05 : 0); }
       if (a === 8) return 85;
       if (a === 6 && /Solar Transfer/.test(label)) {
         const benchGrass = pl.bench.some(m => m.energy.some(u => nameOf(s, u) === 'Basic Grass Energy'));
@@ -340,23 +354,7 @@ export const heuristicAgent = (seed: number): Agent => {
         const c1 = card(s, o.v[1]) as PokemonCard;
         return pl.bench.length === 4 && copierIn(s, p) && c1.n.startsWith("N's ") && !pl.bench.some(m => monName(s, m) === c1.n) ? 78 : -1;
       }
-      if (a === 3) { // Energy: toward the hardest-hitting attacker it helps pay for; the Active first if it then can attack
-        const m = monAt(pl, o.v[2])!;
-        const top = topOf(s, m);
-        const before = missing(top.c, energyNames(s, m));
-        m.energy.push(o.v[1]);
-        const after = missing(top.c, energyNames(s, m));
-        const now = ready(s, m, def);
-        m.energy.pop();
-        if (o.v[2] < 0 && !canAttack && now > 0 && !pl.bench.some(b => ready(s, b, def) > 0)) return 79;
-        // An Ability that works only with Energy of a type attached (Adrena-Brain): its first one.
-        const needs = (monCard(s, m).ab ?? []).map(x => /has any (\w+) Energy attached/.exec(x.t)?.[1]).find(Boolean);
-        if (needs && TYPE_OF[needs] === energyType(nameOf(s, o.v[1])) && !m.energy.some(u => energyType(nameOf(s, u)) === TYPE_OF[needs])) return 73;
-        if (after < before) return 72 + potential(s, m) / 1000 + 0.01 / Math.max(1, after) + (o.v[2] < 0 ? 0.0001 : 0);
-        // A stuck Active (can't attack, can't pay to retreat) takes Energy to get out.
-        if (o.v[2] < 0 && !canAttack && active && active.energy.length < retreatCost(s, active)) return 71;
-        return 55;
-      }
+      if (a === 3) return energyScore(s, p, o.v[2], o.v[1], canAttack, def);
       if (a === 4) {
         if (/Lillie|Judge|Unfair Stamp/.test(label) && (lowDeck || pl.hand.length >= 6)) {
           // These shuffle the hand back first, so a hand of 6 or more doesn't thin the deck. A full hand that can't
@@ -376,7 +374,9 @@ export const heuristicAgent = (seed: number): Agent => {
         if (switchFirst) return 49;
         // Or, when the Active can't attack, for one that one more Energy would let attack.
         const close = (m: Mon) => { const top = topOf(s, m); return missing(top.c, energyNames(s, m)) <= 1; };
-        return !canAttack && pl.bench.some(m => close(m) && potential(s, m) > (active ? potential(s, active) : 0)) ? 40 : -1;
+        if (!canAttack && pl.bench.some(m => close(m) && potential(s, m) > (active ? potential(s, active) : 0))) return 40;
+        // A free retreat when the Active can't attack: for a better Pokémon to have up front (a cheaper wall).
+        return !canAttack && active && retreatCost(s, active) === 0 && pl.bench.some(m => asActive(s, m, def) > asActive(s, active, def)) ? 39 : -1;
       }
       return 1;
     };
@@ -395,6 +395,33 @@ const copierIn = (s: GameState, p: PlayerId) => {
   return [...inPlayOf(pl).map(m => monCard(s, m)), ...[...pl.deck, ...pl.hand].map(u => card(s, u))].some(c => c.s === 'P' && (c as PokemonCard).at.some(a => a.n === 'Night Joker'));
 };
 
+/**
+ * How much attaching Energy `uid` to `p`'s Pokémon at `ref` is worth: toward the hardest-hitting attack it helps pay
+ * for (counting the extra Energy an attack like Maximum Drilling asks for); the Active first if it then can attack.
+ */
+function energyScore(s: GameState, p: PlayerId, ref: number, uid: number, canAttack: boolean, def: Mon | null | undefined): number {
+  const pl = s.p[p];
+  const m = monAt(pl, ref)!;
+  const top = topOf(s, m);
+  if (!top) return 55;
+  const cost = fullCost(top);
+  const before = missing(cost, energyNames(s, m));
+  m.energy.push(uid);
+  const after = missing(cost, energyNames(s, m));
+  const now = ready(s, m, def);
+  m.energy.pop();
+  if (ref < 0 && !canAttack && now > 0 && !pl.bench.some(b => ready(s, b, def) > 0)) return 79;
+  // An Ability that works only with Energy of a type attached (Adrena-Brain): its first one.
+  const needs = (monCard(s, m).ab ?? []).map(x => /has any (\w+) Energy attached/.exec(x.t)?.[1]).find(Boolean);
+  if (needs && TYPE_OF[needs] === energyType(nameOf(s, uid)) && !m.energy.some(u => energyType(nameOf(s, u)) === TYPE_OF[needs])) return 73;
+  if (after < before) return 72 + potential(s, m) / 1000 + 0.01 / Math.max(1, after) + (ref < 0 ? 0.0001 : 0);
+  // A stuck Active (can't attack, can't pay to retreat) takes Energy to get out.
+  if (ref < 0 && !canAttack && pl.active && pl.active.energy.length < retreatCost(s, pl.active)) return 71;
+  return 55;
+}
+/** An attack's cost with the extra Energy its text asks for ("at least 2 extra Energy attached") as Colorless. */
+const fullCost = (atk: Attack) => atk.c + 'C'.repeat(+(/at least (\d+) extra Energy/.exec(atk.t ?? '')?.[1] ?? 0));
+
 /** How much a card is worth taking into the hand now (searches, recoveries). */
 function cardValue(s: GameState, p: PlayerId, uid: number): number {
   const c = card(s, uid);
@@ -411,7 +438,10 @@ function cardValue(s: GameState, p: PlayerId, uid: number): number {
     return pl.bench.length < 5 ? 3 + linePotential(s, p, pc.n, Math.max(0, ...pc.at.map(printed))) / 1000 : 0.5;
   }
   if (c.s === 'E') return inHand(x => x.s === 'E') ? 1.5 : pl.active && ready(s, pl.active) === 0 ? 5 : 4;
-  if (c.s === 'T' && c.k === 'Supporter') return inHand(x => x.s === 'T' && x.k === 'Supporter') ? 3.2 : 4.5;
+  // Items that fill the Bench while it is short (Precious Trolley, Buddy-Buddy Poffin).
+  if (c.s === 'T' && c.k === 'Item' && /onto your Bench/.test(c.t ?? '') && pl.bench.length < 3) return 4;
+  // A Supporter found after this turn's Supporter (Team Rocket's Petrel) waits a turn: an Item or Stadium comes first.
+  if (c.s === 'T' && c.k === 'Supporter') return (inHand(x => x.s === 'T' && x.k === 'Supporter') ? 3.2 : 4.5) - (s.flags.supporterPlayed ? 2 : 0);
   return 2.5;
 }
 
