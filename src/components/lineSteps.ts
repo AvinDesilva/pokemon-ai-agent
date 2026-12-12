@@ -9,6 +9,7 @@ import type { LogEvent } from '../engine/parser';
 import { lookup, pokemon, trainer } from '../engine/cards';
 import { retreatFor, type Knowledge } from '../engine/knowledge';
 import { findCopy, plainStep } from '../engine/copies';
+import { splitFound } from '../engine/drawOrder';
 
 export type StepKind = 'attach' | 'tool' | 'move' | 'evolve' | 'bench' | 'switch' | 'gust' | 'attack' | 'heal' | 'ability' | 'card' | 'pass';
 
@@ -104,6 +105,28 @@ export function applyStep(board: Snapshot, text: string, me: string, op: string,
   used: Set<string> = new Set(),
   /** The game's card knowledge, for a Retreat Cost as the engine counts it (Tools that lower it). */
   k?: Knowledge): { board: Snapshot; fx: StepFx | null } {
+  // A step that drew or searched names what it found ("...; you get A, B", drawOrder.ts): the step itself, then those
+  // cards into the hand (after the hand went back into the deck, for Judge or Lillie's Determination).
+  const found = splitFound(text.trim());
+  if (found.found.length && board.sides[me]) {
+    const u0 = board.sides[me].handUnknown;
+    const r = applyStep(board, found.text, me, op, hl, used, k);
+    const b = r.board;
+    const my = b.sides[me];
+    let fx = r.fx;
+    // A Trainer named alone ("Judge; you get ...") is played here; its marker is the card.
+    if (!found.text.includes(':') && trainer(found.text)) {
+      playCard(b, my, found.text);
+      fx = { kind: 'card', card: found.text, label: found.text };
+    }
+    // The step's own unnamed draws (Teal Dance's "draw a card") are these cards.
+    const unnamed = Math.max(0, my.handUnknown - u0);
+    my.handUnknown -= unnamed; my.deck += unnamed;
+    if (found.wipes) { my.deck += my.handKnown.length + my.handUnknown; my.handKnown = []; my.handPublic = []; my.handUnknown = 0; }
+    for (const c of found.lost) { fromHand(my, c); my.discard.push(c); }
+    toHand(my, found.found);
+    return { board: b, fx };
+  }
   const b: Snapshot = structuredClone(board);
   const my = b.sides[me];
   const their = b.sides[op];
