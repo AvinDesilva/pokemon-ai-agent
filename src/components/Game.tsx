@@ -100,7 +100,6 @@ export function GameScreen({ a: base, orderJob, deck, initial, onSwap, onEditDec
         <div className="matchup">
           <div><b>{a.user}</b> <span className="muted">{a.userDeck}</span></div>
           <div className="vs">vs <b>{a.opponent}</b> <span className="muted">{a.oppDeck}</span></div>
-          {a.firstPlayer && <div className="muted small">{a.firstPlayer} went first</div>}
         </div>
         {onToggleLabel && (
           <button className={`btn small ${labelMode ? 'on' : 'ghost'}`} title="Label your turns before seeing the engine's view"
