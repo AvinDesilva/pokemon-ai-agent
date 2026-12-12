@@ -8,7 +8,7 @@
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { basename } from 'node:path';
 import { COMPARE_LISTS, DECKS, simMeta } from '../src/sim/index';
-import { compareDecks, type CompareDeck, type CompareReport } from '../src/sim/compare';
+import { compareDecks, targetRate, type CompareDeck, type CompareReport } from '../src/sim/compare';
 import { deckKeys } from '../src/sim/deckList';
 
 const arg = (name: string, d?: string) => { const i = process.argv.indexOf(`--${name}`); return i > 0 ? process.argv[i + 1] : d; };
@@ -47,7 +47,7 @@ function report(r: CompareReport): string {
   for (const [i, o] of opps.entries()) {
     const dd = r.diff[i];
     const flag = r.decks.some(d => d.matchups[i]?.oppMisplayed) ? ' ⚠︎ bots misplay it' : '';
-    const strength = r.oppStrength ? ` (${p(r.oppStrength[o])} vs meta)` : '';
+    const strength = r.oppStrength ? ` (bots ${p(r.oppStrength[o])}, real ${p(targetRate(o))})` : '';
     out.push(`| ${o}${strength}${flag} | ${r.decks.map(d => (d.matchups[i] ? ci(d.matchups[i]) : '–')).join(' | ')} |${dd ? ` ${sp(dd.rate)} (${sp(dd.lo)} to ${sp(dd.hi)})${dd.clear ? '' : ', unclear'} |` : ''}`);
   }
   const od = r.diff.find(x => x.opp === 'overall');

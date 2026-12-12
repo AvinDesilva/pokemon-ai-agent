@@ -1,8 +1,8 @@
 // The simulator's bots (src/sim/agents.ts): the heuristic bot picks its attacker and decks out far less than the
-// scripted beginner.
+// scripted beginner; the deck-specific plays the calibration against real win rates turned up (docs/simulator.md).
 import { describe, expect, it } from 'vitest';
 import { DECKS, heuristicAgent, newGame, scriptedAgent, step } from '../index';
-import { board } from './board';
+import { board, pick } from './board';
 
 const deckOuts = (make: typeof scriptedAgent, names: string[]) => {
   let n = 0, games = 0;
@@ -35,5 +35,38 @@ describe('heuristicAgent', () => {
     pick();
     if (s.pending?.kind === 'retreatEnergy') pick();
     expect(s.p[0].active!.stack.length).toBe(3); // Dragapult ex
+  });
+
+  const zoroark = (bench: string[][]) => {
+    const s = board({ deckA: DECKS.zoroark, a: ['sv09-97', 'sv09-98'], b: ['sv06-128', 'sv06-129', 'sv06-130'], benchA: bench, energyA: ['mee-15', 'mee-15'] });
+    pick(s, /Night Joker/);
+    expect(s.pending!.kind).toBe('copy');
+    return s.pending!.options[heuristicAgent(1)(s, s.pending!)[0]].label;
+  };
+  it("copies Rampaging Thunder when another N's Zoroark ex can take over next turn, else the attack that doesn't lock", () => {
+    const ns = [['me02.5-155'], ['sv09-116']]; // N's Zekrom, N's Reshiram
+    expect(zoroark(ns)).toMatch(/^Virtuous Flame/);
+    expect(zoroark([...ns, ['sv09-97', 'sv09-98']])).toMatch(/^Rampaging Thunder/);
+  });
+
+  it("puts Energy on N's Zorua, not on N's Zekrom whose Lightning attack a Darkness deck can't pay for", () => {
+    // Yveltal (Clutch paid) Active; N's Zorua and N's Zekrom on the Bench.
+    const s = board({ deckA: DECKS.zoroark, a: ['me01-88'], b: ['me01-54'], benchA: [['sv09-97'], ['me02.5-155']], energyA: ['mee-15'], hand: ['mee-15'] });
+    let k = 0;
+    const bot = heuristicAgent(1);
+    while (s.pending && s.turn === 3 && k++ < 20) {
+      const picks = bot(s, s.pending);
+      const label = s.pending.options[picks[0]]?.label ?? '';
+      if (s.pending.kind === 'main' && /^Attach/.test(label)) { expect(label).toMatch(/N's Zorua/); return; }
+      step(s, picks);
+    }
+    throw new Error('no Energy attached');
+  });
+
+  it('attacks a second time with Festival Lead', () => {
+    const s = board({ a: ['sv06-17', 'sv06-18'], b: ['sv06-128', 'sv06-129', 'sv06-130'], benchA: [['sv06-14'], ['sv06-44'], ['sv05-23']], energyA: ['mee-9'], stadium: 'sv06-149' });
+    pick(s, /Do the Wave/);
+    expect(s.pending!.kind).toBe('attackAgain');
+    expect(s.pending!.options[heuristicAgent(1)(s, s.pending!)[0]].label).toMatch(/^Attack again/);
   });
 });

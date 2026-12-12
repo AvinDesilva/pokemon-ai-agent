@@ -156,6 +156,7 @@ two decks we simulate, 737 in all; 1,322 simulated):
 | simulated, scripted agents | 46% | 3% | 0% | 51% | 28 | 11 | 51% |
 | simulated, random agents | 4% | 3% | 0% | 93% | 51 | 27 | 47% |
 | simulated, heuristic agents (2026-12-12, second round) | 84% | 9% | 0% | 7% | 17 | 6 | 52% |
+| simulated, heuristic agents (2026-12-12, third round) | 88% | 9% | 0% | 4% | 17 | 6 | 54% |
 
 Real games are decided by Prize cards (or a concession) around half-turn 10, with the first Knock Out on half-turn 4
 and essentially no deck-outs. The scripted agents take nearly three times as long, first Knock Out on half-turn 11, and
@@ -181,6 +182,20 @@ Zoroark and Festival still win only a quarter to a third of their games against 
 still misplay them (Zoroark needs N's Pokémon benched for Night Joker before it can hit; Festival needs Thwackey's
 search every turn); the comparison flags them (calibration, below).
 
+Third round (Avin, 2026-12-12: the sim may be tuned to Ogerpon, so check it against real win rates), from Zoroark's and
+Festival's games: Energy goes only toward attacks the deck's Energy types can pay for (N's Zekrom's Lightning attack in
+a Darkness deck isn't a target, `payable`); a Pokémon not ready to attack is worth its best attack only as far as its
+missing Energy allows, less a Retreat Cost it can't pay (`asActive`); an attack that locks the next turn (Rampaging
+Thunder) costs nothing with another ready attacker on the Bench, a fifth with one nearly ready, else half
+(`lockShare`); Night Joker weighs the copied attack's real damage (Powerful Rage); the last Bench spot goes to an N's
+Pokémon Night Joker can copy, and a full Bench to a deck whose attack counts it (Do the Wave); Festival Lead's second
+attack is always taken (both bots: the scripted one skipped it half the time) and counts double while Festival Grounds
+is in play or in the hand; the Active a deck's Abilities need (Festival Lead for Boom Boom Groove) is preferred;
+searches take a Stadium an Ability in play names; Adrena-Brain gets its Darkness Energy and moves 3 counters onto a
+Knock Out or the Active; Janine's Secret Art picks both targets; Switch, switching Abilities and "this turn, more
+damage" Supporters wait for a turn they help; Lillie's Determination and Judge still draw a full hand that can't
+attack. Deck-outs 7% → 4%.
+
 ## Deck comparison
 
 Added 2026-12-12 for Avin's two Teal Mask Ogerpon ex lists. `compareDecks` (`src/sim/compare.ts`) plays two or more
@@ -204,9 +219,12 @@ deck-outs, median turns, first Knock Out). Deck-outs over 25% make the trust low
 as real ones, medium. Each matchup also splits wins and losses that came from a deck running out.
 
 **Calibration** (`calibrate`, default 100 games a pair in the script): the opponent decks play a round robin with the
-same bots. Real meta decks win about half their games against each other, so an opponent whose share is more than 15
-points from 50% (`MISPLAY_GAP`) is one the bots play badly (or too well): its matchups are flagged and a second
-meta-weighted line leaves it out.
+same bots, and each deck's share is checked against its real win rate (`REAL_WIN_RATES`: fullbench games played
+2026-10-14 to 2026-12-01, both sides, the held-out test games left out; Avin, 2026-12-12). A deck more than
+`realGap` from it (10 points, or the 95% margin of its real rate when that is wider) is one the bots play badly (or
+too well): its matchups are flagged and a second meta-weighted line leaves it out. A deck with no real rate is
+checked against 50% ± 15 (`MISPLAY_GAP`). Real rates are against the whole field, not only these decks, so they are a
+target rather than an exact match.
 
 First run, 2026-12-12, 2,000 games a matchup. With the scripted beginner on both sides: Venusaur/Meganium 67.4%,
 Venusaur/Tera Orb/Regigigas 69.4% over the seven decks (−2.1 points), trust low (31% deck-outs). With the first heuristic
@@ -215,6 +233,12 @@ against only the evenly played decks), trust medium; Regigigas ahead in every ma
 (25% against the other meta decks), Festival (31%), Alakazam (70%) and Dragapult (66%). Against the evenly played
 decks (Kangaskhan/Rayquaza, Excadrill, Kangaskhan/Ogerpon) the lists win 58–80%: either Avin's lists are strong or the
 bots suit Ogerpon's simple plan (attach, Teal Dance, hit) better than these decks'; the numbers can't tell which.
+
+Third-round bot, checked against real win rates (2,000 games a matchup, 200 a calibration pair): Venusaur/Meganium
+61.2%, Venusaur/Tera Orb/Regigigas 71.7% (−10.5; −10.6 against only the evenly played decks), trust medium;
+Regigigas ahead in every matchup. Bots against real: Dragapult 62% (real 46%), Zoroark 57% (68%), Festival 42% (52%),
+Kangaskhan/Rayquaza 52% (51%), Alakazam 58% (59%), Excadrill 41% (59%), Kangaskhan/Ogerpon 38% (45%). Flagged:
+Dragapult (too strong), Excadrill, and Zoroark by 0.2 points over its 11-point margin (59% in a second 200-a-pair run).
 
 The cards these lists brought (`src/sim/cards3.ts`): Wild Growth, Solar Transfer ("as often as you like":
 `AbilityImpl.repeat`), Jungle Dump, Giant Bouquet, Push Down, Growl (`Mon.weakTurn`), Bug's Cannon, Mountain Stroll,
@@ -315,7 +339,8 @@ Weakness, Prize cards for a Pokémon ex, the first turn's limits, Itchy Pollen, 
 Shred through Dig's shield, Checkup, Adrena-Brain).
 
 `src/sim/__tests__/ogerpon-venusaur.test.ts`: the Ogerpon lists' cards on set-up boards and whole games against every deck.
-`src/sim/__tests__/agents.test.ts`: the heuristic bot's attacker picks, and fewer deck-outs than the scripted one.
+`src/sim/__tests__/agents.test.ts`: the heuristic bot's attacker picks, fewer deck-outs than the scripted one, Night
+Joker's copy when Rampaging Thunder locks, Energy only toward payable attacks, and Festival Lead's second attack.
 `src/sim/__tests__/compare.test.ts`: deck exports, the comparison's intervals and weights, and lists it won't rate.
 
 `src/sim/__tests__/replayCheck.test.ts`: two real games from the simulator split (`fixtures/rules-check/`) replay to

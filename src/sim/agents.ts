@@ -39,6 +39,8 @@ export const scriptedAgent = (seed: number): Agent => {
     // Solar Transfer: move Grass Energy from the Bench to the Active Pokémon (never back, so it ends).
     if (c.prompt.startsWith('Solar Transfer: move which')) { const i = c.options.findIndex(o => o.v[0] >= 0); return [Math.max(0, i)]; }
     if (c.prompt.startsWith('Solar Transfer: move it to')) { const i = c.options.findIndex(o => o.v[0] === -1); if (i >= 0) return [i]; }
+    // Festival Lead: always use the second attack.
+    if (c.kind === 'attackAgain') return [0];
     if (c.kind !== 'main') {
       // Take as much as a search or a Bench placement allows; otherwise any allowed number of options.
       const want = Math.max(c.min, c.kind === 'search' || c.kind === 'setupBench' || c.kind === 'energy' ? c.max : c.min);
@@ -116,26 +118,77 @@ function damageNow(s: GameState, p: PlayerId, m: Mon, atk: Attack): number {
     if (i >= 0) { pl.active = was; if (was) pl.bench[i] = m; else pl.bench.splice(i, 0, m); }
   }
 }
+/** "During your next turn, this Pokémon can't use attacks": worth about half a turn's damage unless it wins the Prize. */
+const locksNext = (atk: Attack) => /next turn, this Pokémon can't use attacks/.test(atk.t ?? '');
+/**
+ * Whether another Pokémon on the Bench could attack next turn in place of a locked Active: one that can pay for a
+ * 60-damage attack, or for a copying one, now.
+ */
+const lockFree = (s: GameState, p: PlayerId) =>
+  s.p[p].bench.some(m => monCard(s, m).at.some(a => canPayAttack(s, m, a) && (a.n === 'Night Joker' || printedOf(a) >= 60)));
+/**
+ * What a lock on next turn's attack costs, as a share of the damage: nothing with a ready attacker to switch to, a
+ * fifth when one more Energy would make one (or another copier waits on the Bench), else half.
+ */
+const lockShare = (s: GameState, p: PlayerId) => {
+  if (lockFree(s, p)) return 1;
+  const near = s.p[p].bench.some(m => monCard(s, m).at.some(a => a.n === 'Night Joker' || (printedOf(a) >= 60 && missing(a.c, energyNames(s, m)) <= 1)));
+  return near ? 0.8 : 0.5;
+};
+const steady = (atk: Attack) => printedOf(atk) * (locksNext(atk) && ctx ? lockShare(ctx.s, ctx.p) : 1);
 /** Night Joker copies a Benched N's Pokémon's attack: worth the best of those. */
 const jokerBest = (s: GameState, p: PlayerId) =>
-  Math.max(0, ...s.p[p].bench.filter(m => monName(s, m).startsWith("N's ")).flatMap(m => monCard(s, m).at.filter(a => a.n !== 'Night Joker').map(printedOf)));
+  Math.max(0, ...s.p[p].bench.filter(m => monName(s, m).startsWith("N's ")).flatMap(m => monCard(s, m).at.filter(a => a.n !== 'Night Joker').map(steady)));
 /** What Night Joker could copy once the N's Pokémon still in the deck or hand are benched (for planning, not now). */
 const jokerLater = (s: GameState, p: PlayerId) => {
   const pl = s.p[p];
   return Math.max(jokerBest(s, p), ...[...pl.deck, ...pl.hand].map(u => card(s, u)).filter((c): c is PokemonCard => c.s === 'P' && c.n.startsWith("N's ") && c.st === 0).flatMap(c => c.at.map(printedOf)));
 };
 let ctx: { s: GameState; p: PlayerId } | undefined;
+/**
+ * The Energy types `p`'s cards can provide (null when a Special Energy might provide any). An attack needing a type
+ * none of them gives (N's Zekrom's Lightning in a Darkness deck) is never a target for Energy.
+ */
+const typeCache = new WeakMap<string[], (Set<string> | null)[]>();
+function deckTypes(s: GameState, p: PlayerId): Set<string> | null {
+  let c = typeCache.get(s.keys);
+  if (!c) typeCache.set(s.keys, (c = []));
+  if (c[p] === undefined) {
+    const pl = s.p[p];
+    const names = [...pl.deck, ...pl.hand, ...pl.prizes, ...pl.discard, ...[pl.active, ...pl.bench].flatMap(m => m?.energy ?? [])].map(u => card(s, u)).filter(x => x.s === 'E').map(x => x.n);
+    c[p] = names.some(n => !/^Basic /i.test(n)) ? null : new Set(names.map(energyType));
+  }
+  return c[p];
+}
+const payable = (s: GameState, p: PlayerId, atk: Attack) => {
+  const t = deckTypes(s, p);
+  return !t || atk.c.split('').every(x => x === 'C' || t.has(x));
+};
+/** The hardest-hitting attack of `m` that `p`'s Energy could pay for (any attack if none could). */
+const topOf = (s: GameState, m: Mon) => {
+  const p = ownerOf(s, m);
+  const at = monCard(s, m).at;
+  const ok = at.filter(a => payable(s, p, a));
+  return (ok.length ? ok : at).reduce((x, y) => (printed(y) > printed(x) ? y : x), (ok.length ? ok : at)[0]);
+};
 const printed = (atk: Attack) => (atk.n === 'Night Joker' ? (ctx ? jokerBest(ctx.s, ctx.p) : 0) : printedOf(atk));
 const weakTo = (s: GameState, by: Mon, m: Mon | null | undefined) => (m && monCard(s, m).w === monCard(s, by).ty ? 2 : 1);
 /** The most damage `m` can do with the Energy it has now (to `def`, with Weakness). */
 const ready = (s: GameState, m: Mon, def?: Mon | null) => {
   const p = ownerOf(s, m);
-  return Math.max(0, ...monCard(s, m).at.filter(a => canPayAttack(s, m, a) && (ATTACKS[a.n]?.canUse?.(s, p) ?? true)).map(a => damageNow(s, p, m, a) * weakTo(s, m, def)));
+  if (m.noAttackTurn === s.turn) return 0;
+  return twice(s, m) * Math.max(0, ...monCard(s, m).at.filter(a => canPayAttack(s, m, a) && (ATTACKS[a.n]?.canUse?.(s, p) ?? true)).map(a => damageNow(s, p, m, a) * weakTo(s, m, def)));
+};
+/** Festival Lead with Festival Grounds in play (or in the hand): the attack goes twice. */
+const twice = (s: GameState, m: Mon) => {
+  if (!(monCard(s, m).ab ?? []).some(a => a.n === 'Festival Lead')) return 1;
+  const pl = s.p[ownerOf(s, m)];
+  return s.stadium && nameOf(s, s.stadium.uid) === 'Festival Grounds' || pl.hand.some(u => nameOf(s, u) === 'Festival Grounds') ? 2 : 1;
 };
 /** The best printed attack in a Pokémon's line from here: its own, or a card of its owner's that evolves from it. */
 const potential = (s: GameState, m: Mon) => {
   const p = ownerOf(s, m);
-  return linePotential(s, p, monName(s, m), Math.max(0, ...monCard(s, m).at.map(a => (a.n === 'Night Joker' ? jokerLater(s, p) : Math.max(printed(a), damageNow(s, p, m, a))))));
+  return linePotential(s, p, monName(s, m), Math.max(0, ...monCard(s, m).at.map(a => (a.n === 'Night Joker' ? jokerLater(s, p) : !payable(s, p, a) ? 0 : Math.max(printed(a), damageNow(s, p, m, a))))));
 };
 const lineCache = new WeakMap<string[], Map<string, number>>();
 function linePotential(s: GameState, p: PlayerId, name: string, own: number, depth = 0): number {
@@ -151,7 +204,7 @@ function linePotential(s: GameState, p: PlayerId, name: string, own: number, dep
       const c = cardByKey(k);
       if (c?.s === 'P' && (c as PokemonCard).ef === name && depth < 2) {
         const pc = c as PokemonCard;
-        up = Math.max(up, linePotential(s, p, pc.n, Math.max(0, ...pc.at.map(printed)), depth + 1));
+        up = Math.max(up, linePotential(s, p, pc.n, Math.max(0, ...pc.at.filter(a => payable(s, p, a)).map(printed)), depth + 1));
       }
     }
     cache.set(key, up);
@@ -161,7 +214,20 @@ function linePotential(s: GameState, p: PlayerId, name: string, own: number, dep
 const hpLeft = (s: GameState, m: Mon) => hpOf(s, m) - m.dmg;
 const prizeOf = (s: GameState, m: Mon) => monCard(s, m).pv ?? 1;
 /** How good `m` is as the Active Pokémon against `def`. */
-const asActive = (s: GameState, m: Mon, def: Mon | null | undefined) => ready(s, m, def) * 10 + potential(s, m) + hpLeft(s, m) / 100;
+/** Whether an Ability of `p`'s cards works only while the Active Pokémon has one of `c`'s Abilities. */
+const leads = (s: GameState, p: PlayerId, c: PokemonCard) => {
+  const pl = s.p[p];
+  const mine = [...[pl.active, ...pl.bench].filter((m): m is Mon => !!m).map(m => monCard(s, m)), ...[...pl.deck, ...pl.hand].map(u => card(s, u))];
+  return (c.ab ?? []).some(a => mine.some(x => x.s === 'P' && ((x as PokemonCard).ab ?? []).some(b => b.t.includes(`Active Pokémon has the ${a.n} Ability`))));
+};
+const asActive = (s: GameState, m: Mon, def: Mon | null | undefined) => {
+  const now = ready(s, m, def) + (leads(s, ownerOf(s, m), monCard(s, m)) ? 10 : 0);
+  if (now > 0) return now * 10 + potential(s, m) + hpLeft(s, m) / 100;
+  // Not ready: worth its best attack only as far as the Energy it still lacks allows, less what it costs to get out.
+  const top = topOf(s, m);
+  const short = top ? missing(top.c, energyNames(s, m)) : 4;
+  return potential(s, m) / (1 + short) - 30 * Math.max(0, retreatCost(s, m) - m.energy.length) + hpLeft(s, m) / 100;
+};
 const GUSTS = /Boss's Orders|Prime Catcher|Counter Catcher|Pokémon Catcher/;
 
 export const heuristicAgent = (seed: number): Agent => {
@@ -171,12 +237,38 @@ export const heuristicAgent = (seed: number): Agent => {
     const pl = s.p[p];
     const def = s.p[opp(p)].active;
     ctx = { s, p };
-    // Night Joker: copy the hardest-hitting attack.
-    if (c.kind === 'copy') return [best(c.options, o => printedOf(monCard(s, pl.bench[o.v[0]]).at[o.v[1]]))];
+    // Night Joker: the attack that Knocks Out without a drawback, else the hardest hitter (halved if it locks next turn
+    // and no other attacker on the Bench could take over).
+    if (c.kind === 'copy') return [best(c.options, o => {
+      const atk = monCard(s, pl.bench[o.v[0]]).at[o.v[1]];
+      const raw = pl.active ? damageNow(s, p, pl.active, atk) : printedOf(atk);
+      const dmg = raw * (pl.active ? weakTo(s, pl.active, def) : 1);
+      const share = locksNext(atk) ? lockShare(s, p) : 1;
+      return def && dmg >= hpLeft(s, def) ? 10_000 - (share < 1 ? 1000 : 0) - dmg / 1000 : raw * share;
+    })];
+    // Adrena-Brain and the like: move damage counters onto a Pokémon they Knock Out, most Prizes first, else the Active.
+    if (c.kind === 'target' && c.owner === opp(p) && /onto which/.test(c.prompt)) {
+      const o = s.p[opp(p)];
+      return [best(c.options, x => { const m = monAt(o, x.v[0])!; return (hpLeft(s, m) <= 30 ? 1000 * prizeOf(s, m) : 0) + (x.v[0] < 0 ? 10 : 0) - hpLeft(s, m) / 1000; })];
+    }
+    if (c.kind === 'count' && /damage counters/.test(c.prompt)) return [c.options.length - 1];
+    // Your own Pokémon to receive something (Janine's Secret Art, Glass Trumpet): as many as allowed, attackers first.
+    if (c.kind === 'targets' && c.options.every(o => o.v.length === 1 && monAt(pl, o.v[0]))) {
+      return c.options.map((o, i) => ({ i, k: potential(s, monAt(pl, o.v[0])!) })).sort((x, y) => y.k - x.k).slice(0, c.max).map(x => x.i);
+    }
     // Start with a Pokémon worth few Prizes that retreats cheaply: the attackers stay safe on the Bench.
-    if (c.kind === 'setupActive') return [best(c.options, o => { const pc = card(s, o.v[0]) as PokemonCard; return -10 * (pc.pv ?? 1) - pc.rc; })];
+    // A Pokémon whose Ability the deck's other Abilities need in the Active Spot (Festival Lead for Boom Boom Groove) first.
+    if (c.kind === 'setupActive') return [best(c.options, o => { const pc = card(s, o.v[0]) as PokemonCard; return -10 * (pc.pv ?? 1) - pc.rc + (leads(s, p, pc) ? 5 : 0); })];
     // A Tool goes on the Active Pokémon if it can attack, else on the hardest hitter.
-    if (c.kind === 'tool') return [best(c.options, o => { const m = monAt(pl, o.v[0])!; return potential(s, m) + (o.v[0] < 0 && ready(s, m, def) > 0 ? 1000 : 0); })];
+    if (c.kind === 'tool') {
+      // A Tool that cuts the Retreat Cost (Air Balloon) goes on an Active that can't attack; others on the attacker.
+      const cuts = /Attach (Air Balloon|Float Stone|Rescue Board) /.test(c.prompt);
+      return [best(c.options, o => {
+        const m = monAt(pl, o.v[0])!;
+        if (cuts) return (o.v[0] < 0 && ready(s, m, def) === 0 ? 1000 : 0) + retreatCost(s, m) * 10 - ready(s, m, def) / 100;
+        return potential(s, m) + (o.v[0] < 0 && ready(s, m, def) > 0 ? 1000 : 0);
+      })];
+    }
     // Discards (Ultra Ball, Trade): the least useful cards.
     if (c.kind === 'discard' && c.options.length && c.options.every(o => o.v.length === 1)) {
       return c.options.map((o, i) => ({ i, k: cardValue(s, p, o.v[0]) })).sort((x, y) => x.k - y.k).slice(0, Math.max(c.min, Math.min(c.max, c.min))).map(x => x.i);
@@ -214,7 +306,8 @@ export const heuristicAgent = (seed: number): Agent => {
         if (switchFirst) return 10; // retreat first, then attack with the stronger Pokémon
         const atk = a === 7 ? monCard(s, active!).at[o.v[1]] : monCard(s, pl.bench[o.v[1]]).at[o.v[2]];
         const dmg = (a === 7 && active ? damageNow(s, p, active, atk) : printed(atk)) * (active ? weakTo(s, active, def) : 1);
-        return 50 + Math.min(dmg, def ? hpLeft(s, def) : dmg) / 10 + (def && dmg >= hpLeft(s, def) ? 20 : 0);
+        const ko = !!def && dmg >= hpLeft(s, def);
+        return 50 + Math.min(dmg, def ? hpLeft(s, def) : dmg) / 10 * (locksNext(atk) && !ko ? lockShare(s, p) : 1) + (ko ? 20 : 0);
       }
       if (a === 2) return 100;
       if (a === 8) return 85;
@@ -224,33 +317,53 @@ export const heuristicAgent = (seed: number): Agent => {
       }
       if (a === 6) { // Abilities that switch your Active (Subjugating Chains): only to get a stuck Active out
         const ab = (monCard(s, monAt(pl, o.v[1])!).ab ?? [])[o.v[2]];
-        if (ab && /switch/i.test(ab.t) && !/opponent's/i.test(ab.t)) return !canAttack && pl.bench.some(m => ready(s, m, def) > 0) ? 45 : -1;
+        if (ab && /switch/i.test(ab.t) && !/opponent's/i.test(ab.t)) return (switchFirst || !canAttack) && pl.bench.some(m => ready(s, m, def) > 0) ? 50 : -1;
       }
       if (a === 6) return lowDeck && /Trade|Run Away Draw|Recon/.test(label) ? -1 : 90;
-      if (a === 1) return pl.bench.length >= 4 ? -1 : 80;
+      if (a === 1) {
+        if (pl.bench.length < 4) return 80;
+        // Attacks that count the Bench (Do the Wave) want it full.
+        if (inPlayOf(pl).some(m => monCard(s, m).at.some(x => /for each of your Benched Pokémon/.test(x.t ?? '')))) return 77;
+        // The last Bench spot: for an attack Night Joker could copy that no Benched Pokémon has yet.
+        const c1 = card(s, o.v[1]) as PokemonCard;
+        return pl.bench.length === 4 && copierIn(s, p) && c1.n.startsWith("N's ") && !pl.bench.some(m => monName(s, m) === c1.n) ? 78 : -1;
+      }
       if (a === 3) { // Energy: toward the hardest-hitting attacker it helps pay for; the Active first if it then can attack
         const m = monAt(pl, o.v[2])!;
-        const top = monCard(s, m).at.reduce((x, y) => (printed(y) > printed(x) ? y : x));
+        const top = topOf(s, m);
         const before = missing(top.c, energyNames(s, m));
         m.energy.push(o.v[1]);
         const after = missing(top.c, energyNames(s, m));
         const now = ready(s, m, def);
         m.energy.pop();
         if (o.v[2] < 0 && !canAttack && now > 0 && !pl.bench.some(b => ready(s, b, def) > 0)) return 79;
+        // An Ability that works only with Energy of a type attached (Adrena-Brain): its first one.
+        const needs = (monCard(s, m).ab ?? []).map(x => /has any (\w+) Energy attached/.exec(x.t)?.[1]).find(Boolean);
+        if (needs && TYPE_OF[needs] === energyType(nameOf(s, o.v[1])) && !m.energy.some(u => energyType(nameOf(s, u)) === TYPE_OF[needs])) return 73;
         if (after < before) return 72 + potential(s, m) / 1000 + 0.01 / Math.max(1, after) + (o.v[2] < 0 ? 0.0001 : 0);
         // A stuck Active (can't attack, can't pay to retreat) takes Energy to get out.
         if (o.v[2] < 0 && !canAttack && active && active.energy.length < retreatCost(s, active)) return 71;
         return 55;
       }
       if (a === 4) {
-        if (/Lillie|Judge|Unfair Stamp/.test(label) && (lowDeck || pl.hand.length >= 6)) return -1;
+        if (/Lillie|Judge|Unfair Stamp/.test(label) && (lowDeck || pl.hand.length >= 6)) {
+          // These shuffle the hand back first, so a hand of 6 or more doesn't thin the deck. A full hand that can't
+          // attack and has no Energy to attach still draws for a new one.
+          return pl.hand.length >= 6 && !canAttack && !c.options.some(x => x.v[0] === 3) ? 58 : -1;
+        }
+        // "During this turn, your Pokémon's attacks do more damage": only in a turn it attacks.
+        if (/During this turn, (attacks used by )?your Pokémon/.test((card(s, o.v[1]) as { t?: string }).t ?? '') && !canAttack) return -1;
+        // Cards that switch your own Active (Switch, Escape Rope): only when a Benched Pokémon would do better.
+        if (/Switch your Active Pokémon with 1 of your Benched|switches? their Active Pokémon/.test((card(s, o.v[1]) as { t?: string }).t ?? '') && !GUSTS.test(label)) {
+          return (switchFirst || !canAttack) && pl.bench.some(m => ready(s, m, def) > 0) ? 51 : -1;
+        }
         if (GUSTS.test(label)) return canAttack && s.p[opp(p)].bench.some(koable) ? 65 : -1;
         return 60;
       }
       if (a === 5) { // retreat (after developing) for a Benched Pokémon that hits harder now
         if (switchFirst) return 49;
         // Or, when the Active can't attack, for one that one more Energy would let attack.
-        const close = (m: Mon) => { const top = monCard(s, m).at.reduce((x, y) => (printed(y) > printed(x) ? y : x)); return missing(top.c, energyNames(s, m)) <= 1; };
+        const close = (m: Mon) => { const top = topOf(s, m); return missing(top.c, energyNames(s, m)) <= 1; };
         return !canAttack && pl.bench.some(m => close(m) && potential(s, m) > (active ? potential(s, active) : 0)) ? 40 : -1;
       }
       return 1;
@@ -262,18 +375,30 @@ export const heuristicAgent = (seed: number): Agent => {
   };
 };
 
+const TYPE_OF: Record<string, string> = { Grass: 'G', Fire: 'R', Water: 'W', Lightning: 'L', Psychic: 'P', Fighting: 'F', Darkness: 'D', Metal: 'M' };
+const inPlayOf = (pl: GameState['p'][0]) => [pl.active, ...pl.bench].filter((m): m is Mon => !!m);
+/** Whether `p` has a Pokémon with Night Joker (copies Benched N's Pokémon's attacks) in play or still to come. */
+const copierIn = (s: GameState, p: PlayerId) => {
+  const pl = s.p[p];
+  return [...inPlayOf(pl).map(m => monCard(s, m)), ...[...pl.deck, ...pl.hand].map(u => card(s, u))].some(c => c.s === 'P' && (c as PokemonCard).at.some(a => a.n === 'Night Joker'));
+};
+
 /** How much a card is worth taking into the hand now (searches, recoveries). */
 function cardValue(s: GameState, p: PlayerId, uid: number): number {
   const c = card(s, uid);
   const pl = s.p[p];
   const inPlayNames = new Set([pl.active, ...pl.bench].filter((m): m is Mon => !!m).map(m => monName(s, m)));
   const inHand = (ok: (x: ReturnType<typeof card>) => boolean) => pl.hand.some(u => u !== uid && ok(card(s, u)));
+  // A card an Ability or attack of a Pokémon in play names ("if Festival Grounds is in play"), not yet in play or hand.
+  if (c.s === 'T' && (s.stadium ? nameOf(s, s.stadium.uid) !== c.n : true) && !inHand(x => x.n === c.n)
+    && inPlayOf(pl).some(m => (monCard(s, m).ab ?? []).some(a => a.t.includes(`${c.n} is in play`)))) return 6;
   if (c.s === 'P') {
     const pc = c as PokemonCard;
+    if (pc.st === 0 && pc.n.startsWith("N's ") && !inPlayNames.has(pc.n) && copierIn(s, p)) return 5;
     if (pc.st > 0) return inPlayNames.has(pc.ef ?? '') ? 5 + linePotential(s, p, pc.n, Math.max(0, ...pc.at.map(printed))) / 1000 : 2;
     return pl.bench.length < 5 ? 3 + linePotential(s, p, pc.n, Math.max(0, ...pc.at.map(printed))) / 1000 : 0.5;
   }
-  if (c.s === 'E') return inHand(x => x.s === 'E') ? 1.5 : 4;
+  if (c.s === 'E') return inHand(x => x.s === 'E') ? 1.5 : pl.active && ready(s, pl.active) === 0 ? 5 : 4;
   if (c.s === 'T' && c.k === 'Supporter') return inHand(x => x.s === 'T' && x.k === 'Supporter') ? 3.2 : 4.5;
   return 2.5;
 }
