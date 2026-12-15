@@ -225,7 +225,9 @@
  *    into the hand it keeps, out of the deck for next turn's outs. The search is written in right after "Bench Meowth
  *    ex" ("Meowth ex: Last-Ditch Catch; you get Boss's Orders"). When the user used Last-Ditch Catch themselves, what
  *    they found is already among the turn's cards, and orderLine now writes their search in right after the line
- *    benches Meowth ex. Only one "Last-Ditch" Ability a turn.
+ *    benches Meowth ex. Only one "Last-Ditch" Ability a turn. Next turn's outs
+ *    (outsFor) count a Meowth ex kept in hand, with room on the Bench, as holding a Supporter left in the deck (a gust, a
+ *    draw Supporter), so a line that keeps it for next turn isn't scored below one that spends it now.
  */
 export const ENGINE_VERSION = 31;
 import { deepCopy } from './copy';
@@ -2697,9 +2699,14 @@ export function reviewGame(parsed: ParsedLog, snaps: Snapshot[], k0: Knowledge, 
       const dis = shuffle ? { p: 0, draws: 0 } : oppDisruption(o, prizesLeft, board ? koOddsOf(board) : prizesTaken > 0 ? 1 : 0);
       const inPool = (f: (c: string) => boolean) => Object.entries(pool).reduce((n, [c, v]) => n + (f(c) ? v : 0), 0);
       const shuffleDraws = shuffle ? (shuffle.selfDraw === 'prizes' ? prizesLeft : shuffle.selfDraw ?? 0) + 1 : 0;
+      // A Pokémon held that searches as it is benched (Meowth ex's Last-Ditch Catch), with room on the Bench next turn,
+      // holds what it can find: a Supporter left in the deck counts as held.
+      const room = (board?.me.bench.length ?? meEnd.bench.length) < 5;
+      const tutors = room ? hand.flatMap(c => benchTutor(c) ?? []) : [];
+      const viaTutor = (f: (c: string) => boolean) => tutors.some(t => inPool(c => f(c) && !!trainer(c) && (t.find === 'Trainer' || trainer(c)!.k === t.find) && (!t.named || c.includes(t.named))) > 0);
       /** Odds of at least one card `f` matches next turn, with `draws` draws (held: 1, unless a shuffle takes it). */
       const odds = (f: (c: string) => boolean, draws: number) => {
-        const held = hand.filter(f).length;
+        const held = hand.filter(f).length + (viaTutor(f) ? 1 : 0);
         if (shuffle) return ownGustOdds(inPool(f) + held, unknown + hand.length, shuffleDraws);
         const g = held ? 1 : ownGustOdds(inPool(f), unknown, draws);
         if (dis.p <= 0) return g;
