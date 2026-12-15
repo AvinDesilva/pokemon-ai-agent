@@ -106,6 +106,9 @@ const plain = (name: string) => plainStep(name).trim();
 /** What a step plays from the hand and what it needs in play, read from its text (the forms policy.ts writes). */
 function parse(text: string, inPlay: (n: string) => boolean): Parsed {
   const t = text.trim();
+  // A step that names what it found ("Meowth ex: Last-Ditch Catch; you get Boss's Orders"): the step, and those cards to the hand.
+  const sf = splitFound(t);
+  if (sf.found.length) { const q = parse(sf.text, inPlay); q.text = text; q.toHand.push(...sf.found); return q; }
   const p: Parsed = { text, needs: [], requires: [], last: false, toHand: [], copy: plainStep(t) !== t };
   let m: RegExpMatchArray | null;
   if (/ uses /.test(t) || /^Festival Lead:/.test(t) || /^Discard their /.test(t) || / goes back to your hand/.test(t)) { p.last = true; return p; }
@@ -182,6 +185,9 @@ export function splitFound(text: string): { text: string; found: string[]; wipes
 /** An Ability that only draws or searches (no Energy to attach): the engine has no step for it, a line just uses what it found. */
 const drawOnly = (f: Find) => f.ability && !pokemon(f.user ?? '')?.at?.some(a => a.n === f.by) && !/attach[^.]*Energy/i.test(pokemon(f.user ?? '')?.ab?.find(x => x.n === f.by)?.t ?? 'attach Energy');
 
+/** An Ability that goes off when its Pokémon is played from the hand onto the Bench (Last-Ditch Catch). */
+const onBench = (f: Find) => /when you play this Pok[eé]mon from your hand onto your Bench/i.test(pokemon(f.user ?? '')?.ab?.find(x => x.n === f.by)?.t ?? '');
+
 /** An ordered line: its steps, the Trainers its written-in draws play (Judge, a Bug Catching Set), and the hand it ends
  *  with (null when the line needed no reordering: the start hand less what it plays). */
 export interface Ordered { plan: Step[]; played: string[]; hand: string[] | null }
@@ -206,7 +212,9 @@ function orderWith(plan: Step[], startHand: string[], startMons: string[], finds
   const steps = plan.map(s => parse(s.text, inPlay));
   // Nothing to order: every card the line plays was in hand at the start. (The common case: the line stays as written.)
   const needAll = countOf(steps.flatMap(s => s.needs));
-  if (Object.entries(needAll).every(([c, n]) => has(c, n))) return { plan, played: [], hand: null };
+  // (Unless it benches a Pokémon whose on-Bench search the user made: that search is written in after it.)
+  const benchSearch = steps.some(s => s.gives && !s.replaces && finds.some(f => f.ability && f.user === s.gives && onBench(f)));
+  if (!benchSearch && Object.entries(needAll).every(([c, n]) => has(c, n))) return { plan, played: [], hand: null };
 
   const allowed = finds.map(f => !f.leaves && (f.ability || trainer(f.by)?.k !== 'Supporter' || supporter));
   const done = finds.map(() => false);
@@ -235,10 +243,20 @@ function orderWith(plan: Step[], startHand: string[], startMons: string[], finds
     // A step that names what it searched out (Petrel, Crispin) made its own search instead.
     const fi = s.trigger === undefined || s.toHand.length ? -1 : finds.findIndex((f, i) => !done[i] && allowed[i] && f.by === s.trigger
       && (!f.ability || !f.user || f.user === s.requires[0]));
-    if (fi < 0) { out.push({ text: s.text }); return; }
+    if (fi < 0) { out.push({ text: s.text }); benchFind(s); return; }
     const f = finds[fi];
     take(fi);
     out.push({ text: `${s.text}${foundText(f)}` });
+  };
+  // The user's search by an Ability that goes off as its Pokémon is benched from the hand (Meowth ex's Last-Ditch Catch):
+  // written in right after the line benches that Pokémon, as its own step.
+  const benchFind = (s: Parsed) => {
+    if (!s.gives || s.replaces) return;
+    const i = finds.findIndex((f, j) => !done[j] && allowed[j] && f.ability && f.user === s.gives && onBench(f));
+    if (i < 0 || !onceOk(`${s.gives}|${finds[i].by}`, s.gives)) return;
+    usedOnce[`${s.gives}|${finds[i].by}`] = (usedOnce[`${s.gives}|${finds[i].by}`] ?? 0) + 1;
+    out.push({ text: findStep(finds[i]) });
+    take(i);
   };
   // A draw no step of the line makes: a Trainer from the hand the line doesn't show (the user's Supporter, a Bug Catching
   // Set), or a draw-only Ability of a Pokémon in play.

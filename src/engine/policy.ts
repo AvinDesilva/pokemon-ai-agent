@@ -217,8 +217,17 @@
  *    or ended the turn, the user never finished it, and the engine marked it a Mistake for the attack it never got to
  *    make. A turn that attacked and then saw the concession (after its Knock Out) is still reviewed, as is a turn the
  *    user conceded themselves.
+ * 31 (2026-12-15; from Avin's report on a Dragapult ex game, turn 4): an Ability that searches the deck for a Trainer
+ *    when its Pokemon is benched from the hand (effects.ts benchTutor: Meowth ex's Last-Ditch Catch) is used by the
+ *    engine's lines. Before, a line benched Meowth ex as a plain Basic and never searched. Now a line that benches it
+ *    either searches for a Supporter it plays this turn (searchVariants, like Team Rocket's Petrel; the found Supporter
+ *    still needs the turn's Supporter play) or, failing that, takes the Supporter worth most next turn (a gust first)
+ *    into the hand it keeps, out of the deck for next turn's outs. The search is written in right after "Bench Meowth
+ *    ex" ("Meowth ex: Last-Ditch Catch; you get Boss's Orders"). When the user used Last-Ditch Catch themselves, what
+ *    they found is already among the turn's cards, and orderLine now writes their search in right after the line
+ *    benches Meowth ex. Only one "Last-Ditch" Ability a turn.
  */
-export const ENGINE_VERSION = 30;
+export const ENGINE_VERSION = 31;
 import { deepCopy } from './copy';
 import { copyName, plainStep } from './copies';
 import { type ParsedLog, type LogEvent, isUnread, turnDraw } from './parser';
@@ -240,7 +249,7 @@ import {
   type Stadium, type Disruption, type DamageBoost, abilitiesOn, accelAbility, deckAttach, expectedDeckAttach, moveEnergy, energyMoveAbility, freeRetreat, boostedTypes,
   counterMove, exactCounterKO, abilitySwitch, healItem, handDisruption, attackDiscardsFromHand, energyUnits,
   isRetreatTool, toolHelps, turnBoost, boostDamage, energySearchSupporter, returnsToHand, attacksTwice,
-  accelFits, onEvolveAttach, attackLock, attackShield, snipeAttack, tutor, handOnly, energyAccel, accelTargets, type Accel,
+  accelFits, onEvolveAttach, attackLock, attackShield, snipeAttack, tutor, benchTutor, handOnly, energyAccel, accelTargets, type Accel,
   counterPlace, selfShuffleSwitch, evolveGust, megaFullHeal, effectAttack, evolveHeal, boardAttack, copiesAttack, devolveItem,
   spreadCounters, supporterDraws, evolvesSameTurn, retreatDiscard, attackSelf, defenderEffect, pushesOut, scoopsUp,
 } from './effects';
@@ -2240,16 +2249,25 @@ function withUnshown(pool: Record<string, number>, seen: Record<string, number>,
   return out;
 }
 
-/** A line that starts by searching the deck (Team Rocket's Transceiver, then Team Rocket's Petrel) for `target`. */
-interface SearchVariant { res: string[]; steps: PlanStep[]; uses: string[]; supporter: boolean; target: string }
+/** The plan with `steps` right after the step that benches `mon` from the hand, or null when it doesn't bench it. */
+function afterBench(plan: PlanStep[], mon: string, steps: PlanStep[]): PlanStep[] | null {
+  const i = plan.findIndex(p => p.text === `Bench ${mon}`);
+  return i < 0 ? null : [...plan.slice(0, i + 1), ...steps, ...plan.slice(i + 1)];
+}
+
+/** A line that starts by searching the deck (Team Rocket's Transceiver, then Team Rocket's Petrel) for `target`.
+ *  `by`: the search is the Ability of a Pokémon the line benches (Meowth ex's Last-Ditch Catch); `uses` then holds only
+ *  the Trainers it plays. */
+interface SearchVariant { res: string[]; steps: PlanStep[]; uses: string[]; supporter: boolean; target: string; by?: string }
 
 /**
  * The turn's cards if a search card in them is played for something else in the deck: one variant per useful target
  * (`wanted` above 0, best first), at most `max`. A search card the user played gives back what it found. Search cards
  * that find search cards chain (Transceiver finds Petrel, Petrel finds Energy Switch). A variant that spends the turn's
- * Supporter on the search can't play a Supporter it finds.
+ * Supporter on the search can't play a Supporter it finds. A Pokémon in `benchers` searches with its Ability when a line
+ * benches it from the hand (benchTutor: Meowth ex's Last-Ditch Catch).
  */
-function searchVariants(res: string[], pool: Record<string, number>, found: Map<string, string[]>, wanted: (c: string) => number, max = 6): SearchVariant[] {
+function searchVariants(res: string[], pool: Record<string, number>, found: Map<string, string[]>, wanted: (c: string) => number, benchers: string[] = [], max = 6): SearchVariant[] {
   const out: SearchVariant[] = [];
   const fits = (t: NonNullable<ReturnType<typeof tutor>>, c: string) => {
     const tr = trainer(c);
@@ -2257,19 +2275,23 @@ function searchVariants(res: string[], pool: Record<string, number>, found: Map<
     return t.find === 'Trainer' || tr.k === t.find;
   };
   for (const T of new Set(res)) {
-    const t = tutor(T);
+    const bt = benchers.includes(T) ? benchTutor(T) : null;
+    const t = bt ?? tutor(T);
     if (!t) continue;
-    const base = without(res, [T, ...(found.get(T) ?? []).slice(0, 1)]);
+    // A Pokémon's Ability leaves the Pokémon to be benched; a Trainer is played, and gives back what the user's play of it found.
+    const base = bt ? res : without(res, [T, ...(found.get(T) ?? []).slice(0, 1)]);
+    const head = bt ? { uses: [] as string[], supporter: false, by: T, text: (X: string) => `${T}: ${bt.ability}${FOUND}${X}` }
+      : { uses: [T], supporter: isSupporter(T), by: undefined, text: (X: string) => `${T}: search your deck for ${X}` };
     for (const X of Object.keys(pool)) {
       if (X === T || !fits(t, X)) continue;
       const tx = tutor(X);
       if (tx) {
         for (const Y of Object.keys(pool)) {
           if (Y === X || Y === T || !fits(tx, Y) || wanted(Y) <= 0) continue;
-          out.push({ res: [...base, Y], uses: [T, X], supporter: isSupporter(T) || isSupporter(X), target: Y,
-            steps: [{ text: `${T}: search your deck for ${X}` }, { text: `${X}: search your deck for ${Y}` }] });
+          out.push({ res: [...base, Y], uses: [...head.uses, X], supporter: head.supporter || isSupporter(X), target: Y, by: head.by,
+            steps: [{ text: head.text(X) }, { text: `${X}: search your deck for ${Y}` }] });
         }
-      } else if (wanted(X) > 0) out.push({ res: [...base, X], uses: [T], supporter: isSupporter(T), target: X, steps: [{ text: `${T}: search your deck for ${X}` }] });
+      } else if (wanted(X) > 0) out.push({ res: [...base, X], uses: head.uses, supporter: head.supporter, target: X, by: head.by, steps: [{ text: head.text(X) }] });
     }
   }
   // The most useful targets first; for each, the chain that keeps the Supporter free, then the shortest.
@@ -2545,20 +2567,29 @@ export function reviewGame(parsed: ParsedLog, snaps: Snapshot[], k0: Knowledge, 
     }
     // Search cards (Team Rocket's Transceiver, Team Rocket's Petrel): lines that search the deck for a card the engine can
     // use, then use it. Only lines that do use what they found are kept.
-    if (res.some(c => tutor(c))) {
-      const startHand = [...start.sides[user].handKnown, ...(hidden[startEvent + 1] ?? [])];
-      const pool = deckPool(deck, snaps[snaps.length - 1].sides[user].seen, start.sides[user], start.stadium, hidden[startEvent + 1] ?? [], without(res, startHand), knownPrizes(snaps, user, searches, startEvent + 1));
-      const oppBench = start.sides[opp].bench.length > 0;
-      const wanted = (c: string) => {
-        if (isGust(c)) return !first && oppBench ? 6 : 0;
-        if (moveEnergy(c)) return 5;
-        if (isSwitch(c)) return 4;
-        if (healItem(c) || handDisruption(c)) return 3;
-        if ((turnBoost(c) && !turnBoost(c)!.lastCard) || trainer(c)?.k === 'Pokémon Tool' || c === 'Rare Candy' || energySearchSupporter(c)) return 2;
-        return 0;
-      };
+    // A Pokémon whose Ability searches when it is benched from the hand (Meowth ex's Last-Ditch Catch) searches too, unless
+    // the user used a "Last-Ditch" Ability this turn: then what it found is already among the turn's cards.
+    const lastDitchUsed = abilitiesUsed.some(a => /\|Last-Ditch/.test(a));
+    const benchers = [...new Set(res)].filter(c => {
+      const bt = benchTutor(c);
+      return !!bt && !abilitiesUsed.includes(`${c}|${bt.ability}`) && !(lastDitchUsed && /^Last-Ditch/.test(bt.ability));
+    });
+    let pool0: Record<string, number> | undefined;
+    const startPool = () => pool0 ??= deckPool(deck, snaps[snaps.length - 1].sides[user].seen, start.sides[user], start.stadium, hidden[startEvent + 1] ?? [],
+      without(res, [...start.sides[user].handKnown, ...(hidden[startEvent + 1] ?? [])]), knownPrizes(snaps, user, searches, startEvent + 1));
+    const oppBench = start.sides[opp].bench.length > 0;
+    const wanted = (c: string) => {
+      if (isGust(c)) return !first && oppBench ? 6 : 0;
+      if (moveEnergy(c)) return 5;
+      if (isSwitch(c)) return 4;
+      if (healItem(c) || handDisruption(c)) return 3;
+      if ((turnBoost(c) && !turnBoost(c)!.lastCard) || trainer(c)?.k === 'Pokémon Tool' || c === 'Rare Candy' || energySearchSupporter(c)) return 2;
+      return 0;
+    };
+    if (res.some(c => tutor(c)) || benchers.length) {
+      const pool = startPool();
       const taken = start.sides[user].prizesLeft - end.sides[user].prizesLeft;
-      for (const v of searchVariants(res, pool, tutorFound, wanted)) {
+      for (const v of searchVariants(res, pool, tutorFound, wanted, benchers)) {
         const needsSupporter = v.supporter || isSupporter(v.target);
         if (needsSupporter && first) continue; // no Supporter on the first turn of the game
         // Giving up a Supporter the user played (a draw Supporter the engine can't value) is only shown to be better
@@ -2570,11 +2601,36 @@ export function reviewGame(parsed: ParsedLog, snaps: Snapshot[], k0: Knowledge, 
           : { res: v.res, supporterGust: !playedSupporters.length || playedSupporters.some(isGust), supporterFree: !playedSupporters.length, played: playedSupporters };
         for (const c of generate({ ...gen, ...args })) {
           if (!c.uses.includes(v.target) || (givesUp && c.board.prizesTaken <= taken)) continue;
+          if (v.by) {
+            // The Ability goes off as the line benches its Pokémon; a line that doesn't bench it can't search with it.
+            const plan = afterBench(c.plan, v.by, v.steps);
+            if (!plan) continue;
+            cands.push({ ...c, plan, uses: [...v.uses, ...c.uses], deckOut: [...v.uses, v.target] });
+            continue;
+          }
           // Out of the deck: what the chain found (its search cards after the first, and the target). Back in it: what the
           // user's own play of the first search card found, which this line didn't search for.
           const back = (tutorFound.get(v.uses[0]) ?? []).slice(0, 1);
           cands.push({ ...c, plan: [...v.steps, ...c.plan], uses: [...v.uses, ...c.uses], deckOut: without([...v.uses.slice(1), v.target], back), deckBack: without(back, [...v.uses.slice(1), v.target]), handOut: without(back, [...v.uses.slice(1), v.target]) });
         }
+      }
+    }
+
+    // A line that benches such a Pokémon without searching for a card to play this turn still uses its Ability: it takes
+    // the Supporter worth most next turn (a gust first) into the hand it keeps.
+    for (const by of benchers) {
+      const bt = benchTutor(by)!;
+      const pool = startPool();
+      const fit = (c: string) => (pool[c] ?? 0) > 0 && !!trainer(c) && (bt.find === 'Trainer' || trainer(c)!.k === bt.find) && (!bt.named || c.includes(bt.named));
+      const later = (c: string) => (isGust(c) ? 6 : wanted(c));
+      const pick = Object.keys(pool).filter(fit).sort((a, b) => later(b) - later(a) || pool[b] - pool[a] || a.localeCompare(b))[0];
+      if (!pick) continue;
+      const step = { text: `${by}: ${bt.ability}${FOUND}${pick}` };
+      for (let i = 0; i < cands.length; i++) {
+        const c = cands[i];
+        if (c.plan.some(p => p.text.startsWith(`${by}: ${bt.ability}`) || /^[^:]+: Last-Ditch/.test(p.text))) continue;
+        const plan = afterBench(c.plan, by, [step]);
+        if (plan) cands[i] = { ...c, plan, deckOut: [...(c.deckOut ?? []), pick], handBack: [...(c.handBack ?? []), pick] };
       }
     }
 
@@ -3144,4 +3200,5 @@ function promoteCheck(r: TurnReview, parsed: ParsedLog, snaps: Snapshot[], k0: K
 export const __test = {
   generate, evalDeep, evalBoard, spreadVariants, escapeOdds, switchOdds, oppDisruption, oppTopDeck, bestFollowUp, gustOdds, energyOdds, oppCtx, counterVariants, checkup, bestReply, missedKoFloor, onlyAttacker,
   knownPrizes, neededBy, copiesLeft, prizesAfter, withUnshown, withAttach, lossFrom, clawTakes, bestTake, publicView, cloneSide, promotedAfterKo,
+  searchVariants, afterBench,
 };

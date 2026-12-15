@@ -99,6 +99,23 @@ export function tutor(card: string): { find: 'Trainer' | 'Supporter' | 'Item' | 
 }
 
 /**
+ * An Ability that searches the deck for a Trainer when its Pokémon is played from the hand onto the Bench (Meowth ex's
+ * Last-Ditch Catch: "when you play this Pokémon from your hand onto your Bench, you may use this Ability. Search your deck
+ * for a Supporter card, reveal it, and put it into your hand"). `ability`: its name; `find`, `named`: as tutor's.
+ */
+export function benchTutor(card: string): { ability: string; find: 'Trainer' | 'Supporter' | 'Item' | 'Pokémon Tool'; named?: string } | null {
+  for (const ab of pokemon(card)?.ab ?? []) {
+    const t = (ab.t ?? '').replace(/\s+/g, ' ');
+    if (!/when you play this Pok[eé]mon from your hand onto your Bench/i.test(t)) continue;
+    const m = t.match(/Search your deck for an? (Trainer|Supporter|Item|Pok[eé]mon Tool) card(?: that has "(.+?)" in its name)?, reveal it, and put it into your hand/i);
+    if (!m) continue;
+    const find = /^pok/i.test(m[1]) ? 'Pokémon Tool' : (m[1][0].toUpperCase() + m[1].slice(1).toLowerCase()) as 'Trainer' | 'Supporter' | 'Item';
+    return { ability: ab.n, find, named: m[2] };
+  }
+  return null;
+}
+
+/**
  * "During your next turn, this Pokémon can't use <attack> / can't use attacks / can't attack" (Mega Brave, Eon Blade).
  * `attack` names the one attack it locks; without it, every attack is locked. Only as a sentence of its own: a lock that
  * hangs on a condition ("Flip a coin. If tails, during your next turn ...") isn't treated as certain.
