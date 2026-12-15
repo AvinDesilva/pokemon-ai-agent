@@ -212,8 +212,13 @@
  *    the most Energy. Lillie's Determination counts 8 cards at 6 Prize cards. Scoop Up Cyclone is read from the log
  *    ("moved ... to their hand") instead of blinding the turn. Not done: engine lines don't play a Stadium (Forest of
  *    Vitality) from hand, or use Growl / Bind Down / Scoop Up Cyclone themselves.
+ * 30 (2026-12-12; from Avin's report, src/sample/realLogJudgeDraws.txt and fullbench game 75IVzACpFM5DIfIy): a turn the
+ *    opponent's concession cut short isn't reviewed (cutShortByConcession). When they conceded before the user attacked
+ *    or ended the turn, the user never finished it, and the engine marked it a Mistake for the attack it never got to
+ *    make. A turn that attacked and then saw the concession (after its Knock Out) is still reviewed, as is a turn the
+ *    user conceded themselves.
  */
-export const ENGINE_VERSION = 29;
+export const ENGINE_VERSION = 30;
 import { deepCopy } from './copy';
 import { copyName, plainStep } from './copies';
 import { type ParsedLog, type LogEvent, isUnread, turnDraw } from './parser';
@@ -2391,6 +2396,26 @@ function publicView(snaps: Snapshot[], opp: string, oppExported: boolean): (i: n
   };
 }
 
+/**
+ * Whether the opponent conceded during the user's turn (events after `from`, before `to`) before the user attacked or
+ * ended it. The concession line names the winner ("Opponent conceded. Player wins."), so the side that conceded is read
+ * from who wins, not from the wording, which says "You" or "Opponent" as seen by whoever saved the log. A turn that
+ * ended with an attack is complete even when the concession comes after its Knock Out, and is still reviewed.
+ */
+export function cutShortByConcession(evs: LogEvent[], from: number, to: number, user: string, opp: string): boolean {
+  const names = [user, opp].filter(Boolean).sort((x, y) => y.length - x.length).map(x => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+  const conceded = (raw: string) => /\bconceded\b/i.test(names.length ? raw.replace(new RegExp(names.join('|'), 'g'), ' ') : raw);
+  for (let i = from + 1; i < to; i++) {
+    const e = evs[i];
+    if (e.sub) continue;
+    if (e.player === user && (e.kind === 'attack' || e.kind === 'endTurn')) return false;
+    if (e.kind !== 'concede' && !(e.kind === 'win' && conceded(e.raw))) continue;
+    const win = e.kind === 'win' ? e : evs.slice(i + 1).find(x => x.kind === 'win');
+    return !!win && win.player === user;
+  }
+  return false;
+}
+
 /** `oppExported`: the log was exported by `opp` (a swapped review), so their hand as the log names it is private. */
 export function reviewGame(parsed: ParsedLog, snaps: Snapshot[], k0: Knowledge, user: string, opp: string, deck: DeckEntry[] = [], oppExported = false, only?: Set<number>, opts: ReviewOptions = {}): TurnReview[] {
   const evs = parsed.events;
@@ -2406,6 +2431,8 @@ export function reviewGame(parsed: ParsedLog, snaps: Snapshot[], k0: Knowledge, 
     const nextH = headers[hi + 1];
     // The turn ends before Pokemon Checkup: the review applies Checkup itself, to the actual board and the engine's.
     const nextIdx = nextH ? nextH.idx : evs.length;
+    // The opponent conceded before the user finished the turn: there is nothing to judge, so it isn't reviewed.
+    if (cutShortByConcession(evs, h.idx, nextIdx, user, opp)) return;
     const checkupAt = evs.slice(h.idx + 1, nextIdx).find(e => e.kind === 'checkup');
     const endEvent = (checkupAt ? checkupAt.idx : nextIdx) - 1;
     let startEvent = h.idx;
