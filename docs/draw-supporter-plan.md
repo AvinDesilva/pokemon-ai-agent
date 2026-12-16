@@ -99,6 +99,11 @@ per game, and 6 unchanged decoys:
   Prize cards).
 - `played-right-call`: the first pass marked the turn down for what the draw brought; judged before the draw it was fine.
 
+The page also carries ordinary turns, with no draw Supporter to play, so reviewers' blind ratings can tune the engine
+beyond draw Supporters (Avin, 2026-12-16): `npx tsx scripts/handcheck-turns.ts <prepared dir> --out general.json --skip
+sample.json` picks up to 8 turns of each engine label, one per game, from games not in the draw sample. Reviewers rate
+those Best, Good, Inaccuracy or Mistake before they see the engine's rating.
+
 Each item has what a reviewer needs to judge it blind: both boards and the hand at that moment, the cards the draw could
 come from with their counts, the log lines of the turn, and the engine's verdict (hidden until answered).
 
@@ -120,5 +125,6 @@ deck lists):
 pass): 52 labels move, 37 to a bigger gap and 15 to a smaller one. `fullbench-eval.ts` against the v31 baseline: no
 change (it reads the first pass, which engine 32 leaves alone).
 
-**Review sample:** 30 turns (8 should-have-drawn, 8 wrong-call, 8 right-call, 6 unchanged decoys), in the
-"Draw Supporter hand-check" page. Its bar: reviewers agree with at least 80% of the turns the check moved.
+**Review sample:** 62 turns in the "Hand-check: rate the turns" page: 30 draw-Supporter turns (8 should-have-drawn,
+8 wrong-call, 8 right-call, 6 unchanged decoys) and 32 ordinary turns (8 per engine label). The draw check's bar:
+reviewers agree with at least 80% of the turns it moved.
