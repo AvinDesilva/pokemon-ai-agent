@@ -116,10 +116,10 @@ deck lists):
 
 - The check ran on 987 turns: 654 where a draw Supporter was played, 333 where one was held or Meowth ex could fetch one.
   2 turns skipped for want of a deck list.
-- Labels moved on 123 turns (5.7%): 76 got a bigger gap, 47 a smaller one. By kind: 52 draw Supporters played at a
+- Labels moved on 124 turns (5.7%): 76 got a bigger gap, 48 a smaller one. By kind: 53 draw Supporters played at a
   cost before the draw, 27 turns that should have drawn, 44 draw Supporters the first pass had marked down for what they
   drew that were fine judged before the draw.
-- Time per game, review plus the check: median 1.9 s, 90th percentile 5.7 s, slowest 24 s.
+- Time per game, review plus the check: median 1.6 s, 90th percentile 4.4 s, slowest 18.5 s.
 
 **Engine regression set** (`splits/engine-test.json`, 976 turns, `scripts/label-diff.ts --draw` against the first
 pass): 52 labels move, 37 to a bigger gap and 15 to a smaller one. `fullbench-eval.ts` against the v31 baseline: no
