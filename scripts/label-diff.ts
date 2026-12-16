@@ -10,11 +10,13 @@
 // With `--fullbench <prepared dir>` it records the fullbench games instead, from the uploader's side, as fullbench-eval
 // runs them: `--set test` (default) is the engine regression set (splits/engine-test.json); `--set dev` is the training
 // games outside it (splits/train.bundle.json less engine-test.json), for development. The held-out
-// splits/test.bundle.json is never read.
+// splits/test.bundle.json is never read. `--draw` runs the draw-Supporter check too (engine 32: the app's background
+// verdict), with draws sampled from lists the meta guesser completes (scripts/fullbench-meta.ts).
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { analyze, tryAnalyze } from '../src/engine/analyze';
 import { ENGINE_VERSION } from '../src/engine/policy';
+import { metaFor } from './fullbench-meta';
 import { SAMPLE_LOG } from '../src/sample/sampleLog';
 import { DEMO_LOG, DEMO_DECKLIST } from '../src/sample/demoGame';
 
@@ -66,15 +68,19 @@ function diff(a: { engine: number; rows: Row[] }, b: { engine: number; rows: Row
   return out.join('\n');
 }
 
-function recordFullbench(dir: string, set: string): { engine: number; rows: Row[] } {
+/** `draw`: run the draw-Supporter check too (the app's background verdict), with meta lists from the training games. */
+function recordFullbench(dir: string, set: string, draw = false): { engine: number; rows: Row[] } {
   const testIds = JSON.parse(readFileSync(join(dir, 'splits', 'engine-test.json'), 'utf8')) as string[];
   const games: { id: string; log: string }[] = set === 'dev'
     ? (JSON.parse(readFileSync(join(dir, 'splits', 'train.bundle.json'), 'utf8')) as { games: { id: string; log: string }[] }).games
       .map(g => ({ id: g.id.replace(/^fullbench-/, ''), log: g.log })).filter(g => !testIds.includes(g.id))
     : testIds.map(id => ({ id, log: readFileSync(join(dir, 'logs', `${id}.txt`), 'utf8') }));
   const rows: Row[] = [];
+  const metaOf = draw ? metaFor(dir) : undefined;
+  const dates = new Map(readFileSync(join(dir, 'games.jsonl'), 'utf8').trim().split('\n').map(l => JSON.parse(l) as { id: string; date: string }).map(r => [r.id, r.date]));
   for (const g of games) {
-    const a = tryAnalyze(g.log, '', false, { checkWorlds: true });
+    const meta = metaOf?.({ ...g, playedOn: dates.get(g.id) ?? '' });
+    const a = tryAnalyze(g.log, '', false, { checkWorlds: true, ...(meta ? { draw: { meta } } : {}) });
     if ('error' in a) continue;
     for (const r of a.reviews) {
       rows.push({ game: g.id, turn: r.turn, seq: r.seq, label: r.label, gap: r.gap, plan: r.plan.map(p => p.text).join(' > '), notes: r.notes });
@@ -87,6 +93,6 @@ const argv = process.argv.slice(2);
 const opt = (k: string) => (argv.includes(k) ? argv[argv.indexOf(k) + 1] : undefined);
 const fullbench = opt('--fullbench');
 const [cmd, f1, f2] = argv.filter((a, i) => !a.startsWith('--') && !argv[i - 1]?.startsWith('--'));
-if (cmd === 'record' && f1) writeFileSync(f1, JSON.stringify(fullbench ? recordFullbench(fullbench, opt('--set') ?? 'test') : record(), null, 1));
+if (cmd === 'record' && f1) writeFileSync(f1, JSON.stringify(fullbench ? recordFullbench(fullbench, opt('--set') ?? 'test', argv.includes('--draw')) : record(), null, 1));
 else if (cmd === 'diff' && f1 && f2) console.log(diff(JSON.parse(readFileSync(f1, 'utf8')), JSON.parse(readFileSync(f2, 'utf8'))));
-else { console.error('usage: label-diff.ts record <out.json> [--fullbench <prepared dir> [--set test|dev]] | diff <before.json> <after.json>'); process.exit(1); }
+else { console.error('usage: label-diff.ts record <out.json> [--fullbench <prepared dir> [--set test|dev] [--draw]] | diff <before.json> <after.json>'); process.exit(1); }

@@ -1,7 +1,7 @@
 // A game's guided review (summary, key turns, a page per half-turn, the full replay) and the replay itself. Used for
 // the player's own games, and for gold games on the calibration and admin pages, where labeling is the point.
 import { useEffect, useMemo, useRef, useState, useCallback } from 'react';
-import type { Analysis } from '../engine/analyze';
+import { gameAccuracy, type Analysis } from '../engine/analyze';
 import type { TurnReview } from '../engine/policy';
 import { Mat } from './Mat';
 import { ReviewCard, MoveList, RevealedCards, PrizePanel, LabelBadge, HumanBadge, LabelCard, CompareCard, HandView, type LabelInput, type LabelOpts } from './Panels';
@@ -45,9 +45,14 @@ export function GameScreen({ a: base, orderJob, deck, initial, onSwap, onEditDec
   /** Sharing the game into the training pool (signed in only), shown on the summary page. */
   shareCard?: React.ReactNode;
 }) {
-  // Order checks fill in from the background worker as each turn finishes.
+  // Order checks and draw-Supporter checks fill in from the background worker as each turn finishes.
   const order = useOrderCheck(orderJob ?? null);
-  const a = useMemo(() => (order?.results.size ? { ...base, reviews: base.reviews.map(r => ({ ...r, ...order.results.get(r.seq) })) } : base), [base, order]);
+  // The draw-Supporter check can change a turn's label too, so the game's accuracy is worked out again.
+  const a = useMemo(() => {
+    if (!order?.results.size) return base;
+    const reviews = base.reviews.map(r => ({ ...r, ...order.results.get(r.seq) }));
+    return { ...base, reviews, accuracy: gameAccuracy(reviews) };
+  }, [base, order]);
   const curve = useMemo(() => winCurve(a), [a]);
   const topbar = useRef<HTMLElement>(null);
   // A pinned board sits just below this bar (--topbar-h in index.css).
