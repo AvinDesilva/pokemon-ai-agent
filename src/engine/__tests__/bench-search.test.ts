@@ -64,6 +64,15 @@ describe('ordering a line with an on-Bench search', () => {
   });
 });
 
+it("does not hand the user's Last-Ditch Catch to a Meowth ex already in play", () => {
+  // The user benched a second Meowth ex and found Boss's Orders with it; a line that doesn't bench one can't use that search.
+  const catchFind: Find = { by: 'Last-Ditch Catch', user: 'Meowth ex', ability: true, gains: ["Boss's Orders"], lost: [] };
+  const plan = steps(["Boss's Orders on Dragapult ex"]);
+  expect(orderLine(plan, ['Meowth ex'], ['Meowth ex', 'Drakloak'], [catchFind], true)).toBeNull();
+  expect(texts(orderLine([{ text: 'Bench Meowth ex' }, ...plan], ['Meowth ex'], ['Meowth ex', 'Drakloak'], [catchFind], true)))
+    .toEqual(['Bench Meowth ex', "Meowth ex: Last-Ditch Catch; you get Boss's Orders", "Boss's Orders on Dragapult ex"]);
+});
+
 describe('real games', () => {
   it('a line that benches Meowth ex uses Last-Ditch Catch (realLog3 turn 7)', () => {
     // The user had Meowth ex in hand; every engine line that benches it searches with it, here for Boss's Orders to hold.
