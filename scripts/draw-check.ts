@@ -1,6 +1,6 @@
 // The draw-Supporter check on fullbench training games (docs/draw-supporter-plan.md):
 //
-//   npx tsx scripts/draw-check.ts <prepared dir> [--games N] [--shard i/n] [--json out.json] [--sample sample.json]
+//   npx tsx scripts/draw-check.ts <prepared dir> [--games N] [--shard i/n] [--ids a,b] [--json out.json] [--sample sample.json]
 //   npx tsx scripts/draw-check.ts --merge out.json part1.json part2.json ... [--sample sample.json]
 //
 // Reads only the training games outside the engine regression set (scripts/fullbench-meta.ts); the held-out test bundle is
@@ -14,13 +14,14 @@ import { analyze } from '../src/engine/analyze';
 import { ENGINE_VERSION, type TurnReview } from '../src/engine/policy';
 import type { Mon } from '../src/engine/game';
 import { rng, seedOf } from '../src/engine/order';
+import { turnDraw } from '../src/engine/parser';
 import { trainingGames, metaFor } from './fullbench-meta';
 
 const args = process.argv.slice(2);
 const opt = (k: string) => (args.includes(k) ? args[args.indexOf(k) + 1] : undefined);
 const jsonOut = opt('--json'), sampleOut = opt('--sample'), maxGames = Number(opt('--games') ?? Infinity), shard = opt('--shard');
 const merging = args.includes('--merge');
-const values = new Set([jsonOut, sampleOut, opt('--games'), shard]);
+const values = new Set([jsonOut, sampleOut, opt('--games'), shard, opt('--ids')]);
 const dir = merging ? '' : args.find(a => !a.startsWith('--') && !values.has(a)) ?? '';
 if (!dir && !merging) { console.error('Usage: npx tsx scripts/draw-check.ts <prepared dir> [--games N] [--json out.json] [--sample sample.json]'); process.exit(1); }
 
@@ -66,7 +67,8 @@ if (merging) {
     for (const [k, v] of Object.entries(p.moved)) res.moved[k] = (res.moved[k] ?? 0) + v;
   }
 } else {
-  const games = trainingGames(dir, maxGames, shard);
+  const only = opt('--ids') ? new Set(opt('--ids')!.split(',')) : null;
+  const games = trainingGames(dir, maxGames, shard).filter(g => !only || only.has(g.id));
   const metaOf = metaFor(dir);
   for (const g of games) {
     const meta = metaOf(g);
@@ -87,9 +89,10 @@ if (merging) {
         res.moved[k] = (res.moved[k] ?? 0) + 1;
         if (d.gap > d.gapBefore) res.up++; else res.down++;
       }
+      // The moment the check judged from: just before the draw Supporter played, or just after the turn's draw.
       const at = d.at === 'supporter'
         ? a.parsed.events.slice(r.startEvent + 1, r.endEvent + 1).find(e => !e.sub && e.kind === 'playTrainer' && e.player === a.user && e.card === d.played)!.idx
-        : r.startEvent + 1;
+        : (turnDraw(a.parsed.events, r.startEvent, a.user)?.idx ?? r.startEvent) + 1;
       const s = a.snaps[at];
       const side = (who: string): Side => ({ a: view(s.sides[who].active), b: s.sides[who].bench.map(m => view(m)!), p: s.sides[who].prizesLeft, deck: s.sides[who].deck, discard: s.sides[who].discard.length });
       res.items.push({
