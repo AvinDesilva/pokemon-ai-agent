@@ -2715,13 +2715,14 @@ export function reviewGame(parsed: ParsedLog, snaps: Snapshot[], k0: Knowledge, 
     };
     const outsPool = deck.length ? poolEnd : withUnshown(poolEnd, snaps[snaps.length - 1].sides[user].seen, unknownEnd);
     const evoCards = Object.keys(outsPool).filter(c => !!evolvesFrom(k, c) || !!basicOf(k, c));
-    const outsFor = (kept: string[], board: SimBoard | undefined, o: OppCards | undefined, line?: Candidate, shuffle?: Disruption): Outs => {
-      const pool = { ...outsPool };
+    // `deck`: the cards left to draw, where they aren't the real end of the turn's (the draw check's sampled hands).
+    const outsFor = (kept: string[], board: SimBoard | undefined, o: OppCards | undefined, line?: Candidate, shuffle?: Disruption, deck?: Record<string, number>): Outs => {
+      const pool = { ...(deck ?? outsPool) };
       for (const c of line?.deckOut ?? []) if (pool[c]) pool[c]--;
       for (const c of line?.deckBack ?? []) pool[c] = (pool[c] ?? 0) + 1;
       // The promote check's re-reviews leave out the turn's draw (ReviewOptions.withoutCard): it isn't held next turn either.
       const hand = without([...kept, ...(line?.handBack ?? [])], opts.withoutCard ? [opts.withoutCard] : []);
-      const unknown = unknownEnd - (line?.deckOut?.length ?? 0) + (line?.deckBack?.length ?? 0);
+      const unknown = (deck ? Object.values(deck).reduce((t, v) => t + v, 0) : unknownEnd) - (line?.deckOut?.length ?? 0) + (line?.deckBack?.length ?? 0);
       const prizesLeft = board?.me.prizesLeft ?? meEnd.prizesLeft;
       const dis = shuffle ? { p: 0, draws: 0 } : oppDisruption(o, prizesLeft, board ? koOddsOf(board) : prizesTaken > 0 ? 1 : 0);
       const inPool = (f: (c: string) => boolean) => Object.entries(pool).reduce((n, [c, v]) => n + (f(c) ? v : 0), 0);
@@ -2734,7 +2735,7 @@ export function reviewGame(parsed: ParsedLog, snaps: Snapshot[], k0: Knowledge, 
       /** Odds of at least one card `f` matches next turn, with `draws` draws (held: 1, unless a shuffle takes it). */
       // (A hand shuffle, the line's own or their disruption, sends Meowth ex into the deck: then it finds nothing.)
       const odds = (f: (c: string) => boolean, draws: number) => {
-        const held = hand.filter(f).length + (viaTutor(f) ? 1 : 0);
+        const held = hand.filter(f).length;
         if (shuffle) return ownGustOdds(inPool(f) + held, unknown + hand.length, shuffleDraws);
         const g = held || viaTutor(f) ? 1 : ownGustOdds(inPool(f), unknown, draws);
         if (dis.p <= 0) return g;
@@ -3150,25 +3151,27 @@ export function reviewGame(parsed: ParsedLog, snaps: Snapshot[], k0: Knowledge, 
       const planKey = (c: Candidate) => c.plan.filter(p => !/^Bench /.test(p.text)).map(p => plainStep(p.text)).join('|');
       /** The best finish of the turn from a board with a hand: the review's shortlist, scored with the look-ahead. */
       const finished = new Map<string, { score: number; plan: PlanStep[]; prizes: number }>();
-      const finish = (tag: string, snap: Snapshot, hand: string[], cx: EvalCtx, retreated: boolean, supporter: boolean) => {
+      // A finish knows only what the player could at that moment: the deck it draws from next turn is the one this hand
+      // leaves (never the real end of the turn's), and no Prize card the real line took later is known.
+      const finish = (tag: string, snap: Snapshot, hand: string[], cx: EvalCtx, retreated: boolean, supporter: boolean, deckLeft: Record<string, number>) => {
         const key = `${tag}|${hand.filter(useful).sort().join(',')}`;
         const hit = finished.get(key);
         if (hit) return hit;
         const cs = generate({ ...gen, start: snap, res: hand, canSupporter: supporter, supporterGust: supporter, supporterFree: supporter, played: [],
-          attachDone: snap.sides[user].energyAttached, retreatDone: retreated });
+          attachDone: snap.sides[user].energyAttached, retreatDone: retreated, prizeCards: [], handIfNothing: hand.length });
         const seenKeys = new Set<string>();
         const short = cs.map(c => ({ c, one: evalBoard(c.board, cx).total })).sort((x, y) => y.one - x.one)
           .filter(x => !seenKeys.has(planKey(x.c)) && !!seenKeys.add(planKey(x.c))).slice(0, LOOK.top);
         let best = { score: -Infinity, plan: [] as PlanStep[], prizes: 0 };
         for (const { c } of short) {
-          const s = evalDeep(c.board, cx, outsFor(without(hand, c.uses), c.board, cx.opp, c)).total;
+          const s = evalDeep(c.board, cx, outsFor(without(hand, c.uses), c.board, cx.opp, c, undefined, deckLeft)).total;
           if (s > best.score) best = { score: s, plan: c.plan.length ? c.plan : [{ text: 'Pass' }], prizes: c.board.prizesTaken };
         }
         finished.set(key, best);
         return best;
       };
       // The best play from the same point without a draw Supporter (Boss's Orders, Crispin, or no Supporter at all).
-      const other = finish('other', snapD, handD, ctx0, retreatedD, !supBefore);
+      const other = finish('other', snapD, handD, ctx0, retreatedD, !supBefore, poolD);
       const onBoard = (sd: SimSide) => mons(sd).flatMap(m => [...m.line, ...m.energy, ...m.tools]);
       const withBoard = (me: SimSide, attached: boolean): Snapshot => ({ ...snapD, sides: { ...snapD.sides, [user]: {
         ...sideD, active: me.active, bench: me.bench, energyAttached: sideD.energyAttached || attached } } });
@@ -3213,7 +3216,7 @@ export function reviewGame(parsed: ParsedLog, snaps: Snapshot[], k0: Knowledge, 
         let asIs: number | undefined; // the board as the player left it when they played it (placement 0)
         let asIsPrizes = 0; // and the Prize cards its finishes take, on average
         placements.forEach((P, i) => {
-          const fs = hands.map(x => finish(`${o.card}|${o.via ?? ''}|${i}`, P.snap, [...P.hand, ...x.cards], cx, P.retreated, false));
+          const fs = hands.map(x => finish(`${o.card}|${o.via ?? ''}|${i}`, P.snap, [...P.hand, ...x.cards], cx, P.retreated, false, poolWithout(pool, x.cards)));
           const scores = fs.map(f => (Number.isFinite(f.score) ? f.score : -Infinity));
           if (scores.some(s => !Number.isFinite(s))) return;
           const mean = scores.reduce((t, v, j) => t + v * hands[j].w, 0) / total;
