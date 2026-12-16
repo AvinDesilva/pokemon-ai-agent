@@ -104,5 +104,21 @@ come from with their counts, the log lines of the turn, and the engine's verdict
 
 ## Results
 
-See the PR for engine 32: the label moves on the training games outside the engine regression set, the time per game,
-and the regression report.
+Engine 32, 2026-12-16.
+
+**Training games outside the regression set** (`scripts/draw-check.ts`, 419 games, 2,162 of the uploader's turns, guessed
+deck lists):
+
+- The check ran on 987 turns: 654 where a draw Supporter was played, 333 where one was held or Meowth ex could fetch one.
+  2 turns skipped for want of a deck list.
+- Labels moved on 123 turns (5.7%): 76 got a bigger gap, 47 a smaller one. By kind: 52 draw Supporters played at a
+  cost before the draw, 27 turns that should have drawn, 44 draw Supporters the first pass had marked down for what they
+  drew that were fine judged before the draw.
+- Time per game, review plus the check: median 1.9 s, 90th percentile 5.7 s, slowest 24 s.
+
+**Engine regression set** (`splits/engine-test.json`, 976 turns, `scripts/label-diff.ts --draw` against the first
+pass): 52 labels move, 37 to a bigger gap and 15 to a smaller one. `fullbench-eval.ts` against the v31 baseline: no
+change (it reads the first pass, which engine 32 leaves alone).
+
+**Review sample:** 30 turns (8 should-have-drawn, 8 wrong-call, 8 right-call, 6 unchanged decoys), in the
+"Draw Supporter hand-check" page. Its bar: reviewers agree with at least 80% of the turns the check moved.
