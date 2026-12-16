@@ -227,8 +227,9 @@
  *    they found is already among the turn's cards, and orderLine now writes their search in right after the line
  *    benches Meowth ex. Only one "Last-Ditch" Ability a turn. Next turn's outs
  *    (outsFor) count a Meowth ex kept in hand, with room on the Bench, as holding a Supporter left in the deck (a gust, a
- *    draw Supporter), so a line that keeps it for next turn isn't scored below one that spends it now.
- * 32 (2026-12-16; PR 79 holds 31, so this merges after it; docs/draw-supporter-plan.md): draw Supporters (Lillie's
+ *    draw Supporter), so a line that keeps it for next turn isn't scored below one that spends it now; not after a hand
+ *    shuffle, which sends it into the deck.
+ * 32 (2026-12-16; docs/draw-supporter-plan.md): draw Supporters (Lillie's
  *    Determination, Professor's Research, Iono, Judge) are valued by every hand they could draw, never the one they did
  *    (drawCheck.ts, checkDrawSupporters). For each draw Supporter the turn could play (held, or fetched by Meowth ex's
  *    Last-Ditch Catch), 16 hands are sampled from the saved or guessed deck list less what the player could see, the best
@@ -2647,16 +2648,17 @@ export function reviewGame(parsed: ParsedLog, snaps: Snapshot[], k0: Knowledge, 
     // the Supporter worth most next turn (a gust first) into the hand it keeps.
     for (const by of benchers) {
       const bt = benchTutor(by)!;
-      const pool = startPool();
-      const fit = (c: string) => (pool[c] ?? 0) > 0 && !!trainer(c) && (bt.find === 'Trainer' || trainer(c)!.k === bt.find) && (!bt.named || c.includes(bt.named));
       const later = (c: string) => (isGust(c) ? 6 : wanted(c));
-      const pick = Object.keys(pool).filter(fit).sort((a, b) => later(b) - later(a) || pool[b] - pool[a] || a.localeCompare(b))[0];
-      if (!pick) continue;
-      const step = { text: `${by}: ${bt.ability}${FOUND}${pick}` };
       for (let i = 0; i < cands.length; i++) {
         const c = cands[i];
         if (c.plan.some(p => p.text.startsWith(`${by}: ${bt.ability}`) || /^[^:]+: Last-Ditch/.test(p.text))) continue;
-        const plan = afterBench(c.plan, by, [step]);
+        // From the deck as this line leaves it: not a card its own search (Team Rocket's Petrel) already took.
+        const pool = { ...startPool() };
+        for (const x of c.deckOut ?? []) if (pool[x]) pool[x]--;
+        const fit = (x: string) => (pool[x] ?? 0) > 0 && !!trainer(x) && (bt.find === 'Trainer' || trainer(x)!.k === bt.find) && (!bt.named || x.includes(bt.named));
+        const pick = Object.keys(pool).filter(fit).sort((a, b) => later(b) - later(a) || pool[b] - pool[a] || a.localeCompare(b))[0];
+        if (!pick) continue;
+        const plan = afterBench(c.plan, by, [{ text: `${by}: ${bt.ability}${FOUND}${pick}` }]);
         if (plan) cands[i] = { ...c, plan, deckOut: [...(c.deckOut ?? []), pick], handBack: [...(c.handBack ?? []), pick] };
       }
     }
@@ -2730,10 +2732,11 @@ export function reviewGame(parsed: ParsedLog, snaps: Snapshot[], k0: Knowledge, 
       const tutors = room ? hand.flatMap(c => benchTutor(c) ?? []) : [];
       const viaTutor = (f: (c: string) => boolean) => tutors.some(t => inPool(c => f(c) && !!trainer(c) && (t.find === 'Trainer' || trainer(c)!.k === t.find) && (!t.named || c.includes(t.named))) > 0);
       /** Odds of at least one card `f` matches next turn, with `draws` draws (held: 1, unless a shuffle takes it). */
+      // (A hand shuffle, the line's own or their disruption, sends Meowth ex into the deck: then it finds nothing.)
       const odds = (f: (c: string) => boolean, draws: number) => {
         const held = hand.filter(f).length + (viaTutor(f) ? 1 : 0);
         if (shuffle) return ownGustOdds(inPool(f) + held, unknown + hand.length, shuffleDraws);
-        const g = held ? 1 : ownGustOdds(inPool(f), unknown, draws);
+        const g = held || viaTutor(f) ? 1 : ownGustOdds(inPool(f), unknown, draws);
         if (dis.p <= 0) return g;
         return (1 - dis.p) * g + dis.p * ownGustOdds(inPool(f) + held, unknown + hand.length, Math.round(dis.draws) + 1);
       };

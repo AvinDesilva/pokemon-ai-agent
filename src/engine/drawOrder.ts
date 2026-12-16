@@ -265,7 +265,8 @@ function orderWith(plan: Step[], startHand: string[], startMons: string[], finds
     const short = (c: string) => (want[c] ?? 0) > (hand[c] ?? 0);
     const triggers = new Set(pending.flatMap(s => s.trigger ? [s.trigger] : []));
     const free = (f: Find, i: number) => !done[i] && allowed[i] && !triggers.has(f.by)
-      && (f.ability ? drawOnly(f) && inPlay(f.user ?? '') && onceOk(`${f.user}|${f.by}`, f.user ?? '') : has(f.by));
+      // (An on-Bench search goes off only as the line benches its Pokémon: benchFind, not here.)
+      && (f.ability ? drawOnly(f) && !onBench(f) && inPlay(f.user ?? '') && onceOk(`${f.user}|${f.by}`, f.user ?? '') : has(f.by));
     // A draw helps when it finds a card a waiting step needs, or the card for a draw that does (a Bug Catching Set Judge found).
     const helps = (f: Find, depth = 0): boolean => f.gains.some(c => short(c)
       || (depth < 3 && finds.some((g, j) => !done[j] && allowed[j] && !g.ability && g.by === c && g !== f && helps(g, depth + 1))));
