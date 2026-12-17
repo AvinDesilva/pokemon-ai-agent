@@ -606,7 +606,22 @@ function replayOnce(parsed: ParsedLog, hints: AttachHints, settled: Set<number> 
           // An Ability that attaches to "this Pokémon" (Teal Dance): the copy that used it, whichever the line's spot names.
           const selfAttach = e.sub && lastTop?.kind === 'ability' && lastTop.card === e.target && lastTop.player === owner.name
             && /to this pok[eé]mon/i.test(effectText(lastTop.card, lastTop.attack));
-          const user = selfAttach ? allMons(owner).find(m => m.uid === abilityUser && m.name === e.target) : undefined;
+          let user = selfAttach ? allMons(owner).find(m => m.uid === abilityUser && m.name === e.target) : undefined;
+          // The line's spot says where that copy is: when the replay's pick sits elsewhere, the user was a copy in that spot
+          // that hadn't used the Ability this turn (TCG Live writes the spot right: fullbench's instance ids agree).
+          if (user && e.spot && (e.spot === 'active') !== (owner.active?.uid === user.uid)) {
+            const inSpot = (e.spot === 'active' ? [owner.active] : owner.bench)
+              .filter((m): m is Mon => !!m && m.name === e.target && m.uid !== user!.uid && m.abilityUsed !== s.seq);
+            if (inSpot.length) {
+              const was = user;
+              user = choose(inSpot, inSpot[0], 'ability');
+              was.abilityUsed = undefined;
+              user.abilityUsed = s.seq;
+              abilityUser = user.uid;
+            }
+          }
+          // No such Pokemon in the spot the line names: the replay has the wrong copy there (a later pick checks this).
+          if (e.spot === 'active' ? owner.active?.name !== e.target : e.spot === 'bench' && !owner.bench.some(m => m.name === e.target)) conflict(owner, e.target);
           let mon = user ?? findMon(owner, e.target, e.spot, true);
           const twins = mon && !user ? (e.spot === 'active' ? [] : owner.bench).filter(m => m.name === e.target && m.uid !== mon!.uid) : [];
           const hinted = hints.has(e.idx) ? allMons(owner).find(m => m.uid === hints.get(e.idx)) : undefined;
@@ -929,7 +944,9 @@ function replayOnce(parsed: ParsedLog, hints: AttachHints, settled: Set<number> 
         // Under that Pokemon's own Knock Out line: the card already went to the discard pile with it.
         if (e.sub && lastTop?.kind === 'ko' && lastTop.card === e.target && side(lastTop.owner) === sd) break;
         // Of same-named copies, the one that holds the card (a retreat cost paid by the copy that just went to the Bench).
-        const holder = sd && e.target ? allMons(sd).find(m => m.name === e.target && (m.energy.includes(e.card!) || m.tools.includes(e.card!))) : undefined;
+        const retreated = e.sub && lastTop?.kind === 'retreat' && lastTop.card === e.target && sd === me ? sd?.bench.at(-1) : undefined;
+        const holder = sd && e.target ? (retreated?.name === e.target && (retreated.energy.includes(e.card!) || retreated.tools.includes(e.card!)) ? retreated
+          : allMons(sd).find(m => m.name === e.target && (m.energy.includes(e.card!) || m.tools.includes(e.card!)))) : undefined;
         if (sd && e.card && e.target && !holder && allMons(sd).some(m => m.name === e.target)) conflict(sd, e.target);
         const mon = sd && e.target ? (holder ?? findMon(sd, e.target)) : undefined;
         if (sd && e.card) {
@@ -1069,7 +1086,11 @@ function replayOnce(parsed: ParsedLog, hints: AttachHints, settled: Set<number> 
           } else if (e.sub && lastTop?.card && /pok[eé]mon and all attached cards into your hand/i.test(effectText(lastTop.card, lastTop.attack))
             && allMons(sd).some(m => named.includes(m.name) && !without([...m.line, ...m.energy, ...m.tools], named).length)) {
             // Scoop Up Cyclone: a Pokemon and everything on it, all listed.
-            const m = allMons(sd).find(x => named.includes(x.name) && !without([...x.line, ...x.energy, ...x.tools], named).length)!;
+            // The copy whose cards are exactly the list when there is one; of several such, a pick the later lines check.
+            const fits = allMons(sd).filter(x => named.includes(x.name) && !without([...x.line, ...x.energy, ...x.tools], named).length);
+            const exact = fits.filter(x => x.line.length + x.energy.length + x.tools.length === named.length);
+            const pool = exact.length ? exact : fits;
+            const m = pool.length > 1 ? choose(pool, pool[0], 'scoop') : pool[0];
             if (sd.active?.uid === m.uid) sd.active = null; else sd.bench = sd.bench.filter(b => b.uid !== m.uid);
             (sd.handPublic ??= []).push(...named);
           } else if (e.sub && lastTop?.card && TO_HAND_OFF_MON.test(effectText(lastTop.card, lastTop.attack))) {
