@@ -229,8 +229,22 @@
  *    (outsFor) count a Meowth ex kept in hand, with room on the Bench, as holding a Supporter left in the deck (a gust, a
  *    draw Supporter), so a line that keeps it for next turn isn't scored below one that spends it now; not after a hand
  *    shuffle, which sends it into the deck.
+ * 32 (2026-12-16; docs/draw-supporter-plan.md): draw Supporters (Lillie's
+ *    Determination, Professor's Research, Iono, Judge) are valued by every hand they could draw, never the one they did
+ *    (drawCheck.ts, checkDrawSupporters). For each draw Supporter the turn could play (held, or fetched by Meowth ex's
+ *    Last-Ditch Catch), 16 hands are sampled from the saved or guessed deck list less what the player could see, the best
+ *    finish of the turn is found for each, and the average is the Supporter's value. A Supporter whose cost takes the hand
+ *    (Research, Lillie's, Iono) may follow a few blind commitments (bench, attach, evolve, retreat, Rare Candy). Where the
+ *    player played one, the turn is judged at that moment in two parts: the choice before the draw (its average against
+ *    the same Supporter after other placements, another draw Supporter, or a play without one that takes more Prize
+ *    cards; the score has no term for the extra cards a draw gives beyond next turn's outs, so a quiet turn can't mark a
+ *    draw down), and the finish after it on the real hand (the best line that played it too). The worse of the two is
+ *    the turn's gap. Where they played none, a draw Supporter worth more than their line raises the gap. Like the order
+ *    check it is slow, so it runs only when asked (ReviewOptions.draw): the app's background worker, whose result now
+ *    replaces the turn's label, gap, plan and notes when it finishes, and scripts/draw-check.ts. The first pass's labels
+ *    don't change.
  */
-export const ENGINE_VERSION = 31;
+export const ENGINE_VERSION = 32;
 import { deepCopy } from './copy';
 import { copyName, plainStep } from './copies';
 import { type ParsedLog, type LogEvent, isUnread, turnDraw } from './parser';
@@ -244,6 +258,7 @@ import {
   isBasicPokemon, evolvesFrom, basicOf, retreatFor, locked, knowledgeBefore, type PlannedAttack,
 } from './knowledge';
 import { turnFinds, orderLine, monNames, FOUND } from './drawOrder';
+import { DRAW, drawCost, drawPlan, drawText, type DrawCheck, type DrawOption } from './drawCheck';
 import { isGust, gustBasicOnly, isSupporter, comebacksTurnedOn, type Comeback, type PrizeState } from './format';
 import {
   type OppCards, type DeckPrior, oppCards, deckTypeOf, gustChance, pAny, energyChance, energyKinds, refreshHand, discardFromHand, wantedEnergy, oddsKey, isEnergyCard,
@@ -354,6 +369,14 @@ export interface TurnReview {
   /** Why the order check didn't run on this turn, when it was asked for ('no deck list': no saved or guessed list). */
   orderSkipped?: string;
   /**
+   * The draw-Supporter check (drawCheck.ts): each draw Supporter the turn could play (or did), valued over the hands it
+   * could draw. Set only when the review ran with ReviewOptions.draw and the turn had a draw Supporter to play. When it
+   * ran, the turn's label, gap, accuracy and plan are the check's (draw.labelBefore holds the first pass's label).
+   */
+  draw?: DrawCheck;
+  /** Why the draw-Supporter check didn't run on this turn, when it was asked for ('no deck list'). */
+  drawSkipped?: string;
+  /**
    * The Pokemon the user put in front after their Active was Knocked Out on the opponent's turn, when another Benched
    * Pokemon would have given this turn a better best line (by more than a Good gap). See promoteCheck.
    */
@@ -369,6 +392,8 @@ export interface PromoteCheck { chosen: string; better: string; gap: number; lab
 export interface ReviewOptions {
   /** Run the order check (slow: a background job in the app). `meta`: the lists that complete a guessed deck list. */
   order?: { meta?: MetaModel };
+  /** Run the draw-Supporter check (drawCheck.ts; slow: the same background job). `meta`: as for the order check. */
+  draw?: { meta?: MetaModel };
   /** Skip the promote check (the promote check's own runs, and worlds.ts's re-reviews). */
   noPromoteCheck?: boolean;
   /** A card the turn's lines may not use: the turn's draw, which the promote was chosen before. */
@@ -2690,13 +2715,14 @@ export function reviewGame(parsed: ParsedLog, snaps: Snapshot[], k0: Knowledge, 
     };
     const outsPool = deck.length ? poolEnd : withUnshown(poolEnd, snaps[snaps.length - 1].sides[user].seen, unknownEnd);
     const evoCards = Object.keys(outsPool).filter(c => !!evolvesFrom(k, c) || !!basicOf(k, c));
-    const outsFor = (kept: string[], board: SimBoard | undefined, o: OppCards | undefined, line?: Candidate, shuffle?: Disruption): Outs => {
-      const pool = { ...outsPool };
+    // `deck`: the cards left to draw, where they aren't the real end of the turn's (the draw check's sampled hands).
+    const outsFor = (kept: string[], board: SimBoard | undefined, o: OppCards | undefined, line?: Candidate, shuffle?: Disruption, deck?: Record<string, number>): Outs => {
+      const pool = { ...(deck ?? outsPool) };
       for (const c of line?.deckOut ?? []) if (pool[c]) pool[c]--;
       for (const c of line?.deckBack ?? []) pool[c] = (pool[c] ?? 0) + 1;
       // The promote check's re-reviews leave out the turn's draw (ReviewOptions.withoutCard): it isn't held next turn either.
       const hand = without([...kept, ...(line?.handBack ?? [])], opts.withoutCard ? [opts.withoutCard] : []);
-      const unknown = unknownEnd - (line?.deckOut?.length ?? 0) + (line?.deckBack?.length ?? 0);
+      const unknown = (deck ? Object.values(deck).reduce((t, v) => t + v, 0) : unknownEnd) - (line?.deckOut?.length ?? 0) + (line?.deckBack?.length ?? 0);
       const prizesLeft = board?.me.prizesLeft ?? meEnd.prizesLeft;
       const dis = shuffle ? { p: 0, draws: 0 } : oppDisruption(o, prizesLeft, board ? koOddsOf(board) : prizesTaken > 0 ? 1 : 0);
       const inPool = (f: (c: string) => boolean) => Object.entries(pool).reduce((n, [c, v]) => n + (f(c) ? v : 0), 0);
@@ -3074,6 +3100,209 @@ export function reviewGame(parsed: ParsedLog, snaps: Snapshot[], k0: Knowledge, 
         followed: playedFirst === 'reveal' ? value > ORDER.settle : value < -ORDER.settle,
       };
     }
+    // The draw-Supporter check (drawCheck.ts): each draw Supporter the turn could play, valued over the hands it could
+    // draw, never the one it did. Judged at the moment the player played their draw Supporter (the board and hand just
+    // before it), or from the start of the turn when they played none.
+    let drawCheck: DrawCheck | undefined;
+    let drawSkipped: string | undefined;
+    let drawPlanSteps: PlanStep[] | undefined;
+    if (opts.draw && !first) {
+      const r = checkDrawSupporters();
+      if (typeof r === 'string') drawSkipped = r;
+      else if (r) { drawCheck = r.check; drawPlanSteps = r.plan; }
+    }
+    function checkDrawSupporters(): { check: DrawCheck; plan?: PlanStep[] } | string | undefined {
+      const isDraw = (c: string) => (supporterDraws(c, 0, 6) ?? 0) > 0 || /draw cards until you have/i.test(trainer(c)?.t ?? '');
+      const played = playedSupporters.find(isDraw);
+      const playAt = played ? evs.slice(startEvent + 1, endEvent + 1).find(e => !e.sub && e.kind === 'playTrainer' && e.player === user && e.card === played) : undefined;
+      const D = playAt ? playAt.idx : startEvent + 1;
+      const snapD = snaps[D];
+      const sideD = snapD.sides[user];
+      const handD = inHand(D);
+      const handSize = sideD.handKnown.length + sideD.handUnknown;
+      const prizes = sideD.prizesLeft;
+      const supBefore = !!sideD.supporterPlayed;
+      if (supBefore && !played) return undefined;
+      const retreatedD = evs.slice(startEvent + 1, D).some(e => !e.sub && e.kind === 'retreat' && e.player === user);
+      const drawsOf = (c: string) => supporterDraws(c, Math.max(0, handSize - 1), prizes) ?? 0;
+      // The draw Supporters in hand, and those Meowth ex's Last-Ditch Catch could fetch (a Meowth ex held at that point,
+      // with room on the Bench, its Ability not used this turn).
+      const held = [...new Set(handD)].filter(c => isDraw(c) && isSupporter(c));
+      const tutors = sideD.bench.length < 5 ? [...new Set(handD)].filter(c => benchers.includes(c) && !!benchTutor(c)) : [];
+      if (!held.length && !tutors.length) return undefined;
+      const seenD: Record<string, number> = { ...sideD.seen };
+      for (const [c, n] of Object.entries(countOf(handD))) seenD[c] = Math.max(seenD[c] ?? 0, n);
+      const listed = deck.length ? deck : Object.entries(guessOwnList(seenD, opts.draw!.meta) ?? {}).map(([name, count]): DeckEntry => ({ name, count, kind: pokemon(name) ? 'pokemon' : trainer(name) ? 'trainer' : 'energy' }));
+      if (!listed.length) return 'no deck list';
+      const poolD = deckPool(listed, {}, sideD, snapD.stadium, hidden[D] ?? [], [], knownPrizes(snaps, user, searches, D));
+      const fromDeck = tutors.flatMap(t => {
+        const bt = benchTutor(t)!;
+        return Object.keys(poolD).filter(c => (poolD[c] ?? 0) > 0 && isDraw(c) && isSupporter(c) && !held.includes(c)
+          && (bt.find === 'Trainer' || trainer(c)?.k === bt.find) && (!bt.named || c.includes(bt.named))).map(c => ({ card: c, via: t }));
+      });
+      const opts0 = [...held.map(c => ({ card: c, via: undefined as string | undefined })), ...fromDeck]
+        .filter(o => drawsOf(o.card) > 0)
+        .sort((a, b) => +(b.card === played && !b.via) - +(a.card === played && !a.via) || drawsOf(b.card) - drawsOf(a.card) || a.card.localeCompare(b.card))
+        .slice(0, DRAW.maxOptions);
+      if (!opts0.length) return undefined;
+      // A card a line can play: hands that differ only in other cards score alike, so sampled hands are merged on these.
+      const useful = (c: string) => !trainer(c) || isGust(c) || isSwitch(c) || !!moveEnergy(c) || !!healItem(c) || !!turnBoost(c)
+        || trainer(c)?.k === 'Pokémon Tool' || c === 'Rare Candy' || !!energyAccel(trainer(c)?.t) || energySearchSupporter(c) || isRetreatTool(c);
+      const planKey = (c: Candidate) => c.plan.filter(p => !/^Bench /.test(p.text)).map(p => plainStep(p.text)).join('|');
+      /** The best finish of the turn from a board with a hand: the review's shortlist, scored with the look-ahead. */
+      const finished = new Map<string, { score: number; plan: PlanStep[]; prizes: number }>();
+      // A finish knows only what the player could at that moment: the deck it draws from next turn is the one this hand
+      // leaves (never the real end of the turn's), and no Prize card the real line took later is known.
+      const finish = (tag: string, snap: Snapshot, hand: string[], cx: EvalCtx, retreated: boolean, supporter: boolean, deckLeft: Record<string, number>) => {
+        const key = `${tag}|${hand.filter(useful).sort().join(',')}`;
+        const hit = finished.get(key);
+        if (hit) return hit;
+        const cs = generate({ ...gen, start: snap, res: hand, canSupporter: supporter, supporterGust: supporter, supporterFree: supporter, played: [],
+          attachDone: snap.sides[user].energyAttached, retreatDone: retreated, prizeCards: [], handIfNothing: hand.length });
+        const seenKeys = new Set<string>();
+        const short = cs.map(c => ({ c, one: evalBoard(c.board, cx).total })).sort((x, y) => y.one - x.one)
+          .filter(x => !seenKeys.has(planKey(x.c)) && !!seenKeys.add(planKey(x.c))).slice(0, LOOK.top);
+        let best = { score: -Infinity, plan: [] as PlanStep[], prizes: 0 };
+        for (const { c } of short) {
+          const s = evalDeep(c.board, cx, outsFor(without(hand, c.uses), c.board, cx.opp, c, undefined, deckLeft)).total;
+          if (s > best.score) best = { score: s, plan: c.plan.length ? c.plan : [{ text: 'Pass' }], prizes: c.board.prizesTaken };
+        }
+        finished.set(key, best);
+        return best;
+      };
+      // The best play from the same point without a draw Supporter (Boss's Orders, Crispin, or no Supporter at all).
+      const other = finish('other', snapD, handD, ctx0, retreatedD, !supBefore, poolD);
+      const onBoard = (sd: SimSide) => mons(sd).flatMap(m => [...m.line, ...m.energy, ...m.tools]);
+      const withBoard = (me: SimSide, attached: boolean): Snapshot => ({ ...snapD, sides: { ...snapD.sides, [user]: {
+        ...sideD, active: me.active, bench: me.bench, energyAttached: sideD.energyAttached || attached } } });
+      const options: (DrawOption & { scores: number[]; w: number[]; plan: PlanStep[]; asIs?: number; asIsPrizes?: number })[] = [];
+      for (const o of opts0) {
+        const n = drawsOf(o.card);
+        const cost = drawCost(o.card);
+        const d = handDisruption(o.card);
+        const cx = d ? ctxFor([d], false) : ctx0;
+        const handNow = o.via ? handD : without(handD, [o.card]);
+        // Where the Supporter must wait (its cost takes the hand, or Meowth ex must be benched first): the cards placed
+        // blind before it, the player's board as it is among them. Else the hand stays for after the draw.
+        type Placement = { snap: Snapshot; hand: string[]; before: string[]; retreated: boolean };
+        const placements: Placement[] = [];
+        if (!o.via) placements.push({ snap: snapD, hand: cost === 'none' ? handNow : [], before: [], retreated: retreatedD });
+        if (o.via || cost !== 'none') {
+          const cs = generate({ ...gen, start: snapD, res: handNow, canAttack: false, canSupporter: false, supporterGust: false, supporterFree: false, played: [],
+            attachDone: sideD.energyAttached, retreatDone: retreatedD })
+            // Only commitments go first (bench, attach, evolve, retreat, Rare Candy): a draw or search before the Supporter
+            // would bring what it really found, which the player only saw later.
+            .filter(c => c.plan.every(p => /^(Bench |Attach |Evolve |Retreat |Rare Candy)/.test(plainStep(p.text))))
+            .filter(c => !o.via || c.plan.some(p => plainStep(p.text) === `Bench ${o.via}`));
+          const seenKeys = new Set<string>();
+          const top = cs.map(c => ({ c, one: evalBoard(c.board, cx).total })).sort((x, y) => y.one - x.one)
+            .filter(x => x.c.plan.length && !seenKeys.has(planKey(x.c)) && !!seenKeys.add(planKey(x.c))).slice(0, DRAW.placements);
+          const me0 = cloneSide(sideD);
+          for (const { c } of top) {
+            const placed = [...without(onBoard(c.board.me), onBoard(me0)), ...c.uses.filter(x => !!trainer(x))];
+            placements.push({
+              snap: withBoard(c.board.me, c.plan.some(p => /^Attach /.test(plainStep(p.text)))),
+              hand: cost === 'none' ? without(handNow, placed) : [],
+              before: c.plan.map(p => p.text).filter(t => !(o.via && t === `Bench ${o.via}`)),
+              retreated: retreatedD || c.plan.some(p => /^Retreat /.test(plainStep(p.text))),
+            });
+          }
+        }
+        if (!placements.length) continue;
+        const pool = o.via ? poolWithout(poolD, [o.card]) : poolD;
+        const hands = sampleHands(pool, n, DRAW.samples, rng(seedOf(`${parsed.events.length}|${h.idx}|draw|${o.card}`)), useful);
+        const total = hands.reduce((t, x) => t + x.w, 0) || 1;
+        let bestP: { mean: number; scores: number[]; plan: PlanStep[]; before: string[] } | undefined;
+        let asIs: number | undefined; // the board as the player left it when they played it (placement 0)
+        let asIsPrizes = 0; // and the Prize cards its finishes take, on average
+        placements.forEach((P, i) => {
+          const fs = hands.map(x => finish(`${o.card}|${o.via ?? ''}|${i}`, P.snap, [...P.hand, ...x.cards], cx, P.retreated, false, poolWithout(pool, x.cards)));
+          const scores = fs.map(f => (Number.isFinite(f.score) ? f.score : -Infinity));
+          if (scores.some(s => !Number.isFinite(s))) return;
+          const mean = scores.reduce((t, v, j) => t + v * hands[j].w, 0) / total;
+          if (i === 0 && !o.via) { asIs = mean; asIsPrizes = fs.reduce((t, f, j) => t + f.prizes * hands[j].w, 0) / total; }
+          // The plan shown is the finish of the likeliest hand (the merged group with the most samples).
+          const j = hands.reduce((bj, x, jj) => (x.w > hands[bj].w ? jj : bj), 0);
+          if (!bestP || mean > bestP.mean) bestP = { mean, scores, plan: fs[j].plan, before: P.before };
+        });
+        if (!bestP) continue;
+        const bp = bestP;
+        const beats = bp.scores.reduce((t, v, j) => t + (v > other.score + DRAW.edge ? hands[j].w : 0), 0) / total;
+        options.push({ card: o.card, ...(o.via ? { via: o.via } : {}), draws: n, value: Math.round(bp.mean), hands: hands.length, beats: +beats.toFixed(3), before: bp.before,
+          scores: bp.scores, w: hands.map(x => x.w / total), plan: bp.plan, asIs, asIsPrizes });
+      }
+      if (!options.length) return undefined;
+      const pool: 'list' | 'guessed' = deck.length ? 'list' : 'guessed';
+      const strip = (o: typeof options[number]): DrawOption => ({ card: o.card, ...(o.via ? { via: o.via } : {}), draws: o.draws, value: o.value, hands: o.hands, beats: o.beats, before: o.before,
+        ...(o.asIs !== undefined && o.before.length ? { asPlayed: Math.round(o.asIs) } : {}) });
+      const otherScore = Math.round(other.score);
+      const playsIt = (c: Candidate) => !!played && (c.uses.includes(played) || !!c.implicit?.includes(played) || c.plan.some(p => plainStep(p.text).startsWith(played)));
+      let newGap: number;
+      let plan: PlanStep[] | undefined;
+      let finishGap: number | undefined, choiceGap: number | undefined;
+      let better: DrawCheck['better'];
+      let yours: { yours: number; beatsYours: number } | undefined;
+      if (played) {
+        const mine = options.find(o => o.card === played && !o.via);
+        if (!mine) return undefined;
+        // The finish, judged on the real hand: the best line that played the same Supporter (with what it really drew).
+        const same = scored.filter(x => playsIt(x.c)).sort((a, b) => b.total - a.total)[0];
+        finishGap = Math.max(0, Math.round((same?.total ?? -Infinity) - actual.total));
+        // The choice, judged before the draw: the best other play (from the same point, or any line of the review that
+        // doesn't play it) against its average.
+        const notIt = scored.filter(x => !playsIt(x.c)).sort((a, b) => b.total - a.total)[0];
+        const otherOpt = options.filter(o => o !== mine).sort((a, b) => b.value - a.value)[0];
+        // The player's choice is the Supporter played from the board as they left it; the same Supporter after placing
+        // other cards first (evolving before Lillie's Determination shuffles the Stage 1 away) is another choice.
+        const mineValue = mine.asIs ?? mine.value;
+        // A play without a draw Supporter counts against it only when it takes more Prize cards than the Supporter's
+        // finishes do on average (Boss's Orders for a Knock Out): the score has no term for the cards a draw adds to the
+        // hand beyond next turn's outs, so a quiet turn would otherwise rate "keep the hand" above drawing 8.
+        const minePrizes = (mine.asIs !== undefined ? mine.asIsPrizes : undefined) ?? 0;
+        const alts: { v: number; plan: PlanStep[]; what: string }[] = [];
+        if (other.prizes > minePrizes + 0.25) alts.push({ v: other.score, plan: other.plan, what: 'the best play without a draw Supporter' });
+        if (notIt && notIt.c.board.prizesTaken > minePrizes + 0.25) alts.push({ v: notIt.total, plan: notIt.c.plan.length ? notIt.c.plan : [{ text: 'Pass' }], what: 'the best play without a draw Supporter' });
+        if (otherOpt) alts.push({ v: otherOpt.value, plan: drawPlan(strip(otherOpt), null), what: otherOpt.via ? `${otherOpt.card} (from ${otherOpt.via}'s Last-Ditch Catch)` : otherOpt.card });
+        if (mine.before.length) alts.push({ v: mine.value, plan: drawPlan(strip(mine), null), what: `${mine.before.map(t => t.charAt(0).toLowerCase() + t.slice(1)).join(' and ')}, then ${played}` });
+        const alt = alts.sort((a, b) => b.v - a.v)[0];
+        choiceGap = alt ? Math.max(0, Math.round(alt.v - mineValue)) : 0;
+        if (alt) better = { what: alt.what, value: Math.round(alt.v) };
+        newGap = Math.max(finishGap, choiceGap);
+        if (alt && choiceGap >= finishGap && choiceGap > DRAW.edge) plan = alt.plan;
+        else if (finishGap > DRAW.edge && same) plan = same.c.plan;
+      } else {
+        const top = [...options].sort((a, b) => b.value - a.value)[0];
+        const over = top.value - actual.total;
+        newGap = Math.max(gap, over);
+        const beatsUser = top.scores.reduce((t, v, j) => t + (v > actual.total + DRAW.edge ? top.w[j] : 0), 0);
+        yours = { yours: Math.round(actual.total), beatsYours: +beatsUser.toFixed(3) };
+        if (over > gap && over > DRAW.edge) plan = drawPlan(strip(top), beatsUser);
+      }
+      newGap = Math.round(newGap);
+      const blindTurn = notes.some(n => /simulate|database/.test(n));
+      let lab: Label = labelFor(newGap);
+      if (best.c && best.c.koP >= 0.9 && prizesTaken === 0 && newGap > LABEL_GAPS.best) {
+        const floor = missedKoFloor({ koP: best.c.koP, prizesTaken, wins, onlyAttacker: removesLone, gap: newGap });
+        if (floor && rank(lab) < rank(floor)) lab = floor;
+      }
+      if (blindTurn && lab === 'Mistake' && !wins) lab = 'Inaccuracy';
+      if (blindTurn && lab === 'Best') lab = 'Unrated';
+      const base = {
+        at: played ? 'supporter' as const : 'start' as const, ...(played ? { played } : {}), options: options.map(strip), other: otherScore,
+        ...(finishGap !== undefined ? { finishGap } : {}), ...(choiceGap !== undefined ? { choiceGap } : {}), ...(better && (choiceGap ?? 0) > DRAW.edge ? { better } : {}),
+        ...(yours ?? {}), gapBefore: Math.round(gap), gap: newGap, labelBefore: label, label: lab, pool,
+        unseen: Object.fromEntries(Object.entries(poolD).filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))),
+      };
+      return { check: { ...base, text: drawText(base) }, plan };
+    }
+    // The check's verdict replaces the first pass's: the Supporter choice judged before its draw, the finish after it.
+    const finalGap = drawCheck ? drawCheck.gap : gap;
+    if (drawCheck) {
+      label = drawCheck.label;
+      if (finalGap <= LABEL_GAPS.best) for (let i = notes.length - 1; i >= 0; i--) if (/^You had a KO/.test(notes[i])) notes.splice(i, 1);
+      if (drawCheck.text) notes.unshift(drawCheck.text);
+    }
+    const shownBetter = drawCheck ? finalGap > LABEL_GAPS.best : engineBetter;
     const unrated = label === 'Unrated';
     // The best few distinct lines, scored against the best of them (or the user's line, when it beat them all).
     const top = Math.max(best.e.total, actual.total);
@@ -3102,20 +3331,23 @@ export function reviewGame(parsed: ParsedLog, snaps: Snapshot[], k0: Knowledge, 
       });
     }
     out.push({
-      turn: h.count ?? 0, seq: h.seq, startEvent: h.idx, endEvent, label, gap: Math.round(gap),
-      accuracy: unrated ? null : accuracyFor(gap),
-      engineScore: Math.round(best.e.total), actualScore: Math.round(actual.total),
+      turn: h.count ?? 0, seq: h.seq, startEvent: h.idx, endEvent, label, gap: Math.round(finalGap),
+      accuracy: unrated ? null : accuracyFor(finalGap),
+      engineScore: Math.round(drawCheck ? actual.total + finalGap : best.e.total), actualScore: Math.round(actual.total),
       engineTerms: best.e.terms, actualTerms: actual.terms, engineLook: lookParts(best.e.detail), actualLook: lookParts(actual.detail),
       engineRaw: best.e.raw, actualRaw: actual.raw,
-      plan: best.c ? (best.c.plan.length ? best.c.plan : [{ text: 'Pass' }]) : [{ text: 'Your line' }],
+      plan: drawPlanSteps ?? (drawCheck && finalGap <= LABEL_GAPS.best ? [{ text: 'Your line' }] : best.c ? (best.c.plan.length ? best.c.plan : [{ text: 'Pass' }]) : [{ text: 'Your line' }]),
       highlight: best.c?.hl ?? {},
-      reason: engineBetter ? reasonFor(best.e.terms, actual.terms, actual.detail, best.e.detail)
+      reason: drawCheck && drawPlanSteps && drawCheck.text ? drawCheck.text
+        : drawCheck && !shownBetter && !unrated ? 'Your turn matches or beats the engine once the draw is judged before you saw it.'
+        : shownBetter ? reasonFor(best.e.terms, actual.terms, actual.detail, best.e.detail)
         : unrated ? "Not rated: you used an effect the engine can't simulate, and it found nothing better, so it can't confirm this was the best line."
         : 'Your turn matches or beats the engine on every count.',
-      notes, engineBetter, resources: res, inferred, alternatives,
+      notes, engineBetter: shownBetter, resources: res, inferred, alternatives,
       ...(start?.unsure?.length ? { uncertain: [...start.unsure] } : {}),
       ...(start?.liveBug?.length ? { liveBug: [...start.liveBug] } : {}),
       ...(order ? { order } : {}), ...(orderSkipped ? { orderSkipped } : {}),
+      ...(drawCheck ? { draw: drawCheck } : {}), ...(drawSkipped ? { drawSkipped } : {}),
       // (scored is sorted best first above.)
       ...(opts.noPromoteCheck && scored.length ? { lineBest: { score: Math.round(scored[0].total), plan: scored[0].c.plan.length ? scored[0].c.plan : [{ text: 'Pass' }] } } : {}),
     });
