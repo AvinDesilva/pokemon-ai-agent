@@ -172,3 +172,20 @@ Pokémon's family, against the board with earlier moved picks applied. Board che
 copy match 1,145 of 1,182 (96.9%), sure-and-wrong 87 (the new ones were all wrong before too, just uncertain). Test
 games: 323 rated uncertain turns, 206 same verdict either way, 233 still out of training (was 279); board fixes
 193 -> 176.
+
+Engine 34 (2026-12-17) drops other boards that aren't other boards: those that are the replay's own board (or one
+already listed) with like Benched copies trading cards and damage (`boardKey` in worlds.ts; the Bench has no order),
+and those that a damage breakdown of the turn rules out (`fitsBreakdowns`). A turn with none left is sure after all.
+That needs no re-review, so the app's first pass marks it too, and the app's background job (`orderCheckGame`) now runs
+the re-reviews for the rest. No label changes. With the worlds check on (checkWorlds), rated uncertain turns trained on
+after all, engine 33 -> 34:
+
+| Set | Rated turns | Uncertain | Same verdict either way | Trained on | Still out of training |
+|---|---:|---:|---:|---:|---:|
+| dev (419 training games outside the regression set) | 2,136 | 548 | 354 -> 367 | 137 -> 169 | 411 -> 379 |
+| engine regression set (177 games) | 971 | 302 | 197 -> 205 | 84 -> 102 | 218 -> 200 |
+
+The worlds check also runs about a fifth faster (fewer boards to re-review). Of the 379 dev turns still out of training,
+198 give the same rating and best line on every board but a different training row (whether the Active can attack,
+the Energy lead: real differences in the value model's inputs), 108 a different rating, 71 a different best line and 2
+weren't checked (too many boards).

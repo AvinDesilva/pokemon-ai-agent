@@ -304,6 +304,23 @@ export function damageCountersOwner(e: LogEvent, before: Snapshot, events: LogEv
  */
 type AttachHints = Map<number, number>;
 
+/**
+ * TCG Live's damage breakdown under an attack that counts attached Energy ("N attached Energy: X damage"), for attacks
+ * whose text counts the Energy on this Pokemon or on both Active Pokemon (Myriad Leaf Shower): the count the line gives
+ * and the one board `s` (the board as the line comes) gives. `top` is the attack line the breakdown belongs to.
+ */
+export function breakdownEnergy(e: LogEvent, top: LogEvent | undefined, s: Snapshot): { side: Side; mon: Mon; counted: number; want: number } | undefined {
+  const n = e.kind === 'info' && /damage breakdown/i.test(e.raw) ? /\b(\d+) attached Energy:/i.exec(e.raw) : null;
+  const at = n && top?.kind === 'attack' && top.player ? s.sides[top.player] : undefined;
+  const mon = at?.active && at.active.name === top?.card ? at.active : undefined;
+  if (!n || !at || !mon || !top?.attack) return undefined;
+  const text = effectText(mon.name, top.attack);
+  const foe = (top.targetOwner && s.sides[top.targetOwner]?.active?.energy.length) || 0;
+  const want = /each energy attached to both active pok[eé]mon/i.test(text) ? mon.energy.length + foe
+    : /each energy attached to this pok[eé]mon/i.test(text) ? mon.energy.length : undefined;
+  return want === undefined ? undefined : { side: at, mon, counted: +n[1], want };
+}
+
 export function replay(parsed: ParsedLog): Snapshot[] {
   let hints: AttachHints = new Map();
   let r = replayOnce(parsed, hints);
@@ -528,24 +545,19 @@ function replayOnce(parsed: ParsedLog, hints: AttachHints, settled: Set<number> 
         // replay's board doesn't give means an earlier pick put Energy on the wrong copy. The picks are replayed against
         // it (see replay); if the count is still off, the missing Energy is taken from the other copies and the board
         // is uncertain from the start of this turn.
-        const n = /damage breakdown/i.test(e.raw) ? /\b(\d+) attached Energy:/i.exec(e.raw) : null;
-        const at = lastTop?.kind === 'attack' ? side(lastTop.player) : undefined;
-        const mon = at?.active && at.active.name === lastTop?.card ? at.active : undefined;
-        if (n && at && mon && lastTop?.attack) {
-          const text = effectText(mon.name, lastTop.attack);
-          const foe = side(lastTop.targetOwner)?.active?.energy.length ?? 0;
-          const want = /each energy attached to both active pok[eé]mon/i.test(text) ? mon.energy.length + foe
-            : /each energy attached to this pok[eé]mon/i.test(text) ? mon.energy.length : undefined;
-          if (want !== undefined && want !== +n[1]) {
+        const bd = breakdownEnergy(e, lastTop, s);
+        if (bd) {
+          const { side: at, mon, counted, want } = bd;
+          if (want !== counted) {
             conflict(at, mon.name);
             const twins = at.bench.filter(m => m.name === mon.name);
-            for (let short = +n[1] - want; short > 0; short--) {
+            for (let short = counted - want; short > 0; short--) {
               const donor = twins.filter(m => m.energy.length).sort((x, y) => y.energy.length - x.energy.length)[0];
               if (!donor) break;
               mon.energy.push(donor.energy.pop()!);
             }
             if (twins.length) {
-              fix(at.name, 'copy', `${mon.name}'s ${lastTop.attack} counted ${n[1]} attached Energy, which the replay's board doesn't give: Energy on the other ${mon.name} was on this one.`);
+              fix(at.name, 'copy', `${mon.name}'s ${lastTop!.attack} counted ${counted} attached Energy, which the replay's board doesn't give: Energy on the other ${mon.name} was on this one.`);
               doubted.push({ seq: s.seq, label: `${at.name}: ${mon.name}` });
               picks.push({ pool: [mon, ...twins], why: 'breakdown' });
             }

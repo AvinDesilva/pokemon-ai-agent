@@ -12,8 +12,12 @@
 // - a twin that has left play: this one takes the state the twin had when it left, plus what has happened to this one
 //   since (the twin may have left with this one's cards, and this one kept the twin's).
 // Each board is the turn's start changed that way, and every later snapshot of the turn keeps the same change.
-import type { ParsedLog } from './parser';
-import type { Mon, Snapshot } from './game';
+//
+// Boards that aren't other boards are dropped (engine 34): one that is the replay's own, or another one already listed,
+// with like Benched copies trading cards and damage (boardKey; the Bench has no order), and one that a damage breakdown
+// of the turn rules out (fitsBreakdowns). A turn with none left is sure after all.
+import type { LogEvent, ParsedLog } from './parser';
+import { breakdownEnergy, type Mon, type Snapshot } from './game';
 import type { Knowledge } from './knowledge';
 import type { DeckEntry } from './prizes';
 import { reviewGame, type TurnReview } from './policy';
@@ -120,13 +124,39 @@ export function otherWorlds(snaps: Snapshot[], at: number): World[] | null {
     if (!opts.length) return null;
     perGroup.push(opts);
   }
-  // Every mix of the groups' boards (each group may also keep the replay's own).
+  // Every mix of the groups' boards (each group may also keep the replay's own), less those that are the replay's board
+  // or another one's with like copies in one spot traded (see boardKey).
+  const seenBoards = new Set([boardKey(start, new Map())]);
+  const distinct = (ws: World[]) => ws.filter(w => { const key = boardKey(start, w); if (seenBoards.has(key)) return false; seenBoards.add(key); return true; });
   let worlds: World[] = [new Map()];
   for (const opts of perGroup) {
-    worlds = worlds.flatMap(w => [w, ...opts.map(o => new Map([...w, ...o]))]);
+    worlds = [...worlds, ...distinct(worlds.flatMap(w => opts.map(o => new Map([...w, ...o]))))];
     if (worlds.length > MAX_WORLDS + 1) return null;
   }
   return worlds.filter(w => w.size);
+}
+
+/**
+ * The board `world` makes of `start`, as the player sees it: each side's Active and its Benched Pokemon in any order,
+ * each Pokemon by everything but its uid (any turn before this one counting as one). Two Benched copies alike in all but
+ * their cards and damage that trade them give the same board, so the turn is the same turn on both (the bench has no order, and which card is which copy is only the
+ * replay's bookkeeping).
+ */
+export function boardKey(start: Snapshot, world: World): string {
+  const one = (m: Mon) => {
+    const { uid: _uid, ...rest } = m;
+    const st = world.get(m.uid) ?? stateOf(m);
+    // When it came into play (or evolved) or last used an Ability matters only within this turn (evolving, once per
+    // turn): any earlier turn is all one.
+    return JSON.stringify({
+      ...rest, damage: st.damage, energy: [...st.energy].sort(), tools: [...st.tools].sort(),
+      enteredTurn: Math.max(m.enteredTurn, start.seq - 1), abilityUsed: (m.abilityUsed ?? -1) >= start.seq ? m.abilityUsed : undefined,
+    });
+  };
+  return JSON.stringify(Object.keys(start.sides).sort().map(n => {
+    const sd = start.sides[n];
+    return [sd.active ? one(sd.active) : null, sd.bench.map(one).sort()];
+  }));
 }
 
 /**
@@ -147,6 +177,23 @@ export function applyWorld(snaps: Snapshot[], world: World, from: number, to: nu
   return out;
 }
 
+/**
+ * Does a board (snapshots changed by applyWorld) agree with the damage breakdowns of events from..to? A breakdown that
+ * counts attached Energy (breakdownEnergy) names how many the attacker had, which the replay's own board was made to
+ * give; another board that gives a different count isn't the one played.
+ */
+export function fitsBreakdowns(events: LogEvent[], snaps: Snapshot[], from: number, to: number): boolean {
+  let top: LogEvent | undefined;
+  for (let i = from; i <= to && i < events.length; i++) {
+    const e = events[i];
+    if (e.kind === 'info') {
+      const bd = snaps[i] ? breakdownEnergy(e, top, snaps[i]) : undefined;
+      if (bd && bd.want !== bd.counted) return false;
+    } else if (!e.sub) top = e;
+  }
+  return true;
+}
+
 const round = (x: number) => Math.round(x * 1000) / 1000;
 /** What a training row reads for a turn (src/solver/encode.ts): the board's win-curve inputs and each line's terms. */
 function trainingRow(snaps: Snapshot[], r: TurnReview, user: string, opp: string, first?: string): string {
@@ -159,12 +206,22 @@ function trainingRow(snaps: Snapshot[], r: TurnReview, user: string, opp: string
   ])]);
 }
 
-/** Marks each uncertain review whose verdict (and training row) is the same on every board the doubt allows. */
-export function settleMootDoubts(reviews: TurnReview[], parsed: ParsedLog, snaps: Snapshot[], k: Knowledge, user: string, opp: string, deck: DeckEntry[], oppExported: boolean, first?: string): void {
+/**
+ * Marks each uncertain review whose verdict (and training row) is the same on every board the doubt allows. With
+ * `reviewOthers` false, only the turns with no other board (no re-review needed, so the app can afford it) are marked.
+ */
+export function settleMootDoubts(reviews: TurnReview[], parsed: ParsedLog, snaps: Snapshot[], k: Knowledge, user: string, opp: string, deck: DeckEntry[], oppExported: boolean, first?: string, reviewOthers = true): void {
   for (const r of reviews) {
     if (!r.uncertain || r.label === 'Unrated') continue;
-    const worlds = otherWorlds(snaps, r.startEvent + 1);
-    if (!worlds?.length) continue;
+    const all = otherWorlds(snaps, r.startEvent + 1);
+    if (!all) continue;
+    // (Only when the replay's own board fits them: one still off after the replay's fix proves nothing about the others.)
+    const fits = fitsBreakdowns(parsed.events, snaps, r.startEvent, r.endEvent);
+    const worlds = fits ? all.filter(w => fitsBreakdowns(parsed.events, applyWorld(snaps, w, r.startEvent, r.endEvent + 1, r.startEvent + 1), r.startEvent, r.endEvent)) : all;
+    // Every other board is the replay's own with like copies traded, or one the turn's own lines rule out: the board is
+    // sure after all, as far as this turn goes.
+    if (!worlds.length) { r.sameEitherWay = 'training'; continue; }
+    if (!reviewOthers) continue;
     const plan = r.plan.map(p => p.text).join('|');
     const row = trainingRow(snaps, r, user, opp, first);
     let sameRow = true;
