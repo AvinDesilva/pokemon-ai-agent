@@ -399,6 +399,8 @@ function replayOnce(parsed: ParsedLog, hints: AttachHints, settled: Set<number> 
   let ev: LogEvent | undefined;
   /** uids of Pokemon picked by name alone among copies that weren't alike; dropped once no unlike copy is in play. */
   const unsure = new Set<number>();
+  /** Turns whose board a damage breakdown showed wrong (see the 'info' case): uncertain from the turn's start. */
+  const doubted: { seq: number; label: string }[] = [];
   /** Which kinds of event made each of them unsure: a Knock Out list only settles attachments. */
   const unsureBy = new Map<number, Set<string>>();
   /** The copies each of them was picked among (twins even after one evolves). */
@@ -520,6 +522,37 @@ function replayOnce(parsed: ParsedLog, hints: AttachHints, settled: Set<number> 
     const named = e.cards ?? [];
 
     switch (e.kind) {
+      case 'info': {
+        // TCG Live's damage breakdown under an attack: "N attached Energy: X damage". For an attack that counts the
+        // Energy on its own Pokemon (Teal Mask Ogerpon ex's Myriad Leaf Shower counts both Active Pokemon), a count the
+        // replay's board doesn't give means an earlier pick put Energy on the wrong copy. The picks are replayed against
+        // it (see replay); if the count is still off, the missing Energy is taken from the other copies and the board
+        // is uncertain from the start of this turn.
+        const n = /damage breakdown/i.test(e.raw) ? /\b(\d+) attached Energy:/i.exec(e.raw) : null;
+        const at = lastTop?.kind === 'attack' ? side(lastTop.player) : undefined;
+        const mon = at?.active && at.active.name === lastTop?.card ? at.active : undefined;
+        if (n && at && mon && lastTop?.attack) {
+          const text = effectText(mon.name, lastTop.attack);
+          const foe = side(lastTop.targetOwner)?.active?.energy.length ?? 0;
+          const want = /each energy attached to both active pok[eé]mon/i.test(text) ? mon.energy.length + foe
+            : /each energy attached to this pok[eé]mon/i.test(text) ? mon.energy.length : undefined;
+          if (want !== undefined && want !== +n[1]) {
+            conflict(at, mon.name);
+            const twins = at.bench.filter(m => m.name === mon.name);
+            for (let short = +n[1] - want; short > 0; short--) {
+              const donor = twins.filter(m => m.energy.length).sort((x, y) => y.energy.length - x.energy.length)[0];
+              if (!donor) break;
+              mon.energy.push(donor.energy.pop()!);
+            }
+            if (twins.length) {
+              fix(at.name, 'copy', `${mon.name}'s ${lastTop.attack} counted ${n[1]} attached Energy, which the replay's board doesn't give: Energy on the other ${mon.name} was on this one.`);
+              doubted.push({ seq: s.seq, label: `${at.name}: ${mon.name}` });
+              picks.push({ pool: [mon, ...twins], why: 'breakdown' });
+            }
+          }
+        }
+        break;
+      }
       case 'turn': {
         if (!prizesSetAside) { for (const sd of Object.values(s.sides)) sd.deck -= 6; prizesSetAside = true; }
         // The Checkup after a player's turn ends their Active's Paralysis if it was Paralyzed before that turn began.
@@ -944,7 +977,7 @@ function replayOnce(parsed: ParsedLog, hints: AttachHints, settled: Set<number> 
         // Under that Pokemon's own Knock Out line: the card already went to the discard pile with it.
         if (e.sub && lastTop?.kind === 'ko' && lastTop.card === e.target && side(lastTop.owner) === sd) break;
         // Of same-named copies, the one that holds the card (a retreat cost paid by the copy that just went to the Bench).
-        const retreated = e.sub && lastTop?.kind === 'retreat' && lastTop.card === e.target && sd === me ? sd?.bench.at(-1) : undefined;
+        const retreated = e.sub && lastTop?.kind === 'retreat' && lastTop.card === e.target && lastTop.player === sd?.name ? sd?.bench.at(-1) : undefined;
         const holder = sd && e.target ? (retreated?.name === e.target && (retreated.energy.includes(e.card!) || retreated.tools.includes(e.card!)) ? retreated
           : allMons(sd).find(m => m.name === e.target && (m.energy.includes(e.card!) || m.tools.includes(e.card!)))) : undefined;
         if (sd && e.card && e.target && !holder && allMons(sd).some(m => m.name === e.target)) conflict(sd, e.target);
@@ -1089,7 +1122,11 @@ function replayOnce(parsed: ParsedLog, hints: AttachHints, settled: Set<number> 
             // The copy whose cards are exactly the list when there is one; of several such, a pick the later lines check.
             const fits = allMons(sd).filter(x => named.includes(x.name) && !without([...x.line, ...x.energy, ...x.tools], named).length);
             const exact = fits.filter(x => x.line.length + x.energy.length + x.tools.length === named.length);
-            const pool = exact.length ? exact : fits;
+            // The Active only when the next line moves another Pokemon up (taking the Active leaves the spot empty).
+            const next = parsed.events.slice(e.idx + 1).find(x => !x.sub && x.kind !== 'info');
+            const upNext = next?.kind === 'nowActive' && side(next.player) === sd;
+            const pool = (exact.length ? exact : fits)
+              .sort((x, y) => Number((x === sd.active) !== upNext) - Number((y === sd.active) !== upNext));
             const m = pool.length > 1 ? choose(pool, pool[0], 'scoop') : pool[0];
             if (sd.active?.uid === m.uid) sd.active = null; else sd.bench = sd.bench.filter(b => b.uid !== m.uid);
             (sd.handPublic ??= []).push(...named);
@@ -1201,6 +1238,9 @@ function replayOnce(parsed: ParsedLog, hints: AttachHints, settled: Set<number> 
       if (note) (s.liveBug ??= []).push(note);
     }
     snaps.push(s);
+  }
+  for (const d of doubted) for (const sn of snaps) {
+    if (sn.seq === d.seq && !sn.unsure?.includes(d.label)) (sn.unsure ??= []).push(d.label);
   }
   return { snaps, found, ambiguous, conflicts, picked, conflictLog };
 }
