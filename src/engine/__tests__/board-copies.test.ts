@@ -1,4 +1,5 @@
 import { it, expect } from 'vitest';
+import { readFileSync } from 'node:fs';
 import { analyze, type Analysis } from '../analyze';
 
 // Board rules the fullbench board check (scripts/fullbench-board.ts) showed were missing. They apply to TCG Live logs
@@ -336,4 +337,129 @@ Player's Mega Rayquaza ex used Ruler's Roar.
 - Player attached Basic Fire Energy to Mega Rayquaza ex on the Bench.
 `);
   expect(energyOf(a, 'Player').filter(x => x.startsWith('Mega Rayquaza'))).toEqual(['Mega Rayquaza ex:1', 'Mega Rayquaza ex:1']);
+});
+
+it("puts Teal Dance's Energy on a copy in the spot the line names", () => {
+  const a = run(`Player played Teal Mask Ogerpon ex to the Active Spot.
+Player played Teal Mask Ogerpon ex to the Bench.
+Opponent played Blaziken ex to the Active Spot.
+
+Opponent's Turn
+Opponent drew a card.
+Opponent ended their turn.
+
+Player's Turn
+Player drew a card.
+Player's Teal Mask Ogerpon ex used Teal Dance.
+- Player attached Basic Grass Energy to Teal Mask Ogerpon ex on the Bench.
+- Player drew a card.
+`);
+  expect(energyOf(a, 'Player')).toEqual(['Teal Mask Ogerpon ex:0', 'Teal Mask Ogerpon ex:1']);
+  expect(last(a).unsure).toBeUndefined();
+});
+
+it('pays a retreat cost from the copy that retreated', () => {
+  const a = run(`Player played Teal Mask Ogerpon ex to the Active Spot.
+Player played Teal Mask Ogerpon ex to the Bench.
+Player played Munkidori to the Bench.
+Opponent played Blaziken ex to the Active Spot.
+
+Opponent's Turn
+Opponent drew a card.
+Opponent ended their turn.
+
+Player's Turn
+Player drew a card.
+Player's Teal Mask Ogerpon ex used Teal Dance.
+- Player attached Basic Grass Energy to Teal Mask Ogerpon ex on the Bench.
+- Player drew a card.
+Player's Teal Mask Ogerpon ex used Teal Dance.
+- Player attached Basic Grass Energy to Teal Mask Ogerpon ex in the Active Spot.
+- Player drew a card.
+Player attached Basic Grass Energy to Teal Mask Ogerpon ex in the Active Spot.
+Player retreated Teal Mask Ogerpon ex to the Bench.
+- Basic Grass Energy was discarded from Player's Teal Mask Ogerpon ex.
+Player's Munkidori is now in the Active Spot.
+`);
+  // Each copy keeps one: the cost came off the copy that had two, not the one already on the Bench.
+  expect(energyOf(a, 'Player')).toEqual(['Munkidori:0', 'Teal Mask Ogerpon ex:1', 'Teal Mask Ogerpon ex:1']);
+});
+
+it('scoops up the copy whose cards match the list, and the Active only when another moves up next', () => {
+  const body = (up: string) => `Player played Teal Mask Ogerpon ex to the Active Spot.
+Player played Teal Mask Ogerpon ex to the Bench.
+Player played Munkidori to the Bench.
+Opponent played Blaziken ex to the Active Spot.
+
+Opponent's Turn
+Opponent drew a card.
+Opponent ended their turn.
+
+Player's Turn
+Player drew a card.
+Player's Teal Mask Ogerpon ex used Teal Dance.
+- Player attached Basic Grass Energy to Teal Mask Ogerpon ex on the Bench.
+- Player drew a card.
+Player's Teal Mask Ogerpon ex used Teal Dance.
+- Player attached Basic Grass Energy to Teal Mask Ogerpon ex in the Active Spot.
+- Player drew a card.
+Player played Scoop Up Cyclone.
+- Player moved Player's 2 cards to their hand.
+   • Teal Mask Ogerpon ex, Basic Grass Energy
+${up}`;
+  expect(energyOf(run(body('')), 'Player')).toEqual(['Teal Mask Ogerpon ex:1', 'Munkidori:0']);
+  expect(energyOf(run(body("Player's Munkidori is now in the Active Spot.\n")), 'Player')).toEqual(['Munkidori:0', 'Teal Mask Ogerpon ex:1']);
+});
+
+// realLogOgerpon (2026-12-17, Avin's TCG Live game, names anonymised): up to five Teal Mask Ogerpon ex in play, Teal
+// Dance on several copies a turn, Solar Transfer moving Energy off unnamed copies, and Scoop Up Cyclone. Only the damage
+// breakdowns of Myriad Leaf Shower ("3 attached Energy", then "11 attached Energy" with 2 on Mega Manectric ex) show
+// how much the Active copy held.
+it('reads how much Energy the Active Ogerpon held from the damage breakdown of Myriad Leaf Shower', () => {
+  const a = analyze(readFileSync(new URL('../../sample/realLogOgerpon.txt', import.meta.url), 'utf8'), '');
+  if ('error' in a) throw new Error(a.error);
+  const at = (raw: RegExp, from = 0) => a.snaps.find(s => s.eventIdx >= from && a.parsed.events[s.eventIdx]?.raw.match(raw))!;
+  const active = (s: Analysis['snaps'][number]) => s.sides.PlayerMe.active;
+  const first = at(/used Myriad Leaf Shower/);
+  const second = at(/used Myriad Leaf Shower/, first.eventIdx + 1);
+  expect(active(first)?.energy.length).toBe(3);
+  expect(active(second)?.energy.length).toBe(9);
+  // The Scoop Up Cyclone took a Benched copy: the Active one stayed, as no other Pokémon moved up.
+  expect(active(second)?.uid).toBe(active(first)?.uid);
+  // The turn the first one attacked starts on the board that breakdown gives: 2 Energy on the copy that moved up.
+  expect(active(at(/PlayerMe's Teal Mask Ogerpon ex is now in the Active Spot/))?.energy.length).toBe(2);
+  expect(a.reviews.find(r => r.seq === first.seq)?.uncertain).toBeUndefined();
+});
+
+it('takes Energy off the Active when a damage breakdown counts fewer than the board, and leaves the turn uncertain', () => {
+  const a = run(`Player played Teal Mask Ogerpon ex to the Active Spot.
+Player played Teal Mask Ogerpon ex to the Bench.
+Opponent played Blaziken ex to the Active Spot.
+
+Opponent's Turn
+Opponent drew a card.
+Opponent ended their turn.
+
+Player's Turn
+Player drew a card.
+Player attached Basic Grass Energy to Teal Mask Ogerpon ex in the Active Spot.
+Player ended their turn.
+
+Opponent's Turn
+Opponent drew a card.
+Opponent ended their turn.
+
+Player's Turn
+Player drew a card.
+Player attached Basic Grass Energy to Teal Mask Ogerpon ex in the Active Spot.
+Player's Teal Mask Ogerpon ex used Myriad Leaf Shower on Opponent's Blaziken ex for 60 damage.
+- Damage breakdown:
+   • Base damage: 30 damage
+   • 1 attached Energy: 30 damage
+   • Total damage: 60 damage
+`);
+  expect(energyOf(a, 'Player')).toEqual(['Teal Mask Ogerpon ex:1', 'Teal Mask Ogerpon ex:1']);
+  const fixNote = a.snaps.flatMap(s => s.fixes ?? []).find(f => /was on the other one/.test(f.text));
+  expect(fixNote).toBeDefined();
+  expect(a.reviews.at(-1)?.uncertain).toEqual(['Player: Teal Mask Ogerpon ex']);
 });

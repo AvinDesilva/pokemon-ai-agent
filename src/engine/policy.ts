@@ -243,8 +243,16 @@
  *    check it is slow, so it runs only when asked (ReviewOptions.draw): the app's background worker, whose result now
  *    replaces the turn's label, gap, plan and notes when it finishes, and scripts/draw-check.ts. The first pass's labels
  *    don't change.
+ * 33 (2026-12-17): which of several same-named copies a log line meant (game.ts, replayOnce; TCG Live names no copy,
+ *    only the spot). Teal Dance's Energy goes on a copy that hadn't used it this turn in the spot the line names: it
+ *    used to go on any copy, so the Active could take a Benched copy's Energy. A retreat cost comes off the copy that
+ *    retreated, not the first copy holding that Energy. Scoop Up Cyclone takes the copy whose cards are exactly the
+ *    list, and the Active only when another Pokémon moves up on the next line. An attachment "in the Active Spot" with
+ *    no such Active, and a damage breakdown's "N attached Energy" the board doesn't give (Myriad Leaf Shower counts both
+ *    Active Pokémon), count against the board's picks, so the replay tries the other copies; a breakdown still off
+ *    after that takes the missing Energy from the other copies and leaves the turn's board uncertain.
  */
-export const ENGINE_VERSION = 32;
+export const ENGINE_VERSION = 33;
 import { deepCopy } from './copy';
 import { copyName, plainStep } from './copies';
 import { type ParsedLog, type LogEvent, isUnread, turnDraw } from './parser';
