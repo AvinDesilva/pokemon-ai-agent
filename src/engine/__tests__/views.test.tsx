@@ -140,36 +140,41 @@ it('renders the summary, key turns and a turn page, hiding the engine while labe
   const r = a.reviews.find(x => x.seq === t.seq)!;
   const page = clean(renderToString(<TurnPage a={a} t={t} review={r} labelMode={false} onSaveLabel={noop} />));
   expect(page).toContain('You used Miracle Force on Charmander');
-  expect(page).toContain('Suggested lines');
-  expect(page).toContain('your line');
+  // Rotom's verdict, the lines and labeling are one talk: Rotom speaks, and the reader picks a reply.
+  expect(page).toContain('What would you have played?');
+  expect(page).toContain('Show me what I did again.');
+  expect(page).toContain('Why that rating?');
   // Your line says what you did, worded like the engine's lines, so the two can be compared.
   const played = playedSteps(a, t).map(s => s.text);
   expect(played.some(s => / uses Miracle Force on Charmander/.test(s))).toBe(true);
-  const yourRow = page.slice(page.indexOf('<tr class="yours'), page.indexOf('</tr>', page.indexOf('<tr class="yours')));
   expect(played.length).toBeGreaterThan(1);
-  expect(yourRow).toContain('line-rest');
-  // Title, then suggested lines, then the lines, then the board.
+  // Title, then Rotom's replies, then the board.
   const at = (x: string) => page.indexOf(x);
-  expect(at('page-title')).toBeLessThan(at('Suggested lines'));
-  expect(at('Suggested lines')).toBeLessThan(at('class="lines"'));
-  expect(at('class="lines"')).toBeLessThan(at('class="turn-board"'));
-  // Labeling a turn not labeled yet: the engine's lines stay hidden.
+  expect(at('page-title')).toBeLessThan(at('talk-replies'));
+  expect(at('talk-replies')).toBeLessThan(at('class="turn-board"'));
+  // Labeling a turn not labeled yet: Rotom only asks for a rating, and the engine's lines stay hidden.
   const blind = clean(renderToString(<TurnPage a={a} t={t} review={r} labelMode onSaveLabel={noop} />));
-  expect(blind).not.toContain('Suggested lines');
-  expect(blind).toContain('Label turn 4');
+  expect(blind).not.toContain('What would you have played?');
+  expect(blind).not.toContain(r.reason);
+  expect(blind).toContain('Your turn 4. How do you think you played it?');
+  expect(blind).toContain('I played it perfectly.');
   // A missed Knock Out lowers the rating even when the scores are close: the page says so, not "the best line".
   const missed = { ...r, label: 'Mistake' as const, engineBetter: false, notes: ['You had a KO that would have won the game.'] };
   const mp = clean(renderToString(<TurnPage a={a} t={t} review={missed} labelMode={false} onSaveLabel={noop} />));
   expect(mp).toContain('You missed a Knock Out that would have won the game.');
   expect(mp).not.toContain('You played the best line');
   // Labeling offers the next unlabeled turn, before and after saving.
-  expect(clean(renderToString(<TurnPage a={a} t={t} review={r} labelMode onSaveLabel={noop} onNextUnlabeled={noop} />))).toContain('Skip to next unlabeled');
+  expect(clean(renderToString(<TurnPage a={a} t={t} review={r} labelMode onSaveLabel={noop} onNextUnlabeled={noop} />))).toContain('skip this one for now');
   const saved: LabelRecord = { ...l, seq: t.seq, turn: t.turn };
-  expect(clean(renderToString(<TurnPage a={a} t={t} review={r} labelMode mine={saved} onSaveLabel={noop} onNextUnlabeled={noop} />))).toMatch(/[Nn]ext unlabeled/);
+  const after = clean(renderToString(<TurnPage a={a} t={t} review={r} labelMode mine={saved} onSaveLabel={noop} onNextUnlabeled={noop} />));
+  expect(after).toContain('On to the next turn to label.');
+  // Once labeled, Rotom says what you said next to what it thinks, and offers to change the label.
+  expect(after).toContain('You said');
+  expect(after).toContain('change my label');
   // The opponent's turns are shown but not rated.
   const theirs = halfTurns(a).find(x => !x.mine && x.turn === 4)!;
   const tp = clean(renderToString(<TurnPage a={a} t={theirs} labelMode={false} onSaveLabel={noop} />));
-  expect(tp).not.toContain('Suggested lines');
+  expect(tp).not.toContain('talk-replies');
   expect(tp).toContain('doesn&#x27;t rate their turns');
   expect(sum(false)).not.toContain('Them');
 });

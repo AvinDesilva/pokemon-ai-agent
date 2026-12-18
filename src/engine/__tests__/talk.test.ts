@@ -1,0 +1,34 @@
+import { it, expect } from 'vitest';
+import { talkReplies, type Row, type TalkCtx } from '../../components/talkScenes';
+
+const yours: Row = { key: 'you', name: 'Miracle Force', rest: '', accuracy: 70, label: 'Inaccuracy', yours: true, plan: [{ text: 'Attach' }] };
+const best: Row = { key: 'e0', name: 'Psychic Embrace', rest: '', accuracy: 100, label: 'Best', plan: [{ text: 'Attach' }] };
+const other: Row = { key: 'e1', name: 'Bench Gardevoir', rest: '', accuracy: 80, label: 'Good' };
+const ctx: TalkCtx = { rows: [best, other, yours], hasLabel: false, labelMode: false, final: false, atTurnEnd: true, canSkip: false, editing: false };
+const ids = (c: Partial<TalkCtx>, s: Parameters<typeof talkReplies>[0] = { k: 'root' }) => talkReplies(s, { ...ctx, ...c }).map(r => r.id);
+
+it('opens on the engine\'s best line, your own line, the other lines and why', () => {
+  expect(ids({})).toEqual(['line:e0', 'line:you', 'lines', 'why', 'rate']);
+  // With no other line to show, Rotom doesn't offer one.
+  expect(ids({ rows: [yours] })).toEqual(['line:you', 'why', 'rate']);
+  // Every line can be picked from the list, best first as the page sorted them.
+  expect(ids({}, { k: 'lines' })).toEqual(['line:e0', 'line:e1', 'line:you', 'root']);
+  // A line with steps plays again; your own isn't asked why it's better.
+  expect(ids({}, { k: 'line', key: 'e0' })).toEqual(['replay', 'lines', 'why', 'root']);
+  expect(ids({}, { k: 'line', key: 'you' })).toEqual(['replay', 'lines', 'root']);
+  expect(ids({}, { k: 'line', key: 'e1' })).toEqual(['lines', 'why', 'root']);
+});
+
+it('rates a turn in two picks, and keeps the label final where it must be', () => {
+  const rate = talkReplies({ k: 'rate' }, ctx);
+  expect(rate.map(r => r.key).slice(0, 5)).toEqual(['1', '2', '3', '4', 'U']);
+  expect(ids({ atTurnEnd: false, canSkip: true }, { k: 'rate' })).toEqual(['l:Best', 'l:Good', 'l:Inaccuracy', 'l:Mistake', 'l:Unsure', 'end', 'skip']);
+  // Changing a label offers to keep it instead of skipping the turn.
+  expect(ids({ canSkip: true, editing: true }, { k: 'rate' })).toContain('cancel');
+  expect(ids({ canSkip: true, editing: true }, { k: 'rate' })).not.toContain('skip');
+  expect(ids({}, { k: 'sure', label: 'Good' })).toEqual(['c:3', 'c:2', 'c:1', 'rate']);
+  // Once labeled: change it, unless answers are final (calibration), and move on while labeling.
+  expect(ids({ hasLabel: true, labelMode: true, canSkip: true })).toEqual(['line:e0', 'line:you', 'lines', 'why', 'relabel', 'next']);
+  expect(ids({ hasLabel: true, final: true })).not.toContain('relabel');
+  expect(ids({ hasLabel: true, final: true })).not.toContain('rate');
+});

@@ -1,0 +1,196 @@
+// Talking a turn over with Rotom: the turn's verdict, the suggested lines and labeling in one dialogue box. Rotom says a
+// line, and the reader answers by picking one of a few replies under it, as with someone to talk to in a game. A reply
+// can show a line on the board, ask why the turn got its rating, or rate the turn (blind, before Rotom says anything).
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { ENGINE_VERSION, TERM_LABEL, uncertainNote, liveBugNote, type TurnReview, type Terms } from '../engine/policy';
+import { distance } from '../engine/agreement';
+import type { HumanLabel, LabelInput, LabelRecord } from '../library';
+import { HumanBadge, LabelBadge, OrderNote, OrderDetail, type LabelOpts } from './Panels';
+import { RotomSays, type Mood } from './Rotom';
+import { talkReplies, type Reply, type Row, type Scene, type TalkCtx } from './talkScenes';
+
+/** The replies with their keys: their own (a rating's 1 to 4 and U) or their place in the list. */
+const keyed = (rs: Reply[]) => {
+  const taken = new Set(rs.map(r => r.key).filter(Boolean));
+  let n = 0;
+  const free = () => { do n++; while (taken.has(String(n))); return n <= 9 ? String(n) : undefined; };
+  return rs.map(r => ({ ...r, key: r.key ?? free() }));
+};
+
+/** How Rotom answers a rating, before it says what it thinks. */
+const RATE_MOOD: Record<HumanLabel, Mood> = { Best: 'joyous', Good: 'grin', Inaccuracy: 'worried', Mistake: 'pained', Unsure: 'dizzy' };
+const RATE_SAY: Record<HumanLabel, string> = {
+  Best: 'The best line, huh?', Good: 'Good, but not the best?', Inaccuracy: 'A small slip, you think?', Mistake: 'A mistake, you think?', Unsure: 'Not sure? That happens.',
+};
+
+/** The terms where the engine's best line beat yours the most, biggest first. */
+function gaps(r: TurnReview) {
+  return (Object.keys(r.engineTerms) as (keyof Terms)[])
+    .map(k => ({ k, e: Math.round(r.engineTerms[k]), y: Math.round(r.actualTerms[k]) }))
+    .filter(x => x.e - x.y >= 1).sort((p, q) => (q.e - q.y) - (p.e - p.y)).slice(0, 3);
+}
+
+export function TurnTalk({ review, head, rows, say, mood, labelMode, mine, onSave, opts = {}, view, onView, onReplay, step, onStep,
+  onJumpEnd, atTurnEnd, onNextUnlabeled }: {
+  review: TurnReview; head: ReactNode; rows: Row[];
+  /** Rotom's verdict on the turn, and how it looks saying it. */
+  say: string; mood: Mood;
+  labelMode: boolean; mine?: LabelRecord; onSave: (l: LabelInput) => void; opts?: LabelOpts;
+  /** The line shown on the board, and showing one (null: none). onReplay plays the open line again from its start. */
+  view: string | null; onView: (key: string | null) => void; onReplay: () => void;
+  /** While the open line plays on the board: the step shown (-1 before the first), and a way to jump to a step. */
+  step?: number; onStep: (i: number) => void;
+  onJumpEnd: () => void; atTurnEnd: boolean; onNextUnlabeled?: () => void;
+}) {
+  const [editing, setEditing] = useState(false);
+  const blind = labelMode && (!mine || editing);
+  const [scene, setScene] = useState<Scene>(blind ? { k: 'rate' } : { k: 'root' });
+  // What the reader said last, shown above Rotom's answer so the talk reads as one.
+  const [said, setSaid] = useState<string | null>(null);
+  const [better, setBetter] = useState(mine?.betterLine ?? '');
+  const withBetter = opts.betterLine ?? true;
+  const ctx: TalkCtx = { rows, hasLabel: !!mine, labelMode, final: !!opts.final, atTurnEnd, canSkip: !!onNextUnlabeled, editing };
+  // Labeling blind keeps Rotom to the rating scenes: nothing the engine thinks shows until the label is saved.
+  const shown: Scene = blind && scene.k !== 'sure' ? { k: 'rate' } : scene;
+  // Turning labeling on or off starts the talk afresh: what the reader said last belongs to the talk before.
+  const [wasBlind, setWasBlind] = useState(blind);
+  if (wasBlind !== blind) { setWasBlind(blind); if (!blind && scene.k !== 'sure') setScene({ k: 'root' }); if (blind) setSaid(null); }
+  const replies = keyed(talkReplies(shown, ctx));
+  const list = useRef<HTMLUListElement>(null);
+
+  const pick = (r: Reply) => {
+    const id = r.id;
+    if (id === 'end') { onJumpEnd(); return; }
+    if (id === 'replay') { onReplay(); return; }
+    if (id === 'skip' || id === 'next') { onNextUnlabeled?.(); return; }
+    setSaid(r.text);
+    if (id.startsWith('line:')) { const key = id.slice(5); onView(key); setScene({ k: 'line', key }); return; }
+    if (scene.k === 'line') onView(null);
+    if (id.startsWith('l:')) { setScene({ k: 'sure', label: id.slice(2) as HumanLabel }); return; }
+    if (id.startsWith('c:') && scene.k === 'sure') {
+      onSave({ label: scene.label, confidence: +id.slice(2) as 1 | 2 | 3, betterLine: (withBetter && better.trim()) || undefined });
+      setEditing(false); setScene({ k: 'root' });
+      return;
+    }
+    if (id === 'relabel') { setEditing(true); setScene({ k: 'rate' }); return; }
+    if (id === 'cancel') { setEditing(false); setScene({ k: 'root' }); return; }
+    setScene({ k: id as 'root' | 'lines' | 'why' | 'rate' });
+  };
+
+  // A reply's key picks it, unless the reader is typing (the better line box).
+  useEffect(() => {
+    const h = (e: KeyboardEvent) => {
+      const tag = (e.target as HTMLElement)?.tagName;
+      if (tag === 'TEXTAREA' || tag === 'INPUT' || tag === 'SELECT' || e.metaKey || e.ctrlKey || e.altKey) return;
+      const r = replies.find(x => x.key?.toLowerCase() === e.key.toLowerCase());
+      if (r) { e.preventDefault(); pick(r); }
+    };
+    window.addEventListener('keydown', h);
+    return () => window.removeEventListener('keydown', h);
+  });
+  // A reader moving through the replies with the keyboard stays in them when the scene changes.
+  const sceneKey = JSON.stringify(shown);
+  useEffect(() => {
+    const ul = list.current;
+    if (ul && ul.contains(document.activeElement)) ul.querySelector<HTMLButtonElement>('button')?.focus();
+  }, [sceneKey]);
+  const onListKey = (e: React.KeyboardEvent) => {
+    if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+    const bs = [...(list.current?.querySelectorAll<HTMLButtonElement>('.talk-reply') ?? [])];
+    const i = bs.indexOf(document.activeElement as HTMLButtonElement);
+    bs[(i + (e.key === 'ArrowDown' ? 1 : -1) + bs.length) % bs.length]?.focus();
+    e.preventDefault();
+  };
+
+  // What Rotom says, and how it looks, in each scene.
+  let face: Mood = mood;
+  let words: ReactNode;
+  if (shown.k === 'rate') {
+    face = editing ? 'standard' : 'determined';
+    words = <>
+      <p>{editing ? 'Changed your mind? How would you rate it now?' : <>Your turn {review.turn}. How do you think you played it?</>}</p>
+      {!atTurnEnd && <p className="muted">Step through the turn under the board first, or I can take you to its end.</p>}
+      <p className="muted">{opts.final ? 'Your answer is final once you pick how sure you are.' : "I'll keep what I think to myself until you answer."}</p>
+    </>;
+  } else if (shown.k === 'sure') {
+    face = RATE_MOOD[shown.label];
+    words = <>
+      <p>{RATE_SAY[shown.label]} How sure are you?</p>
+      {withBetter && shown.label !== 'Best' && (
+        <label className="talk-better">
+          <span className="muted">If you'd play it differently, tell me how (optional).</span>
+          <textarea rows={2} value={better} onChange={e => setBetter(e.target.value)} placeholder="e.g. Boss's Orders the Meowth ex, then Terminal Period" />
+        </label>
+      )}
+    </>;
+  } else if (shown.k === 'lines') {
+    face = 'inspired';
+    words = <p>I looked at {rows.length} lines this turn, best first. Which one should I play on the board?</p>;
+  } else if (shown.k === 'line') {
+    const r = rows.find(x => x.key === shown.key);
+    const yours = rows.find(x => x.yours);
+    face = r?.yours ? 'standard' : 'inspired';
+    const diff = r && !r.yours && r.accuracy !== null && yours?.accuracy != null ? r.accuracy - yours.accuracy : null;
+    words = !r ? null : <>
+      <p>{r.yours ? <>Here's what you did: <b>{r.name}</b>.</> : <><b>{r.name}</b>.</>}{r.rest && <> {r.rest}.</>}</p>
+      {!r.yours && <p>It scores <b>{r.accuracy ?? '–'}</b> ({r.label}){diff === null ? '.' : diff > 0 ? `, ${diff} more than yours.` : diff < 0 ? `, ${-diff} less than yours.` : ', the same as yours.'}</p>}
+      {r.solver !== undefined && <p className="muted">The learned solver gives it {Math.round(r.solver * 100)}% to win (experimental).</p>}
+      {r.plan ? (
+        <ol className={step !== undefined ? 'plan playable talk-plan' : 'plan talk-plan'}>{r.plan.map((p, i) => step === undefined
+          ? <li key={i}>{p.text}</li>
+          : <li key={i} className={i === step ? 'current' : i < step ? 'done' : ''} aria-current={i === step ? 'step' : undefined}>
+              <button type="button" className="step-btn" onClick={() => onStep(i)}>{p.text}</button>
+            </li>)}</ol>
+      ) : r.yours && <p className="muted">You didn't play anything this turn, so the board shows how you left it.</p>}
+    </>;
+  } else if (shown.k === 'why') {
+    const g = gaps(review);
+    const hasNotes = review.notes.length > 0 || review.uncertain || review.order?.show === 'note' || review.liveBug;
+    face = review.engineBetter ? 'sigh' : 'grin';
+    words = <>
+      <p>{review.accuracy === null ? 'I could not score this turn.' : <>Your line scored <b>{review.actualScore}</b>; the best I found scored <b>{review.engineScore}</b>.</>} {review.reason}</p>
+      {g.length > 0 && review.engineBetter && <p>Where it pulls ahead: {g.map((x, i) => <span key={x.k}>{i ? ', ' : ''}<b>{TERM_LABEL[x.k]}</b> ({x.e} vs your {x.y})</span>)}.</p>}
+      {hasNotes && <ul className="notes talk-notes">{review.notes.map((n, i) => <li key={i}>{n}</li>)}<OrderNote r={review} />{review.uncertain && <li className="muted">{uncertainNote(review.uncertain, review.sameEitherWay)}</li>}{review.liveBug && <li className="muted">{liveBugNote(review.liveBug)}</li>}</ul>}
+      <OrderDetail r={review} />
+    </>;
+  } else {
+    // Rotom's verdict, after what the reader said, if they rated the turn.
+    let compare: ReactNode = null;
+    if (mine) {
+      const d = distance({ human: mine.label, engine: review.label });
+      const after = mine.label === 'Unsure' ? 'Here’s how I see it.' : review.label === 'Unrated' ? "I couldn't rate it myself." : d === 0 ? 'We agree!' : d === 1 ? 'Close: one step apart.' : `We're ${d} steps apart. Let's look.`;
+      face = mine.label === 'Unsure' || d === null ? mood : d === 0 ? 'joyous' : d === 1 ? 'grin' : 'surprised';
+      words = <>
+        <p className="talk-compare">You said <HumanBadge label={mine.label} small /> <b>{mine.label}</b>. I say <LabelBadge label={review.label} small /> <b>{review.label}</b>. {after}</p>
+        {mine.betterLine && <p className="muted">Your better line: {mine.betterLine}</p>}
+      </>;
+      const changed = mine.engine.label !== review.label || mine.engine.version !== ENGINE_VERSION;
+      if (changed) compare = <p className="muted">When you labeled it, the engine (v{mine.engine.version}) said {mine.engine.label}; the current engine (v{ENGINE_VERSION}) says {review.label}.</p>;
+    }
+    words = <>{words}<p>{say}</p>{review.engineBetter && <p>{review.reason}</p>}{compare}</>;
+  }
+
+  return (
+    <RotomSays mood={face} title={head} className="talk" noNext>
+      {said && <p className="talk-said"><span aria-hidden>▸ </span><span className="sr-only">You said: </span>{said}</p>}
+      <div aria-live="polite"><div className="talk-line" key={sceneKey}>{words}</div></div>
+      <ul className="talk-replies" ref={list} onKeyDown={onListKey} aria-label="Your reply">
+        {replies.map(r => (
+          <li key={r.id}>
+            <button type="button" className={`talk-reply ${view && r.id === `line:${view}` ? 'on' : ''}`} onClick={() => pick(r)}>
+              <span className="cursor" aria-hidden>◆</span>
+              <span className="talk-text">{r.text}</span>
+              {r.tag && <span className="talk-tag">
+                {r.tag.accuracy !== undefined && <b>{r.tag.accuracy ?? '–'}</b>}
+                {r.tag.label && (r.tag.label === 'Unsure' ? <HumanBadge label="Unsure" small /> : <LabelBadge label={r.tag.label} small />)}
+                {r.tag.label && <span className="talk-tag-name">{r.tag.label}</span>}
+                {r.tag.text}
+              </span>}
+              {r.key && <kbd className="talk-key" aria-hidden>{r.key}</kbd>}
+            </button>
+          </li>
+        ))}
+      </ul>
+    </RotomSays>
+  );
+}
