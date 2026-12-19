@@ -151,6 +151,22 @@ it('doesn\'t count turns marked Unsure toward the shared-turn minimum', () => {
   expect(p.reason).toMatch(/Unsure doesn't count/);
 });
 
+it('leaves out labels changed after seeing the engine\'s view, from the rows and the agreement gate', () => {
+  TUNE.minShared = 8;
+  // Another labeler who flipped every call, then changed each label to the engine's once it was shown.
+  const late = labelAll('late', asEngine).map(l => ({ ...l, engine: { ...l.engine, call: flip(l.engine.label) } }));
+  const mine = labelAll('me', asEngine);
+  // One of the user's own, changed after the reveal; an edit that kept the label stays.
+  mine[0] = { ...mine[0], engine: { ...mine[0].engine, call: flip(mine[0].engine.label) } };
+  mine[1] = { ...mine[1], engine: { ...mine[1].engine, call: mine[1].label } };
+  const ds = buildDataset(games, [...mine, ...late], 'me');
+  const changed = late.filter(l => l.label !== l.engine.call).length + 1;
+  expect(ds.excluded["labels changed after seeing the engine's view"]).toBe(changed);
+  expect(ds.rows.some(r => r.labeler === 'late')).toBe(false);
+  expect(ds.rows.some(r => r.seq === mine[0].seq && r.gameId === mine[0].gameId && r.labeler === 'me')).toBe(false);
+  expect(ds.labelers.find(l => l.name === 'late')).toBeUndefined();
+});
+
 it('leaves out a label with a bad confidence instead of breaking the fit', () => {
   const bad = labelAll('me', asEngine).map((l, i) => (i === 0 ? { ...l, confidence: 0 as unknown as 1 } : l));
   const ds = buildDataset(games, bad, 'me');
