@@ -14,8 +14,8 @@
 // Each board is the turn's start changed that way, and every later snapshot of the turn keeps the same change.
 //
 // Boards that aren't other boards are dropped (engine 34): one that is the replay's own, or another one already listed,
-// with like Benched copies trading cards and damage (boardKey; the Bench has no order), and one that a damage breakdown
-// of the turn rules out (fitsBreakdowns). A turn with none left is sure after all.
+// with like Benched copies trading cards and damage (boardKey; the Bench has no order), at the turn's start and at its
+// end, and one that a damage breakdown of the turn rules out (fitsBreakdowns). A turn with none left is sure after all.
 import type { LogEvent, ParsedLog } from './parser';
 import { breakdownEnergy, type Mon, type Snapshot } from './game';
 import type { Knowledge } from './knowledge';
@@ -58,10 +58,10 @@ function orders<T>(a: T[]): T[][] {
 }
 
 /**
- * The other boards a turn's doubt allows (see the top of this file), given the snapshots and the index of the turn's
- * start; null when there are too many or the doubt can't be rebuilt.
+ * The other boards a turn's doubt allows (see the top of this file), given the snapshots and the indices of the turn's
+ * start and end (the end defaults to the start); null when there are too many or the doubt can't be rebuilt.
  */
-export function otherWorlds(snaps: Snapshot[], at: number): World[] | null {
+export function otherWorlds(snaps: Snapshot[], at: number, end = at): World[] | null {
   const start = snaps[at];
   const twins = start.unsureTwins ?? {};
   const inPlay = new Map(allMons(start).map(m => [m.uid, m]));
@@ -126,8 +126,11 @@ export function otherWorlds(snaps: Snapshot[], at: number): World[] | null {
   }
   // Every mix of the groups' boards (each group may also keep the replay's own), less those that are the replay's board
   // or another one's with like copies in one spot traded (see boardKey).
-  const seenBoards = new Set([boardKey(start, new Map())]);
-  const distinct = (ws: World[]) => ws.filter(w => { const key = boardKey(start, w); if (seenBoards.has(key)) return false; seenBoards.add(key); return true; });
+  // The turn's later lines act on each copy by uid, so two trades alike at the start can part later (an attachment to
+  // a traded copy): a board counts as the same only when the turn's end is the same board too.
+  const turnKey = (w: World) => end > at ? `${boardKey(start, w)}|${boardKey(applyWorld(snaps, w, end, end, at)[end], new Map())}` : boardKey(start, w);
+  const seenBoards = new Set([turnKey(new Map())]);
+  const distinct = (ws: World[]) => ws.filter(w => { const key = turnKey(w); if (seenBoards.has(key)) return false; seenBoards.add(key); return true; });
   let worlds: World[] = [new Map()];
   for (const opts of perGroup) {
     worlds = [...worlds, ...distinct(worlds.flatMap(w => opts.map(o => new Map([...w, ...o]))))];
@@ -213,7 +216,7 @@ function trainingRow(snaps: Snapshot[], r: TurnReview, user: string, opp: string
 export function settleMootDoubts(reviews: TurnReview[], parsed: ParsedLog, snaps: Snapshot[], k: Knowledge, user: string, opp: string, deck: DeckEntry[], oppExported: boolean, first?: string, reviewOthers = true): void {
   for (const r of reviews) {
     if (!r.uncertain || r.label === 'Unrated') continue;
-    const all = otherWorlds(snaps, r.startEvent + 1);
+    const all = otherWorlds(snaps, r.startEvent + 1, Math.min(r.endEvent + 1, snaps.length - 1));
     if (!all) continue;
     // (Only when the replay's own board fits them: one still off after the replay's fix proves nothing about the others.)
     const fits = fitsBreakdowns(parsed.events, snaps, r.startEvent, r.endEvent);

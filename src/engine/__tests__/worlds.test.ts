@@ -97,3 +97,15 @@ it('the background job carries the worlds verdict the first pass leaves out', ()
   expect(r.sameEitherWay).toBeUndefined();
   expect(orderCheckGame(log, '', false, {}).find(x => x.seq === 11)?.sameEitherWay).toBe('training');
 }, 60_000);
+
+it('keeps a trade between Benched copies that the turn then acts on differently', () => {
+  // Bench 1, 1, 0 under an Active with 2. Trading the Active's 2 with either 1 gives the same start, but the turn
+  // attaches to copy 2: the bench ends 3, 1, 0 one way and 2, 2, 0 the other.
+  const start = snap(mon(1, 'Ogerpon', ['G', 'G']), [mon(2, 'Ogerpon', ['G']), mon(3, 'Ogerpon', ['G']), mon(4, 'Ogerpon')], ['A: Ogerpon'],
+    { 1: [2, 3, 4], 2: [1, 3, 4], 3: [1, 2, 4], 4: [1, 2, 3] });
+  const end = snap(mon(1, 'Ogerpon', ['G', 'G']), [mon(2, 'Ogerpon', ['G', 'G']), mon(3, 'Ogerpon', ['G']), mon(4, 'Ogerpon')], ['A: Ogerpon'], start.unsureTwins);
+  const ends = (ws: ReturnType<typeof otherWorlds>) => new Set(ws!.map(w => boardKey(applyWorld([start, end], w, 1, 1, 0)[1], new Map())));
+  expect(otherWorlds([start], 0)).toHaveLength(2); // start only: Active 1 or 0
+  expect(otherWorlds([start, end], 0, 1)!.length).toBeGreaterThan(2);
+  expect(ends(otherWorlds([start, end], 0, 1)).size).toBe(otherWorlds([start, end], 0, 1)!.length);
+});
