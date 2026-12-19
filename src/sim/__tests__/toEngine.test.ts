@@ -12,6 +12,7 @@ import { checkGame, type CheckInput } from '../replayCheck';
 import { ME, THEM, ownCards, simCardIds, simKnowledge, toSnapshot } from '../toEngine';
 import type { GameState, Mon, PlayerId } from '../types';
 import { board } from './board';
+import { plannerAgent, type PlannerStats } from '../plannerAgent';
 
 /** Each main-menu decision at the start of a turn in a heuristic-bot game, with the state at that point (copied). */
 function turnStarts(a: string, b: string, seed: number, maxTurn = 40): GameState[] {
@@ -140,5 +141,40 @@ describe('planTurn on sim boards', () => {
     expect(o.hand.length).toBe(s.p[1].hand.length);
     expect(toSnapshot(other, 0)).toEqual(toSnapshot(s, 0));
     expect(plan(other, 0)!.plan).toEqual(plan(s, 0)!.plan);
+  });
+});
+
+describe('plannerAgent', () => {
+  it('plays whole games for Basic Box and Excadrill, planning each turn without errors', () => {
+    for (const [a, b] of [['kangaskhanOgerpon', 'dragapult'], ['excadrill', 'kangaskhanRayquaza']]) {
+      const stats: PlannerStats = { plans: 0, ms: 0, errors: 0, steered: 0 };
+      const s = newGame({ deckA: DECKS[a], deckB: DECKS[b], seed: 11 });
+      const agents = [plannerAgent(23, { stats }), heuristicAgent(24)];
+      let n = 0;
+      while (s.result === null && s.pending && ++n < 50_000) step(s, agents[s.pending.player](s, s.pending));
+      expect(s.result).not.toBeNull();
+      expect(stats.plans).toBeGreaterThan(3);
+      expect(stats.errors).toBe(0);
+    }
+  });
+
+  it("follows the planner's line: its Energy target, its attacker and its attack", () => {
+    // Dragapult ex one Energy short of Phantom Dive on the Bench, an Abra Active, one Psychic Energy in hand.
+    const s = board({ a: ['me01-54'], benchA: [['sv06-128', 'sv06-129', 'sv06-130']], b: ['me01-54'], hand: ['mee-13'] });
+    s.p[0].bench[0].energy.push(s.keys.push('mee-10') - 1);
+    const line = plan(s, 0)!;
+    const steps: string[] = [];
+    const agent = plannerAgent(5);
+    while (s.cur === 0 && s.pending?.player === 0 && steps.length < 20) {
+      const c = s.pending;
+      const [i] = agent(s, c);
+      steps.push(c.options[i].label);
+      step(s, [i]);
+    }
+    const text = steps.join(' / ');
+    expect(text).toMatch(new RegExp(`Attach Basic Psychic Energy to ${line.highlight.attachTo}`));
+    const atk = /uses ([^:]+?)(?::| for )/.exec(line.plan.map(x => x.text).join(' > '))![1];
+    expect(text).toContain(`Attack: ${atk}`);
+    expect(line.highlight.attacker).toBe('Dragapult ex');
   });
 });
