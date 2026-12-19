@@ -97,3 +97,17 @@ it('works out the key exactly as the database does', async () => {
   expect(await shareKey(a, named)).toBe(await shareKey(analysed(named, true), named));
   expect(await shareKey(a, named)).toBe(await logKey(original));
 });
+
+it('leaves a label changed after seeing the engine\'s view out of the pool', () => {
+  const [r1, r2, r3] = a.reviews;
+  const labels = [
+    // Changed from Good to Best after the reveal: not blind.
+    label(r1.seq, 'me', { label: 'Best', engine: { label: 'Best', gap: 0, version: 8, call: 'Good' } }),
+    // Edited after the reveal, but kept the same label: still the blind call.
+    label(r2.seq, 'me', { engine: { label: 'Best', gap: 0, version: 8, call: 'Good' } }),
+    label(r3.seq, 'me'),
+  ];
+  const s = prepareShare(a, { log: named, deck: '' }, labels, 'me', []);
+  if ('error' in s) throw new Error(s.error);
+  expect(s.labels.map(l => l.seq)).toEqual([r2.seq, r3.seq]);
+});
