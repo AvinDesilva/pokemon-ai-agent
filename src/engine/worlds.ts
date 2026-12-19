@@ -21,7 +21,7 @@ import type { LogEvent, ParsedLog } from './parser';
 import { breakdownEnergy, type Mon, type Snapshot } from './game';
 import type { Knowledge } from './knowledge';
 import type { DeckEntry } from './prizes';
-import { reviewGame, type TurnReview } from './policy';
+import { accuracyFor, labelFor, reviewGame, type Label, type TurnReview } from './policy';
 import { winFeatures, WIN_KEYS } from './summary';
 import { deepCopy } from './copy';
 
@@ -232,13 +232,34 @@ export function settleMootDoubts(reviews: TurnReview[], parsed: ParsedLog, snaps
     const row = trainingRow(snaps, r, user, opp, first);
     let sameRow = true;
     let same = true;
+    // Each board's gap and label, the replay's own first.
+    const gaps = [r.gap];
+    const labels: Label[] = [r.label];
     for (const w of worlds) {
       // The training row reads the snapshot before the turn's first (r.startEvent), so the change starts there.
       const alt = applyWorld(snaps, w, r.startEvent, r.endEvent + 1, r.startEvent + 1);
       const rv = reviewGame(parsed, alt, k, user, opp, deck, oppExported, new Set([r.startEvent]), { noPromoteCheck: true })[0];
-      if (!rv || rv.label !== r.label || rv.plan.map(p => p.text).join('|') !== plan) { same = false; break; }
-      if (sameRow && trainingRow(alt, rv, user, opp, first) !== row) sameRow = false;
+      // A board the review can't rate leaves nothing to average: the replay's verdict stands.
+      if (!rv || rv.label === 'Unrated') { same = false; labels.length = 0; break; }
+      gaps.push(rv.gap);
+      labels.push(rv.label);
+      if (rv.label !== r.label || rv.plan.map(p => p.text).join('|') !== plan) same = false;
+      else if (same && sameRow && trainingRow(alt, rv, user, opp, first) !== row) sameRow = false;
     }
     if (same) r.sameEitherWay = sameRow ? 'training' : 'review';
+    else if (labels.some(l => l !== r.label)) rateOverBoards(r, gaps, labels);
   }
+}
+
+/**
+ * A turn whose boards give different ratings (engine 35): rated by the mean of the boards' gaps, each board counted
+ * alike, as a poker review rates a decision by its average loss over the hands the opponent may hold. The plan stays the
+ * replay's board's; TurnReview.boards keeps each board's label for the note.
+ */
+export function rateOverBoards(r: TurnReview, gaps: number[], labels: Label[]): void {
+  const gap = Math.round(gaps.reduce((a, x) => a + x, 0) / gaps.length);
+  r.boards = { labels, replayLabel: r.label, replayGap: r.gap };
+  r.gap = gap;
+  r.label = labelFor(gap);
+  r.accuracy = accuracyFor(gap);
 }

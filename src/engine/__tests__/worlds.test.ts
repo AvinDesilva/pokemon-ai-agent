@@ -117,6 +117,6 @@ it("trains on an uncertain turn whose boards all give the same rating and best l
   expect(trainable({ uncertain: ['A: Ogerpon'], sameEitherWay: 'review' })).toBe(true);
   expect(trainable({ uncertain: ['A: Ogerpon'], sameEitherWay: 'training' })).toBe(true);
   expect(trainable({ liveBug: ['x'] })).toBe(false);
-  expect(uncertainNote(['A: Ogerpon'], 'review')).toMatch(/used for training/);
-  expect(uncertainNote(['A: Ogerpon'], 'review')).not.toMatch(/isn't used/);
+  expect(uncertainNote({ uncertain: ['A: Ogerpon'], sameEitherWay: 'review' })).toMatch(/used for training/);
+  expect(uncertainNote({ uncertain: ['A: Ogerpon'], sameEitherWay: 'review' })).not.toMatch(/isn't used/);
 });

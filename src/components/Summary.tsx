@@ -510,7 +510,7 @@ export function TurnPage({ a, t, review, labelMode, mine, onSaveLabel, onNextUnl
                 ))}
               </tbody>
             </table>
-            {(review.notes.length > 0 || review.uncertain || review.order?.show === 'note' || review.liveBug) && <ul className="notes">{review.notes.map((n, i) => <li key={i}>{n}</li>)}<OrderNote r={review} />{review.uncertain && <li className="muted">{uncertainNote(review.uncertain, review.sameEitherWay)}</li>}{review.liveBug && <li className="muted">{liveBugNote(review.liveBug)}</li>}</ul>}
+            {(review.notes.length > 0 || review.uncertain || review.order?.show === 'note' || review.liveBug) && <ul className="notes">{review.notes.map((n, i) => <li key={i}>{n}</li>)}<OrderNote r={review} />{review.uncertain && <li className="muted">{uncertainNote(review)}</li>}{review.liveBug && <li className="muted">{liveBugNote(review.liveBug)}</li>}</ul>}
             <OrderDetail r={review} />
           </>
         )}

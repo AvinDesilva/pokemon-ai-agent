@@ -147,7 +147,7 @@ export function ReviewCard({ r, showEngine, onToggle, onJumpEnd }: { r: TurnRevi
           </div>
         </>
       ) : <p className="reason">{r.reason}</p>}
-      {(r.notes.length > 0 || r.uncertain || r.order?.show === 'note' || r.liveBug) && <ul className="notes">{r.notes.map((n, i) => <li key={i}>{n}</li>)}<OrderNote r={r} />{r.uncertain && <li className="muted">{uncertainNote(r.uncertain, r.sameEitherWay)}</li>}{r.liveBug && <li className="muted">{liveBugNote(r.liveBug)}</li>}</ul>}
+      {(r.notes.length > 0 || r.uncertain || r.order?.show === 'note' || r.liveBug) && <ul className="notes">{r.notes.map((n, i) => <li key={i}>{n}</li>)}<OrderNote r={r} />{r.uncertain && <li className="muted">{uncertainNote(r)}</li>}{r.liveBug && <li className="muted">{liveBugNote(r.liveBug)}</li>}</ul>}
       <details className="terms">
         <summary>Why? Score breakdown ({r.actualScore} yours vs {r.engineScore} engine)</summary>
         <OrderDetail r={r} />
