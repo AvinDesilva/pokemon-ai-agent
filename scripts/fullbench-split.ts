@@ -22,6 +22,8 @@ import { exportBundle, type Bundle, type GameRecord } from '../src/library';
 const args = process.argv.slice(2);
 const keepFrom = args.includes('--engine-test') ? args[args.indexOf('--engine-test') + 1] : undefined;
 const dir = args.find(a => !a.startsWith('--') && a !== keepFrom);
+// A flag with no file after it must not fall back to re-picking the set: that would quietly replace the fixed one.
+if (args.includes('--engine-test') && (!keepFrom || keepFrom.startsWith('--'))) { console.error('--engine-test needs the path of the earlier engine-test.json'); process.exit(1); }
 if (!dir) { console.error('Usage: npx tsx scripts/fullbench-split.ts <prepared dir> [--engine-test <earlier engine-test.json>]'); process.exit(1); }
 const out = join(dir, 'splits');
 mkdirSync(out, { recursive: true });

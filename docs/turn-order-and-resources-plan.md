@@ -219,7 +219,7 @@ Not yet. Reconsider after the rules-check thread ("Check simulator rules against
 | Set | Use in this work |
 |---|---|
 | `splits/test.bundle.json` (110 newest games; 471 games of 2026-12-15 to 12-19 since the 2026-12-19 re-cut) | **Never.** The value model's held-out set. Not read by any step here. |
-| `splits/engine-test.json` (177 games; 171 Standard ones kept by the 2026-12-19 re-cut) | Regression report only: run `fullbench-eval.ts` against `engine-baseline-v22.json` after each PR. Never pick thresholds, K or weights by looking at it. |
+| `splits/engine-test.json` (177 games; 171 Standard ones kept by the 2026-12-19 re-cut; compare a report with a baseline made before it over the 171 shared ids only, or save a new baseline) | Regression report only: run `fullbench-eval.ts` against `engine-baseline-v22.json` after each PR. Never pick thresholds, K or weights by looking at it. |
 | Training games outside `engine-test.json` | Development: measuring, picking K, finding examples. |
 | Hand-built scenario tests | One per behaviour, in the style of `policy-absol.test.ts`. They check direction, not size. |
 | Stronger-player review page (the Mistake hand-check page) | A sample of order verdicts goes to reviewers before any weight is adopted. |
