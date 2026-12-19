@@ -260,8 +260,18 @@
  *    the re-reviews for the other uncertain turns, so their note says when the rating and best line hold either way.
  *    A turn whose boards all give the same rating and best line is trained on too, even when the training row differs
  *    (sameEitherWay 'review'; its row is the replay's board; trainable). No label changes.
+ * 35 (2026-12-19; after 34, PR #82): an uncertain turn whose possible boards give different ratings is rated by the mean
+ *    of the boards' gaps (worlds.ts, rateOverBoards; each board counted alike, the replay's own included), not by the
+ *    replay's board alone. The label is the mean gap's band, kept between the best and the worst board's own labels (a
+ *    missed KO's floor that holds on every board still holds); the best line shown is still the replay board's, and
+ *    TurnReview.boards keeps each board's label for the note ("Rated on 3 possible boards (Good on 2, Mistake on 1)").
+ *    Such a turn still isn't trained on. The worlds check now reviews every board instead of stopping at the first
+ *    that disagrees. In the app the averaged rating comes from the background job (orderCheckGame), which replaces the
+ *    first pass's label like the draw check's does. Not over a draw-check verdict (the other boards were reviewed
+ *    without the check); after such a verdict the uncertain note no longer says the rating holds on every board, since
+ *    that was checked against the first pass's rating only.
  */
-export const ENGINE_VERSION = 34;
+export const ENGINE_VERSION = 35;
 import { deepCopy } from './copy';
 import { copyName, plainStep } from './copies';
 import { type ParsedLog, type LogEvent, isUnread, turnDraw } from './parser';
@@ -329,13 +339,29 @@ export function liveBugNote(notes: string[]): string {
  */
 export const trainable = (r: Pick<TurnReview, 'uncertain' | 'sameEitherWay' | 'liveBug'>): boolean => !r.liveBug && (!r.uncertain?.length || !!r.sameEitherWay);
 
-/** The review's line for a turn whose starting board is uncertain (TurnReview.uncertain). */
-export function uncertainNote(u: string[], same?: TurnReview['sameEitherWay']): string {
+/**
+ * The review's line for a turn whose starting board is uncertain (TurnReview.uncertain). After a draw-check verdict
+ * (TurnReview.draw), which the other boards weren't checked with, it says the rating holds for the most likely board
+ * only: sameEitherWay compared the first pass's rating, and judged the boards at the turn's start and end alone.
+ */
+export function uncertainNote(r: Pick<TurnReview, 'uncertain' | 'sameEitherWay' | 'boards' | 'draw'>): string {
+  const u = r.uncertain ?? [];
+  const same = r.draw ? undefined : r.sameEitherWay;
   const names = [...new Set(u)].map(x => { const i = x.indexOf(': '); return i < 0 ? x : `${x.slice(0, i)}'s ${x.slice(i + 2)}`; });
   const list = names.length > 1 ? `${names.slice(0, -1).join(', ')} or ${names[names.length - 1]}` : names[0];
   const why = `the log doesn't say which copy of ${list} some cards or damage went to`;
   if (same === 'training') return `Board uncertain (${why}), but the rating, the best line and the training inputs are the same either way.`;
   if (same === 'review') return `Board uncertain (${why}), but the rating and the best line are the same either way, so this turn is used for training (on the most likely board).`;
+  if (r.draw) {
+    const used = r.sameEitherWay ? 'The first-pass rating was the same on every board, so this turn is used for training (on the most likely board).' : "This turn isn't used for training.";
+    return `Board uncertain: ${why}. The draw check's rating is for the most likely board; the other boards weren't checked with it. ${used}`;
+  }
+  if (r.boards) {
+    const counts = new Map<Label, number>();
+    for (const l of r.boards.labels) counts.set(l, (counts.get(l) ?? 0) + 1);
+    const list = [...counts].map(([l, n]) => `${l} on ${n}`).join(', ');
+    return `Board uncertain: ${why}. Rated on ${r.boards.labels.length} possible boards (${list}); the rating is from their average gap, and the best line shown is for the most likely board (${r.boards.replayLabel} there). This turn isn't used for training.`;
+  }
   return `Board uncertain: ${why}. This turn isn't used for training.`;
 }
 
@@ -378,6 +404,11 @@ export interface TurnReview {
    * same training row too ('training'). Either way the turn is trained on after all (trainable). See worlds.ts.
    */
   sameEitherWay?: 'review' | 'training';
+  /**
+   * For an uncertain turn whose boards give different ratings: each board's label (the replay's first), and the replay
+   * board's own label and gap. label, gap and accuracy are then the mean over the boards (rateOverBoards in worlds.ts).
+   */
+  boards?: { labels: Label[]; replayLabel: Label; replayGap: number };
   /**
    * The turn's starting board carries damage a known TCG Live bug dealt against the card rules (Snapshot.liveBug). The
    * turn is still rated by the real rules, flagged in the review, and never trained on.

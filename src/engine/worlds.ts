@@ -1,11 +1,12 @@
-// Uncertain turns (TurnReview.uncertain) where the doubt changes nothing.
+// Uncertain turns (TurnReview.uncertain): where the doubt changes nothing, and how the rest are rated.
 //
 // The log sometimes never says which of two unlike copies got an Energy, a hit or an Evolution, so the replay's board
 // is one of several. For each such turn the review is run again on every other board the doubt allows. When every board
 // gives the same rating and the same best line, the review is sure of its verdict (`sameEitherWay: 'review'`); when the
 // training row is the same too (the win curve's board inputs and each line's terms), `'training'`. Either way the turn is
 // trained on (engine 34), with the replay's own board as its row: on the dev games, adding the 'review' turns lowered
-// the value model's held-out log loss a little in 45 of 50 runs (docs/fullbench-dataset.md).
+// the value model's held-out log loss a little in 45 of 50 runs (docs/fullbench-dataset.md). When the boards give
+// different ratings, the turn is rated by the mean of their gaps (rateOverBoards, engine 35) and isn't trained on.
 //
 // The other boards, for each doubted Pokemon and the copies it was confused with (Snapshot.unsureTwins):
 // - a twin still in play, of the same line (same name, or one has evolved since): the two swap damage, Energy and Tools;
@@ -21,7 +22,7 @@ import type { LogEvent, ParsedLog } from './parser';
 import { breakdownEnergy, type Mon, type Snapshot } from './game';
 import type { Knowledge } from './knowledge';
 import type { DeckEntry } from './prizes';
-import { reviewGame, type TurnReview } from './policy';
+import { accuracyFor, labelFor, reviewGame, type Label, type TurnReview } from './policy';
 import { winFeatures, WIN_KEYS } from './summary';
 import { deepCopy } from './copy';
 
@@ -218,7 +219,7 @@ function trainingRow(snaps: Snapshot[], r: TurnReview, user: string, opp: string
  */
 export function settleMootDoubts(reviews: TurnReview[], parsed: ParsedLog, snaps: Snapshot[], k: Knowledge, user: string, opp: string, deck: DeckEntry[], oppExported: boolean, first?: string, reviewOthers = true): void {
   for (const r of reviews) {
-    if (!r.uncertain || r.label === 'Unrated') continue;
+    if (!r.uncertain || r.label === 'Unrated' || r.boards) continue;
     const all = otherWorlds(snaps, r.startEvent + 1, Math.min(r.endEvent + 1, snaps.length - 1));
     if (!all) continue;
     // (Only when the replay's own board fits them: one still off after the replay's fix proves nothing about the others.)
@@ -232,13 +233,41 @@ export function settleMootDoubts(reviews: TurnReview[], parsed: ParsedLog, snaps
     const row = trainingRow(snaps, r, user, opp, first);
     let sameRow = true;
     let same = true;
+    // Each board's gap and label, the replay's own first.
+    const gaps = [r.gap];
+    const labels: Label[] = [r.label];
     for (const w of worlds) {
       // The training row reads the snapshot before the turn's first (r.startEvent), so the change starts there.
       const alt = applyWorld(snaps, w, r.startEvent, r.endEvent + 1, r.startEvent + 1);
       const rv = reviewGame(parsed, alt, k, user, opp, deck, oppExported, new Set([r.startEvent]), { noPromoteCheck: true })[0];
-      if (!rv || rv.label !== r.label || rv.plan.map(p => p.text).join('|') !== plan) { same = false; break; }
-      if (sameRow && trainingRow(alt, rv, user, opp, first) !== row) sameRow = false;
+      // A board the review can't rate leaves nothing to average: the replay's verdict stands.
+      if (!rv || rv.label === 'Unrated') { same = false; labels.length = 0; break; }
+      gaps.push(rv.gap);
+      labels.push(rv.label);
+      if (rv.label !== r.label || rv.plan.map(p => p.text).join('|') !== plan) same = false;
+      else if (same && sameRow && trainingRow(alt, rv, user, opp, first) !== row) sameRow = false;
     }
     if (same) r.sameEitherWay = sameRow ? 'training' : 'review';
+    // (Not over a draw-check verdict: the other boards were reviewed without the check, so their gaps measure another
+    // thing.)
+    else if (!r.draw && labels.some(l => l !== r.label)) rateOverBoards(r, gaps, labels);
   }
 }
+
+/**
+ * A turn whose boards give different ratings (engine 35): rated by the mean of the boards' gaps, each board counted
+ * alike, as a poker review rates a decision by its average loss over the hands the opponent may hold. The label is the
+ * mean gap's band (LABEL_GAPS), kept between the best and worst board's own labels, so a rule that moves a label off its
+ * band on every board (a missed KO's floor, a turn the engine can't fully simulate) still holds. The plan stays the
+ * replay's board's; TurnReview.boards keeps each board's label for the note.
+ */
+export function rateOverBoards(r: TurnReview, gaps: number[], labels: Label[]): void {
+  const gap = Math.round(gaps.reduce((a, x) => a + x, 0) / gaps.length);
+  const ranks = labels.map(l => RANK.indexOf(l));
+  const lo = Math.min(...ranks), hi = Math.max(...ranks);
+  r.boards = { labels, replayLabel: r.label, replayGap: r.gap };
+  r.gap = gap;
+  r.label = RANK[Math.min(hi, Math.max(lo, RANK.indexOf(labelFor(gap))))];
+  r.accuracy = accuracyFor(gap);
+}
+const RANK: Label[] = ['Best', 'Good', 'Inaccuracy', 'Mistake'];

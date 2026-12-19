@@ -90,10 +90,11 @@ export function tryAnalyze(log: string, decklist: string, swap = false, opts: An
 /**
  * One turn's background result, by half-turn: the order check (TurnReview.order / orderSkipped) and the draw-Supporter
  * check (TurnReview.draw / drawSkipped). Where the draw check ran, it also carries the turn's new label, gap, accuracy,
- * plan, reason and notes, which replace the first pass's. For an uncertain turn it carries the worlds check's verdict
- * (TurnReview.sameEitherWay), which the first pass in the app leaves out.
+ * plan, reason and notes, which replace the first pass's. For an uncertain turn it carries the worlds check's verdict,
+ * which the first pass in the app leaves out: TurnReview.sameEitherWay, or, when the boards disagree, the label, gap and
+ * accuracy from their mean gap and TurnReview.boards (engine 35), which replace the first pass's.
  */
-export type OrderResult = { seq: number } & Partial<Pick<TurnReview, 'order' | 'orderSkipped' | 'draw' | 'drawSkipped' | 'label' | 'gap' | 'accuracy' | 'plan' | 'reason' | 'notes' | 'engineBetter' | 'engineScore' | 'sameEitherWay'>>;
+export type OrderResult = { seq: number } & Partial<Pick<TurnReview, 'order' | 'orderSkipped' | 'draw' | 'drawSkipped' | 'label' | 'gap' | 'accuracy' | 'plan' | 'reason' | 'notes' | 'engineBetter' | 'engineScore' | 'sameEitherWay' | 'boards'>>;
 
 /** The review's game accuracy (Analysis.accuracy): the mean over its rated turns. */
 export function gameAccuracy(reviews: TurnReview[]): number | null {
@@ -134,6 +135,7 @@ export function orderCheckGame(log: string, decklist: string, swap: boolean, ord
         const one = { ...r };
         settleMootDoubts([one], a.parsed, a.snaps, a.k, a.user, a.opponent, a.deck, oppExported, first);
         if (one.sameEitherWay) res.sameEitherWay = one.sameEitherWay;
+        if (one.boards) Object.assign(res, { boards: one.boards, label: one.label, gap: one.gap, accuracy: one.accuracy });
       }
       out.push(res);
       onTurn?.(res, out.length, turns.length);

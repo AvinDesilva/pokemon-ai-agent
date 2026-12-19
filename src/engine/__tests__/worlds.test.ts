@@ -2,8 +2,8 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import type { Mon, Snapshot } from '../game';
 import { analyze, orderCheckGame } from '../analyze';
-import { trainable, uncertainNote } from '../policy';
-import { applyWorld, boardKey, fitsBreakdowns, otherWorlds } from '../worlds';
+import { trainable, uncertainNote, type TurnReview } from '../policy';
+import { applyWorld, boardKey, fitsBreakdowns, otherWorlds, rateOverBoards } from '../worlds';
 
 const mon = (uid: number, name: string, energy: string[] = [], damage = 0, line = [name]): Mon => ({ uid, name, line, energy, tools: [], damage, enteredTurn: 1 });
 const side = (name: string, active: Mon | null, bench: Mon[]) => ({
@@ -96,8 +96,46 @@ it('the background job carries the worlds verdict the first pass leaves out', ()
   const r = a.reviews.find(x => x.seq === 11)!;
   expect(r.uncertain?.length).toBeGreaterThan(0);
   expect(r.sameEitherWay).toBeUndefined();
-  expect(orderCheckGame(log, '', false, {}).find(x => x.seq === 11)?.sameEitherWay).toBe('training');
-}, 60_000);
+  const bg = orderCheckGame(log, '', false, {});
+  expect(bg.find(x => x.seq === 11)?.sameEitherWay).toBe('training');
+  // Turn 7 (seq 13): the replay's board rates Inaccuracy (gap 82), but of its six possible boards two rate Mistake. The
+  // first pass shows the replay's board; the background job replaces it with the mean over all six (engine 35).
+  const r7 = a.reviews.find(x => x.seq === 13)!;
+  expect([r7.label, r7.gap, r7.boards]).toEqual(['Inaccuracy', 82, undefined]);
+  const b7 = bg.find(x => x.seq === 13)!;
+  expect(b7.boards?.labels).toHaveLength(6);
+  expect(b7.boards?.labels.filter(l => l === 'Mistake')).toHaveLength(2);
+  expect(b7.boards?.replayLabel).toBe('Inaccuracy');
+  expect(b7.gap).toBeGreaterThan(150);
+  expect(b7.label).toBe('Mistake');
+  expect(b7.accuracy).toBeLessThan(r7.accuracy!);
+  expect(b7.sameEitherWay).toBeUndefined();
+  const shown = { ...r7, ...b7 };
+  expect(trainable(shown)).toBe(false);
+  expect(uncertainNote(shown)).toMatch(/Rated on 6 possible boards \(Inaccuracy on 4, Mistake on 2\).*average gap.*\(Inaccuracy there\).*isn't used for training/);
+}, 120_000);
+
+describe('rateOverBoards: a turn whose boards disagree (engine 35)', () => {
+  const review = (label: TurnReview['label'], gap: number) => ({ label, gap, accuracy: 0 }) as TurnReview;
+  it('rates by the mean gap, each board alike', () => {
+    const r = review('Good', 60);
+    rateOverBoards(r, [60, 60, 480], ['Good', 'Good', 'Mistake']);
+    expect([r.label, r.gap, r.accuracy]).toEqual(['Mistake', 200, 45]);
+    expect(r.boards).toEqual({ labels: ['Good', 'Good', 'Mistake'], replayLabel: 'Good', replayGap: 60 });
+  });
+  it("keeps the label between the boards' own labels (a missed KO's floor on every board)", () => {
+    const r = review('Inaccuracy', 10);
+    rateOverBoards(r, [10, 20], ['Inaccuracy', 'Mistake']);
+    expect([r.label, r.gap]).toEqual(['Inaccuracy', 15]);
+  });
+});
+
+it('after a draw-check verdict, the uncertain note claims the rating only for the most likely board', () => {
+  const draw = {} as NonNullable<TurnReview['draw']>;
+  expect(uncertainNote({ uncertain: ['A: Ogerpon'], sameEitherWay: 'training', draw })).not.toMatch(/same either way/);
+  expect(uncertainNote({ uncertain: ['A: Ogerpon'], sameEitherWay: 'training', draw })).toMatch(/most likely board; the other boards weren't checked with it\. The first-pass rating was the same on every board, so this turn is used for training/);
+  expect(uncertainNote({ uncertain: ['A: Ogerpon'], draw })).toMatch(/isn't used for training/);
+});
 
 it('keeps a trade between Benched copies that the turn then acts on differently', () => {
   // Bench 1, 1, 0 under an Active with 2. Trading the Active's 2 with either 1 gives the same start, but the turn
@@ -117,6 +155,6 @@ it("trains on an uncertain turn whose boards all give the same rating and best l
   expect(trainable({ uncertain: ['A: Ogerpon'], sameEitherWay: 'review' })).toBe(true);
   expect(trainable({ uncertain: ['A: Ogerpon'], sameEitherWay: 'training' })).toBe(true);
   expect(trainable({ liveBug: ['x'] })).toBe(false);
-  expect(uncertainNote(['A: Ogerpon'], 'review')).toMatch(/used for training/);
-  expect(uncertainNote(['A: Ogerpon'], 'review')).not.toMatch(/isn't used/);
+  expect(uncertainNote({ uncertain: ['A: Ogerpon'], sameEitherWay: 'review' })).toMatch(/used for training/);
+  expect(uncertainNote({ uncertain: ['A: Ogerpon'], sameEitherWay: 'review' })).not.toMatch(/isn't used/);
 });

@@ -45,9 +45,11 @@ export function GameScreen({ a: base, orderJob, deck, initial, onSwap, onEditDec
   /** Sharing the game into the training pool (signed in only), shown on the summary page. */
   shareCard?: React.ReactNode;
 }) {
-  // Order checks and draw-Supporter checks fill in from the background worker as each turn finishes.
+  // Order checks, draw-Supporter checks and the uncertain-board re-ratings fill in from the background worker as each
+  // turn finishes.
   const order = useOrderCheck(orderJob ?? null);
-  // The draw-Supporter check can change a turn's label too, so the game's accuracy is worked out again.
+  // The draw-Supporter check and the uncertain-board re-rating can change a turn's label too, so the game's accuracy is
+  // worked out again.
   const a = useMemo(() => {
     if (!order?.results.size) return base;
     const reviews = base.reviews.map(r => ({ ...r, ...order.results.get(r.seq) }));
