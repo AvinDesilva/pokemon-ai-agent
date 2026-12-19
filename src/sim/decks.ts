@@ -2,7 +2,7 @@
 // Keys are TCGdex printings, so each card's numbers are exactly that printing's.
 const list = (entries: [number, string][]) => entries.flatMap(([n, k]) => Array<string>(n).fill(k));
 
-/** Dragapult ex with Munkidori (Fire, Psychic and Darkness Energy). */
+/** Dragapult ex with Munkidori (Fire, Psychic and Darkness Energy). Avin's list, 2026-12-19. */
 export const DRAGAPULT = list([
   [4, 'sv06-128'],    // Dreepy TWM 128
   [4, 'sv06-129'],    // Drakloak TWM 129
@@ -13,6 +13,7 @@ export const DRAGAPULT = list([
   [1, 'me02.5-142'],  // Fezandipiti ex ASC 142
   [1, 'sv05-129'],    // Dudunsparce TEF 129
   [1, 'sv05-128'],    // Dunsparce TEF 128
+  [1, 'me02-14'],     // Moltres PFL 14
   [4, 'me01-119'],    // Lillie's Determination MEG 119
   [4, 'sv05-144'],    // Buddy-Buddy Poffin TEF 144
   [4, 'me03-81'],     // Poké Pad POR 81
@@ -27,7 +28,7 @@ export const DRAGAPULT = list([
   [1, 'me03-84'],     // Rosa's Encouragement POR 84
   [3, 'mee-10'],      // Fire Energy MEE 10
   [3, 'mee-13'],      // Psychic Energy MEE 13
-  [3, 'mee-15'],      // Darkness Energy MEE 15
+  [2, 'mee-15'],      // Darkness Energy MEE 15
 ]);
 
 /** N's Zoroark ex (Darkness). */
@@ -176,7 +177,7 @@ export const EXCADRILL = list([
   [16, 'mee-16'],     // Metal Energy MEE 16
 ]);
 
-/** Mega Kangaskhan ex with Teal Mask Ogerpon ex (several types, Area Zero Underdepths). The list had 58. */
+/** Mega Kangaskhan ex with Teal Mask Ogerpon ex (fullbench's "Basic Box"; Avin's list, 2026-12-19, which had 59). */
 export const KANGASKHAN_OGERPON = list([
   [4, 'me01-104'],    // Mega Kangaskhan ex MEG 104
   [3, 'me03-62'],     // Meowth ex POR 62
@@ -195,14 +196,14 @@ export const KANGASKHAN_OGERPON = list([
   [4, 'me01-115'],    // Energy Switch MEG 115
   [3, 'sv07-131'],    // Area Zero Underdepths SCR 131
   [3, 'me01-114'],    // Boss's Orders MEG 114 (2, +1 fill)
-  [3, 'sv08-170'],    // Cyrano SSP 170 (2, +1 fill)
+  [2, 'sv08-170'],    // Cyrano SSP 170
   [2, 'me02.5-196'],  // Night Stretcher ASC 196
   [1, 'sv05-145'],    // Ciphermaniac's Codebreaking TEF 145
   [1, 'sv07-135'],    // Glass Trumpet SCR 135
   [1, 'me03-76'],     // Judge POR 76
   [1, 'me04-82'],     // Special Red Card CRI 82
   [6, 'mee-9'],       // Grass Energy MEE 9
-  [2, 'mee-13'],      // Psychic Energy MEE 13
+  [3, 'mee-13'],      // Psychic Energy MEE 13
   [2, 'mee-14'],      // Fighting Energy MEE 14
   [2, 'mee-12'],      // Lightning Energy MEE 12
   [1, 'mee-11'],      // Water Energy MEE 11
@@ -211,4 +212,68 @@ export const KANGASKHAN_OGERPON = list([
 export const DECKS: Record<string, string[]> = {
   dragapult: DRAGAPULT, zoroark: ZOROARK, festival: FESTIVAL, kangaskhanRayquaza: KANGASKHAN_RAYQUAZA,
   alakazam: ALAKAZAM, excadrill: EXCADRILL, kangaskhanOgerpon: KANGASKHAN_OGERPON,
+};
+
+// Avin's two Teal Mask Ogerpon ex lists of 2026-12-12, the first deck comparison (src/sim/compare.ts). Not meta decks:
+// they are the lists under test, so they stay out of DECKS (and so out of the meta model, beliefs.ts SIM_META_LISTS).
+
+/** Teal Mask Ogerpon ex with Mega Venusaur ex and Meganium (Wild Growth). 60 as sent. */
+export const OGERPON_VENUSAUR_MEGANIUM = list([
+  [2, 'me01-9'],      // Bayleef MEG 9
+  [1, 'me03-62'],     // Meowth ex POR 62
+  [1, 'me02.5-10'],   // Mega Meganium ex ASC 10
+  [2, 'me02.5-8'],    // Chikorita ASC 8
+  [2, 'me01-1'],      // Bulbasaur MEG 1
+  [2, 'me01-2'],      // Ivysaur MEG 2
+  [4, 'sv06-25'],     // Teal Mask Ogerpon ex TWM 25
+  [2, 'me01-177'],    // Mega Venusaur ex MEG 177
+  [1, 'me02.5-288'],  // Fezandipiti ex ASC 288
+  [1, 'me02-8'],      // Genesect PFL 8
+  [1, 'sv06-24'],     // Teal Mask Ogerpon TWM 24
+  [2, 'me01-10'],     // Meganium MEG 10
+  [1, 'me02.5-181'],  // Air Balloon ASC 181
+  [1, 'me02.5-196'],  // Night Stretcher ASC 196
+  [4, 'me01-119'],    // Lillie's Determination MEG 119
+  [2, 'me03-81'],     // Poké Pad POR 81
+  [2, 'me01-114'],    // Boss's Orders MEG 114
+  [1, 'me04-82'],     // Special Red Card CRI 82
+  [4, 'me01-117'],    // Forest of Vitality MEG 117
+  [4, 'me01-131'],    // Ultra Ball MEG 131
+  [1, 'me03-76'],     // Judge POR 76
+  [1, 'sv08.5-116'],  // Max Rod PRE 116
+  [2, 'me02-87'],     // Dawn PFL 87
+  [4, 'sv06-143'],    // Bug Catching Set TWM 143
+  [1, 'mee-9'],       // Grass Energy MEE 9
+  [11, 'mee-1'],      // Grass Energy MEE 1
+]);
+
+/** Teal Mask Ogerpon ex with Mega Venusaur ex, Tera Orb and Regigigas. 60 as sent. */
+export const OGERPON_VENUSAUR_REGIGIGAS = list([
+  [4, 'sv06-25'],     // Teal Mask Ogerpon ex TWM 25
+  [2, 'me01-1'],      // Bulbasaur MEG 1
+  [2, 'me01-2'],      // Ivysaur MEG 2
+  [2, 'me01-177'],    // Mega Venusaur ex MEG 177
+  [1, 'me01-12'],     // Celebi MEG 12
+  [1, 'sv06.5-6'],    // Tapu Bulu SFA 6
+  [1, 'sv08.5-86'],   // Regigigas PRE 86
+  [1, 'me03-62'],     // Meowth ex POR 62
+  [1, 'me02.5-142'],  // Fezandipiti ex ASC 142
+  [4, 'me01-119'],    // Lillie's Determination MEG 119
+  [3, 'me01-114'],    // Boss's Orders MEG 114
+  [1, 'me03-76'],     // Judge POR 76
+  [1, 'me02-87'],     // Dawn PFL 87
+  [4, 'me01-131'],    // Ultra Ball MEG 131
+  [4, 'sv06-143'],    // Bug Catching Set TWM 143
+  [3, 'sv08-189'],    // Tera Orb SSP 189
+  [1, 'me02.5-196'],  // Night Stretcher ASC 196
+  [1, 'sv06-162'],    // Scoop Up Cyclone TWM 162
+  [1, 'me02.5-181'],  // Air Balloon ASC 181
+  [3, 'me01-117'],    // Forest of Vitality MEG 117
+  [1, 'me01-166'],    // Air Balloon MEG 166
+  [18, 'mee-1'],      // Grass Energy MEE 1
+]);
+
+/** Lists under comparison, by name (scripts/deck-compare.ts --a / --b take these too). */
+export const COMPARE_LISTS: Record<string, string[]> = {
+  ogerponMeganium: OGERPON_VENUSAUR_MEGANIUM, ogerponRegigigas: OGERPON_VENUSAUR_REGIGIGAS,
 };

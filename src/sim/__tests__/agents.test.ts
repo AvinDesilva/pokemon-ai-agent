@@ -1,0 +1,162 @@
+// The simulator's bots (src/sim/agents.ts): the heuristic bot picks its attacker and decks out far less than the
+// scripted beginner; the deck-specific plays the calibration against real win rates turned up (docs/simulator.md).
+import { describe, expect, it } from 'vitest';
+import { DECKS, heuristicAgent, newGame, scriptedAgent, step } from '../index';
+import { board, pick } from './board';
+
+const deckOuts = (make: typeof scriptedAgent, names: string[]) => {
+  let n = 0, games = 0;
+  for (const a of names) for (const b of names) for (let g = 1; g <= 4; g++) {
+    const s = newGame({ deckA: DECKS[a], deckB: DECKS[b], seed: g * 13 + a.length });
+    const ag = [make(g), make(g + 50)];
+    let k = 0;
+    while (s.result === null && s.pending) { step(s, ag[s.pending.player](s, s.pending)); if (++k > 30_000) throw new Error('runaway'); }
+    games++;
+    if (s.reason === 'no card to draw') n++;
+  }
+  return n / games;
+};
+
+describe('heuristicAgent', () => {
+  it('decks out far less often than the scripted beginner', () => {
+    const names = ['dragapult', 'zoroark', 'festival', 'excadrill'];
+    const h = deckOuts(heuristicAgent, names), sc = deckOuts(scriptedAgent, names);
+    expect(h).toBeLessThan(sc / 2);
+  });
+
+  it('retreats into a Benched Pokémon that can attack, and promotes the strongest ready one', () => {
+    // Dreepy (no Energy) Active, Dragapult ex on the Bench with Fire and Psychic: retreat (Dreepy's cost is paid) into it.
+    const s = board({ a: ['sv06-128'], b: ['me01-54'], benchA: [['sv06-128', 'sv06-129', 'sv06-130'], ['sv06-128']], energyA: ['mee-10'] });
+    s.p[0].bench[0].energy.push(s.keys.push('mee-10') - 1, s.keys.push('mee-13') - 1);
+    const bot = heuristicAgent(1);
+    const pick = () => step(s, bot(s, s.pending!));
+    pick();
+    expect(s.pending!.kind).toBe('retreatTo');
+    pick();
+    if (s.pending?.kind === 'retreatEnergy') pick();
+    expect(s.p[0].active!.stack.length).toBe(3); // Dragapult ex
+  });
+
+  const zoroark = (bench: string[][]) => {
+    const s = board({ deckA: DECKS.zoroark, a: ['sv09-97', 'sv09-98'], b: ['sv06-128', 'sv06-129', 'sv06-130'], benchA: bench, energyA: ['mee-15', 'mee-15'] });
+    pick(s, /Night Joker/);
+    expect(s.pending!.kind).toBe('copy');
+    return s.pending!.options[heuristicAgent(1)(s, s.pending!)[0]].label;
+  };
+  it("copies Rampaging Thunder when another N's Zoroark ex can take over next turn, else the attack that doesn't lock", () => {
+    const ns = [['me02.5-155'], ['sv09-116']]; // N's Zekrom, N's Reshiram
+    expect(zoroark(ns)).toMatch(/^Virtuous Flame/);
+    expect(zoroark([...ns, ['sv09-97', 'sv09-98']])).toMatch(/^Rampaging Thunder/);
+  });
+
+  it("puts Energy on N's Zorua, not on N's Zekrom whose Lightning attack a Darkness deck can't pay for", () => {
+    // Yveltal (Clutch paid) Active; N's Zorua and N's Zekrom on the Bench.
+    const s = board({ deckA: DECKS.zoroark, a: ['me01-88'], b: ['me01-54'], benchA: [['sv09-97'], ['me02.5-155']], energyA: ['mee-15'], hand: ['mee-15'] });
+    let k = 0;
+    const bot = heuristicAgent(1);
+    while (s.pending && s.turn === 3 && k++ < 20) {
+      const picks = bot(s, s.pending);
+      const label = s.pending.options[picks[0]]?.label ?? '';
+      if (s.pending.kind === 'main' && /^Attach/.test(label)) { expect(label).toMatch(/N's Zorua/); return; }
+      step(s, picks);
+    }
+    throw new Error('no Energy attached');
+  });
+
+  it('attacks a second time with Festival Lead', () => {
+    const s = board({ a: ['sv06-17', 'sv06-18'], b: ['sv06-128', 'sv06-129', 'sv06-130'], benchA: [['sv06-14'], ['sv06-44'], ['sv05-23']], energyA: ['mee-9'], stadium: 'sv06-149' });
+    pick(s, /Do the Wave/);
+    expect(s.pending!.kind).toBe('attackAgain');
+    expect(s.pending!.options[heuristicAgent(1)(s, s.pending!)[0]].label).toMatch(/^Attack again/);
+  });
+
+  it("aims Phantom Dive's counters at Knock Outs, then the Pokémon closest to one", () => {
+    // Dragapult ex Active; their Bench: Applin (40 HP), Dreepy (70), Drakloak (90).
+    const s = board({ a: ['sv06-128', 'sv06-129', 'sv06-130'], b: ['me01-54'], benchB: [['sv06-17'], ['sv06-128'], ['sv06-128', 'sv06-129']], energyA: ['mee-10', 'mee-13'] });
+    pick(s, /Phantom Dive/);
+    const bot = heuristicAgent(1);
+    while (s.pending?.kind === 'counter') step(s, bot(s, s.pending));
+    // 4 counters Knock Out Applin; the other 2 go on Dreepy (fewest HP left of the rest).
+    expect(s.p[1].bench.map(m => m.dmg)).toEqual([20, 0]);
+    expect(s.p[1].discard.length).toBeGreaterThan(0);
+  });
+
+  it('attaches Energy toward its main attack before attacking, even when the attack would Knock Out', () => {
+    // Mega Excadrill ex (Metal, Metal) Active against a Dreepy that Undermine Knocks Out; a Metal Energy in hand.
+    const s = board({ deckA: DECKS.excadrill, a: ['me05-46', 'me05-65'], b: ['sv06-128'], energyA: ['mee-16', 'mee-16'], hand: ['mee-16'] });
+    const c = s.pending!;
+    expect(c.options[heuristicAgent(1)(s, c)[0]].label).toMatch(/^Attach Basic Metal Energy to Mega Excadrill ex/);
+  });
+
+  it("puts an Ability's Energy (Metal Maker) where it pays toward an attack, not on a Pokémon that can already attack", () => {
+    // Beldum (Headbutt paid) Active; Mega Excadrill ex with 1 Metal on the Bench.
+    const s = board({ deckA: DECKS.excadrill, a: ['sv05-113'], b: ['me01-54'], benchA: [['me05-46', 'me05-65']], energyA: ['mee-16'] });
+    s.p[0].bench[0].energy.push(s.keys.push('mee-16') - 1);
+    s.pending = { player: 0, kind: 'target', owner: 0, prompt: 'Attach Basic Metal Energy to which Pokémon?', options: [{ label: 'Beldum (Active)', v: [-1] }, { label: 'Mega Excadrill ex (Bench 1)', v: [0] }], min: 1, max: 1, cont: { fn: 'noop' } } as never;
+    expect(heuristicAgent(1)(s, s.pending!)).toEqual([1]);
+  });
+  it("counts Fairy Zone's Weakness: promotes Lillie's Clefairy ex over Mega Kangaskhan ex against Dragapult ex", () => {
+    // Full Moon Rondo does 20 + 20 for each of 8 Benched Pokémon = 180, doubled by Fairy Zone to 360; Rapid-Fire Combo 200+.
+    const s = board({
+      deckA: DECKS.kangaskhanOgerpon, a: ['me03-62'], b: ['sv06-128', 'sv06-129', 'sv06-130'],
+      benchA: [['sv09-56'], ['me01-104'], ['me03-62'], ['sv08-76'], ['me02.5-142']], benchB: [['sv06-128'], ['sv06-128'], ['sv06-128']],
+    });
+    s.p[0].bench[0].energy.push(s.keys.push('mee-13') - 1, s.keys.push('mee-9') - 1);
+    s.p[0].bench[1].energy.push(s.keys.push('mee-9') - 1, s.keys.push('mee-9') - 1, s.keys.push('mee-9') - 1);
+    s.pending = { player: 0, kind: 'promote', prompt: 'Promote which Pokémon?', options: [{ label: 'Clefairy', v: [0] }, { label: 'Kangaskhan', v: [1] }], min: 1, max: 1, cont: { fn: 'noop' } } as never;
+    expect(heuristicAgent(1)(s, s.pending!)).toEqual([0]);
+  });
+
+  it('plays Energy Switch to finish the Active\'s attack with Energy a Benched Pokémon has no use for', () => {
+    // Mega Kangaskhan ex (Rapid-Fire Combo, CCC) Active with 2 Energy; Teal Mask Ogerpon ex (GGG) holds a Fighting Energy.
+    const s = board({ deckA: DECKS.kangaskhanOgerpon, a: ['me01-104'], b: ['me01-54'], benchA: [['sv06-25']], energyA: ['mee-9', 'mee-9'], hand: ['me01-115'] });
+    s.p[0].bench[0].energy.push(s.keys.push('mee-14') - 1);
+    const ag = heuristicAgent(1);
+    const played: string[] = [];
+    for (let k = 0; k < 20 && s.pending; k++) {
+      const c = s.pending, pk = ag(s, c);
+      if (c.kind === 'main') { const l = c.options[pk[0]].label; played.push(l); if (/^Attack|^End turn/.test(l)) break; }
+      step(s, pk);
+    }
+    expect(played).toContain('Play Energy Switch');
+    expect(played.at(-1)).toMatch(/^Attack.*Rapid-Fire Combo/);
+    expect(s.p[0].active!.energy.length).toBe(3);
+    expect(s.p[0].bench[0].energy.length).toBe(0);
+  });
+  it('keeps a spare Drilbur in the hand when every Mega Excadrill ex left already has one to evolve', () => {
+    // Two Drilbur on the Bench and at most two Mega Excadrill ex left: a third is only a Prize for a gust.
+    const s = board({ deckA: DECKS.excadrill, a: ['sv05-113', 'sv05-114'], b: ['me01-54'], benchA: [['me05-46'], ['me05-46']], hand: ['me05-46'] });
+    expect(s.pending!.options.some(o => /Bench Drilbur/.test(o.label))).toBe(true);
+    const ag = heuristicAgent(1);
+    for (let k = 0; k < 20 && s.pending && s.turn === 3; k++) step(s, ag(s, s.pending));
+    expect(s.p[0].bench.length).toBe(2);
+  });
+  it('gives up Torrential Pump\'s Energy only for a Knock Out on the Bench', () => {
+    const ask = (benchB: string[][]) => {
+      const s = board({ deckA: DECKS.kangaskhanOgerpon, a: ['sv06-64'], b: ['me01-54'], benchB });
+      s.pending = { player: 0, kind: 'yesno', prompt: 'Torrential Pump: shuffle 3 Energy into your deck to do 120 to a Benched Pokémon?', options: [{ label: 'Yes', v: [1] }, { label: 'No', v: [0] }], min: 1, max: 1, cont: { fn: 'noop' } } as never;
+      return heuristicAgent(1)(s, s.pending!);
+    };
+    expect(ask([['sv06-128']])).toEqual([0]); // Dreepy, 70 HP
+    expect(ask([['sv06-128', 'sv06-129', 'sv06-130']])).toEqual([1]); // Dragapult ex, 320 HP
+  });
+
+  it('plays Crispin over Cyrano when its Energy lets the Active attack', () => {
+    // Mega Kangaskhan ex (CCC) Active with 2 Energy, no Energy in hand.
+    const s = board({ deckA: DECKS.kangaskhanOgerpon, a: ['me01-104'], b: ['me01-54'], energyA: ['mee-9', 'mee-9'], hand: ['sv08-170', 'sv07-133'] });
+    const ag = heuristicAgent(1);
+    let supporter = '';
+    for (let k = 0; k < 20 && s.pending && !supporter; k++) {
+      const c = s.pending, pk = ag(s, c);
+      if (c.kind === 'main') { const l = c.options[pk[0]].label; if (/Crispin|Cyrano/.test(l)) supporter = l; if (/^Attack|^End turn/.test(l)) break; }
+      step(s, pk);
+    }
+    expect(supporter).toBe('Play Crispin');
+  });
+  it('opens with Mega Kangaskhan ex (Run Errand works only from the Active Spot), not Meowth ex', () => {
+    const s = board({ deckA: DECKS.kangaskhanOgerpon, a: ['me01-104'], b: ['me01-54'], hand: ['me03-62', 'me01-104'] });
+    const [meowth, kang] = s.p[0].hand;
+    s.pending = { player: 0, kind: 'setupActive', prompt: 'Choose your Active Pokémon', options: [{ label: 'Meowth ex', v: [meowth] }, { label: 'Mega Kangaskhan ex', v: [kang] }], min: 1, max: 1, cont: { fn: 'noop' } } as never;
+    expect(heuristicAgent(1)(s, s.pending!)).toEqual([1]);
+  });
+});

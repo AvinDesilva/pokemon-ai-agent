@@ -6,6 +6,7 @@
 // Avin's ask (2026-12-08): work a card out from its text when the simulator doesn't know its name.
 import './cards';
 import './cards2';
+import './cards3';
 import data from '../data/cards.json';
 import type { Card } from '../engine/cards';
 import { ABILITIES, ATTACKS, ENERGY_ON_ATTACH, TRAINERS } from './engine';

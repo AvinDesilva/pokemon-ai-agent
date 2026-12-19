@@ -127,6 +127,8 @@ and random agents still get the full state (they only read their own hand and th
 - Mulligan hands are revealed in the real game; the sampler doesn't use that (the cards are back in the deck).
 - The sampler keeps the order of the known bottom cards, though Metal Maker and Ruler's Roar shuffle them first.
 - A turn limit (120 game turns) ends a game as a draw, a guard against agents that never attack.
+- Meganium's Wild Growth makes a Basic Grass Energy provide GrassGrass for attack costs and for "each Energy attached"
+  counts (Myriad Leaf Shower, Giant Bouquet, Psychic), but it still pays 1, not 2, toward a Retreat Cost.
 - Searches may fail on purpose, as the rules allow; identical cards are offered once per copy that could be taken, so
   four Dreepy in the deck don't make four identical choices.
 
@@ -153,12 +155,157 @@ two decks we simulate, 737 in all; 1,322 simulated):
 | real, simulated pairings | 43% | 0% | 57% | 0% | 11 | 4 | 42% |
 | simulated, scripted agents | 46% | 3% | 0% | 51% | 28 | 11 | 51% |
 | simulated, random agents | 4% | 3% | 0% | 93% | 51 | 27 | 47% |
+| simulated, heuristic agents (2026-12-12, second round) | 84% | 9% | 0% | 7% | 17 | 6 | 52% |
+| simulated, heuristic agents (2026-12-12, third round) | 88% | 9% | 0% | 4% | 17 | 6 | 54% |
+| simulated, heuristic agents (2026-12-12, Excadrill round) | 88% | 9% | 0% | 2% | 14 | 6 | 51% |
+| simulated, heuristic agents (2026-12-19, Basic Box round) | 92% | 6% | 0% | 2% | 14 | 6 | 54% |
 
 Real games are decided by Prize cards (or a concession) around half-turn 10, with the first Knock Out on half-turn 4
 and essentially no deck-outs. The scripted agents take nearly three times as long, first Knock Out on half-turn 11, and
 half their games end with a deck running out: they don't set up an attacker early or press for Prizes. Win rates by
 matchup mean nothing until these numbers come close. The benchmark for an agent is this table: deck-outs near 0%,
 median turns near 10 to 11, first Knock Out near 4.
+
+`heuristicAgent` (`src/sim/agents.ts`, 2026-12-12, `--agent heuristic`) keeps the scripted bot's habits but picks its
+attacker: Energy goes where it pays toward the hardest hitter's attack (by type), a stuck Active gets Energy to retreat,
+it retreats for a Benched Pokémon that can hit harder now, promotes and switches in the strongest ready Pokémon, plays
+Boss's Orders only for a Knock Out and aims gusts and Bench damage at Knock Outs worth the most Prizes. It cut deck-outs
+from 53% to 15% and games from 28 to 19 turns. What's left is mostly decks starved of Supporters (Zoroark, Festival)
+drawing one card a turn with nothing to do, and no planning across turns; real games also end by concession, which the
+bots never do. Next levers: a one-move lookahead on copied states, or the learned solver.
+
+Second round (Avin, 2026-12-12: win rates over 70% looked like the losing decks being misplayed): the bot now works out
+an attack's real damage on the board (`damageNow` runs the simulator's own damage rule with the random state put back;
+Alakazam's Powerful Hand counts the hand), values a Pokémon by the best attack in its evolution line, copies the
+strongest attack with Night Joker, discards its least useful cards, takes the most useful ones from searches and
+recoveries, puts Tools on its attacker, starts with a Pokémon worth few Prizes, develops before retreating, and uses
+switching Abilities (Subjugating Chains) only to free a stuck Active. Deck-outs 15% → 7%, first Knock Out turn 8 → 6.
+Zoroark and Festival still win only a quarter to a third of their games against the other meta decks, so the bots
+still misplay them (Zoroark needs N's Pokémon benched for Night Joker before it can hit; Festival needs Thwackey's
+search every turn); the comparison flags them (calibration, below).
+
+Third round (Avin, 2026-12-12: the sim may be tuned to Ogerpon, so check it against real win rates), from Zoroark's and
+Festival's games: Energy goes only toward attacks the deck's Energy types can pay for (N's Zekrom's Lightning attack in
+a Darkness deck isn't a target, `payable`); a Pokémon not ready to attack is worth its best attack only as far as its
+missing Energy allows, less a Retreat Cost it can't pay (`asActive`); an attack that locks the next turn (Rampaging
+Thunder) costs nothing with another ready attacker on the Bench, a fifth with one nearly ready, else half
+(`lockShare`); Night Joker weighs the copied attack's real damage (Powerful Rage); the last Bench spot goes to an N's
+Pokémon Night Joker can copy, and a full Bench to a deck whose attack counts it (Do the Wave); Festival Lead's second
+attack is always taken (both bots: the scripted one skipped it half the time) and counts double while Festival Grounds
+is in play or in the hand; the Active a deck's Abilities need (Festival Lead for Boom Boom Groove) is preferred;
+searches take a Stadium an Ability in play names; Adrena-Brain gets its Darkness Energy and moves 3 counters onto a
+Knock Out or the Active; Janine's Secret Art picks both targets; Switch, switching Abilities and "this turn, more
+damage" Supporters wait for a turn they help; Lillie's Determination and Judge still draw a full hand that can't
+attack. Deck-outs 7% → 4%. Then Phantom Dive's six counters, which the bot had placed at random (the scripted bot still does): onto a Benched
+Pokémon the counters left can Knock Out (most Prizes first), else the one with the least HP left.
+
+Excadrill round (Avin, 2026-12-12), from Excadrill's games: attacking ends the turn, so an attack now scores below
+every useful move (it used to outscore Energy when it could Knock Out, so Mega Excadrill ex hit with Undermine and
+never reached Maximum Drilling's five Energy); Energy an effect attaches (Metal Maker, Crispin) goes where attaching
+from the hand would (`energyScore`), counting the extra Energy an attack asks for (`fullCost`); evolving picks the
+Pokémon with the most Energy, the Active on a tie; a Pokémon that can't attack is a worse wall the more Prizes it is
+worth, and a free retreat swaps it out (Mega Skarmory ex sat Active); a search after this turn's Supporter (Team
+Rocket's Petrel) prefers an Item to another Supporter, and Bench-filling Items while the Bench is short. Deck-outs
+4% → 2%, median turns 17 → 14.
+
+Basic Box round (Avin, 2026-12-19), from Kangaskhan/Ogerpon's games against Dragapult (fullbench's "Basic Box"): real
+players attacked on 70% of their turns, first on their second, and took 3.1 Prizes by game turn 8; the bots attacked on
+36%, first on their fifth, and took 0.5, so Dragapult had time to set up. Three causes, fixed: the bot's `weakTo` read
+printed Weakness only, so Lillie's Clefairy ex's Full Moon Rondo looked half as strong against Dragons under Fairy Zone
+(the engine doubles it); Energy Switch moved a random Energy to a random Pokémon (`switchPlan` now moves one only where
+it brings an attack closer without costing the giver, and the card waits otherwise); and while no Pokémon can attack,
+Energy goes first to the attack it completes, then to the one fewest Energy short (`energyScore`; only for an attack at
+least half the side's best, so a Basic's small attack doesn't take it). Kangaskhan/Ogerpon against Dragapult 18% → 35%
+(real 77% in 22 games, 60% on fullbench's whole-format page). Excadrill: its Drilbur and Beldum were Knocked Out in
+the Active Spot about 1.5 times a game (real: 0.3), mostly a third Drilbur that Dragapult's Boss's Orders pulled up;
+a Basic only worth evolving now stays in the hand once as many copies are in play as evolutions are left
+(`spareBasic`). Excadrill against Dragapult 40% → 45% (real 82% in 17); Drilbur in the Active lost 0.82 → 0.62 a game.
+
+Per-pair check after this round (1,000 games a pair, train-window records): 4 of 16 pairs miss, Dragapult beating
+Kangaskhan/Ogerpon (bots 66%, real 23 ±18) and Excadrill (55%, real 18 ±18), and Festival beating both Kangaskhan
+lists. Pooled: Dragapult 58% (real 44 ±10), Kangaskhan/Ogerpon 38% (68 ±13), Excadrill 49% (65 ±13) still miss.
+
+Turn-one pressure (Avin, 2026-12-19, after LittledarkfuryTCG's Slop Box guide of 2026-11-15: the deck beats Dragapult by
+attacking first and taking early Prizes): an attack's Knock Out on the Bench (Torrential Pump's 120) counts like one on
+the Active, in the attack's score and in `potential`; Torrential Pump gives up its 3 Energy only for that Knock Out; and
+Crispin goes ahead of other Supporters (Cyrano) when its Energy readies an attacker (`crispinReadies`). The list is
+Avin's (3 Psychic Energy, 2 Cyrano). Kangaskhan/Ogerpon's first attack comes on its fourth turn at the median (was
+fifth); against Dragapult 36% → 38% (real 77% in 22); pooled 42% (real 68 ±13). Still 4 of 16 pairs miss: the
+heuristic tweaks have flattened out for this deck.
+
+Openings and Dragapult (2026-12-19): the bot opened with Meowth ex (fewest Prizes, cheapest retreat), which loses
+Last-Ditch Catch and hands Dragapult two Prizes; real Basic Box players open with Mega Kangaskhan ex in 37% of games and
+Meowth ex in 3%. The opening Active now counts an Ability that works only from the Active Spot (Run Errand, +15) and
+against one that works only when played onto the Bench (−10). The Dragapult list is Avin's (1 Moltres, 2 Darkness
+Energy). Kangaskhan/Ogerpon against Dragapult 38% → 43%; Festival's misses against both Kangaskhan lists cleared, but
+Kangaskhan/Rayquaza, which opens the same way, is now 64% pooled (real 49 ±13). Dragapult's bots match the real records
+within the margin against Zoroark, Festival, Kangaskhan/Rayquaza and Alakazam; it is off only against Basic Box (bots 57%,
+real 23 ±18) and Excadrill (56%, real 18 ±18), so those gaps sit with how those two decks are played.
+
+## Deck comparison
+
+Added 2026-12-12 for Avin's two Teal Mask Ogerpon ex lists. `compareDecks` (`src/sim/compare.ts`) plays two or more
+lists against the same opponent decks with the same seeds (each list takes each seat half the time) and reports, per
+matchup, the win rate with a 95% Wilson interval (a draw counts half), the difference between the first two lists with
+a 95% interval, and a win rate over the opponents weighted by their meta share (`simMeta`, today Avin's lists in
+`DECKS`, equal weight). It returns numbers only, no boards or moves, so it can run in a worker in the app.
+
+```
+npx tsx scripts/deck-compare.ts --a ogerponMeganium --b ogerponRegigigas --games 2000 [--md report.md] [--json r.json]
+```
+
+`--a`/`--b` take a TCG Live deck export file (read by `deckKeys`, `src/sim/deckList.ts`: set code and number pick
+the printing, `SET_CODES` maps TCG Live codes to TCGdex sets, the name is the fallback) or a name in `COMPARE_LISTS`
+or `DECKS` (`src/sim/decks.ts`). The lists under test stay out of `DECKS`, so they don't join the meta model.
+
+**How far to trust it** (`CompareReport.trust`): a list with any card the simulator can't play is not rated
+(`coverage().unsupported`); effects played by another card's text (`ALIASES`) and simplifications that touch the list
+(`SIM_GAPS`) are listed; and the bots' games are measured against real ones (`REAL_GAMES`, from "Realism" above:
+deck-outs, median turns, first Knock Out). Deck-outs over 25% make the trust low; over 10%, or games 1.5 times as long
+as real ones, medium. Each matchup also splits wins and losses that came from a deck running out.
+
+**Calibration** (`calibrate`, default 100 games a pair in the script): the opponent decks play a round robin with the
+same bots, and each deck's bot win rate is checked against its real record against the other decks in the comparison
+(`REAL_RECORDS`, `realTarget`: fullbench games played 2026-10-14 to 2026-12-01, both sides, mirrors and the held-out
+test games left out). The bots' rate is weighted like the real record, by real games a pair (`botRate`), so both face
+the same mix of opponents. A deck more than 10 points off, or more than its real record's 95% margin when that is wider,
+is one the bots play badly (or too well): its matchups are flagged and a second meta-weighted line leaves it out. A
+deck with no real games against the others is checked, over an even mix, against 50% ± 15 (`MISPLAY_GAP`). Until
+2026-12-12 the target was each deck's rate against the whole field (`REAL_WIN_RATES`, kept for context); Avin chose
+the head-to-head records after Dragapult turned out to be 46% against everyone but 16–16 against the sim's decks (its
+losses were to Mew Box, Slowking and Ogerpon/Hydrapple, which the sim doesn't have). The records are small (8 to 32
+games a deck), so the margins are wide.
+
+First run, 2026-12-12, 2,000 games a matchup. With the scripted beginner on both sides: Venusaur/Meganium 67.4%,
+Venusaur/Tera Orb/Regigigas 69.4% over the seven decks (−2.1 points), trust low (31% deck-outs). With the first heuristic
+bot: 66.3% and 74.8% (−8.5), trust medium. With the second-round bot and calibration: 67.7% and 76.6% (−8.8; −10.4
+against only the evenly played decks), trust medium; Regigigas ahead in every matchup. Calibration flags Zoroark
+(25% against the other meta decks), Festival (31%), Alakazam (70%) and Dragapult (66%). Against the evenly played
+decks (Kangaskhan/Rayquaza, Excadrill, Kangaskhan/Ogerpon) the lists win 58–80%: either Avin's lists are strong or the
+bots suit Ogerpon's simple plan (attach, Teal Dance, hit) better than these decks'; the numbers can't tell which.
+
+Third-round bot, checked against real win rates (2,000 games a matchup, 200 a calibration pair): Venusaur/Meganium
+61.2%, Venusaur/Tera Orb/Regigigas 71.7% (−10.5; −10.6 against only the evenly played decks), trust medium;
+Regigigas ahead in every matchup. Bots against real: Dragapult 62% (real 46%), Zoroark 57% (68%), Festival 42% (52%),
+Kangaskhan/Rayquaza 52% (51%), Alakazam 58% (59%), Excadrill 41% (59%), Kangaskhan/Ogerpon 38% (45%). Flagged:
+Dragapult (too strong), Excadrill, and Zoroark by 0.2 points over its 11-point margin (59% in a second 200-a-pair run).
+
+Against head-to-head records, with Phantom Dive's counters aimed (2026-12-12): Meganium 61.3%, Regigigas 71.5% (−10.2;
+−10.8 against only the evenly played decks), trust medium. Bots against real (games): Dragapult 67% (50%, 32),
+Zoroark 53% (50%, 12), Festival 40% (37%, 19), Kangaskhan/Rayquaza 47% (38%, 13), Alakazam 56% (50%, 8), Excadrill 30%
+(70%, 10) ⚠︎, Kangaskhan/Ogerpon 28% (75%, 8) ⚠︎. Both flags come from Dragapult: real Excadrill beat it 5–2 and
+Kangaskhan/Ogerpon 4–1, where the bots' Dragapult wins 75% and 80%.
+
+Excadrill round (2026-12-12): Meganium 56.7%, Regigigas 60.0% (−3.3, −4.4 to −2.2; −2.9 against only the evenly
+played decks), trust medium. The gap shrank from 10 points once no bot attacked before powering up; Meganium is now
+ahead against Excadrill (+3.2) and even against Alakazam. Bots against real (games): Dragapult 63% (50%, 32), Zoroark
+44% (50%, 12), Festival 43% (37%, 19), Kangaskhan/Rayquaza 47% (38%, 13), Alakazam 51% (50%, 8), Excadrill 51% (70%,
+10; 41% → 55% over an even mix), Kangaskhan/Ogerpon 27% (75%, 8) ⚠︎, the only deck still flagged.
+
+The cards these lists brought (`src/sim/cards3.ts`): Wild Growth, Solar Transfer ("as often as you like":
+`AbilityImpl.repeat`), Jungle Dump, Giant Bouquet, Push Down, Growl (`Mon.weakTurn`), Bug's Cannon, Mountain Stroll,
+Ogre Comeback, Traverse Time, Wood Hammer, Jewel Breaker, Max Rod, Scoop Up Cyclone. The scripted bot uses Solar
+Transfer only to move Grass Energy from the Bench to an Active Pokémon that can't attack yet (both bots).
 
 ## Rules check
 
@@ -252,6 +399,14 @@ after every move that all 60 cards of each player are in exactly one place; the 
 mid-game copy plays on identically; and rules on set-up boards (Phantom Dive's counters and the Knock Outs after it,
 Weakness, Prize cards for a Pokémon ex, the first turn's limits, Itchy Pollen, Risky Ruins, Confusion, Night Joker with
 Shred through Dig's shield, Checkup, Adrena-Brain).
+
+`src/sim/__tests__/ogerpon-venusaur.test.ts`: the Ogerpon lists' cards on set-up boards and whole games against every deck.
+`src/sim/__tests__/agents.test.ts`: the heuristic bot's attacker picks, fewer deck-outs than the scripted one, Night
+Joker's copy when Rampaging Thunder locks, Energy only toward payable attacks, Festival Lead's second attack, and Phantom
+Dive's counters aimed at Knock Outs, Energy before the attack, an Ability's Energy put where it pays, Fairy Zone's
+Weakness in the bot's damage, Energy Switch finishing the Active's attack, a spare Drilbur kept off the Bench, Torrential Pump only for a Bench
+Knock Out, Crispin ahead of Cyrano when it readies an attacker, and Mega Kangaskhan ex opening over Meowth ex.
+`src/sim/__tests__/compare.test.ts`: deck exports, the comparison's intervals and weights, and lists it won't rate.
 
 `src/sim/__tests__/replayCheck.test.ts`: two real games from the simulator split (`fixtures/rules-check/`) replay to
 the end, one with Subjugating Chains logged only as a switch line. `cards2.test.ts` also holds the rules the check

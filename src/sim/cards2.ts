@@ -5,7 +5,7 @@ import { energyType, type Attack, type Card, type PokemonCard } from '../engine/
 import { allRefs, benchRefs, distinct } from './cards';
 import {
   ABILITIES, ATTACKS, ENERGY_ON_ATTACH, K, TERA, TRAINERS, abilitiesWork, ask, benchMax, card, defineCont, draw,
-  effectsBlocked, energyNames, evolve, flip, heal, hasRuleBox, hit, inPlay, isBasicEnergy, isBasicPokemon, isFirstTurnOf,
+  effectsBlocked, energyNames, energyUnits, evolve, flip, heal, hasRuleBox, hit, inPlay, isBasicEnergy, isBasicPokemon, isFirstTurnOf,
   log, lookAtDeck, notePublic, monAt, monCard, monLabel, monName, nameOf, opp, pickMon, putCounters, putOnBench, refsOf,
   removeFromDeck, removeFromHand, searchDeck, shuffle, switchIn, toHandShown, top, where, yesNo,
 } from './engine';
@@ -249,7 +249,7 @@ ATTACKS['Find a Friend'] = { run: (s, p, atk) => searchDeck(s, p, 'Search your d
 ATTACKS['Rapid Draw'] = { always: true, after: (s, p, atk) => { draw(s, p, textNum(atk, /Draw (a|\d+) cards?/, 2)); } }; // Seaking (Noibat: a card)
 ATTACKS['Slight Intrusion'] = recoil(10); // Rellor
 ATTACKS['Iron Tackle'] = recoil(10); // Beldum
-ATTACKS['Psychic'] = { base: (s, p, atk) => (parseInt(atk.d, 10) || 0) + textNum(atk, /(\d+) more damage for each Energy/, 30) * (def(s, p)?.energy.length ?? 0) }; // Rabsca (Alakazam: 50 more)
+ATTACKS['Psychic'] = { base: (s, p, atk) => (parseInt(atk.d, 10) || 0) + textNum(atk, /(\d+) more damage for each Energy/, 30) * energyUnits(s, def(s, p)) }; // Rabsca (Alakazam: 50 more)
 ATTACKS['Rapid-Fire Combo'] = { base: s => { let n = 200; while (flip(s)) n += 50; return n; } }; // Mega Kangaskhan ex
 ATTACKS['Storm Emerald'] = { // Mega Rayquaza ex: 50 for each Fire and Lightning Energy on your Pokémon
   base: (s, p) => 50 * inPlay(s.p[p]).flatMap(m => energyNames(s, m)).filter(n => ['R', 'L'].includes(energyType(n))).length,
@@ -326,7 +326,8 @@ ATTACKS['Sonic Ripper'] = { // Mega Skarmory ex: shuffle its Energy into the dec
   },
 };
 defineCont('ripper2', (s, p: PlayerId, picks) => { if (picks!.length) hit(s, p, monAt(s.p[opp(p)], picks![0][0])!, 220); });
-ATTACKS['Myriad Leaf Shower'] = { base: (s, p) => 30 + 30 * ((self(s, p)?.energy.length ?? 0) + (def(s, p)?.energy.length ?? 0)) }; // Teal Mask Ogerpon ex
+// Counts Energy provided, so Wild Growth's doubled Grass counts 2 on each side (energyUnits).
+ATTACKS['Myriad Leaf Shower'] = { base: (s, p) => 30 + 30 * (energyUnits(s, self(s, p)) + energyUnits(s, def(s, p))) }; // Teal Mask Ogerpon ex
 ATTACKS['Sob'] = { after: (s, p) => { const d = def(s, p); if (d && !effectsBlocked(s, p, d)) d.noRetreatTurn = s.turn + 1; } }; // Wellspring Mask Ogerpon ex
 ATTACKS['Torrential Pump'] = { // Wellspring Mask Ogerpon ex: may shuffle 3 Energy into the deck for 120 to a Benched Pokémon
   always: true,
