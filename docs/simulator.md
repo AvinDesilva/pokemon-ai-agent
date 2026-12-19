@@ -288,6 +288,30 @@ The converter and `planTurn` are the pieces a search bot would reuse (one-turn r
 the simulator can afford at about 1 ms a game), and the list drift in the diagnosis (real K/O lists play Passimian,
 Prism Energy, Tera Orb) is still unexplored.
 
+## Search bot (2026-12-19)
+
+After the planner-guided bot (above) didn't help, Avin picked search on the simulator itself. `searchAgent`
+(`src/sim/searchAgent.ts`) answers each main-menu decision by flat Monte Carlo: for each move (up to 12, the heuristic
+bot's own pick first) it plays the move on 8 copies of the game in which the cards it can't see are dealt again
+(`determinise`), the same 8 copies for every move, plays each copy out to the end with `heuristicAgent` on both sides,
+and takes the move that wins most often; the heuristic bot's move wins ties. Every other question stays the heuristic
+bot's, and `heuristicAgent` is unchanged. Its notion of good play comes from game outcomes under the heuristic bots, not
+from the review engine, so the calibration doesn't check the engine against itself.
+
+Cost: about 3.3 ms a playout, 137 ms a decision, 5 s a game for the searching side. `npx tsx
+scripts/planner-calibrate.ts --bot search` with K/O and Excadrill searching, 100 games a pair: 26 minutes on 4 cores.
+
+Calibration on PR 91's records, same seeds as the heuristic run (100 games a pair):
+
+| Bots | Pairs missing (of 16) | K/O v Dragapult (real 77%) | Excadrill v Dragapult (real 82%) | Pooled K/O (68%) | Pooled Excadrill (65%) | Pooled Dragapult (45%) | Pooled K/Rayquaza (48%) | Decks missing pooled |
+|---|---|---|---|---|---|---|---|---|
+| heuristic | 5 | 42% | 39% | 44% | 44% | 56% | 64% | 4 of 7 |
+| search for K/O and Excadrill | 3 | 52% | 60% | 55% | 61% | 50% | 60% | 0 of 7 |
+
+The two Dragapult pairs still miss (by 7 and 4 points past their ±18 margin) and Zoroark v Festival, which no change
+here touches, misses as before. Only the two decks under calibration searched; a searching pilot is a stronger pilot, so
+the open check is every deck searching (about 4 times the cost), to see whether Dragapult then pulls ahead again.
+
 ## Deck comparison
 
 Added 2026-12-12 for Avin's two Teal Mask Ogerpon ex lists. `compareDecks` (`src/sim/compare.ts`) plays two or more
