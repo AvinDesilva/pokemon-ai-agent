@@ -1,7 +1,8 @@
 // The player's eye for the game as a level with an EXP bar, like a Pokémon's in the games: every call (a turn rated
 // before Rotom says) earns experience (agreement.ts callXp). After a call the bar fills from where it was, and on a new
-// level it fills up, says so, and starts the next.
+// level it fills up, says so, and starts the next. That moment pops up over the page (ExpToast) and goes away again.
 import { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { expLevel } from '../engine/agreement';
 
 const FILL_MS = 900;
@@ -42,4 +43,25 @@ export function ExpBar({ xp, gain = 0, animate = false }: { xp: number; gain?: n
       </div>
     </div>
   );
+}
+
+/** How long the pop-up stays once the bar has filled, and its fade at the end. */
+const TOAST_MS = 2600;
+const FADE_MS = 400;
+
+/**
+ * The EXP a call just earned, in a pop-up that floats above the page's bottom bar while the bar fills, then fades away.
+ * It never takes clicks, so nothing under it is blocked. It's drawn into the page's body, outside the dialogue box (whose
+ * cut corners would clip it); on the server there's no page to draw it on, so it doesn't show.
+ */
+export function ExpToast({ xp, gain }: { xp: number; gain: number }) {
+  const [shown, setShown] = useState<'on' | 'fading' | 'gone'>('on');
+  useEffect(() => {
+    const level = expLevel(xp).level > expLevel(xp - gain).level ? FILL_MS : 0;
+    const stay = 60 + FILL_MS + level + TOAST_MS;
+    const ts = [setTimeout(() => setShown('fading'), stay), setTimeout(() => setShown('gone'), stay + FADE_MS)];
+    return () => ts.forEach(clearTimeout);
+  }, [xp, gain]);
+  if (shown === 'gone' || typeof document === 'undefined') return null;
+  return createPortal(<div className={`exp-toast ${shown === 'fading' ? 'fading' : ''}`}><ExpBar xp={xp} gain={gain} animate /></div>, document.body);
 }

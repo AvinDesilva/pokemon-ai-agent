@@ -4,7 +4,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { ENGINE_VERSION, TERM_LABEL, uncertainNote, liveBugNote, type TurnReview, type Terms } from '../engine/policy';
 import { distance, type CallRecord } from '../engine/agreement';
-import { ExpBar } from './ExpBar';
+import { ExpToast } from './ExpBar';
 import type { HumanLabel, LabelInput, LabelRecord } from '../library';
 import { HumanBadge, LabelBadge, OrderNote, OrderDetail, type LabelOpts } from './Panels';
 import { RotomSays, type Mood } from './Rotom';
@@ -53,6 +53,8 @@ export function TurnTalk({ review, head, rows, say, mood, labelMode, mine, onSav
   // What the reader said last, shown above Rotom's answer so the talk reads as one.
   const [said, setSaid] = useState<string | null>(null);
   const [better, setBetter] = useState(mine?.betterLine ?? '');
+  // Labels saved here: each pops up the EXP it earned, once the saved label comes back as the latest call.
+  const [saved, setSaved] = useState(0);
   const withBetter = opts.betterLine ?? true;
   const ctx: TalkCtx = { rows, hasLabel: !!mine, labelMode, final: !!opts.final, atTurnEnd, canSkip: !!onNextUnlabeled, editing, canPeek: !!onPeek && !opts.final };
   // Labeling blind keeps Rotom to the rating scenes: nothing the engine thinks shows until the label is saved.
@@ -76,7 +78,7 @@ export function TurnTalk({ review, head, rows, say, mood, labelMode, mine, onSav
     // A Best turn has no better line to give: its box is hidden, so whatever was typed earlier isn't saved.
     const save = (label: HumanLabel, confidence: 1 | 2 | 3) => {
       onSave({ label, confidence, betterLine: (withBetter && label !== 'Best' && better.trim()) || undefined });
-      setEditing(false); setScene({ k: 'root' });
+      setEditing(false); setScene({ k: 'root' }); setSaved(n => n + 1);
     };
     if (id.startsWith('c:') && scene.k === 'sure') {
       const confidence = +id.slice(2) as 1 | 2 | 3;
@@ -157,7 +159,7 @@ export function TurnTalk({ review, head, rows, say, mood, labelMode, mine, onSav
       words = <>
         <p className="talk-compare">You said <HumanBadge label={mine.label} small /> <b>{mine.label}</b>. I say <LabelBadge label={review.label} small /> <b>{review.label}</b>. {after}</p>
         {mine.betterLine && <p className="muted">Your better line: {mine.betterLine}</p>}
-        {record && record.lastAt === mine.at && <Streak r={record} agreed={d === 0} at={mine.at} />}
+        {record && record.lastAt === mine.at && <Streak r={record} agreed={d === 0} />}
       </>;
       const changed = mine.engine.label !== review.label || mine.engine.version !== ENGINE_VERSION;
       if (changed) compare = <p className="muted">When you labeled it, the engine (v{mine.engine.version}) said {mine.engine.label}; the current engine (v{ENGINE_VERSION}) says {review.label}.</p>;
@@ -166,11 +168,14 @@ export function TurnTalk({ review, head, rows, say, mood, labelMode, mine, onSav
   }
 
   return (
+    <>
+    {saved > 0 && record && mine && record.lastAt === mine.at && <ExpToast key={`${saved}-${mine.at}`} xp={record.xp} gain={record.gain} />}
     <RotomSays mood={face} title={head} className="talk" noNext>
       {said && <p className="talk-said"><span aria-hidden>▸ </span><span className="sr-only">You said: </span>{said}</p>}
       <div aria-live="polite"><div className="talk-line" key={sceneKey}>{words}</div></div>
       <TalkReplies replies={replies} onPick={pick} on={view ? `line:${view}` : undefined} scene={sceneKey} />
     </RotomSays>
+    </>
   );
 }
 
@@ -225,11 +230,8 @@ export function TalkReplies({ replies: given, onPick, on, scene }: { replies: Re
 }
 
 /** Rotom on the labeler's record, after their latest call: a run of agreement, then how their calls add up so far. */
-function Streak({ r, agreed, at }: { r: CallRecord; agreed: boolean; at: string }) {
-  return <>
-    {agreed && r.streak >= 2 && <p>That's <b>{r.streak} calls in a row</b> we agree on!{r.streak === r.best && r.best >= 3 ? ' Your best run yet.' : ''}</p>}
-    {r.calls >= 3 && <p className="muted">Your calls so far: {r.agreed} of {r.calls} match mine ({Math.round(100 * r.agreed / r.calls)}%). Best run: {r.best}.</p>}
-    {/* Every call earns experience, the most for a match: the bar fills last, as the call's reward. */}
-    <ExpBar key={at} xp={r.xp} gain={r.gain} animate />
-  </>;
+function Streak({ r, agreed }: { r: CallRecord; agreed: boolean }) {
+  return agreed && r.streak >= 2
+    ? <p>That's <b>{r.streak} calls in a row</b> we agree on!{r.streak === r.best && r.best >= 3 ? ' Your best run yet.' : ''}</p>
+    : null;
 }

@@ -914,7 +914,16 @@ a { padding-block: 13px; }
 .exp-fill.jump { transition: none; }
 .exp.leveled .exp-bar { border-color: var(--yellow); }
 @keyframes exp-rise { from { opacity: 0; transform: translateY(6px); } }
-@media (prefers-reduced-motion: reduce) { .exp-fill { transition: none; } .exp-gain, .exp-up { animation: none; } }
+.exp-toast {
+  position: fixed; left: 50%; bottom: calc(var(--pager-h, 0px) + 12px); z-index: 7; transform: translateX(-50%);
+  width: min(360px, calc(100vw - 24px)); padding: 8px 12px 10px; pointer-events: none;
+  background: var(--surface); border: 2px solid var(--b1); box-shadow: var(--frame-thin), 0 6px 18px rgba(0, 0, 0, 0.5);
+  animation: exp-toast-in 0.25s ease-out; transition: opacity 0.4s, transform 0.4s;
+}
+.exp-toast .exp { margin-top: 0; }
+.exp-toast.fading { opacity: 0; transform: translate(-50%, 8px); }
+@keyframes exp-toast-in { from { opacity: 0; transform: translate(-50%, 12px); } }
+@media (prefers-reduced-motion: reduce) { .exp-fill { transition: none; } .exp-gain, .exp-up, .exp-toast { animation: none; transition: none; } }
 .profile-split { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 20px; margin-top: 10px; }
 .profile-split b { color: var(--yellow); font-weight: 400; }
 .profile-tags { margin-top: 12px; text-align: center; }

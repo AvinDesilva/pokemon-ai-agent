@@ -187,10 +187,8 @@ it('renders the summary, key turns and a turn page, hiding the engine while labe
     const cheer = clean(renderToString(<TurnPage a={a} t={t} review={r} labelMode mine={agreed} onSaveLabel={noop} record={record} />));
     expect(cheer).toContain('3 calls in a row');
     expect(cheer).toContain('Your best run yet.');
-    expect(cheer).toContain('4 of 5 match mine');
-    // The call's experience fills the EXP bar, from where it was before the call: 35 EXP, level 1 (60 is level 2).
-    expect(cheer).toContain('+25 EXP');
-    expect(cheer).toContain('Lv. 1');
+    // The EXP it earned pops up after a save in the browser, not in the dialogue box.
+    expect(cheer).not.toContain('EXP');
     // An older call isn't told about the latest run.
     expect(clean(renderToString(<TurnPage a={a} t={t} review={r} labelMode mine={agreed} onSaveLabel={noop} record={{ ...record, lastAt: 'later' }} />))).not.toContain('in a row');
   }
@@ -315,6 +313,11 @@ it('shows the player\'s track record on their profile: what unlocks the trend, t
   expect(early).toContain('Lv. 2');
   expect(early).toContain('30 to Lv. 3');
   expect(early).not.toContain('+10 EXP');
+  // The bar alone fills from where it was before the call: 35 EXP is level 1, and the 25 just earned reach level 2.
+  const { ExpBar } = await import('../../components/ExpBar');
+  const bar = clean(renderToString(<ExpBar xp={60} gain={25} animate />));
+  expect(bar).toContain('Lv. 1');
+  expect(bar).toContain('+25 EXP');
   const rolling = [0.4, 0.4, 0.5, 0.5, 0.5, 0.6, 0.6, 0.6, 0.6, 0.7, 0.7, 0.8];
   const rising = clean(renderToString(<TrackRecord r={{ ...base, calls: 21, agreed: 13, rolling, trend: 0.4 }} />));
   expect(rising).toContain('▲ +40 pts');
