@@ -4,7 +4,7 @@
 // pops up over the page (ExpToast), fills from where it was (on a new level: fills up, says so, starts the next) and goes.
 import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { expLevel } from '../engine/agreement';
+import { expLevel, trainerClass } from '../engine/agreement';
 
 const FILL_MS = 900;
 const reducedMotion = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -32,7 +32,7 @@ export function ExpBar({ xp, gain = 0, animate = false }: { xp: number; gain?: n
   return (
     <div className={`exp ${animate && leveled && !before ? 'leveled' : ''}`}>
       <div className="exp-row">
-        <span className="exp-level">Lv. {level}</span>
+        <span className="exp-level">Lv. {level} <span className="exp-class">{trainerClass(level)}</span></span>
         {animate && gain > 0 && <span className="exp-gain">+{gain} EXP</span>}
         {animate && leveled && !before && <span className="exp-up" role="status">Level up!</span>}
         {phase === 'done' && <span className="exp-next muted">{end.span - end.into} to Lv. {end.level + 1}</span>}

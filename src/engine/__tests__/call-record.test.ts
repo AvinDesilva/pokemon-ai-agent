@@ -1,5 +1,5 @@
 import { it, expect } from 'vitest';
-import { callRecord, callXp, expLevel, instinctGrade, instinctScore, levelXp } from '../agreement';
+import { callRecord, callXp, expLevel, instinctGrade, instinctScore, levelXp, trainerClass, TRAINER_CLASSES } from '../agreement';
 import type { LabelRecord, HumanLabel } from '../../library';
 import type { Label } from '../policy';
 
@@ -73,4 +73,12 @@ it('scores Instinct from calls: the average of exact and within-one matches, onc
   expect(instinctScore(callRecord(ls))).toBe(65);
   expect(instinctScore(callRecord(ls.slice(0, 9)))).toBeNull();
   expect([95, 85, 75, 65, 40, null].map(instinctGrade)).toEqual(['S', 'A', 'B', 'C', 'D', '–']);
+});
+
+it('gives each level a trainer class, from Youngster up', () => {
+  expect([1, 3, 4, 6, 7, 30, 31, 44, 45, 120].map(trainerClass)).toEqual(['Youngster', 'Youngster', 'Bug Catcher', 'Bug Catcher', 'Camper', 'Expert', 'Veteran', 'Sage', 'Master Class', 'Master Class']);
+  // Starts at level 1, climbs, and never names a place or the games (Bulbapedia's list has such classes; these are left out).
+  expect(TRAINER_CLASSES[0][0]).toBe(1);
+  expect(TRAINER_CLASSES.every(([from], i) => i === 0 || from > TRAINER_CLASSES[i - 1][0])).toBe(true);
+  expect(TRAINER_CLASSES.map(c => c[1]).join(' ')).not.toMatch(/Pok[eé]|Gym|Kanto|Johto|Hoenn|Sinnoh|Unova|Kalos|Alola|Galar|Paldea|Team|Rocket|Lumiose/);
 });

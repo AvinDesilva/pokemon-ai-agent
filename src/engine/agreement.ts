@@ -143,6 +143,16 @@ export function expLevel(xp: number): { level: number; into: number; span: numbe
   while (levelXp(level + 1) <= xp) level++;
   return { level, into: xp - levelXp(level), span: levelXp(level + 1) - levelXp(level) };
 }
+/**
+ * The title that goes with a level, from Bulbapedia's list of trainer classes: each starts at its level, so a new player
+ * is a Youngster and a long-time one a Master Class. Classes that name a place or point to the games outright (Gym
+ * Leader, Pokémon Breeder, a team's Grunt) are left out.
+ */
+export const TRAINER_CLASSES: readonly (readonly [fromLevel: number, name: string])[] = [
+  [1, 'Youngster'], [4, 'Bug Catcher'], [7, 'Camper'], [10, 'Fisher'], [13, 'Hiker'], [16, 'Gentleman'], [19, 'Psychic'],
+  [22, 'Scientist'], [25, 'Black Belt'], [28, 'Expert'], [31, 'Veteran'], [36, 'Sage'], [45, 'Master Class'],
+];
+export const trainerClass = (level: number) => [...TRAINER_CLASSES].reverse().find(([from]) => level >= from)![1];
 /** Fewest calls before Instinct (the track record as a skill chart axis) says anything. */
 export const INSTINCT_MIN_CALLS = 10;
 /**

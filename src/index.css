@@ -910,6 +910,7 @@ a { padding-block: 13px; }
 .track-note { margin: 6px 0 0; }
 @media (prefers-reduced-motion: reduce) { .track-high { animation: none; } }
 /* The EXP bar (ExpBar.tsx), after the one under a Pokémon's HP in the games: a level, then a thin blue bar labelled EXP. */
+.exp-class { margin-left: 6px; color: var(--muted); font-size: .8em; }
 .exp { display: flex; flex-direction: column; gap: 4px; margin-top: 8px; }
 .exp-row { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 10px; font-size: 13.5px; }
 .exp-level { color: var(--yellow); font-size: 16px; }
