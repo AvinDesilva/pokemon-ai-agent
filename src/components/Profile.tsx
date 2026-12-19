@@ -41,23 +41,25 @@ export function Profile({ games, facts, updating = 0, onOpen, savedDecks, record
   return (
     <section className="profile" aria-label="Your profile">
       <div className="card profile-head p-head">
-        <div className="profile-id">
-          <div className="profile-avatar" aria-hidden>{(p.name || '?').slice(0, 1).toUpperCase()}</div>
-          <div>
+        <div className="profile-who">
+          <div className="profile-id">
+            <div className="profile-avatar" aria-hidden>{(p.name || '?').slice(0, 1).toUpperCase()}</div>
             <div className="profile-name">{p.name || 'You'}</div>
-            <label className="small muted row gap">Rank
-              <select value={rank} aria-label="Your TCG Live rank" title="Battle logs don't include your rank, so set it here if you like."
-                onChange={e => { setRank(e.target.value); if (store) saveRank(store, e.target.value); }}>
-                <option value="">Not set</option>
-                {RANKS.map(r => <option key={r} value={r}>{r}</option>)}
-              </select>
-            </label>
           </div>
-          <span style={{ flex: 1 }} />
-          <select value={last} onChange={e => setLast(+e.target.value)} aria-label="Games to include">
-            {RANGES.map(([n, t]) => <option key={n} value={n}>{t}</option>)}
-          </select>
+          <div className="profile-pick small muted">
+            <label htmlFor="profile-rank">Rank</label>
+            <select id="profile-rank" value={rank} title="Battle logs don't include your rank, so set it here if you like."
+              onChange={e => { setRank(e.target.value); if (store) saveRank(store, e.target.value); }}>
+              <option value="">Not set</option>
+              {RANKS.map(r => <option key={r} value={r}>{r}</option>)}
+            </select>
+            <label htmlFor="profile-range">Games</label>
+            <select id="profile-range" value={last} onChange={e => setLast(+e.target.value)}>
+              {RANGES.map(([n, t]) => <option key={n} value={n}>{t}</option>)}
+            </select>
+          </div>
         </div>
+        <div className="profile-nums">
         <div className="stat-tiles profile-tiles">
           <div><b>{wl(p.record)}</b><span>record{p.record.games > p.record.wins + p.record.losses ? ` · ${p.record.games - p.record.wins - p.record.losses} unfinished` : ''}</span></div>
           <div><b>{pct(p.record.rate)}</b><span>win rate</span></div>
@@ -67,6 +69,7 @@ export function Profile({ games, facts, updating = 0, onOpen, savedDecks, record
         <div className="profile-split small">
           <span>Going first <b>{pct(p.first.rate)}</b> <span className="muted">({wl(p.first)})</span></span>
           <span>Going second <b>{pct(p.second.rate)}</b> <span className="muted">({wl(p.second)})</span></span>
+        </div>
         </div>
         {p.tags.length > 0 && (
           <div className="profile-tags">

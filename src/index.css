@@ -874,8 +874,11 @@ a { padding-block: 13px; }
 
 /* Player profile (top of the battle logs page) */
 .profile { display: flex; flex-direction: column; gap: 12px; }
-.profile-id { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-bottom: 12px; }
+.profile-id { display: flex; align-items: center; gap: 12px; }
 .profile-id > div { min-width: 0; }
+/* Rank and the games shown, as labelled rows under the name so their selects line up. */
+.profile-pick { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 8px 12px; margin: 12px 0; }
+.profile-who { margin-bottom: 0; }
 .profile-avatar {
   width: 52px; height: 52px; flex: none; display: grid; place-items: center; font-size: 26px; color: var(--bg);
   background: var(--yellow); box-shadow: inset 0 0 0 3px var(--b4), inset 0 -6px 0 rgba(0, 0, 0, .2); clip-path: var(--px-corners);
@@ -977,11 +980,13 @@ a { padding-block: 13px; }
    the overview in one short band (name and rank beside the tiles). */
 @media (min-width: 800px) and (min-height: 460px) and (min-aspect-ratio: 1/1) {
   .profile { grid-template-areas: "head head" "exp exp" "results results" "skill ratings" "decks matchups"; }
-  .p-head { display: grid; grid-template-columns: minmax(240px, 1fr) minmax(0, 2fr); column-gap: 24px; align-items: center; }
-  .p-head > .profile-id { grid-column: 1; grid-row: 1 / span 2; margin: 0; }
-  .p-head > .profile-tiles { grid-column: 2; grid-row: 1; grid-template-columns: repeat(4, 1fr); }
-  .p-head > .profile-split { grid-column: 2; grid-row: 2; }
-  .p-head > :not(.profile-id, .profile-tiles, .profile-split) { grid-column: 1 / -1; }
+  /* Three columns: who (name, rank, games shown), the numbers, then the tags. */
+  .p-head { display: grid; grid-template-columns: minmax(220px, 1fr) minmax(0, 2fr) minmax(150px, 1fr); column-gap: 24px; align-items: center; }
+  .p-head > .profile-who { grid-column: 1; grid-row: 1; }
+  .p-head > .profile-nums { grid-column: 2; grid-row: 1; }
+  .p-head > .profile-tags { grid-column: 3; grid-row: 1; margin: 0; text-align: left; }
+  .p-head > .profile-tags ul { justify-content: flex-start; }
+  .p-head > :not(.profile-who, .profile-nums, .profile-tags) { grid-column: 1 / -1; }
 }
 @media (horizontal-viewport-segments: 2) {
   .profile { grid-template-areas: "head results" "exp exp" "skill ratings" "decks matchups"; }
