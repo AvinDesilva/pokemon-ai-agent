@@ -20,6 +20,8 @@
 // stop attacks (Misty's Vitality, Geeta). Return-to-hand attacks are read from the log ("moved X's 4 cards to their hand");
 // a turn whose return line the replay couldn't read is marked Unrated.
 
+// ENGINE_VERSION and its changelog are written at merge, from src/engine/changes/<slug>.md: a PR leaves them alone
+// (docs/engine-versions.md).
 /**
  * Bump whenever the policy or the card data changes, so stored human labels can be compared against the engine they were made with.
  * 5: card data from TCGdex instead of pokemon-tcg-data (adds Black Bolt, White Flare and the Energy sets, fixes a few cards'

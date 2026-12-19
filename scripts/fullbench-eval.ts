@@ -9,7 +9,7 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tryAnalyze } from '../src/engine/analyze';
 import { logHealth } from '../src/engine/health';
-import { ENGINE_VERSION } from '../src/engine/policy';
+import { engineStamp, stampText } from './engine-stamp';
 
 const args = process.argv.slice(2);
 const opt = (k: string) => (args.includes(k) ? args[args.indexOf(k) + 1] : undefined);
@@ -18,7 +18,8 @@ const dir = args.find(a => !a.startsWith('--') && a !== save && a !== baseline);
 if (!dir) { console.error('Usage: npx tsx scripts/fullbench-eval.ts <prepared dir> [--save f] [--baseline f]'); process.exit(1); }
 
 interface GameScore { error?: string; unread: number; rated: number; unrated: number; fixes: number; winnerOk: boolean; labels: Record<string, number>; uncertain?: number; sameReview?: number; sameTraining?: number }
-interface Run { engineVersion: number; games: Record<string, GameScore> }
+// engineVersion is the number the engine builds on; pending names a change that has none yet (docs/engine-versions.md).
+interface Run { engineVersion: number; pending?: string[]; games: Record<string, GameScore> }
 
 const ids = JSON.parse(readFileSync(join(dir, 'splits', 'engine-test.json'), 'utf8')) as string[];
 // Test games from older formats (Expanded-era cards the card data doesn't hold): run and checked like the rest, but their
@@ -27,7 +28,7 @@ const oofFile = join(dir, 'splits', 'engine-out-of-format.json');
 const outOfFormat = new Set<string>(existsSync(oofFile) ? (JSON.parse(readFileSync(oofFile, 'utf8')) as { ids: string[] }).ids : []);
 const winners = new Map(readFileSync(join(dir, 'games.jsonl'), 'utf8').trim().split('\n').map(l => JSON.parse(l) as { id: string; winner: string }).map(r => [r.id, r.winner]));
 
-const run: Run = { engineVersion: ENGINE_VERSION, games: {} };
+const run: Run = { ...engineStamp(), games: {} };
 for (const id of ids) {
   const a = tryAnalyze(readFileSync(join(dir, 'logs', `${id}.txt`), 'utf8'), '', false, { checkWorlds: true });
   if ('error' in a) { run.games[id] = { error: a.error, unread: 0, rated: 0, unrated: 0, fixes: 0, winnerOk: false, labels: {} }; continue; }
@@ -59,13 +60,13 @@ const total = (r: Run, which: 'standard' | 'old' = 'standard') => {
 };
 
 const now = total(run);
-console.log(`Engine v${ENGINE_VERSION} on ${now.games} Standard games:`, JSON.stringify(now, null, 2));
+console.log(`Engine v${stampText(run)} on ${now.games} Standard games:`, JSON.stringify(now, null, 2));
 if (outOfFormat.size) console.log(`Out of format (${outOfFormat.size} games, splits/engine-out-of-format.json):`, JSON.stringify(total(run, 'old')));
 if (save) writeFileSync(save, JSON.stringify(run));
 if (baseline) {
   const base = JSON.parse(readFileSync(baseline, 'utf8')) as Run;
   const was = total(base);
-  console.log(`\nAgainst the baseline (engine v${base.engineVersion}):`);
+  console.log(`\nAgainst the baseline (engine v${stampText(base)}):`);
   for (const k of ['errors', 'winnerWrong', 'unreadLines', 'unratedTurns', 'boardFixes'] as const) console.log(`  ${k}: ${was[k]} → ${now[k]} (${now[k] - was[k] >= 0 ? '+' : ''}${now[k] - was[k]})`);
   const worse = Object.entries(run.games).filter(([id, s]) => {
     const b = base.games[id];

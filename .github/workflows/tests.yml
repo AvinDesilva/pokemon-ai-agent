@@ -39,3 +39,12 @@ jobs:
         run: npm run lint
       - name: Tests
         run: npm test
+      # Engine PRs don't number themselves (docs/engine-versions.md): ENGINE_VERSION and its changelog stay as on the
+      # base branch, and at most one change file is added to src/engine/changes.
+      - name: Engine version rules
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          git fetch --no-tags --depth=1 origin "$BASE_REF"
+          npx tsx scripts/engine-version.ts check --base FETCH_HEAD

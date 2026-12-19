@@ -159,7 +159,7 @@ function ProposalView({ p, onOpenTurn, onDownload }: { p: Proposal; onOpenTurn: 
       )}
       <div className="row gap wrap">
         <button className="btn small" onClick={() => onDownload(`battle-review-proposal-v${p.engineVersion}-${p.dataset.fingerprint}.json`, JSON.stringify(p, null, 1))}>Download proposal</button>
-        <span className="muted small">Fingerprint {p.dataset.fingerprint}. To adopt it: change W and LABEL_GAPS in policy.ts, raise ENGINE_VERSION, and re-check Stats.</span>
+        <span className="muted small">Fingerprint {p.dataset.fingerprint}. To adopt it: change W and LABEL_GAPS in policy.ts in a PR (it gets a new engine version when it merges), and re-check Stats.</span>
       </div>
     </>
   );

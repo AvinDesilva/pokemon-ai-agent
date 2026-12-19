@@ -1,0 +1,59 @@
+# Numbers merged engine changes (docs/engine-versions.md). An engine PR doesn't pick its own ENGINE_VERSION: it adds
+# src/engine/changes/<slug>.md. When that file reaches main, this job gives it the next number, moves its text into the
+# changelog in src/engine/policy.ts, puts the number in place of ENGINE_NEXT:<slug> everywhere, deletes the file and
+# pushes the result to main as "Engine N: <title> (#PR)". Needs no secrets: it pushes with the workflow's own token.
+#
+# A push made with that token doesn't start other workflows, so the Tests workflow doesn't run on the numbering commit;
+# it changes only comments, the number and text files, and this job re-runs the versioning tests before it pushes.
+# If main ever needs pull requests for every change, this push is refused: run the same script on an up-to-date main
+# by hand (npx tsx scripts/engine-version.ts finalize) and merge the result like any PR.
+name: Engine version
+
+on:
+  push:
+    branches: [main]
+    paths: ['src/engine/changes/**']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+# One run at a time, never cancelled: a run waiting behind another numbers whatever is still pending when it starts.
+concurrency:
+  group: engine-version
+  cancel-in-progress: false
+
+jobs:
+  number:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - name: Number the merged engine changes
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          msg="$RUNNER_TEMP/engine-version-message.txt"
+          # Another merge can land while this runs; start over from the new main if the push is refused.
+          for attempt in 1 2 3 4; do
+            rm -f "$msg"
+            git fetch --no-tags origin main
+            git reset --hard origin/main
+            npx tsx scripts/engine-version.ts finalize --message-file "$msg"
+            if [ ! -f "$msg" ]; then echo 'Nothing to number.'; exit 0; fi
+            npx vitest run src/engine/__tests__/versioning.test.ts
+            git add -A
+            git commit -q -F "$msg"
+            if git push origin HEAD:main; then exit 0; fi
+            sleep $((attempt * 10))
+          done
+          echo 'Could not push the numbering commit; see the header of this workflow.'
+          exit 1

@@ -15,10 +15,15 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { analyze, tryAnalyze } from '../src/engine/analyze';
-import { ENGINE_VERSION } from '../src/engine/policy';
+import { engineStamp, stampText } from './engine-stamp';
 import { metaFor } from './fullbench-meta';
 import { SAMPLE_LOG } from '../src/sample/sampleLog';
 import { DEMO_LOG, DEMO_DECKLIST } from '../src/sample/demoGame';
+
+// `engine` is the number the engine builds on; `pending` names a change that has none yet (docs/engine-versions.md).
+interface Recording { engine: number; pending?: string[]; rows: Row[] }
+const stamp = (): Omit<Recording, 'rows'> => { const s = engineStamp(); return { engine: s.engineVersion, ...(s.pending ? { pending: s.pending } : {}) }; };
+const named = (r: Recording) => stampText({ engineVersion: r.engine, pending: r.pending });
 
 interface Row { game: string; turn: number; seq: number; label: string; gap: number; plan: string; notes: string[] }
 
@@ -31,7 +36,7 @@ const GAMES: { name: string; log: string; deck: string }[] = [
   { name: 'real3', log: real(3), deck: '' },
 ];
 
-function record(): { engine: number; rows: Row[] } {
+function record(): Recording {
   const rows: Row[] = [];
   for (const g of GAMES) {
     for (const swap of [false, true]) {
@@ -42,13 +47,13 @@ function record(): { engine: number; rows: Row[] } {
       }
     }
   }
-  return { engine: ENGINE_VERSION, rows };
+  return { ...stamp(), rows };
 }
 
-function diff(a: { engine: number; rows: Row[] }, b: { engine: number; rows: Row[] }): string {
+function diff(a: Recording, b: Recording): string {
   const key = (r: Row) => `${r.game}#${r.seq}`;
   const before = new Map(a.rows.map(r => [key(r), r]));
-  const out: string[] = [`Engine ${a.engine} -> ${b.engine}: ${b.rows.length} turns`];
+  const out: string[] = [`Engine ${named(a)} -> ${named(b)}: ${b.rows.length} turns`];
   let changed = 0;
   for (const r of b.rows) {
     const o = before.get(key(r));
@@ -69,7 +74,7 @@ function diff(a: { engine: number; rows: Row[] }, b: { engine: number; rows: Row
 }
 
 /** `draw`: run the draw-Supporter check too (the app's background verdict), with meta lists from the training games. */
-function recordFullbench(dir: string, set: string, draw = false): { engine: number; rows: Row[] } {
+function recordFullbench(dir: string, set: string, draw = false): Recording {
   const testIds = JSON.parse(readFileSync(join(dir, 'splits', 'engine-test.json'), 'utf8')) as string[];
   const games: { id: string; log: string }[] = set === 'dev'
     ? (JSON.parse(readFileSync(join(dir, 'splits', 'train.bundle.json'), 'utf8')) as { games: { id: string; log: string }[] }).games
@@ -86,7 +91,7 @@ function recordFullbench(dir: string, set: string, draw = false): { engine: numb
       rows.push({ game: g.id, turn: r.turn, seq: r.seq, label: r.label, gap: r.gap, plan: r.plan.map(p => p.text).join(' > '), notes: r.notes });
     }
   }
-  return { engine: ENGINE_VERSION, rows };
+  return { ...stamp(), rows };
 }
 
 const argv = process.argv.slice(2);

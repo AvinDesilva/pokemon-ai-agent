@@ -89,8 +89,8 @@ with any one of them. Other players' labels arrive the same way once they export
 
 ## Refining the engine (Phase 5)
 Stats → **Refine the engine** fits the engine's weights to the labeled turns. It checks the fit on games and decks it
-didn't see, and downloads a proposal for review. Nothing changes the engine until a person edits `W` / `LABEL_GAPS` and
-raises `ENGINE_VERSION`. Your own labels are the trust root: other players' and AI models' count only once they agree
+didn't see, and downloads a proposal for review. Nothing changes the engine until a person edits `W` / `LABEL_GAPS` in
+a PR, which gets a new `ENGINE_VERSION` when it merges (`docs/engine-versions.md`). Your own labels are the trust root: other players' and AI models' count only once they agree
 with yours, and together they never outweigh you. The model, the review gate and the abuse guards are in
 `docs/engine-tuning.md`.
 
