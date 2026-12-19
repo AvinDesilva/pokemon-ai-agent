@@ -246,7 +246,9 @@ export default function App() {
   // The box keeps what was typed; everything else uses the trimmed name.
   const [labelerInput, setLabeler] = useState(() => store.getItem(KEYS.labeler) || 'me');
   const labeler = labelerInput.trim() || 'me';
-  const [labelMode, setLabelMode] = useState(false);
+  // Whether Rotom asks for the player's rating of each turn before saying what it found. Every game opens asking; the
+  // player can skip a turn, or the whole game, from Rotom's replies.
+  const [labelMode, setLabelMode] = useState(true);
   const [startPage, setStartPage] = useState<Start>({ page: 'summary' });
   // A message belongs to the page it was left on ('*': whichever page is showing, for news from the account): moving to
   // another page clears it, so a note such as "Saved: …" doesn't follow the player around.
@@ -302,7 +304,7 @@ export default function App() {
   const toLoad = wanted && wanted !== gameId ? findGame(wanted) : undefined;
   if (toLoad && hashLog(toLoad.log) === wanted) {
     // Adjusting state while rendering (React re-renders straight away with it), so the old game never shows at the new address.
-    setLog(toLoad.log); setDeck(toLoad.deck); setSwap(toLoad.swap); setLabelMode(false); setStartPage({ page: 'summary' });
+    setLog(toLoad.log); setDeck(toLoad.deck); setSwap(toLoad.swap); setLabelMode(true); setStartPage({ page: 'summary' });
   }
   // Signed in (say, by a link opened in another tab), or with no accounts set up, the sign-in page gives way to the home page.
   useEffect(() => { if (route.name === 'signin' && (!cloud || userId)) navigate(PATHS.home, { replace: true }); }, [route.name, userId]);
@@ -524,9 +526,10 @@ export default function App() {
   const openGame = (id: string, label: boolean, seq?: number) => {
     const g = games.find(x => x.id === id);
     if (!g) return;
-    // A turn opened from Stats opens that turn's page; labeling opens the first unlabeled turn; reviewing starts at the summary.
-    setLog(g.log); setDeck(g.deck); setSwap(g.swap); setLabelMode(label); setStartPage(seq !== undefined ? { page: 'turn', seq } : label ? { page: 'label' } : { page: 'summary' });
-    if (label && seq === undefined) maybeOfferRecheck(gamePath(hashLog(g.log)));
+    // A turn opened from Stats opens that turn's page; labeling opens the first unlabeled turn; reviewing starts at the summary. Every
+    // game opens with Rotom asking for ratings (see labelMode), which also makes it a moment to offer a calibration check.
+    setLog(g.log); setDeck(g.deck); setSwap(g.swap); setLabelMode(true); setStartPage(seq !== undefined ? { page: 'turn', seq } : label ? { page: 'label' } : { page: 'summary' });
+    if (seq === undefined) maybeOfferRecheck(gamePath(hashLog(g.log)));
     navigate(gamePath(hashLog(g.log)));
   };
 
@@ -621,7 +624,7 @@ export default function App() {
               initial={startPage}
               onSwap={() => { setSwap(!swap); resync(log, deck, !swap); }}
               onEditDeck={() => { setOpenDeck(true); navigate(PATHS.home); }}
-              labelMode={labelMode} onToggleLabel={() => { if (!labelMode) maybeOfferRecheck(routePath); setLabelMode(m => !m); }} labels={labelsBySeq} onSaveLabel={saveLabel}
+              labelMode={labelMode} onRevealAll={() => setLabelMode(false)} labels={labelsBySeq} onSaveLabel={saveLabel}
               message={message} onDismiss={() => setMessage(undefined)} footer={footer}
               aiCard={
                 <AiLabels a={result} gameId={gameId} onImport={importLabels} onDownload={download}

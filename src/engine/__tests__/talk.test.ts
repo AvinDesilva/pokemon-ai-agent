@@ -26,6 +26,9 @@ it('rates a turn in two picks, and keeps the label final where it must be', () =
   // Changing a label offers to keep it instead of skipping the turn.
   expect(ids({ canSkip: true, editing: true }, { k: 'rate' })).toContain('cancel');
   expect(ids({ canSkip: true, editing: true }, { k: 'rate' })).not.toContain('skip');
+  // Skipping the rating to hear the verdict: offered where the game allows it, but not while changing a label.
+  expect(ids({ canPeek: true }, { k: 'rate' })).toContain('peek');
+  expect(ids({ canPeek: true, editing: true }, { k: 'rate' })).not.toContain('peek');
   expect(ids({}, { k: 'sure', label: 'Good' })).toEqual(['c:3', 'c:2', 'c:1', 'rate']);
   // Once labeled: change it, unless answers are final (calibration), and move on while labeling.
   expect(ids({ hasLabel: true, labelMode: true, canSkip: true })).toEqual(['line:e0', 'line:you', 'lines', 'why', 'relabel', 'next']);

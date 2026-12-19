@@ -31,7 +31,7 @@ function gaps(r: TurnReview) {
 }
 
 export function TurnTalk({ review, head, rows, say, mood, labelMode, mine, onSave, opts = {}, view, onView, onReplay, step, onStep,
-  onJumpEnd, atTurnEnd, onNextUnlabeled }: {
+  onJumpEnd, atTurnEnd, onNextUnlabeled, onPeek }: {
   review: TurnReview; head: ReactNode; rows: Row[];
   /** Rotom's verdict on the turn, and how it looks saying it. */
   say: string; mood: Mood;
@@ -41,6 +41,8 @@ export function TurnTalk({ review, head, rows, say, mood, labelMode, mine, onSav
   /** While the open line plays on the board: the step shown (-1 before the first), and a way to jump to a step. */
   step?: number; onStep: (i: number) => void;
   onJumpEnd: () => void; atTurnEnd: boolean; onNextUnlabeled?: () => void;
+  /** Skips rating this turn, to hear Rotom's verdict straight away (the turn stays unlabeled). */
+  onPeek?: () => void;
 }) {
   const [editing, setEditing] = useState(false);
   const blind = labelMode && (!mine || editing);
@@ -49,14 +51,13 @@ export function TurnTalk({ review, head, rows, say, mood, labelMode, mine, onSav
   const [said, setSaid] = useState<string | null>(null);
   const [better, setBetter] = useState(mine?.betterLine ?? '');
   const withBetter = opts.betterLine ?? true;
-  const ctx: TalkCtx = { rows, hasLabel: !!mine, labelMode, final: !!opts.final, atTurnEnd, canSkip: !!onNextUnlabeled, editing };
+  const ctx: TalkCtx = { rows, hasLabel: !!mine, labelMode, final: !!opts.final, atTurnEnd, canSkip: !!onNextUnlabeled, editing, canPeek: !!onPeek && !opts.final };
   // Labeling blind keeps Rotom to the rating scenes: nothing the engine thinks shows until the label is saved.
   const shown: Scene = blind && scene.k !== 'sure' && scene.k !== 'lock' ? { k: 'rate' } : scene;
   // Turning labeling on or off starts the talk afresh: what the reader said last belongs to the talk before.
   const [wasBlind, setWasBlind] = useState(blind);
   if (wasBlind !== blind) { setWasBlind(blind); if (!blind && scene.k !== 'sure' && scene.k !== 'lock') setScene({ k: 'root' }); if (blind) setSaid(null); }
-  const replies = keyed(talkReplies(shown, ctx));
-  const list = useRef<HTMLUListElement>(null);
+  const replies = talkReplies(shown, ctx);
 
   const pick = (r: Reply) => {
     const id = r.id;
@@ -64,6 +65,8 @@ export function TurnTalk({ review, head, rows, say, mood, labelMode, mine, onSav
     if (id === 'replay') { onReplay(); return; }
     if (id === 'skip' || id === 'next') { onNextUnlabeled?.(); return; }
     setSaid(r.text);
+    // Skipping the rating: the parent stops asking for this turn, and the talk goes on to Rotom's verdict.
+    if (id === 'peek') { onPeek?.(); return; }
     if (id.startsWith('line:')) { const key = id.slice(5); onView(key); setScene({ k: 'line', key }); return; }
     if (scene.k === 'line') onView(null);
     if (id.startsWith('l:')) { setScene({ k: 'sure', label: id.slice(2) as HumanLabel }); return; }
@@ -84,30 +87,7 @@ export function TurnTalk({ review, head, rows, say, mood, labelMode, mine, onSav
     setScene({ k: id as 'root' | 'lines' | 'why' | 'rate' });
   };
 
-  // A reply's key picks it, unless the reader is typing (the better line box).
-  useEffect(() => {
-    const h = (e: KeyboardEvent) => {
-      const tag = (e.target as HTMLElement)?.tagName;
-      if (tag === 'TEXTAREA' || tag === 'INPUT' || tag === 'SELECT' || e.repeat || e.metaKey || e.ctrlKey || e.altKey) return;
-      const r = replies.find(x => x.key?.toLowerCase() === e.key.toLowerCase());
-      if (r) { e.preventDefault(); pick(r); }
-    };
-    window.addEventListener('keydown', h);
-    return () => window.removeEventListener('keydown', h);
-  });
-  // A reader moving through the replies with the keyboard stays in them when the scene changes.
   const sceneKey = JSON.stringify(shown);
-  useEffect(() => {
-    const ul = list.current;
-    if (ul && ul.contains(document.activeElement)) ul.querySelector<HTMLButtonElement>('button')?.focus();
-  }, [sceneKey]);
-  const onListKey = (e: React.KeyboardEvent) => {
-    if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
-    const bs = [...(list.current?.querySelectorAll<HTMLButtonElement>('.talk-reply') ?? [])];
-    const i = bs.indexOf(document.activeElement as HTMLButtonElement);
-    bs[(i + (e.key === 'ArrowDown' ? 1 : -1) + bs.length) % bs.length]?.focus();
-    e.preventDefault();
-  };
 
   // What Rotom says, and how it looks, in each scene.
   let face: Mood = mood;
@@ -115,7 +95,7 @@ export function TurnTalk({ review, head, rows, say, mood, labelMode, mine, onSav
   if (shown.k === 'rate') {
     face = editing ? 'standard' : 'determined';
     words = <>
-      <p>{editing ? 'Changed your mind? How would you rate it now?' : <>Your turn {review.turn}. How do you think you played it?</>}</p>
+      <p>{editing ? 'Changed your mind? How would you rate it now?' : <>Before I tell you what I found: how do you think you played turn {review.turn}?</>}</p>
       {!atTurnEnd && <p className="muted">Step through the turn under the board first, or I can take you to its end.</p>}
       <p className="muted">{opts.final ? 'Your answer is final once you lock it in.' : "I'll keep what I think to myself until you answer."}</p>
     </>;
@@ -185,23 +165,57 @@ export function TurnTalk({ review, head, rows, say, mood, labelMode, mine, onSav
     <RotomSays mood={face} title={head} className="talk" noNext>
       {said && <p className="talk-said"><span aria-hidden>▸ </span><span className="sr-only">You said: </span>{said}</p>}
       <div aria-live="polite"><div className="talk-line" key={sceneKey}>{words}</div></div>
-      <ul className="talk-replies" ref={list} onKeyDown={onListKey} aria-label="Your reply">
-        {replies.map(r => (
-          <li key={r.id}>
-            <button type="button" className={`talk-reply ${view && r.id === `line:${view}` ? 'on' : ''}`} onClick={() => pick(r)}>
-              <span className="cursor" aria-hidden>◆</span>
-              <span className="talk-text">{r.text}</span>
-              {r.tag && <span className="talk-tag">
-                {r.tag.accuracy !== undefined && <b>{r.tag.accuracy ?? '–'}</b>}
-                {r.tag.label && (r.tag.label === 'Unsure' ? <HumanBadge label="Unsure" small /> : <LabelBadge label={r.tag.label} small />)}
-                {r.tag.label && <span className="talk-tag-name">{r.tag.label}</span>}
-                {r.tag.text}
-              </span>}
-              {r.key && <kbd className="talk-key" aria-hidden>{r.key}</kbd>}
-            </button>
-          </li>
-        ))}
-      </ul>
+      <TalkReplies replies={replies} onPick={pick} on={view ? `line:${view}` : undefined} scene={sceneKey} />
     </RotomSays>
+  );
+}
+
+/**
+ * The reader's replies under Rotom's words: a list set off by a rule, with a diamond on the reply under the pointer or
+ * focus. Each reply's key picks it (unless the reader is typing), and the arrow keys move through the list. `on` marks a
+ * reply that's showing (a line on the board); `scene` changes when the list does, to keep keyboard focus in it.
+ */
+export function TalkReplies({ replies: given, onPick, on, scene }: { replies: Reply[]; onPick: (r: Reply) => void; on?: string; scene: string }) {
+  const replies = keyed(given);
+  const list = useRef<HTMLUListElement>(null);
+  useEffect(() => {
+    const h = (e: KeyboardEvent) => {
+      const tag = (e.target as HTMLElement)?.tagName;
+      if (tag === 'TEXTAREA' || tag === 'INPUT' || tag === 'SELECT' || e.repeat || e.metaKey || e.ctrlKey || e.altKey) return;
+      const r = replies.find(x => x.key?.toLowerCase() === e.key.toLowerCase());
+      if (r) { e.preventDefault(); onPick(r); }
+    };
+    window.addEventListener('keydown', h);
+    return () => window.removeEventListener('keydown', h);
+  });
+  useEffect(() => {
+    const ul = list.current;
+    if (ul && ul.contains(document.activeElement)) ul.querySelector<HTMLButtonElement>('button')?.focus();
+  }, [scene]);
+  const onListKey = (e: React.KeyboardEvent) => {
+    if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+    const bs = [...(list.current?.querySelectorAll<HTMLButtonElement>('.talk-reply') ?? [])];
+    const i = bs.indexOf(document.activeElement as HTMLButtonElement);
+    bs[(i + (e.key === 'ArrowDown' ? 1 : -1) + bs.length) % bs.length]?.focus();
+    e.preventDefault();
+  };
+  return (
+    <ul className="talk-replies" ref={list} onKeyDown={onListKey} aria-label="Your reply">
+      {replies.map(r => (
+        <li key={r.id}>
+          <button type="button" className={`talk-reply ${r.id === on ? 'on' : ''}`} onClick={() => onPick(r)}>
+            <span className="cursor" aria-hidden>◆</span>
+            <span className="talk-text">{r.text}</span>
+            {r.tag && <span className="talk-tag">
+              {r.tag.accuracy !== undefined && <b>{r.tag.accuracy ?? '–'}</b>}
+              {r.tag.label && (r.tag.label === 'Unsure' ? <HumanBadge label="Unsure" small /> : <LabelBadge label={r.tag.label} small />)}
+              {r.tag.label && <span className="talk-tag-name">{r.tag.label}</span>}
+              {r.tag.text}
+            </span>}
+            {r.key && <kbd className="talk-key" aria-hidden>{r.key}</kbd>}
+          </button>
+        </li>
+      ))}
+    </ul>
   );
 }

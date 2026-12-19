@@ -132,6 +132,10 @@ it('renders the summary, key turns and a turn page, hiding the engine while labe
   expect(sum(false)).toContain(`<strong>${a.accuracy}</strong>`);
   expect(sum(false)).toContain('isn&#x27;t calibrated yet');
   expect(sum(true)).toContain('hidden while labeling');
+  // While turns wait for a rating, Rotom invites the player through them, or to skip rating altogether.
+  const invite = clean(renderToString(<SummaryPage a={a} curve={curve} mine={luck(a)} hidden labeled={0} onOpen={noop} onStart={noop} onRevealAll={noop} />));
+  expect(invite).toContain('Let&#x27;s go.');
+  expect(invite).toContain('Just show me everything.');
   expect(sum(true)).not.toContain(`<strong>${a.accuracy}</strong>`);
   const items = keyTurnList(a, curve);
   expect(clean(renderToString(<KeyTurnsPage a={a} items={items} turns={halfTurns(a)} hidden={false} labeled={0} onOpen={noop} />))).toContain('The key turns we&#x27;ll review');
@@ -156,7 +160,10 @@ it('renders the summary, key turns and a turn page, hiding the engine while labe
   const blind = clean(renderToString(<TurnPage a={a} t={t} review={r} labelMode onSaveLabel={noop} />));
   expect(blind).not.toContain('What would you have played?');
   expect(blind).not.toContain(r.reason);
-  expect(blind).toContain('Your turn 4. How do you think you played it?');
+  expect(blind).toContain('how do you think you played turn 4?');
+  // On the player's own games a turn can be skipped, to hear what Rotom found; a gold game (no onPeek) can't.
+  expect(blind).not.toContain('Just tell me what you found.');
+  expect(clean(renderToString(<TurnPage a={a} t={t} review={r} labelMode onSaveLabel={noop} onPeek={noop} />))).toContain('Just tell me what you found.');
   expect(blind).toContain('I played it perfectly.');
   // A missed Knock Out lowers the rating even when the scores are close: the page says so, not "the best line".
   const missed = { ...r, label: 'Mistake' as const, engineBetter: false, notes: ['You had a KO that would have won the game.'] };

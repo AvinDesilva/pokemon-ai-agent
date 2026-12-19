@@ -16,6 +16,8 @@ export type Scene =
 /** What the replies depend on. */
 export interface TalkCtx {
   rows: Row[]; hasLabel: boolean; labelMode: boolean; final: boolean; atTurnEnd: boolean; canSkip: boolean; editing: boolean;
+  /** The reader can skip rating this turn and hear what Rotom found (their own games; never a gold game). */
+  canPeek?: boolean;
 }
 
 /** One reply: what it says, its key on the keyboard, and a tag at its right end (a line's score, a label). */
@@ -40,6 +42,7 @@ export function talkReplies(s: Scene, c: TalkCtx): Reply[] {
   switch (s.k) {
     case 'rate':
       out.push(...RATE.map(r => ({ id: `l:${r.label}`, text: r.text, key: r.key, tag: { label: r.label } })));
+      if (c.canPeek && !c.editing) out.push({ id: 'peek', text: 'Just tell me what you found.' });
       if (!c.atTurnEnd) out.push({ id: 'end', text: 'Take me to the end of the turn first.' });
       if (c.editing) out.push({ id: 'cancel', text: 'Never mind, keep my label.' });
       else if (c.canSkip) out.push({ id: 'skip', text: "Let's skip this one for now." });

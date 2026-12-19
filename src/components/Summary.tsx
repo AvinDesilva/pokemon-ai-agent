@@ -8,7 +8,7 @@ import { ENGINE_VERSION, type TurnReview } from '../engine/policy';
 import { foldSteps, playedEvents, type Luck, type WinPoint, type HalfTurn, type KeyTurnItem } from '../engine/summary';
 import type { LabelRecord } from '../library';
 import { HandView, type LabelInput, type LabelOpts } from './Panels';
-import { TurnTalk } from './Talk';
+import { TurnTalk, TalkReplies } from './Talk';
 import type { Row } from './talkScenes';
 import { Mat } from './Mat';
 import { useBarHeight } from '../useBarHeight';
@@ -225,10 +225,12 @@ function verdict(a: Analysis, curve: WinPoint[]): { text: string; mood: Mood } {
   return { text: `The log ends with you ${standing}. Let's review your game.`, mood: 'standard' };
 }
 
-export function SummaryPage({ a, curve, mine, hidden, labeled, onOpen }: {
+export function SummaryPage({ a, curve, mine, hidden, labeled, onOpen, onStart, onRevealAll }: {
   a: Analysis; curve: WinPoint[]; mine: Luck;
   /** Blind labeling isn't finished: hide what the engine thinks of the user's turns. */
   hidden: boolean; labeled: number; onOpen: (p: WinPoint) => void;
+  /** While hidden: go through the turns still to rate, or skip rating and see everything (the player's own games). */
+  onStart?: () => void; onRevealAll?: () => void;
 }) {
   const last = a.snaps[a.snaps.length - 1];
   const taken = 6 - (last.sides[a.user]?.prizesLeft ?? 6);
@@ -238,9 +240,13 @@ export function SummaryPage({ a, curve, mine, hidden, labeled, onOpen }: {
     <section className="page">
       <RotomSays mood={said.mood} title={<h1 className="page-title">Summary</h1>}>
         <p>{said.text}</p>
-        <p>{hidden
-          ? `Finish labeling your turns (${labeled} of ${a.reviews.length} done) and I'll show you your Strategy score.`
-          : <>Tap <b>Start review</b> below and I'll take you through the turns that mattered.</>}</p>
+        {hidden ? <>
+          <p>Let's go through your turns together. On each one, tell me how you think you played, and then I'll show you what I found. ({labeled} of {a.reviews.length} rated.)</p>
+          {onStart && <TalkReplies scene="summary" onPick={r => (r.id === 'start' ? onStart : onRevealAll)?.()} replies={[
+            { id: 'start', text: labeled ? "Let's pick up where we left off." : "Let's go." },
+            ...(onRevealAll ? [{ id: 'all', text: 'Skip the rating. Just show me everything.' }] : []),
+          ]} />}
+        </> : <p>Tap <b>Start review</b> below and I'll take you through the turns that mattered.</p>}
       </RotomSays>
       <table className="versus">
         <tbody>
@@ -343,12 +349,14 @@ function lineName(plan: { text: string }[]): { name: string; rest: string } {
   return { name: m ? m[1] : key.text, rest: steps.filter(p => p !== key).map(p => p.text).join(' · ') };
 }
 
-export function TurnPage({ a, t, review, labelMode, mine, onSaveLabel, onNextUnlabeled, labelOpts }: {
+export function TurnPage({ a, t, review, labelMode, mine, onSaveLabel, onNextUnlabeled, labelOpts, onPeek }: {
   a: Analysis; t: HalfTurn; review?: TurnReview;
   labelMode: boolean; mine?: LabelRecord; onSaveLabel: (r: TurnReview, l: LabelInput) => void;
   /** Opens the next of the user's turns not labeled yet, if any. */
   onNextUnlabeled?: () => void;
   labelOpts?: LabelOpts;
+  /** Skips rating this turn, to hear what Rotom found (the player's own games). */
+  onPeek?: () => void;
 }) {
   // The board starts at the end of the turn (before Pokemon Checkup), the way it was left.
   const [idx, setIdx] = useState(t.end);
@@ -479,7 +487,7 @@ export function TurnPage({ a, t, review, labelMode, mine, onSaveLabel, onNextUnl
               setToBoard(n => n + 1);
             }}
             onReplay={() => { setStep(-1); setPlaying(true); setToBoard(n => n + 1); }}
-            onJumpEnd={() => go(t.end)} atTurnEnd={idx >= t.end} onNextUnlabeled={onNextUnlabeled} />
+            onJumpEnd={() => go(t.end)} atTurnEnd={idx >= t.end} onNextUnlabeled={onNextUnlabeled} onPeek={onPeek} />
         ) : !t.mine ? (
           <RotomSays title={head}><p>Your opponent's hand is hidden, so the engine doesn't rate their turns. Step through it with <PixelIcon name="prev" inline /> <PixelIcon name="next" inline /> under the board to see what they did.</p></RotomSays>
         ) : head}
