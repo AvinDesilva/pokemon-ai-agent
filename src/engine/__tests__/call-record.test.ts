@@ -1,5 +1,5 @@
 import { it, expect } from 'vitest';
-import { callRecord, expLevel, levelXp } from '../agreement';
+import { callRecord, callXp, expLevel, levelXp } from '../agreement';
 import type { LabelRecord, HumanLabel } from '../../library';
 import type { Label } from '../policy';
 
@@ -49,4 +49,17 @@ it('turns calls into experience and levels, like a Pokémon after a battle', () 
   expect(expLevel(0)).toEqual({ level: 1, into: 0, span: 50 });
   expect(expLevel(50)).toEqual({ level: 2, into: 0, span: 100 });
   expect(expLevel(220)).toEqual({ level: 3, into: 70, span: 150 });
+});
+
+it('keeps the call first made when a label is changed after the engine\'s view: no new credit, none lost', () => {
+  const first = rec(1, 'Mistake', 'Good');
+  // Changed to Good after Rotom said Good: still the call that missed.
+  const changed = { ...first, label: 'Good' as const, engine: { ...first.engine, call: 'Mistake' as const } };
+  const r = callRecord([changed, rec(2, 'Best', 'Best')]);
+  expect(r.calls).toBe(2);
+  expect(r.agreed).toBe(1);
+  expect(r.xp).toBe(callXp(2) + callXp(0));
+  // Without the kept call, the change would score as a match.
+  expect(callRecord([{ ...changed, engine: first.engine }]).agreed).toBe(1);
+  expect(callRecord([changed]).agreed).toBe(0);
 });

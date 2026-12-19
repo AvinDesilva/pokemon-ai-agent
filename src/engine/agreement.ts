@@ -139,7 +139,8 @@ export function expLevel(xp: number): { level: number; into: number; span: numbe
 export const TREND_WINDOW = 10;
 export function callRecord(labels: LabelRecord[], recentN = 20): CallRecord {
   const calls = labels
-    .map(l => ({ at: l.at, d: distance({ human: l.label, engine: l.engine.label }) }))
+    // A label changed after the engine's view was shown counts as the call first made (engine.call), not the change.
+    .map(l => ({ at: l.at, d: distance({ human: l.engine.call ?? l.label, engine: l.engine.label }) }))
     .filter((x): x is { at: string; d: number } => x.d !== null)
     .sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
   let run = 0, best = 0;

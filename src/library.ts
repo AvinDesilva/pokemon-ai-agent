@@ -28,7 +28,11 @@ export interface GameRecord {
 }
 
 /** What a labeler gives for one turn. */
-export interface LabelInput { label: HumanLabel; confidence: 1 | 2 | 3; betterLine?: string }
+export interface LabelInput {
+  label: HumanLabel; confidence: 1 | 2 | 3; betterLine?: string;
+  /** Set when a label is changed after the engine's view was shown: the label given before it (the player's call). */
+  call?: HumanLabel;
+}
 
 export interface LabelRecord {
   gameId: string;
@@ -39,8 +43,12 @@ export interface LabelRecord {
   confidence: 1 | 2 | 3;
   betterLine?: string;
   at: string;            // ISO time of the last edit
-  /** What the engine said when the label was made. */
-  engine: { label: Label; gap: number; version: number };
+  /**
+   * What the engine said when the label was made. `call` is only there on a label changed after the engine's view was
+   * shown: the label first given, before it. That's the player's call against the engine (agreement.ts callRecord), kept
+   * so a change after seeing the answer neither earns nor loses anything. It rides in this JSON, which the database keeps whole.
+   */
+  engine: { label: Label; gap: number; version: number; call?: HumanLabel };
 }
 
 export interface Store { getItem(key: string): string | null; setItem(key: string, value: string): void }

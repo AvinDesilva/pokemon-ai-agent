@@ -53,7 +53,8 @@ export function TurnTalk({ review, head, rows, say, mood, labelMode, mine, onSav
   // What the reader said last, shown above Rotom's answer so the talk reads as one.
   const [said, setSaid] = useState<string | null>(null);
   const [better, setBetter] = useState(mine?.betterLine ?? '');
-  // Labels saved here: each pops up the EXP it earned, once the saved label comes back as the latest call.
+  // Calls rated here (not changes to a label): each pops up the EXP it earned, and Rotom tells of a run, once the saved
+  // label comes back as the latest call.
   const [saved, setSaved] = useState(0);
   const withBetter = opts.betterLine ?? true;
   const ctx: TalkCtx = { rows, hasLabel: !!mine, labelMode, final: !!opts.final, atTurnEnd, canSkip: !!onNextUnlabeled, editing, canPeek: !!onPeek && !opts.final };
@@ -77,8 +78,9 @@ export function TurnTalk({ review, head, rows, say, mood, labelMode, mine, onSav
     if (id.startsWith('l:')) { setScene({ k: 'sure', label: id.slice(2) as HumanLabel }); return; }
     // A Best turn has no better line to give: its box is hidden, so whatever was typed earlier isn't saved.
     const save = (label: HumanLabel, confidence: 1 | 2 | 3) => {
-      onSave({ label, confidence, betterLine: (withBetter && label !== 'Best' && better.trim()) || undefined });
-      setEditing(false); setScene({ k: 'root' }); setSaved(n => n + 1);
+      // Changing a label after Rotom's verdict keeps the call first made, so it doesn't count as a new one.
+      onSave({ label, confidence, betterLine: (withBetter && label !== 'Best' && better.trim()) || undefined, call: editing && mine ? mine.engine.call ?? mine.label : undefined });
+      setEditing(false); setScene({ k: 'root' }); if (!editing) setSaved(n => n + 1);
     };
     if (id.startsWith('c:') && scene.k === 'sure') {
       const confidence = +id.slice(2) as 1 | 2 | 3;
@@ -159,7 +161,7 @@ export function TurnTalk({ review, head, rows, say, mood, labelMode, mine, onSav
       words = <>
         <p className="talk-compare">You said <HumanBadge label={mine.label} small /> <b>{mine.label}</b>. I say <LabelBadge label={review.label} small /> <b>{review.label}</b>. {after}</p>
         {mine.betterLine && <p className="muted">Your better line: {mine.betterLine}</p>}
-        {record && record.lastAt === mine.at && <Streak r={record} agreed={d === 0} />}
+        {record && saved > 0 && record.lastAt === mine.at && <Streak r={record} agreed={d === 0} />}
       </>;
       const changed = mine.engine.label !== review.label || mine.engine.version !== ENGINE_VERSION;
       if (changed) compare = <p className="muted">When you labeled it, the engine (v{mine.engine.version}) said {mine.engine.label}; the current engine (v{ENGINE_VERSION}) says {review.label}.</p>;
@@ -169,7 +171,7 @@ export function TurnTalk({ review, head, rows, say, mood, labelMode, mine, onSav
 
   return (
     <>
-    {saved > 0 && record && mine && record.lastAt === mine.at && <ExpToast key={`${saved}-${mine.at}`} xp={record.xp} gain={record.gain} />}
+    {saved > 0 && record && mine && record.lastAt === mine.at && <ExpToast key={saved} xp={record.xp} gain={record.gain} />}
     <RotomSays mood={face} title={head} className="talk" noNext>
       {said && <p className="talk-said"><span aria-hidden>▸ </span><span className="sr-only">You said: </span>{said}</p>}
       <div aria-live="polite"><div className="talk-line" key={sceneKey}>{words}</div></div>
@@ -189,8 +191,10 @@ export function TalkReplies({ replies: given, onPick, on, scene }: { replies: Re
   const list = useRef<HTMLUListElement>(null);
   useEffect(() => {
     const h = (e: KeyboardEvent) => {
-      const tag = (e.target as HTMLElement)?.tagName;
-      if (tag === 'TEXTAREA' || tag === 'INPUT' || tag === 'SELECT' || e.repeat || e.metaKey || e.ctrlKey || e.altKey) return;
+      const el = e.target as HTMLElement;
+      if (el?.tagName === 'TEXTAREA' || el?.tagName === 'INPUT' || el?.tagName === 'SELECT' || e.repeat || e.metaKey || e.ctrlKey || e.altKey) return;
+      // Only with nothing focused or focus in Rotom's box: not on the pager's buttons or the site menu, which have their own keys.
+      if (el && el !== document.body && !list.current?.closest('.rotom')?.contains(el)) return;
       const r = replies.find(x => x.key?.toLowerCase() === e.key.toLowerCase());
       if (r) { e.preventDefault(); onPick(r); }
     };
@@ -230,7 +234,7 @@ export function TalkReplies({ replies: given, onPick, on, scene }: { replies: Re
 }
 
 /** Rotom on the labeler's record, after their latest call: a run of agreement, then how their calls add up so far. */
-function Streak({ r, agreed }: { r: CallRecord; agreed: boolean }) {
+export function Streak({ r, agreed }: { r: CallRecord; agreed: boolean }) {
   return agreed && r.streak >= 2
     ? <p>That's <b>{r.streak} calls in a row</b> we agree on!{r.streak === r.best && r.best >= 3 ? ' Your best run yet.' : ''}</p>
     : null;

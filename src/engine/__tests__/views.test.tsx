@@ -185,12 +185,15 @@ it('renders the summary, key turns and a turn page, hiding the engine while labe
     const agreed: LabelRecord = { ...saved, label: r.label, engine: { ...saved.engine, label: r.label } };
     const record = { calls: 5, agreed: 4, close: 5, streak: 3, best: 3, recent: { calls: 5, agreed: 4 }, lastAt: agreed.at, rolling: [], trend: null, xp: 60, gain: 25 };
     const cheer = clean(renderToString(<TurnPage a={a} t={t} review={r} labelMode mine={agreed} onSaveLabel={noop} record={record} />));
-    expect(cheer).toContain('3 calls in a row');
-    expect(cheer).toContain('Your best run yet.');
+    // Reopening the latest call later doesn't tell of its run again: that's only in the visit it was made.
+    expect(cheer).not.toContain('in a row');
+    const { Streak } = await import('../../components/Talk');
+    const run = clean(renderToString(<Streak r={record} agreed />));
+    expect(run).toContain('3 calls in a row');
+    expect(run).toContain('Your best run yet.');
+    expect(clean(renderToString(<Streak r={record} agreed={false} />))).toBe('');
     // The EXP it earned pops up after a save in the browser, not in the dialogue box.
     expect(cheer).not.toContain('EXP');
-    // An older call isn't told about the latest run.
-    expect(clean(renderToString(<TurnPage a={a} t={t} review={r} labelMode mine={agreed} onSaveLabel={noop} record={{ ...record, lastAt: 'later' }} />))).not.toContain('in a row');
   }
   // The opponent's turns are shown but not rated.
   const theirs = halfTurns(a).find(x => !x.mine && x.turn === 4)!;

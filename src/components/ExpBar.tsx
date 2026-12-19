@@ -54,7 +54,9 @@ const FADE_MS = 400;
  * It never takes clicks, so nothing under it is blocked. It's drawn into the page's body, outside the dialogue box (whose
  * cut corners would clip it); on the server there's no page to draw it on, so it doesn't show.
  */
-export function ExpToast({ xp, gain }: { xp: number; gain: number }) {
+export function ExpToast({ xp: nowXp, gain: nowGain }: { xp: number; gain: number }) {
+  // What the call earned, as it was when the pop-up came up: a later change to the record doesn't redraw it mid-fill.
+  const [{ xp, gain }] = useState({ xp: nowXp, gain: nowGain });
   const [shown, setShown] = useState<'on' | 'fading' | 'gone'>('on');
   useEffect(() => {
     const level = expLevel(xp).level > expLevel(xp - gain).level ? FILL_MS : 0;
