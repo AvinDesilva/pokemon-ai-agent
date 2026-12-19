@@ -15,7 +15,7 @@ export type EventKind =
   | 'ko' | 'prize' | 'addedToHand' | 'cardAddedHidden'
   | 'discard' | 'discardFrom' | 'shuffle' | 'shuffleHand' | 'moveTo'
   | 'endTurn' | 'win' | 'concede' | 'mulligan' | 'activated'
-  | 'drawManyToBench' | 'shuffleN' | 'discardedFromMon' | 'status' | 'statusEnd' | 'info' | 'unknown';
+  | 'drawManyToBench' | 'shuffleN' | 'discardedFromMon' | 'status' | 'statusEnd' | 'suddenDeath' | 'info' | 'unknown';
 
 export interface LogEvent {
   idx: number;
@@ -76,6 +76,11 @@ const RULES: Rule[] = [
   { re: /^(.+?)'s (.+?) is now (Confused|Asleep|Paralyzed|Poisoned|Burned)\.?$/i, make: m => ({ kind: 'status', player: m[1], card: m[2], target: m[3] }) },
   // "Player's Mega Manectric ex is no longer Asleep." TCG Live writes no such line when Paralysis ends (2026-12-11).
   { re: /^(.+?)'s (.+?) is no longer (Confused|Asleep|Paralyzed|Poisoned|Burned)\.?$/i, make: m => ({ kind: 'statusEnd', player: m[1], card: m[2], target: m[3] }) },
+  // An effect that a Pokémon's Ability or Special Condition immunity stopped: nothing happens. Seen (2026-12, TCG Live and
+  // fullbench): "- Effects of Phantom Dive did not affect (me3_124) Mega Zygarde ex." (Hide 'n' Sneak, Adrena-Brain on
+  // Sinistcha) and "- (me3_118) Mega Starmie ex cannot be affected by Special Conditions."
+  { re: /^Effects of (.+?) did not affect (.+?)\.?$/i, make: m => ({ kind: 'info', attack: m[1], card: m[2] }) },
+  { re: /^(.+?) cannot be affected by Special Conditions\.?$/i, make: m => ({ kind: 'info', card: m[1] }) },
   { re: /^Opponent took all of their Prize cards\. (.+?) wins\.?$/i, make: m => ({ kind: 'win', player: m[1] }) },
   { re: /^.*\. (.+?) wins\.?$/i, make: m => ({ kind: 'win', player: m[1] }) },
   { re: /^(.+?) chose (heads|tails) for the opening coin flip\.?$/i, make: m => ({ kind: 'coin', player: m[1] }) },
@@ -139,6 +144,9 @@ const RULES: Rule[] = [
   // GUESS (no sample yet): a whole hand shown to both players, with the cards in a bullet list below it. Claw of
   // Darkness doesn't log one (2026-11-29: only the discarded card), so this is for effects that do.
   { re: /^(.+?) revealed their hand\.?$/i, make: m => ({ kind: 'reveal', player: m[1] }) },
+  // Cards shown from the hand without leaving it (Weaponized Swords: "- PlayerMe revealed 2 cards." with them in a bullet
+  // list, seen 2026-12). Nothing moves.
+  { re: /^(.+?) revealed (\d+) cards?\.?$/i, make: m => ({ kind: 'info', player: m[1], count: +m[2] }) },
   { re: /^(.+?) shuffled their hand into their deck\.?$/i, make: m => ({ kind: 'shuffleHand', player: m[1] }) },
   { re: /^(.+?) shuffled (.+?) into their deck\.?$/i, make: m => ({ kind: 'shuffle', player: m[1], card: m[2] }) },
   { re: /^(.+?) shuffled their deck\.?$/i, make: m => ({ kind: 'shuffle', player: m[1] }) },
