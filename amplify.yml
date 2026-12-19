@@ -13,6 +13,10 @@ frontend:
         # The privacy page must name a real contact address before the site goes live.
         - "! grep -q REPLACE-WITH public/privacy.html || (echo 'Fill in the contact address in public/privacy.html' && exit 1)"
         - npm ci --cache .npm --prefer-offline
+        # An engine change merged a moment ago has no number on main until the Engine version workflow pushes one
+        # (docs/engine-versions.md). Number it here too, in this build only, so labels saved on the site never carry
+        # the previous engine's number. Does nothing when no change is pending.
+        - npx tsx scripts/engine-version.ts finalize
     build:
       commands:
         - npm test

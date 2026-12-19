@@ -40,12 +40,20 @@ When a change file reaches `main`, `.github/workflows/engine-version.yml` runs
 - puts N in place of `ENGINE_NEXT:<slug>` in every tracked text file;
 - deletes the change file.
 
-It commits that to `main` as `Engine N: <title> (#n)`, a minute or so after the merge. The merge commit itself still
-builds and runs (it only has the old number), so `main` is never broken in between. If two PRs merge close together,
-one run numbers both, in merge order.
+It commits that to `main` as `Engine N: <title> (#n)`, a minute or so after the merge. If two PRs merge close
+together, one run numbers both, in merge order. A change's text may name another pending change with its placeholder;
+both are filled whichever is numbered first. A change name can be used again once the earlier change of that name has
+been numbered.
+
+The merge commit itself still builds (it only has the old number), so `main` is never broken in between. The deploy
+build doesn't ship it under the old number either: `amplify.yml` runs `finalize` in its own build folder before
+`npm run build`, so a site built from the merge commit already carries the new number. (If two changes merge at once
+and the build has no git history, it numbers them in name order; the numbering commit's deploy follows a minute later.)
 
 If the push is ever refused (for example if `main` comes to require a PR for every change), run
-`npx tsx scripts/engine-version.ts finalize` on an up-to-date `main` by hand and merge the result.
+`npx tsx scripts/engine-version.ts finalize` on an up-to-date `main` by hand and merge the result as a PR. The PR check
+accepts a PR that raises `ENGINE_VERSION` by exactly the number of change files it deletes and only adds changelog
+entries after the base's.
 
 `npx tsx scripts/engine-version.ts status` prints the number on a checkout and any pending changes.
 

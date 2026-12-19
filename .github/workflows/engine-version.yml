@@ -6,7 +6,9 @@
 # A push made with that token doesn't start other workflows, so the Tests workflow doesn't run on the numbering commit;
 # it changes only comments, the number and text files, and this job re-runs the versioning tests before it pushes.
 # If main ever needs pull requests for every change, this push is refused: run the same script on an up-to-date main
-# by hand (npx tsx scripts/engine-version.ts finalize) and merge the result like any PR.
+# by hand (npx tsx scripts/engine-version.ts finalize) and merge the result like any PR; the PR check accepts a PR
+# that numbers exactly the change files it deletes. Meanwhile amplify.yml numbers pending changes in each deploy build,
+# so the site never runs a merged change under the previous number.
 name: Engine version
 
 on:
