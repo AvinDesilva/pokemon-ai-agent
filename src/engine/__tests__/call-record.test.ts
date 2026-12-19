@@ -1,0 +1,27 @@
+import { it, expect } from 'vitest';
+import { callRecord } from '../agreement';
+import type { LabelRecord, HumanLabel } from '../../library';
+import type { Label } from '../policy';
+
+const rec = (i: number, label: HumanLabel, engine: Label): LabelRecord => ({
+  gameId: 'g', seq: i, turn: i, labeler: 'me', label, confidence: 2, at: `2026-12-${String(10 + i).padStart(2, '0')}T12:00:00Z`,
+  engine: { label: engine, gap: 0, version: 34 },
+});
+
+it('keeps a labeler\'s track record against the engine, with runs of agreement', () => {
+  const ls = [
+    rec(1, 'Best', 'Best'), rec(2, 'Good', 'Good'), rec(3, 'Mistake', 'Good'),
+    rec(4, 'Good', 'Good'), rec(5, 'Unsure', 'Best'), rec(6, 'Best', 'Unrated'), rec(7, 'Inaccuracy', 'Inaccuracy'),
+  ];
+  // Shuffled: calls are taken in the order they were made.
+  const r = callRecord([...ls].reverse());
+  expect(r.calls).toBe(5);
+  expect(r.agreed).toBe(4);
+  expect(r.close).toBe(4);
+  // Unsure and unrated turns aren't calls, so they don't break the run that ends with the latest call.
+  expect(r.streak).toBe(2);
+  expect(r.best).toBe(2);
+  expect(r.lastAt).toBe(ls[6].at);
+  expect(callRecord(ls, 2).recent).toEqual({ calls: 2, agreed: 2 });
+  expect(callRecord([]).streak).toBe(0);
+});

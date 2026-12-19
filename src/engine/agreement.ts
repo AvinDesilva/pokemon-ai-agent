@@ -100,3 +100,31 @@ export function busiestPair(labels: LabelRecord[]): [string, string] | null {
   }
   return best;
 }
+
+/**
+ * A labeler's track record of calls against the engine, in the order they were made: how many agreed exactly or within
+ * one step, the current and best runs of exact agreement, and the same for the last `recentN` calls. Each call is judged
+ * against the engine's label when it was made (LabelRecord.engine), the answer the labeler was guessing. Unsure labels
+ * and turns the engine couldn't rate aren't calls, and don't break a run.
+ */
+export interface CallRecord {
+  calls: number; agreed: number; close: number;
+  /** Exact agreements in a row, ending with the latest call; the longest such run. */
+  streak: number; best: number;
+  recent: { calls: number; agreed: number };
+  /** When the latest call was made (LabelRecord.at), so a streak is only told about on that call. */
+  lastAt?: string;
+}
+export function callRecord(labels: LabelRecord[], recentN = 20): CallRecord {
+  const calls = labels
+    .map(l => ({ at: l.at, d: distance({ human: l.label, engine: l.engine.label }) }))
+    .filter((x): x is { at: string; d: number } => x.d !== null)
+    .sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
+  let run = 0, best = 0;
+  for (const c of calls) { run = c.d === 0 ? run + 1 : 0; best = Math.max(best, run); }
+  const recent = calls.slice(-recentN);
+  return {
+    calls: calls.length, agreed: calls.filter(c => c.d === 0).length, close: calls.filter(c => c.d <= 1).length,
+    streak: run, best, recent: { calls: recent.length, agreed: recent.filter(c => c.d === 0).length }, lastAt: calls.at(-1)?.at,
+  };
+}

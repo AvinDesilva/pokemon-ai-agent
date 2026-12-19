@@ -14,6 +14,7 @@ import { AccountContext, type AccountState } from './components/accountContext';
 import { DeckPicker } from './components/Decks';
 import { upsertDeck, type SavedDeck } from './decks';
 import { tryAnalyze, type Analysis } from './engine/analyze';
+import { callRecord } from './engine/agreement';
 import { parseDecklist } from './engine/prizes';
 import { ENGINE_VERSION, type TurnReview } from './engine/policy';
 import { AiLabels } from './components/AiLabels';
@@ -523,6 +524,9 @@ export default function App() {
     [labels, gameId, labeler],
   );
 
+  // The player's track record of calls against the engine, for Rotom to cheer runs of agreement.
+  const record = useMemo(() => callRecord(labels.filter(l => l.labeler === labeler)), [labels, labeler]);
+
   const openGame = (id: string, label: boolean, seq?: number) => {
     const g = games.find(x => x.id === id);
     if (!g) return;
@@ -624,7 +628,7 @@ export default function App() {
               initial={startPage}
               onSwap={() => { setSwap(!swap); resync(log, deck, !swap); }}
               onEditDeck={() => { setOpenDeck(true); navigate(PATHS.home); }}
-              labelMode={labelMode} onRevealAll={() => setLabelMode(false)} labels={labelsBySeq} onSaveLabel={saveLabel}
+              labelMode={labelMode} onRevealAll={() => setLabelMode(false)} record={record} labels={labelsBySeq} onSaveLabel={saveLabel}
               message={message} onDismiss={() => setMessage(undefined)} footer={footer}
               aiCard={
                 <AiLabels a={result} gameId={gameId} onImport={importLabels} onDownload={download}

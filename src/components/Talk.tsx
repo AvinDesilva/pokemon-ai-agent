@@ -3,7 +3,7 @@
 // can show a line on the board, ask why the turn got its rating, or rate the turn (blind, before Rotom says anything).
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { ENGINE_VERSION, TERM_LABEL, uncertainNote, liveBugNote, type TurnReview, type Terms } from '../engine/policy';
-import { distance } from '../engine/agreement';
+import { distance, type CallRecord } from '../engine/agreement';
 import type { HumanLabel, LabelInput, LabelRecord } from '../library';
 import { HumanBadge, LabelBadge, OrderNote, OrderDetail, type LabelOpts } from './Panels';
 import { RotomSays, type Mood } from './Rotom';
@@ -31,7 +31,7 @@ function gaps(r: TurnReview) {
 }
 
 export function TurnTalk({ review, head, rows, say, mood, labelMode, mine, onSave, opts = {}, view, onView, onReplay, step, onStep,
-  onJumpEnd, atTurnEnd, onNextUnlabeled, onPeek }: {
+  onJumpEnd, atTurnEnd, onNextUnlabeled, onPeek, record }: {
   review: TurnReview; head: ReactNode; rows: Row[];
   /** Rotom's verdict on the turn, and how it looks saying it. */
   say: string; mood: Mood;
@@ -43,6 +43,8 @@ export function TurnTalk({ review, head, rows, say, mood, labelMode, mine, onSav
   onJumpEnd: () => void; atTurnEnd: boolean; onNextUnlabeled?: () => void;
   /** Skips rating this turn, to hear Rotom's verdict straight away (the turn stays unlabeled). */
   onPeek?: () => void;
+  /** The labeler's track record of calls (agreement.ts callRecord): Rotom cheers a run of agreement on the latest call. */
+  record?: CallRecord;
 }) {
   const [editing, setEditing] = useState(false);
   const blind = labelMode && (!mine || editing);
@@ -154,6 +156,7 @@ export function TurnTalk({ review, head, rows, say, mood, labelMode, mine, onSav
       words = <>
         <p className="talk-compare">You said <HumanBadge label={mine.label} small /> <b>{mine.label}</b>. I say <LabelBadge label={review.label} small /> <b>{review.label}</b>. {after}</p>
         {mine.betterLine && <p className="muted">Your better line: {mine.betterLine}</p>}
+        {record && record.lastAt === mine.at && <Streak r={record} agreed={d === 0} />}
       </>;
       const changed = mine.engine.label !== review.label || mine.engine.version !== ENGINE_VERSION;
       if (changed) compare = <p className="muted">When you labeled it, the engine (v{mine.engine.version}) said {mine.engine.label}; the current engine (v{ENGINE_VERSION}) says {review.label}.</p>;
@@ -218,4 +221,12 @@ export function TalkReplies({ replies: given, onPick, on, scene }: { replies: Re
       ))}
     </ul>
   );
+}
+
+/** Rotom on the labeler's record, after their latest call: a run of agreement, then how their calls add up so far. */
+function Streak({ r, agreed }: { r: CallRecord; agreed: boolean }) {
+  return <>
+    {agreed && r.streak >= 2 && <p>That's <b>{r.streak} calls in a row</b> we agree on!{r.streak === r.best && r.best >= 3 ? ' Your best run yet.' : ''}</p>}
+    {r.calls >= 3 && <p className="muted">Your calls so far: {r.agreed} of {r.calls} match mine ({Math.round(100 * r.agreed / r.calls)}%). Best run: {r.best}.</p>}
+  </>;
 }

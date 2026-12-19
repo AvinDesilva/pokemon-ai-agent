@@ -34,6 +34,8 @@ it('renders the library with who went first, the date played and the labeled cou
 it('renders stats with the first-player and month breakdowns and deck trust', () => {
   const html = renderToString(<Stats games={[g]} labels={[l]} onOpenTurn={noop} onBack={noop} />).replace(/<!-- -->/g, "");
   expect(html).toContain('By who went first');
+  // The player's own track record of calls comes first.
+  expect(html).toContain('Your calls');
   expect(html).toContain('You went second');
   expect(html).toContain('By month played');
   expect(html).toContain('2026-11');
@@ -178,6 +180,17 @@ it('renders the summary, key turns and a turn page, hiding the engine while labe
   // Once labeled, Rotom says what you said next to what it thinks, and offers to change the label.
   expect(after).toContain('You said');
   expect(after).toContain('change my label');
+  // On the latest call, Rotom cheers a run of agreement and says how the player's calls add up.
+  if (r.label !== 'Unrated') {
+    const agreed: LabelRecord = { ...saved, label: r.label, engine: { ...saved.engine, label: r.label } };
+    const record = { calls: 5, agreed: 4, close: 5, streak: 3, best: 3, recent: { calls: 5, agreed: 4 }, lastAt: agreed.at };
+    const cheer = clean(renderToString(<TurnPage a={a} t={t} review={r} labelMode mine={agreed} onSaveLabel={noop} record={record} />));
+    expect(cheer).toContain('3 calls in a row');
+    expect(cheer).toContain('Your best run yet.');
+    expect(cheer).toContain('4 of 5 match mine');
+    // An older call isn't told about the latest run.
+    expect(clean(renderToString(<TurnPage a={a} t={t} review={r} labelMode mine={agreed} onSaveLabel={noop} record={{ ...record, lastAt: 'later' }} />))).not.toContain('in a row');
+  }
   // The opponent's turns are shown but not rated.
   const theirs = halfTurns(a).find(x => !x.mine && x.turn === 4)!;
   const tp = clean(renderToString(<TurnPage a={a} t={theirs} labelMode={false} onSaveLabel={noop} />));

@@ -9,6 +9,7 @@ import { foldSteps, playedEvents, type Luck, type WinPoint, type HalfTurn, type 
 import type { LabelRecord } from '../library';
 import { HandView, type LabelInput, type LabelOpts } from './Panels';
 import { TurnTalk, TalkReplies } from './Talk';
+import type { CallRecord } from '../engine/agreement';
 import type { Row } from './talkScenes';
 import { Mat } from './Mat';
 import { useBarHeight } from '../useBarHeight';
@@ -225,12 +226,14 @@ function verdict(a: Analysis, curve: WinPoint[]): { text: string; mood: Mood } {
   return { text: `The log ends with you ${standing}. Let's review your game.`, mood: 'standard' };
 }
 
-export function SummaryPage({ a, curve, mine, hidden, labeled, onOpen, onStart, onRevealAll }: {
+export function SummaryPage({ a, curve, mine, hidden, labeled, onOpen, onStart, onRevealAll, calls }: {
   a: Analysis; curve: WinPoint[]; mine: Luck;
   /** Blind labeling isn't finished: hide what the engine thinks of the user's turns. */
   hidden: boolean; labeled: number; onOpen: (p: WinPoint) => void;
   /** While hidden: go through the turns still to rate, or skip rating and see everything (the player's own games). */
   onStart?: () => void; onRevealAll?: () => void;
+  /** The player's calls on this game's turns against the engine's labels: how many matched, of how many. */
+  calls?: { agreed: number; total: number };
 }) {
   const last = a.snaps[a.snaps.length - 1];
   const taken = 6 - (last.sides[a.user]?.prizesLeft ?? 6);
@@ -246,7 +249,10 @@ export function SummaryPage({ a, curve, mine, hidden, labeled, onOpen, onStart, 
             { id: 'start', text: labeled ? "Let's pick up where we left off." : "Let's go." },
             ...(onRevealAll ? [{ id: 'all', text: 'Skip the rating. Just show me everything.' }] : []),
           ]} />}
-        </> : <p>Tap <b>Start review</b> below and I'll take you through the turns that mattered.</p>}
+        </> : <>
+          {calls && calls.total > 0 && <p>We agreed on <b>{calls.agreed} of {calls.total}</b> of your calls this game.{calls.agreed === calls.total && calls.total > 1 ? ' Every one!' : ''}</p>}
+          <p>Tap <b>Start review</b> below and I'll take you through the turns that mattered.</p>
+        </>}
       </RotomSays>
       <table className="versus">
         <tbody>
@@ -349,7 +355,7 @@ function lineName(plan: { text: string }[]): { name: string; rest: string } {
   return { name: m ? m[1] : key.text, rest: steps.filter(p => p !== key).map(p => p.text).join(' · ') };
 }
 
-export function TurnPage({ a, t, review, labelMode, mine, onSaveLabel, onNextUnlabeled, labelOpts, onPeek }: {
+export function TurnPage({ a, t, review, labelMode, mine, onSaveLabel, onNextUnlabeled, labelOpts, onPeek, record }: {
   a: Analysis; t: HalfTurn; review?: TurnReview;
   labelMode: boolean; mine?: LabelRecord; onSaveLabel: (r: TurnReview, l: LabelInput) => void;
   /** Opens the next of the user's turns not labeled yet, if any. */
@@ -357,6 +363,8 @@ export function TurnPage({ a, t, review, labelMode, mine, onSaveLabel, onNextUnl
   labelOpts?: LabelOpts;
   /** Skips rating this turn, to hear what Rotom found (the player's own games). */
   onPeek?: () => void;
+  /** The labeler's track record of calls, for Rotom to cheer a run of agreement. */
+  record?: CallRecord;
 }) {
   // The board starts at the end of the turn (before Pokemon Checkup), the way it was left.
   const [idx, setIdx] = useState(t.end);
@@ -487,7 +495,7 @@ export function TurnPage({ a, t, review, labelMode, mine, onSaveLabel, onNextUnl
               setToBoard(n => n + 1);
             }}
             onReplay={() => { setStep(-1); setPlaying(true); setToBoard(n => n + 1); }}
-            onJumpEnd={() => go(t.end)} atTurnEnd={idx >= t.end} onNextUnlabeled={onNextUnlabeled} onPeek={onPeek} />
+            onJumpEnd={() => go(t.end)} atTurnEnd={idx >= t.end} onNextUnlabeled={onNextUnlabeled} onPeek={onPeek} record={record} />
         ) : !t.mine ? (
           <RotomSays title={head}><p>Your opponent's hand is hidden, so the engine doesn't rate their turns. Step through it with <PixelIcon name="prev" inline /> <PixelIcon name="next" inline /> under the board to see what they did.</p></RotomSays>
         ) : head}
