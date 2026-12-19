@@ -1,5 +1,5 @@
 import { it, expect } from 'vitest';
-import { callRecord } from '../agreement';
+import { callRecord, expLevel, levelXp } from '../agreement';
 import type { LabelRecord, HumanLabel } from '../../library';
 import type { Label } from '../policy';
 
@@ -38,4 +38,15 @@ it('follows the track record over time: a point per run of ten calls, and how it
   // Too few calls for a trend: none yet.
   expect(callRecord(ls.slice(0, 15)).trend).toBeNull();
   expect(callRecord(ls.slice(0, 9)).rolling).toEqual([]);
+});
+
+it('turns calls into experience and levels, like a Pokémon after a battle', () => {
+  // Every call earns some: a match 25, one step off 15, further 10.
+  const r = callRecord([rec(1, 'Best', 'Best'), rec(2, 'Good', 'Best'), rec(3, 'Mistake', 'Best'), rec(4, 'Unsure', 'Best')]);
+  expect(r.xp).toBe(50);
+  expect(r.gain).toBe(10);
+  expect([1, 2, 3, 4, 5].map(levelXp)).toEqual([0, 50, 150, 300, 500]);
+  expect(expLevel(0)).toEqual({ level: 1, into: 0, span: 50 });
+  expect(expLevel(50)).toEqual({ level: 2, into: 0, span: 100 });
+  expect(expLevel(220)).toEqual({ level: 3, into: 70, span: 150 });
 });

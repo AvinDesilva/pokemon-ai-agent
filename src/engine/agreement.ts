@@ -119,6 +119,21 @@ export interface CallRecord {
    * how far the latest point is above the one TREND_WINDOW calls before it (null until there are two windows' worth).
    */
   rolling: number[]; trend: number | null;
+  /** Experience from calls (callXp), in total and from the latest call. */
+  xp: number; gain: number;
+}
+/**
+ * Experience for a call, like a Pokémon's after a battle: every call earns some, a near miss more, a match the most. It
+ * rewards rating turns at all, so exploring pays, and rewards reading them well more.
+ */
+export const callXp = (d: number) => (d === 0 ? 25 : d === 1 ? 15 : 10);
+/** The experience a level starts at: 50 for level 2, then each level needs 50 more than the last (150, 300, 500, …). */
+export const levelXp = (level: number) => 25 * level * (level - 1);
+/** The level for an amount of experience, and how far into it: `into` of `span` points toward the next. */
+export function expLevel(xp: number): { level: number; into: number; span: number } {
+  let level = 1;
+  while (levelXp(level + 1) <= xp) level++;
+  return { level, into: xp - levelXp(level), span: levelXp(level + 1) - levelXp(level) };
 }
 /** How many calls each point of the track record's trend covers. */
 export const TREND_WINDOW = 10;
@@ -133,8 +148,9 @@ export function callRecord(labels: LabelRecord[], recentN = 20): CallRecord {
   const rolling: number[] = [];
   for (let i = TREND_WINDOW; i <= calls.length; i++) rolling.push(calls.slice(i - TREND_WINDOW, i).filter(c => c.d === 0).length / TREND_WINDOW);
   const trend = rolling.length > TREND_WINDOW ? rolling[rolling.length - 1] - rolling[rolling.length - 1 - TREND_WINDOW] : null;
+  const xp = calls.reduce((s, c) => s + callXp(c.d), 0);
   return {
-    rolling, trend,
+    rolling, trend, xp, gain: calls.length ? callXp(calls[calls.length - 1].d) : 0,
     calls: calls.length, agreed: calls.filter(c => c.d === 0).length, close: calls.filter(c => c.d <= 1).length,
     streak: run, best, recent: { calls: recent.length, agreed: recent.filter(c => c.d === 0).length }, lastAt: calls.at(-1)?.at,
   };

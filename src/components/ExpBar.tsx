@@ -1,0 +1,45 @@
+// The player's eye for the game as a level with an EXP bar, like a Pokémon's in the games: every call (a turn rated
+// before Rotom says) earns experience (agreement.ts callXp). After a call the bar fills from where it was, and on a new
+// level it fills up, says so, and starts the next.
+import { useEffect, useState } from 'react';
+import { expLevel } from '../engine/agreement';
+
+const FILL_MS = 900;
+const reducedMotion = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+/** `gain` with `animate`: the experience just earned, shown filling the bar. */
+export function ExpBar({ xp, gain = 0, animate = false }: { xp: number; gain?: number; animate?: boolean }) {
+  const end = expLevel(xp);
+  const start = expLevel(Math.max(0, xp - gain));
+  const leveled = end.level > start.level;
+  const still = !animate || gain <= 0 || reducedMotion();
+  // start: the bar as it was; fill: filling (to the top, on a new level); up: the new level, empty; done: as it is now.
+  const [phase, setPhase] = useState<'start' | 'fill' | 'up' | 'done'>(still ? 'done' : 'start');
+  useEffect(() => {
+    if (still) return;
+    const ts = [setTimeout(() => setPhase('fill'), 60)];
+    if (leveled) ts.push(setTimeout(() => setPhase('up'), 60 + FILL_MS), setTimeout(() => setPhase('done'), 120 + FILL_MS));
+    else ts.push(setTimeout(() => setPhase('done'), 60 + FILL_MS));
+    return () => ts.forEach(clearTimeout);
+  }, [still, leveled]);
+  const before = phase === 'start' || (phase === 'fill' && leveled);
+  const level = before ? start.level : end.level;
+  const width = phase === 'start' ? start.into / start.span
+    : phase === 'fill' ? (leveled ? 1 : end.into / end.span)
+    : phase === 'up' ? 0 : end.into / end.span;
+  return (
+    <div className={`exp ${animate && leveled && !before ? 'leveled' : ''}`}>
+      <div className="exp-row">
+        <span className="exp-level">Lv. {level}</span>
+        {animate && gain > 0 && <span className="exp-gain">+{gain} EXP</span>}
+        {animate && leveled && !before && <span className="exp-up" role="status">Level up!</span>}
+        {phase === 'done' && <span className="exp-next muted">{end.span - end.into} to Lv. {end.level + 1}</span>}
+      </div>
+      <div className="exp-bar" role="progressbar" aria-label={`Level ${end.level}: experience toward level ${end.level + 1}`}
+        aria-valuemin={0} aria-valuemax={end.span} aria-valuenow={end.into}>
+        <span className="exp-tag" aria-hidden>EXP</span>
+        <span className="exp-track"><span className={`exp-fill ${phase === 'up' ? 'jump' : ''}`} style={{ width: `${100 * width}%` }} /></span>
+      </div>
+    </div>
+  );
+}

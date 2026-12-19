@@ -5,6 +5,7 @@ import type { GameRecord, Store } from '../library';
 import type { SavedDeck } from '../decks';
 import { LabelBadge } from './Panels';
 import { TREND_WINDOW, type CallRecord } from '../engine/agreement';
+import { ExpBar } from './ExpBar';
 import { useMedia } from '../useMedia';
 
 /** When the results chart spans the page: the wide-screen rules in index.css, but not on an opened dual screen (its cards keep to one screen). */
@@ -313,7 +314,7 @@ export function TrackRecord({ r }: { r: CallRecord }) {
           : <>Rate more turns before Rotom tells you to sharpen your eye.</>}
         {r.best >= 3 && <span className="muted"> Best run: {r.best} in a row.</span>}
       </p>
-      {r.calls < need && <div className="track-progress" role="progressbar" aria-valuemin={0} aria-valuemax={need} aria-valuenow={r.calls} aria-label="Calls toward your trend"><span style={{ width: `${(100 * r.calls) / need}%` }} /></div>}
+      <div className="track-exp"><ExpBar xp={r.xp} /></div>
     </div>
   );
 }
