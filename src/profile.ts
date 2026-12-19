@@ -199,17 +199,30 @@ function consistencyOf(acc: number[]): number | null {
 /** Experience per point a game beats the player's own average on a skill chart axis (Instinct's rate: agreement.ts INSTINCT_EXP). */
 export const SKILL_EXP = 2;
 
-/** The player's experience, in total and from each skill chart axis. */
-export interface Exp { total: number; axes: Record<AxisKey, number> }
+/** The player's experience, in total and from each skill chart axis; `earlier` is what the device remembers beyond what the games read now give. */
+export interface Exp { total: number; axes: Record<AxisKey, number>; earlier: number }
+
+/**
+ * The most EXP from games (all axes but Instinct) this device has seen, kept so a re-review, a deleted game or a library
+ * still loading never lowers the level. It's per device, like the rank; the reviewer reads it for the level it shows.
+ */
+export const SKILL_EXP_KEY = 'tcgr.skillExp';
+export const loadSkillExp = (store: Store): number => {
+  try { const n = Number(store.getItem(SKILL_EXP_KEY)); return Number.isFinite(n) && n > 0 ? Math.floor(n) : 0; } catch { return 0; }
+};
+export const saveSkillExp = (store: Store, n: number) => {
+  try { if (n > loadSkillExp(store)) store.setItem(SKILL_EXP_KEY, String(Math.floor(n))); } catch { /* storage blocked: kept for this page only */ }
+};
 
 /**
  * The player's experience, like a Pokémon's level, earned by getting better on the skill chart rather than by playing a
  * lot. Each reviewed game, oldest first, earns SKILL_EXP for every point by which an axis beats the player's average on
  * it over the games before; Consistency earns when a game makes it rise. Instinct earns per call (agreement.ts callXp), and
  * since every turn rated before Rotom says is a call, it earns most. All games count, whatever range the profile shows.
- * Nothing is ever taken away: a game or call under the average earns nothing.
+ * A game or call under the average earns nothing. `floor` is the most game EXP the device has seen (loadSkillExp): the
+ * games' share never falls under it, whatever the reviews now read.
  */
-export function playerExp(games: GameRecord[], facts: Map<string, GameFacts | null>, calls?: CallRecord): Exp {
+export function playerExp(games: GameRecord[], facts: Map<string, GameFacts | null>, calls?: CallRecord, floor = 0): Exp {
   const axes = Object.fromEntries([...AXES.map(a => a.key), INSTINCT.key].map(k => [k, 0])) as Record<AxisKey, number>;
   const sums = Object.fromEntries(TURN_AXES.map(k => [k, { sum: 0, n: 0 }])) as GameFacts['axes'];
   const acc: number[] = [];
@@ -232,7 +245,9 @@ export function playerExp(games: GameRecord[], facts: Map<string, GameFacts | nu
   }
   for (const k of TURN_AXES) axes[k] = Math.round(axes[k]);
   axes.instinct = calls?.xp ?? 0;
-  return { total: Object.values(axes).reduce((s, x) => s + x, 0), axes };
+  const fromGames = Object.values(axes).reduce((s, x) => s + x, 0) - axes.instinct;
+  const earlier = Math.max(0, floor - fromGames);
+  return { total: fromGames + earlier + axes.instinct, axes, earlier };
 }
 
 /**
@@ -322,11 +337,9 @@ export function buildProfile(games: GameRecord[], facts: Map<string, GameFacts |
 
 /** TCG Live's leagues (Beginner, Poké Ball, Great Ball, Ultra Ball, Master Ball League), for the one the player sets by hand (the logs don't hold it). Shown under the label "League". */
 export const RANKS = ['Beginner', 'Poké Ball', 'Great Ball', 'Ultra Ball', 'Master Ball'] as const;
-/** A league saved with "League" on the end (an earlier version of the list) reads as the same league. */
-const withoutLeague = (r: string) => r.replace(/ League$/, '');
 export const RANK_KEY = 'tcgr.rank';
 export const loadRank = (store: Store): string => {
-  try { const r = store.getItem(RANK_KEY) ?? ''; const k = withoutLeague(r); return (RANKS as readonly string[]).includes(k) ? k : ''; } catch { return ''; }
+  try { const r = store.getItem(RANK_KEY) ?? ''; return (RANKS as readonly string[]).includes(r) ? r : ''; } catch { return ''; }
 };
 export const saveRank = (store: Store, rank: string) => {
   try { store.setItem(RANK_KEY, (RANKS as readonly string[]).includes(rank) ? rank : ''); } catch { /* storage blocked: kept for this page only */ }

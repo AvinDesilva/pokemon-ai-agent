@@ -345,9 +345,17 @@ it('shows the player\'s level under their name, with where its EXP came from', a
   expect(html).toContain('30 to Lv. 3');
   expect(html).toContain('So far: Instinct 120.');
   expect(html).toContain('<summary>How EXP works</summary>');
-  expect(html.indexOf('Player tags')).toBeLessThan(html.indexOf('Lv. 2'));
   expect(html.indexOf('Lv. 2')).toBeLessThan(html.indexOf('Skill chart'));
   expect(html).toContain('>League</label>');
   expect(html).not.toContain('>Rank</label>');
   expect(clean(renderToString(<Profile games={games} facts={new Map()} onOpen={() => {}} />))).not.toContain('So far');
+  // The tags sit on the League and Games row, before the stat tiles and the Level box; none, no Tags label.
+  const won = [{ ...games[0], winner: 'Me' }];
+  const facts = new Map([['g1', { accuracy: 80, labels: { Best: 1, Good: 0, Inaccuracy: 0, Mistake: 0, Unrated: 0 }, axes: { prizes: { sum: 0, n: 0 }, pressure: { sum: 0, n: 0 }, setup: { sum: 0, n: 0 }, defence: { sum: 0, n: 0 } }, taken: 6, given: 4, worstDeficit: 2 }]]);
+  const tagged = clean(renderToString(<Profile games={won} facts={facts} onOpen={() => {}} />));
+  expect(tagged).toContain('aria-label="Player tags"');
+  expect(tagged.indexOf('profile-range')).toBeLessThan(tagged.indexOf('aria-label="Player tags"'));
+  expect(tagged.indexOf('aria-label="Player tags"')).toBeLessThan(tagged.indexOf('stat-tiles'));
+  expect(tagged.indexOf('stat-tiles')).toBeLessThan(tagged.indexOf('Lv. 1'));
+  expect(html).not.toContain('Player tags');
 });

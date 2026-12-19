@@ -1,5 +1,5 @@
 import { it, expect } from 'vitest';
-import { buildProfile, gameFacts, gradeFor, playerExp, SKILL_EXP, loadRank, resultOf, saveRank, RANK_KEY, type GameFacts } from '../../profile';
+import { buildProfile, gameFacts, gradeFor, loadSkillExp, playerExp, saveSkillExp, SKILL_EXP, loadRank, resultOf, saveRank, RANK_KEY, type GameFacts } from '../../profile';
 import type { GameRecord, Store } from '../../library';
 import { callRecord } from '../agreement';
 import { realLog, reviewOk } from './reviewed';
@@ -139,9 +139,6 @@ it('grades axis scores, and keeps only a known rank', () => {
   const s: Store = { getItem: k => data[k] ?? null, setItem: (k, v) => { data[k] = v; } };
   saveRank(s, 'Ultra Ball');
   expect(loadRank(s)).toBe('Ultra Ball');
-  // A league saved with "League" on the end reads as the same league.
-  data[RANK_KEY] = 'Great Ball League';
-  expect(loadRank(s)).toBe('Great Ball');
   data[RANK_KEY] = 'Grandmaster';
   expect(loadRank(s)).toBe('');
 });
@@ -192,4 +189,21 @@ it('earns EXP for getting better on the skill chart, most of all from Instinct, 
   expect(withCalls.axes.instinct).toBe(calls.xp);
   expect(calls.xp).toBeGreaterThan(e.total);
   expect(withCalls.total).toBe(e.total + calls.xp);
+});
+
+it('keeps the most game EXP the device has seen, so the level never falls', () => {
+  const data: Record<string, string> = {};
+  const s: Store = { getItem: k => data[k] ?? null, setItem: (k, v) => { data[k] = v; } };
+  expect(loadSkillExp(s)).toBe(0);
+  saveSkillExp(s, 120);
+  saveSkillExp(s, 80); // a re-review or a deleted game gives less: the kept amount stays
+  expect(loadSkillExp(s)).toBe(120);
+  saveSkillExp(s, 150.7);
+  expect(loadSkillExp(s)).toBe(150);
+  data['tcgr.skillExp'] = 'lots';
+  expect(loadSkillExp(s)).toBe(0);
+  // With no reviews read yet, the games' share is the kept amount, shown as earlier games.
+  const e = playerExp([win()], new Map(), undefined, 120);
+  expect(e).toMatchObject({ total: 120, earlier: 120 });
+  expect(playerExp([win()], new Map(), undefined, 0).earlier).toBe(0);
 });

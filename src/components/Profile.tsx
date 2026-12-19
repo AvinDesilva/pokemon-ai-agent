@@ -1,6 +1,6 @@
 // The player profile at the top of the battle logs page (profile.ts works out the numbers).
-import { Fragment, useMemo, useRef, useState } from 'react';
-import { AXES, buildProfile, playerExp, loadRank, RANKS, RATED, saveRank, type Axis, type Exp, type GameFacts, type Point, type Profile as P, type Record3, type DeckRow } from '../profile';
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
+import { AXES, buildProfile, playerExp, loadRank, loadSkillExp, saveSkillExp, RANKS, RATED, saveRank, type Axis, type Exp, type GameFacts, type Point, type Profile as P, type Record3, type DeckRow } from '../profile';
 import type { GameRecord, Store } from '../library';
 import type { SavedDeck } from '../decks';
 import { LabelBadge } from './Panels';
@@ -35,7 +35,9 @@ export function Profile({ games, facts, updating = 0, onOpen, savedDecks, record
   const store = browserStore();
   const [rank, setRank] = useState(() => (store ? loadRank(store) : ''));
   const p = useMemo(() => buildProfile(games, facts, last, savedDecks, record), [games, facts, last, savedDecks, record]);
-  const exp = useMemo(() => playerExp(games, facts, record), [games, facts, record]);
+  const exp = useMemo(() => playerExp(games, facts, record, store ? loadSkillExp(store) : 0), [games, facts, record, store]);
+  // Kept, so the level never falls (a re-review, a deleted game) and the reviewer shows the same level.
+  useEffect(() => { if (store) saveSkillExp(store, exp.total - exp.axes.instinct); }, [store, exp]);
   if (!games.length) return null;
   const reading = p.read + p.failed < p.games;
   return (
@@ -83,7 +85,7 @@ export function Profile({ games, facts, updating = 0, onOpen, savedDecks, record
         <ExpBar xp={exp.total} />
         <details className="small muted">
           <summary>How EXP works</summary>
-          <p>EXP comes from improving, not from playing more. A game that beats your average on a skill chart axis earns EXP, and most of all a call that beats your Instinct, since you make one on every turn you rate before Rotom says. A weaker game or call earns nothing, and nothing is ever taken away.</p>
+          <p>EXP comes from improving, not from playing more. A game that beats your average on a skill chart axis earns EXP, and most of all a call that beats your Instinct, since you make one on every turn you rate before Rotom says. A weaker game or call earns nothing, and your level never drops: this device remembers the most you've earned from games. EXP counts all your games, whatever the Games range says.</p>
           {exp.total > 0 && <p>So far: {expWhy(exp)}.</p>}
         </details>
       </div>
@@ -153,8 +155,8 @@ function DeckTable({ title, rows, className, note }: { title: string; rows: Deck
 /** Where the player's EXP came from, skill by skill, most first. */
 const expWhy = (e: Exp) => {
   const title = (k: string) => (k === 'instinct' ? 'Instinct' : AXES.find(a => a.key === k)?.title ?? k);
-  const rows = Object.entries(e.axes).filter(([, x]) => x > 0).sort((a, b) => b[1] - a[1]);
-  return rows.map(([k, x]) => `${title(k)} ${x}`).join(' · ');
+  const rows = [...Object.entries(e.axes).map(([k, x]) => [title(k), x] as const), ['Earlier games', e.earlier] as const].filter(([, x]) => x > 0).sort((a, b) => b[1] - a[1]);
+  return rows.map(([t, x]) => `${t} ${x}`).join(' · ');
 };
 
 /** A grade's colour, the same on its letter and its node: S cyan, then the rating colours from green (A) to red (D). */

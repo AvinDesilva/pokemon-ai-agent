@@ -46,7 +46,7 @@ export function TurnTalk({ review, head, rows, say, mood, labelMode, mine, onSav
   onPeek?: () => void;
   /** The labeler's track record of calls (agreement.ts callRecord): Rotom cheers a run of agreement on the latest call. */
   record?: CallRecord;
-  /** The player's EXP from the other skill chart axes (profile.ts playerExp), added to Instinct's for the level shown. */
+  /** The player's EXP from games (profile.ts loadSkillExp), added to Instinct's for the level shown. */
   skillXp?: number;
 }) {
   const [editing, setEditing] = useState(false);
