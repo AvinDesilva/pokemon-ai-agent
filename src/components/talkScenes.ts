@@ -9,7 +9,9 @@ export interface Row { key: string; name: string; rest: string; accuracy: number
 /** Where the talk is: Rotom's verdict, the list of lines, one line on the board, why, or the steps of rating the turn. */
 export type Scene =
   | { k: 'root' } | { k: 'lines' } | { k: 'line'; key: string } | { k: 'why' }
-  | { k: 'rate' } | { k: 'sure'; label: HumanLabel };
+  | { k: 'rate' } | { k: 'sure'; label: HumanLabel }
+  /** A final answer (calibration), asked once more before it's saved. */
+  | { k: 'lock'; label: HumanLabel; confidence: 1 | 2 | 3 };
 
 /** What the replies depend on. */
 export interface TalkCtx {
@@ -44,6 +46,8 @@ export function talkReplies(s: Scene, c: TalkCtx): Reply[] {
       return out;
     case 'sure':
       return [...SURE.map(x => ({ id: `c:${x.c}`, text: x.text })), { id: 'rate', text: 'Wait, let me pick again.' }];
+    case 'lock':
+      return [{ id: 'lock', text: 'Yes, lock it in.' }, { id: 'rate', text: 'Wait, let me pick again.' }];
     case 'lines':
       out.push(...c.rows.map(r => ({ id: `line:${r.key}`, text: r.yours ? 'What I did.' : `${r.name}.`, tag: tag(r) })));
       out.push({ id: 'root', text: 'Never mind.' });
@@ -69,8 +73,8 @@ export function talkReplies(s: Scene, c: TalkCtx): Reply[] {
       if (yours) out.push({ id: `line:${yours.key}`, text: 'Show me what I did again.', tag: tag(yours) });
       if (alts.length > 1) out.push({ id: 'lines', text: 'What else could I have done?', tag: { text: `${alts.length} lines` } });
       out.push({ id: 'why', text: 'Why that rating?' });
-      if (c.hasLabel && !c.final) out.push({ id: 'relabel', text: "I'd like to change my label." });
-      else if (!c.hasLabel) out.push({ id: 'rate', text: 'I see it differently. Let me rate it.' });
+      // Labels are only made in label mode, where they're given blind: outside it Rotom has already said what it thinks.
+      if (c.labelMode && c.hasLabel && !c.final) out.push({ id: 'relabel', text: "I'd like to change my label." });
       if (c.labelMode && c.canSkip) out.push({ id: 'next', text: 'On to the next turn to label.' });
       break;
   }

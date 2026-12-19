@@ -7,7 +7,7 @@ import { distance } from '../engine/agreement';
 import type { HumanLabel, LabelInput, LabelRecord } from '../library';
 import { HumanBadge, LabelBadge, OrderNote, OrderDetail, type LabelOpts } from './Panels';
 import { RotomSays, type Mood } from './Rotom';
-import { talkReplies, type Reply, type Row, type Scene, type TalkCtx } from './talkScenes';
+import { talkReplies, SURE, type Reply, type Row, type Scene, type TalkCtx } from './talkScenes';
 
 /** The replies with their keys: their own (a rating's 1 to 4 and U) or their place in the list. */
 const keyed = (rs: Reply[]) => {
@@ -51,10 +51,10 @@ export function TurnTalk({ review, head, rows, say, mood, labelMode, mine, onSav
   const withBetter = opts.betterLine ?? true;
   const ctx: TalkCtx = { rows, hasLabel: !!mine, labelMode, final: !!opts.final, atTurnEnd, canSkip: !!onNextUnlabeled, editing };
   // Labeling blind keeps Rotom to the rating scenes: nothing the engine thinks shows until the label is saved.
-  const shown: Scene = blind && scene.k !== 'sure' ? { k: 'rate' } : scene;
+  const shown: Scene = blind && scene.k !== 'sure' && scene.k !== 'lock' ? { k: 'rate' } : scene;
   // Turning labeling on or off starts the talk afresh: what the reader said last belongs to the talk before.
   const [wasBlind, setWasBlind] = useState(blind);
-  if (wasBlind !== blind) { setWasBlind(blind); if (!blind && scene.k !== 'sure') setScene({ k: 'root' }); if (blind) setSaid(null); }
+  if (wasBlind !== blind) { setWasBlind(blind); if (!blind && scene.k !== 'sure' && scene.k !== 'lock') setScene({ k: 'root' }); if (blind) setSaid(null); }
   const replies = keyed(talkReplies(shown, ctx));
   const list = useRef<HTMLUListElement>(null);
 
@@ -67,11 +67,18 @@ export function TurnTalk({ review, head, rows, say, mood, labelMode, mine, onSav
     if (id.startsWith('line:')) { const key = id.slice(5); onView(key); setScene({ k: 'line', key }); return; }
     if (scene.k === 'line') onView(null);
     if (id.startsWith('l:')) { setScene({ k: 'sure', label: id.slice(2) as HumanLabel }); return; }
-    if (id.startsWith('c:') && scene.k === 'sure') {
-      onSave({ label: scene.label, confidence: +id.slice(2) as 1 | 2 | 3, betterLine: (withBetter && better.trim()) || undefined });
+    // A Best turn has no better line to give: its box is hidden, so whatever was typed earlier isn't saved.
+    const save = (label: HumanLabel, confidence: 1 | 2 | 3) => {
+      onSave({ label, confidence, betterLine: (withBetter && label !== 'Best' && better.trim()) || undefined });
       setEditing(false); setScene({ k: 'root' });
+    };
+    if (id.startsWith('c:') && scene.k === 'sure') {
+      const confidence = +id.slice(2) as 1 | 2 | 3;
+      // A final answer is asked once more, so a slip of the finger can't lock it in.
+      if (opts.final) setScene({ k: 'lock', label: scene.label, confidence }); else save(scene.label, confidence);
       return;
     }
+    if (id === 'lock' && scene.k === 'lock') { save(scene.label, scene.confidence); return; }
     if (id === 'relabel') { setEditing(true); setScene({ k: 'rate' }); return; }
     if (id === 'cancel') { setEditing(false); setScene({ k: 'root' }); return; }
     setScene({ k: id as 'root' | 'lines' | 'why' | 'rate' });
@@ -81,7 +88,7 @@ export function TurnTalk({ review, head, rows, say, mood, labelMode, mine, onSav
   useEffect(() => {
     const h = (e: KeyboardEvent) => {
       const tag = (e.target as HTMLElement)?.tagName;
-      if (tag === 'TEXTAREA' || tag === 'INPUT' || tag === 'SELECT' || e.metaKey || e.ctrlKey || e.altKey) return;
+      if (tag === 'TEXTAREA' || tag === 'INPUT' || tag === 'SELECT' || e.repeat || e.metaKey || e.ctrlKey || e.altKey) return;
       const r = replies.find(x => x.key?.toLowerCase() === e.key.toLowerCase());
       if (r) { e.preventDefault(); pick(r); }
     };
@@ -110,7 +117,7 @@ export function TurnTalk({ review, head, rows, say, mood, labelMode, mine, onSav
     words = <>
       <p>{editing ? 'Changed your mind? How would you rate it now?' : <>Your turn {review.turn}. How do you think you played it?</>}</p>
       {!atTurnEnd && <p className="muted">Step through the turn under the board first, or I can take you to its end.</p>}
-      <p className="muted">{opts.final ? 'Your answer is final once you pick how sure you are.' : "I'll keep what I think to myself until you answer."}</p>
+      <p className="muted">{opts.final ? 'Your answer is final once you lock it in.' : "I'll keep what I think to myself until you answer."}</p>
     </>;
   } else if (shown.k === 'sure') {
     face = RATE_MOOD[shown.label];
@@ -123,6 +130,9 @@ export function TurnTalk({ review, head, rows, say, mood, labelMode, mine, onSav
         </label>
       )}
     </>;
+  } else if (shown.k === 'lock') {
+    face = 'determined';
+    words = <p>{shown.label}, {SURE.find(x => x.c === shown.confidence)?.text.toLowerCase().replace('.', '')}. Is that your final answer?</p>;
   } else if (shown.k === 'lines') {
     face = 'inspired';
     words = <p>I looked at {rows.length} lines this turn, best first. Which one should I play on the board?</p>;
@@ -156,7 +166,8 @@ export function TurnTalk({ review, head, rows, say, mood, labelMode, mine, onSav
   } else {
     // Rotom's verdict, after what the reader said, if they rated the turn.
     let compare: ReactNode = null;
-    if (mine) {
+    // Rotom sets your label beside its own in label mode, where you gave it blind.
+    if (mine && labelMode) {
       const d = distance({ human: mine.label, engine: review.label });
       const after = mine.label === 'Unsure' ? 'Here’s how I see it.' : review.label === 'Unrated' ? "I couldn't rate it myself." : d === 0 ? 'We agree!' : d === 1 ? 'Close: one step apart.' : `We're ${d} steps apart. Let's look.`;
       face = mine.label === 'Unsure' || d === null ? mood : d === 0 ? 'joyous' : d === 1 ? 'grin' : 'surprised';

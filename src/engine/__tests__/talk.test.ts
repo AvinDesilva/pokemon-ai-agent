@@ -8,9 +8,9 @@ const ctx: TalkCtx = { rows: [best, other, yours], hasLabel: false, labelMode: f
 const ids = (c: Partial<TalkCtx>, s: Parameters<typeof talkReplies>[0] = { k: 'root' }) => talkReplies(s, { ...ctx, ...c }).map(r => r.id);
 
 it('opens on the engine\'s best line, your own line, the other lines and why', () => {
-  expect(ids({})).toEqual(['line:e0', 'line:you', 'lines', 'why', 'rate']);
+  expect(ids({})).toEqual(['line:e0', 'line:you', 'lines', 'why']);
   // With no other line to show, Rotom doesn't offer one.
-  expect(ids({ rows: [yours] })).toEqual(['line:you', 'why', 'rate']);
+  expect(ids({ rows: [yours] })).toEqual(['line:you', 'why']);
   // Every line can be picked from the list, best first as the page sorted them.
   expect(ids({}, { k: 'lines' })).toEqual(['line:e0', 'line:e1', 'line:you', 'root']);
   // A line with steps plays again; your own isn't asked why it's better.
@@ -30,5 +30,10 @@ it('rates a turn in two picks, and keeps the label final where it must be', () =
   // Once labeled: change it, unless answers are final (calibration), and move on while labeling.
   expect(ids({ hasLabel: true, labelMode: true, canSkip: true })).toEqual(['line:e0', 'line:you', 'lines', 'why', 'relabel', 'next']);
   expect(ids({ hasLabel: true, final: true })).not.toContain('relabel');
-  expect(ids({ hasLabel: true, final: true })).not.toContain('rate');
+  expect(ids({ hasLabel: true, labelMode: true, final: true })).not.toContain('relabel');
+  // A final answer is asked once more before it's saved.
+  expect(ids({ final: true }, { k: 'lock', label: 'Best', confidence: 3 })).toEqual(['lock', 'rate']);
+  // Labels are only given blind, in label mode: outside it Rotom has already shown its view, so it doesn't offer to rate.
+  expect(ids({})).not.toContain('rate');
+  expect(ids({ hasLabel: true })).not.toContain('relabel');
 });
