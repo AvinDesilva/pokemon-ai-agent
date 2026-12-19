@@ -410,6 +410,8 @@ function replayOnce(parsed: ParsedLog, hints: AttachHints, settled: Set<number> 
   let cur: Snapshot = { eventIdx: -1, turn: 0, seq: 0, sides: { [p1]: newSide(p1), [p2]: newSide(p2) } };
   const snaps: Snapshot[] = [clone(cur)];
   let lastTop: LogEvent | undefined;
+  /** A Pokémon a "moved X's A to the Active Spot / Bench" line is putting in another's place; the next line names that one. */
+  let swapIn: { side: string; card: string; spot: Spot } | undefined;
   // The Pokemon the current action has damaged so far (its main target, then each "X's P took N damage." line).
   let hit = { top: -1, uids: new Set<number>() };
   let pendingPrizes: Record<string, number> = {};
@@ -599,6 +601,13 @@ function replayOnce(parsed: ParsedLog, hints: AttachHints, settled: Set<number> 
         }
         break;
       }
+      case 'suddenDeath':
+        // Sudden Death: a new game, each side with a fresh deck and 1 Prize card (set aside here, not at the next turn).
+        for (const n of Object.keys(s.sides)) s.sides[n] = { ...newSide(n), prizesLeft: 1, deck: 59 };
+        s.stadium = undefined;
+        pendingPrizes = {};
+        prizesSetAside = true;
+        break;
       case 'turn': {
         if (!prizesSetAside) { for (const sd of Object.values(s.sides)) sd.deck -= 6; prizesSetAside = true; }
         // The Checkup after a player's turn ends their Active's Paralysis if it was Paralyzed before that turn began.
@@ -766,7 +775,10 @@ function replayOnce(parsed: ParsedLog, hints: AttachHints, settled: Set<number> 
         if (me?.active && e.card && e.target && me.active.name === e.card) setCondition(me.active, e.target, s.seq);
         break;
       case 'statusEnd':
-        if (me?.active && e.card && e.target && me.active.name === e.card) endCondition(me.active, e.target);
+        // "has recovered from all Special Conditions" (fullbench, under Festival Grounds): target 'all'.
+        if (me?.active && e.card && e.target && me.active.name === e.card) {
+          if (e.target === 'all') { me.active.status = undefined; me.active.markers = undefined; me.active.paralyzedSeq = undefined; } else endCondition(me.active, e.target);
+        }
         break;
       case 'nowActive':
         if (me && e.card && me.active?.name !== e.card) { promote(me, e.card); if (me.active) me.active.upSeq = s.seq; }
@@ -1144,6 +1156,25 @@ function replayOnce(parsed: ParsedLog, hints: AttachHints, settled: Set<number> 
       }
       case 'moveTo': {
         const sd = side(e.owner);
+        // A Pokémon put into play in another's place (fullbench: Transformation Tome, Ditto's Surprisingly Transform):
+        // "moved X's A to the Active Spot." then "moved X's B to the discard pile / their deck." A takes B's spot and keeps
+        // B's attached cards and damage; B leaves alone. A comes from the discard pile if it's there, else the deck.
+        if (sd && e.card && e.spot) { swapIn = { side: sd.name, card: e.card, spot: e.spot }; break; }
+        const sw = swapIn; swapIn = undefined;
+        const out = sw && sd?.name === sw.side && e.card ? findMon(sd, e.card, sw.spot) : undefined;
+        if (sw && sd && out && e.card) {
+          const i = sd.discard.lastIndexOf(sw.card);
+          if (i >= 0) sd.discard.splice(i, 1); else sd.deck--;
+          out.line = [sw.card];
+          out.name = sw.card;
+          if (/discard/i.test(e.target ?? '')) sd.discard.push(e.card);
+          else if (/deck/i.test(e.target ?? '')) sd.deck++;
+          else if (/hand/i.test(e.target ?? '')) sd.handKnown.push(e.card);
+          // "You must play 2 Transformation Tome cards at once": the log names one.
+          const top = lastTop?.kind === 'playTrainer' ? lastTop.card : undefined;
+          if (top && /you must play 2 .+ cards at once/i.test(trainer(top)?.t ?? '')) { fromHand(sd, top); sd.discard.push(top); }
+          break;
+        }
         const toHand = /hand/i.test(e.target ?? '');
         // What put the cards in the hand: only a sub-line belongs to the action above it.
         const fromDiscard = e.sub && attachSource(lastTop) === 'discard';
@@ -1241,6 +1272,7 @@ function replayOnce(parsed: ParsedLog, hints: AttachHints, settled: Set<number> 
         break;
     }
     if (!e.sub && e.kind !== 'info') lastTop = e;
+    if (!e.sub) swapIn = undefined;
     if (e.kind === 'turn') pendingPrizes = {};
     // A card that left the hand (played, discarded, shuffled away) takes its public copy first: when both a privately
     // drawn copy and a publicly searched one were held, the other player can only assume the one they saw is gone.

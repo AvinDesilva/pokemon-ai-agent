@@ -272,8 +272,18 @@
  *    first pass's label like the draw check's does. Not over a draw-check verdict (the other boards were reviewed
  *    without the check); after such a verdict the uncertain note no longer says the rating holds on every board, since
  *    that was checked against the first pass's rating only.
+ * 36 (2026-12-19): the reader takes the lines the 2026-12-19 fullbench crawl left unread (1,087 lines in the Standard
+ *    games). TCG Live wording, seen in pasted logs too: "Effects of Phantom Dive did not affect X." and "X cannot be
+ *    affected by Special Conditions." (nothing happens), "X revealed 2 cards." (Weaponized Swords; nothing moves).
+ *    fullbench's own wording (fullbenchReader.ts): "was healed for N damage", "placed N damage counters on", Night
+ *    Stretcher's "moved Basic Grass Energy to their hand." with no owner, "used Academy at Night." / "used Dudunsparce.",
+ *    "'s effect was triggered.", "has recovered from all Special Conditions.", and lines where nothing happens (Tera
+ *    effect, Prize cards shuffled, VSTAR Power used, "was not healed", "7 cards were drawn."). The replay puts the
+ *    Pokémon Transformation Tome brings from the discard pile (or Ditto from the deck) in the other one's place with its
+ *    attached cards and damage, takes the second Transformation Tome out of the hand, and starts both boards over with 1
+ *    Prize card each at "Entering Sudden Death.".
  */
-export const ENGINE_VERSION = 35;
+export const ENGINE_VERSION = 36;
 import { deepCopy } from './copy';
 import { copyName, plainStep } from './copies';
 import { type ParsedLog, type LogEvent, isUnread, turnDraw } from './parser';

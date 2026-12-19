@@ -48,6 +48,31 @@ export const FULLBENCH_RULES: ReaderRule[] = [
   // fullbench logs a Stadium twice: "Opp attached Legendary Pyroduct to Legendary Pyroduct." then "Opp played Legendary
   // Pyroduct to the Stadium spot." The second line is the real one.
   { re: /^(.+?) attached (.+?) to \2\.?$/i, make: m => ({ kind: 'info', player: m[1], card: m[2] }) },
+  // Lines the 2026-12-19 crawl brought (docs/fullbench-dataset.md), each checked against fullbench's board:
+  // "- Player's Munkidori was healed for 20 damage." (Adrena-Brain, Ripening Charge)
+  { re: /^(.+?)'s (.+?) was healed for (\d+) damage\.?$/i, make: m => ({ kind: 'heal', owner: m[1], card: m[2], damage: +m[3] }) },
+  // "- Opponent placed 13 damage counters on Player's Hydrapple ex." (Cursed Blast, Phantom Dive): the "put" line's twin.
+  { re: /^(.+?) placed (a|\d+) damage counters? on (.+?)'s (.+?)\.?$/i, make: m => ({ kind: 'damageCounters', player: m[1], count: m[2] === 'a' ? 1 : +m[2], targetOwner: m[3], target: m[4] }) },
+  // Night Stretcher with no owner on the card: "- Player moved Basic Grass Energy to their hand."
+  { re: /^(.+?) moved (?!\1's )(?!a damage|\d+ damage)(.+?) to their hand\.?$/i, make: m => ({ kind: 'moveTo', player: m[1], owner: m[1], card: m[2], target: 'their hand' }) },
+  // A Pokémon put into play in another's place (Transformation Tome from the discard pile, Ditto from the deck): "- Player
+  // moved Player's N's Zorua to the Active Spot." then "- Player moved Player's Mega Kangaskhan ex to the discard pile."
+  { re: /^(.+?) moved \1's (.+?) to the (Active Spot|Bench)\.?$/i, make: m => ({ kind: 'moveTo', player: m[1], owner: m[1], card: m[2], target: m[3], spot: /active/i.test(m[3]) ? 'active' : 'bench' }) },
+  // A Stadium or an unnamed Ability used: "Opponent used Academy at Night." (the line under it does the work) and
+  // "Opponent used Dudunsparce." (fullbenchAfter names the Ability, as for "played Dudunsparce.").
+  { re: /^(Player|Opponent) used (.+?)\.$/, make: m => (trainer(m[2]) ? { kind: 'info', player: m[1], card: m[2] } : { kind: 'playTrainer', player: m[1], card: m[2] }) },
+  // A Special Energy or Tool doing its job, like "X was activated.": "Telepathic Psychic Energy's effect was triggered."
+  { re: /^(.+?)'s effect was (?:triggered|activated)\.?$/i, make: m => ({ kind: 'activated', card: m[1] }) },
+  { re: /^(.+?)'s (.+?) has recovered from all Special Conditions\.?$/i, make: m => ({ kind: 'statusEnd', player: m[1], card: m[2], target: 'all' }) },
+  // Nothing happens: a heal Life-Locked stopped, a Tera Pokémon's damage prevention (the "Damage to X was prevented."
+  // line follows), Redeemable Ticket's shuffle (the lines under it move the cards), the opening hand's count, VSTAR used.
+  { re: /^(.+?) was not healed\.?$/i, make: m => ({ kind: 'info', card: m[1] }) },
+  { re: /^(.+?)'s (.+?)'s Tera effect was used\.?$/i, make: m => ({ kind: 'info', player: m[1], card: m[2] }) },
+  { re: /^(.+?) shuffled their Prize cards\.?$/i, make: m => ({ kind: 'info', player: m[1] }) },
+  { re: /^\d+ cards? (?:was|were) drawn\.?$/i, make: () => ({ kind: 'info' }) },
+  { re: /^(.+?) can no longer use VSTAR Powers\.?$/i, make: m => ({ kind: 'info', player: m[1] }) },
+  // A tied game starts over with 1 Prize card each; a new Setup follows (5 games of the 2026-12-19 crawl).
+  { re: /^Entering Sudden Death\.?$/i, make: () => ({ kind: 'suddenDeath' }) },
 ];
 
 /**

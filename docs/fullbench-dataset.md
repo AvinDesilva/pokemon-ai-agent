@@ -28,7 +28,7 @@ dc (discard by name), prizes }`, a Pokémon `{ id, n, d (damage), e (energy), t 
 ### Prepared files
 | file | what |
 |---|---|
-| `games.jsonl` | One row per game: `id, url, date (YYYY-MM-DD), playerDeck, opponentDeck, playerSimDeck, opponentSimDeck, result, winner, firstPlayer, went, firstKo {turn, victim}, turns, steps, ending (prizes, board, deckout, conceded, timeout), status (ok, duplicate, invalid, parseError), publicHash, duplicateOf`, and `engine`: what our engine made of the converted log (user picked, winner, ending, archetypes, unread lines, unknown cards, rated and unrated turns, board fixes, mismatches against fullbench's boards). |
+| `games.jsonl` | One row per game: `id, url, date (YYYY-MM-DD), playerDeck, opponentDeck, playerSimDeck, opponentSimDeck, result, winner, firstPlayer, went, firstKo {turn, victim}, turns, steps, ending (prizes, board, deckout, conceded, timeout), status (ok, duplicate, invalid, notStandard with the cards in `illegal`, parseError), publicHash, duplicateOf`, and `engine`: what our engine made of the converted log (user picked, winner, ending, archetypes, unread lines, unknown cards, rated and unrated turns, board fixes, mismatches against fullbench's boards). |
 | `logs/<id>.txt` | The game as a TCG Live style log (no set ids). Paste into the app, or use in parser tests. |
 | `decks.jsonl` | Per game and side: the fewest copies of each card the deck must hold (the most ever seen outside the deck at once), cards seen, won, `simDeck`. |
 | `bundle.json` | The kept games as a Battle Review export: import it in the app (Battle logs → Import), or feed `scripts/solver-dataset.ts`. |
@@ -37,6 +37,16 @@ dc (discard by name), prizes }`, a Pokémon `{ id, n, d (damage), e (energy), t 
 ### Checks the prep makes
 - JSON shape, a result line that agrees with `result`, a coin-flip choice that agrees with `went`, turn numbers in order.
 - Duplicates: the same file twice, or one game uploaded by both players (same public actions with sides swapped).
+- Standard only (from the 2026-12-19 crawl): a game is left out as `notStandard` when fullbench's boards show a card no
+  Standard deck could play on the game's date (`isLegal` in `src/meta/legality.ts`; a name the card data lacks counts,
+  since it holds every card legal since the 2023 rotation; Basic Energy is always legal). 61 of the 3,202 games of that
+  crawl were Expanded games (Radiant Greninja, Quick Ball, Nest Ball, Arven, Mew VMAX...).
+- Inline replays: 16 games of the 2026-12-19 crawl (all uploaded within minutes on Dec 9) carry a step's effects in its
+  own text, with the players named PlayerA (the uploader) and PlayerB: "Player played Ultra Ball: PlayerA discarded 2
+  cards., Latias ex, Dusclops, PlayerA drew Talonflame ex., PlayerA shuffled their deck." The converter splits those
+  into sub lines and card lists (`splitInline`). fullbench's own boards for these games miss many of those effects
+  (hand sizes in particular), so their board mismatches stay high; the engine's board fixes there fell from about 21
+  to 3 a game.
 - Dates: fullbench gives no year; the latest such date on or before the crawl. The day is in the crawler's time zone.
 - Engine: the converted log is parsed and reviewed; the report counts lines no parser rule reads, cards the card data
   lacks, and turns the engine can't rate. At every turn start the engine's board is compared with fullbench's. Both are
@@ -58,7 +68,12 @@ its rules go before the TCG Live ones, and only for a fullbench log (players "Pl
 logs pasted from TCG Live are read as before. It reads an attack's extra damage ("Opponent's Mew ex took 30 damage.",
 added to the main hit; this matched fullbench's board in all 463 cases), "Damage to X was prevented.", "X chose
 <attack or option>", Academy at Night's "put a card / Kyurem on top of their deck.", "didn't take an action in time.",
-and the doubled Stadium line "attached Legendary Pyroduct to Legendary Pyroduct.".
+and the doubled Stadium line "attached Legendary Pyroduct to Legendary Pyroduct.". Engine 36 (2026-12-19) added the lines the
+2026-12-19 crawl brought: "was healed for N damage", "placed N damage counters on", Night Stretcher's "moved Basic
+Grass Energy to their hand.", Transformation Tome's "moved Player's N's Zorua to the Active Spot." (the Pokémon takes
+the place of the one the next line moves away), "used Academy at Night.", "'s effect was triggered.", "has recovered
+from all Special Conditions.", "Entering Sudden Death.", and lines where nothing happens (Tera effect, Prize cards
+shuffled, VSTAR Power used, "was not healed", "7 cards were drawn.").
 
 ## Splits and where each goes
 `npx tsx scripts/fullbench-split.ts <prepared dir>` writes `<prepared dir>/splits/`:

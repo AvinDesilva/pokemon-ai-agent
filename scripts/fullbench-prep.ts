@@ -4,7 +4,8 @@
 //
 // For every game it checks the JSON, converts it to a TCG Live style log, runs the engine on that log and compares the
 // engine's replayed board with the board fullbench recorded at the start of each turn. It writes:
-//   games.jsonl          one row per game: date, decks, result, ending, dedupe status, parse and board checks
+//   games.jsonl          one row per game: date, decks, result, ending, status (ok, duplicate, invalid, notStandard for
+//                        an Expanded game, parseError), parse and board checks
 //   logs/<id>.txt        the converted log (paste into the app, or feed parser tests)
 //   decks.jsonl          per game and side, the fewest copies of each card the deck must hold (a deck list floor)
 //   bundle.json          the kept games as a Battle Review export (Battle logs → Import; scripts/solver-dataset.ts)
@@ -17,6 +18,8 @@ import { logHealth } from '../src/engine/health';
 import { endingOf } from '../src/engine/winfit';
 import type { Side } from '../src/engine/game';
 import { archetypeKey, exportBundle, type GameRecord } from '../src/library';
+import { allKeys, cardByKey, nameKey } from '../src/engine/cards';
+import { isLegal } from '../src/meta/legality';
 
 // ---- fullbench shapes ----------------------------------------------------------------------------------------------
 interface FbMon { id: number; n: string; d: number; e: string[]; t: string[]; c: unknown[]; s: number }
@@ -79,15 +82,48 @@ function placementOwners(steps: FbStep[], i: number): (sub: string) => string {
   };
 }
 
+// Some replays (16 of the 2026-12-19 crawl, all uploaded within minutes on Dec 9) carry a step's effects in its own
+// text instead of in its sub lines, with the players named PlayerA (the uploader) and PlayerB: "Player played Ultra
+// Ball: PlayerA discarded 2 cards., Latias ex, Dusclops, PlayerA drew Talonflame ex., PlayerA shuffled their deck."
+const INLINE = /\bPlayer[AB]\b/;
+const inlineNames = (t: string) => t.replace(/\bPlayerA\b/g, 'Player').replace(/\bPlayerB\b/g, 'Opponent');
+/**
+ * Such a step's text, split into its own line and its effects as sub lines. An item that is a sentence (it ends in "."
+ * or ":", or names a player) starts an effect; a bare card name after it belongs to that effect's card list. Items after
+ * "Damage breakdown:" are its bullet list, as TCG Live writes it.
+ */
+function splitInline(raw: string): { head: string; subs: { line: string; list: string[] }[] } {
+  // In an inline replay every step's effects follow its first colon, also where no PlayerA/PlayerB is named ("Battle Cage
+  // was activated: Damage to Snorunt was prevented.", "Player took a mulligan: Cards revealed from Mulligan 1, ...").
+  const text = inlineNames(raw);
+  const at = text.indexOf(': ');
+  if (at < 0) return { head: text, subs: [] };
+  const head = /[.!]$/.test(text.slice(0, at)) ? text.slice(0, at) : `${text.slice(0, at)}.`;
+  const groups: { line: string; list: string[] }[] = [];
+  for (const item of text.slice(at + 2).split(/, /)) {
+    const last = groups[groups.length - 1];
+    if (last?.line === 'Damage breakdown:' || (last && !/[.:]$/.test(item) && !/^(Player|Opponent)\b|\b(was|were)\b/.test(item))) last.list.push(item);
+    else groups.push({ line: item, list: [] });
+  }
+  return { head, subs: groups };
+}
+
 /** The TCG Live style log, and for each of its lines the step it came from. */
 function toLog(g: FbGame): { text: string; stepOfLine: number[] } {
   const lines: string[] = [];
   const stepOfLine: number[] = [];
   const push = (s: string, i: number) => { lines.push(s); stepOfLine.push(i); };
+  const inline = g.steps.some(s => INLINE.test(s.text));
   g.steps.forEach((s, i) => {
     if (s.kind === 'turn' && s.turn > 0) push('', i);
-    push(fixOwners(s.text), i);
+    const { head, subs } = inline ? splitInline(s.text) : { head: s.text, subs: [] };
+    push(fixOwners(head), i);
     const owned = placementOwners(g.steps, i);
+    for (const x of subs) {
+      push(`- ${fixOwners(owned(x.line))}`, i);
+      // One bullet per breakdown line ("Base damage: 30 damage"); a card list goes on one bullet line.
+      for (const b of x.line === 'Damage breakdown:' ? x.list : x.list.length ? [x.list.join(', ')] : []) push(`   • ${b}`, i);
+    }
     for (const x of s.sub) {
       const t = fixOwners(typeof x === 'string' ? owned(x) : JSON.stringify(x));
       const m = LIST_SUB.exec(t);
@@ -196,6 +232,31 @@ function simDeck(name: string, floor: Record<string, number>): string | null {
   return byName[name] ?? null;
 }
 
+/**
+ * The cards fullbench shows for this game (in play, attached, in a hand or the discard) that no Standard deck could play
+ * on its date: an Expanded game (Radiant Greninja, Quick Ball, Arven after rotation). A name the card data lacks counts,
+ * since the card data holds every card legal since the 2023 rotation. Basic Energy is always legal.
+ */
+let keysByName: Map<string, string[]> | undefined;
+function notStandard(g: FbGame, date: string): string[] {
+  if (!keysByName) {
+    keysByName = new Map();
+    for (const k of allKeys()) { const n = nameKey(cardByKey(k)!.n); keysByName.set(n, [...(keysByName.get(n) ?? []), k]); }
+  }
+  const names = new Set<string>();
+  for (const st of g.steps) for (const side of [st.board.a, st.board.b]) {
+    for (const m of [side.active, ...side.bench]) if (m) [m.n, ...m.e, ...m.t].forEach(n => names.add(n));
+    for (const n of [...side.h, ...side.dc]) if (n) names.add(n);
+  }
+  // fullbench's discard pile sometimes holds a line's words instead of a card ("Risky Ruins to the Stadium Spot", "3 cards
+  // from their Metagross"): a name the card data lacks counts only when it reads like a card name.
+  const junk = (n: string) => /:| to the | from their |^\d/.test(n);
+  return [...names].filter(n => n && !/^Basic \w+ Energy$/.test(n)).filter(n => {
+    const keys = keysByName!.get(nameKey(n));
+    return keys ? !keys.some(k => isLegal(k, date)) : !junk(n);
+  }).sort();
+}
+
 // ---- run --------------------------------------------------------------------------------------------------------------
 const files = readdirSync(join(inDir, 'games')).filter(f => f.endsWith('.json')).sort();
 const rows: Record<string, unknown>[] = [];
@@ -223,6 +284,8 @@ for (const f of files) {
     turns: g.turns, steps: g.steps?.length, ending: g.steps?.length ? fbEnding(g.steps[g.steps.length - 1].text) : 'unknown',
   };
   if (problems.length) { rows.push({ ...row, status: 'invalid', problems }); continue; }
+  const illegal = notStandard(g, date!);
+  if (illegal.length) { rows.push({ ...row, status: 'notStandard', illegal }); continue; }
 
   // Dedupe: the same file twice, or one game uploaded by both players (same public actions, sides swapped).
   const content = createHash('sha1').update(JSON.stringify(g.steps)).digest('hex');
@@ -310,6 +373,8 @@ ${table(count(rows, r => r.status as string), ['status', 'games'])}
 Kept games: ${ok.length}, played ${dates[0]} to ${dates.at(-1)}.
 
 Invalid games: ${rows.filter(r => r.status === 'invalid').map(r => `${r.id} (${(r.problems as string[]).join('; ')})`).join(', ') || 'none'}.
+
+Not Standard (a card no Standard deck could play on the game's date; left out): ${rows.filter(r => r.status === 'notStandard').length} games. Most common such cards: ${Object.entries(count(rows.flatMap(r => (r.illegal as string[] | undefined) ?? []), c => c)).sort((x, y) => y[1] - x[1]).slice(0, 15).map(([c, n]) => `${c} (${n})`).join(', ') || 'none'}.
 
 Duplicates: ${rows.filter(r => r.status === 'duplicate').map(r => `${r.id} = ${r.duplicateOf}`).join(', ') || 'none'}.
 
