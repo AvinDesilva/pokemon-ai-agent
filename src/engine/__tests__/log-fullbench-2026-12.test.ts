@@ -42,6 +42,7 @@ Player used Academy at Night.
 Player's Teal Mask Ogerpon ex's Tera effect was used.
 Opponent shuffled their Prize cards.
 Telepathic Psychic Energy's effect was triggered.
+Ignition Energy's effect was activated.
 Player can no longer use VSTAR Powers.
 Mega Venusaur ex was not healed.
 Wailord ex cannot be affected by Special Conditions.
@@ -58,6 +59,7 @@ it('reads every line the 2026-12-19 crawl left unread', () => {
   expect(p.events.find(e => e.raw === "Player's Munkidori was healed for 20 damage.")).toMatchObject({ kind: 'heal', owner: 'Player', card: 'Munkidori', damage: 20 });
   expect(p.events.find(e => e.raw.startsWith('Opponent placed'))).toMatchObject({ kind: 'damageCounters', count: 3, targetOwner: 'Opponent', target: 'Dreepy' });
   expect(p.events.find(e => e.raw === 'Telepathic Psychic Energy\'s effect was triggered.')).toMatchObject({ kind: 'activated', card: 'Telepathic Psychic Energy' });
+  expect(p.events.find(e => e.raw === "Ignition Energy's effect was activated.")).toMatchObject({ kind: 'activated', card: 'Ignition Energy' });
   // A Stadium used is no card played from the hand.
   expect(p.events.find(e => e.raw === 'Player used Academy at Night.')).toMatchObject({ kind: 'info' });
 });

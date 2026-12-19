@@ -62,7 +62,7 @@ export const FULLBENCH_RULES: ReaderRule[] = [
   // "Opponent used Dudunsparce." (fullbenchAfter names the Ability, as for "played Dudunsparce.").
   { re: /^(Player|Opponent) used (.+?)\.$/, make: m => (trainer(m[2]) ? { kind: 'info', player: m[1], card: m[2] } : { kind: 'playTrainer', player: m[1], card: m[2] }) },
   // A Special Energy or Tool doing its job, like "X was activated.": "Telepathic Psychic Energy's effect was triggered."
-  { re: /^(.+?)'s effect was triggered\.?$/i, make: m => ({ kind: 'activated', card: m[1] }) },
+  { re: /^(.+?)'s effect was (?:triggered|activated)\.?$/i, make: m => ({ kind: 'activated', card: m[1] }) },
   { re: /^(.+?)'s (.+?) has recovered from all Special Conditions\.?$/i, make: m => ({ kind: 'statusEnd', player: m[1], card: m[2], target: 'all' }) },
   // Nothing happens: a heal Life-Locked stopped, a Tera Pokémon's damage prevention (the "Damage to X was prevented."
   // line follows), Redeemable Ticket's shuffle (the lines under it move the cards), the opening hand's count, VSTAR used.
