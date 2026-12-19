@@ -339,10 +339,15 @@ it('shows the player\'s level under their name, with where its EXP came from', a
   const games = [{ id: 'g1', log: '', deck: '', swap: false, source: 'manual' as const, addedAt: '2026-12-01T00:00:00Z', user: 'Me', opponent: 'Opp', userDeck: 'Deck A', oppDeck: 'Deck X', turns: 5 }];
   const record = { calls: 6, agreed: 3, close: 5, streak: 1, best: 3, recent: { calls: 6, agreed: 3 }, rolling: [], trend: null, xp: 120, gain: 0 };
   const html = clean(renderToString(<Profile games={games} facts={new Map()} onOpen={() => {}} record={record} />));
-  // 120 EXP, all from Instinct: level 2, 30 short of level 3.
+  // 120 EXP, all from Instinct: level 2, 30 short of level 3. It has its own box, between the profile data and the skill chart,
+  // with the explanation folded away.
   expect(html).toContain('Lv. 2');
   expect(html).toContain('30 to Lv. 3');
   expect(html).toContain('So far: Instinct 120.');
+  expect(html).toContain('<summary>How EXP works</summary>');
+  expect(html.indexOf('Player tags')).toBeLessThan(html.indexOf('Lv. 2'));
   expect(html.indexOf('Lv. 2')).toBeLessThan(html.indexOf('Skill chart'));
+  expect(html).toContain('Poké Ball League');
+  expect(html).not.toContain('>Poké Ball<');
   expect(clean(renderToString(<Profile games={games} facts={new Map()} onOpen={() => {}} />))).not.toContain('So far');
 });

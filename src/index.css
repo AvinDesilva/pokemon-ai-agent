@@ -883,11 +883,11 @@ a { padding-block: 13px; }
 .profile-name { font-size: 20px; color: var(--yellow); overflow-wrap: anywhere; }
 .profile-tiles { grid-template-columns: repeat(2, 1fr); row-gap: 12px; }
 @media (min-width: 560px) { .profile-tiles { grid-template-columns: repeat(4, 1fr); } }
-/* The player's level (Profile.tsx playerExp): one EXP bar for the whole skill chart, under the name and rank. */
-.profile-exp { margin: 0 0 14px; }
-.profile-exp .exp { margin-top: 0; }
-.profile-exp p { margin: 6px 0 0; }
-@media (min-width: 800px) and (min-height: 460px) and (min-aspect-ratio: 1/1) { .p-head > .profile-exp { margin: 12px 0 0; } }
+/* The player's level (Profile.tsx playerExp): one EXP bar for the whole skill chart, in a box under the profile data. */
+.p-exp .card-title { margin-bottom: 6px; }
+.p-exp .exp { margin-top: 0; }
+.p-exp details { margin-top: 8px; }
+.p-exp p { margin: 6px 0 0; }
 /* Instinct, the track record (Profile.tsx TrackRecord): how often the player's calls matched Rotom, and whether that's rising.
    It sits under the skill chart's radar, in the same card. */
 .track-record { margin-top: 10px; padding-top: 10px; border-top: 2px solid var(--line); }
@@ -965,10 +965,10 @@ a { padding-block: 13px; }
 @media (min-width: 800px) and (min-height: 460px) and (min-aspect-ratio: 1/1), (horizontal-viewport-segments: 2) {
   .profile {
     display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: var(--lib-gap); row-gap: 12px; align-items: stretch;
-    grid-template-areas: "head results" "skill ratings" "decks matchups"; padding: 0 12px;
+    grid-template-areas: "head results" "exp exp" "skill ratings" "decks matchups"; padding: 0 12px;
   }
   .profile > .card { margin: 0; }
-  .p-head { grid-area: head; } .p-results { grid-area: results; } .p-skill { grid-area: skill; }
+  .p-head { grid-area: head; } .p-exp { grid-area: exp; } .p-results { grid-area: results; } .p-skill { grid-area: skill; }
   .p-ratings { grid-area: ratings; } .p-decks { grid-area: decks; } .p-matchups { grid-area: matchups; }
   .p-decks, .p-matchups { align-self: start; }
   .library { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: var(--lib-gap); row-gap: 10px; align-items: stretch; }
@@ -976,7 +976,7 @@ a { padding-block: 13px; }
 /* Wide screens (not a dual screen, whose cards keep to one screen): the overview and the results chart span the page,
    the overview in one short band (name and rank beside the tiles). */
 @media (min-width: 800px) and (min-height: 460px) and (min-aspect-ratio: 1/1) {
-  .profile { grid-template-areas: "head head" "results results" "skill ratings" "decks matchups"; }
+  .profile { grid-template-areas: "head head" "exp exp" "results results" "skill ratings" "decks matchups"; }
   .p-head { display: grid; grid-template-columns: minmax(240px, 1fr) minmax(0, 2fr); column-gap: 24px; align-items: center; }
   .p-head > .profile-id { grid-column: 1; grid-row: 1 / span 2; margin: 0; }
   .p-head > .profile-tiles { grid-column: 2; grid-row: 1; grid-template-columns: repeat(4, 1fr); }
@@ -984,6 +984,6 @@ a { padding-block: 13px; }
   .p-head > :not(.profile-id, .profile-tiles, .profile-split) { grid-column: 1 / -1; }
 }
 @media (horizontal-viewport-segments: 2) {
-  .profile { grid-template-areas: "head results" "skill ratings" "decks matchups"; }
+  .profile { grid-template-areas: "head results" "exp exp" "skill ratings" "decks matchups"; }
   .p-head { display: block; }
 }

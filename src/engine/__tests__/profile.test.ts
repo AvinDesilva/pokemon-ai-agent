@@ -137,8 +137,11 @@ it('grades axis scores, and keeps only a known rank', () => {
   expect([96, 90, 81, 72, 50, null].map(gradeFor)).toEqual(['S', 'A', 'B', 'C', 'D', '–']);
   const data: Record<string, string> = {};
   const s: Store = { getItem: k => data[k] ?? null, setItem: (k, v) => { data[k] = v; } };
-  saveRank(s, 'Ultra Ball');
-  expect(loadRank(s)).toBe('Ultra Ball');
+  saveRank(s, 'Ultra Ball League');
+  expect(loadRank(s)).toBe('Ultra Ball League');
+  // A rank saved under the old names (TCG Live's are leagues; the Ball ranks are PTCG Pocket's) moves to the league.
+  data[RANK_KEY] = 'Great Ball';
+  expect(loadRank(s)).toBe('Great Ball League');
   data[RANK_KEY] = 'Grandmaster';
   expect(loadRank(s)).toBe('');
 });

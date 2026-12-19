@@ -58,11 +58,6 @@ export function Profile({ games, facts, updating = 0, onOpen, savedDecks, record
             {RANGES.map(([n, t]) => <option key={n} value={n}>{t}</option>)}
           </select>
         </div>
-        <div className="profile-exp">
-          <ExpBar xp={exp.total} />
-          <p className="muted small">EXP grows as you get better: a game that beats your average on a skill, and most of all a call that beats your Instinct.
-            {exp.total > 0 && <> So far: {expWhy(exp)}.</>}</p>
-        </div>
         <div className="stat-tiles profile-tiles">
           <div><b>{wl(p.record)}</b><span>record{p.record.games > p.record.wins + p.record.losses ? ` · ${p.record.games - p.record.wins - p.record.losses} unfinished` : ''}</span></div>
           <div><b>{pct(p.record.rate)}</b><span>win rate</span></div>
@@ -81,6 +76,16 @@ export function Profile({ games, facts, updating = 0, onOpen, savedDecks, record
         )}
         {reading && <p className="muted small">Reading your games: {p.read} of {p.games} reviewed so far.</p>}
         {updating > 0 && <p className="muted small">The engine or card data was updated: re-reviewing {updating} game{updating === 1 ? '' : 's'}, so these numbers may shift a little.</p>}
+      </div>
+
+      <div className="card p-exp">
+        <div className="card-title">Level <span className="muted small">grows as you get better</span></div>
+        <ExpBar xp={exp.total} />
+        <details className="small muted">
+          <summary>How EXP works</summary>
+          <p>EXP comes from improving, not from playing more. A game that beats your average on a skill chart axis earns EXP, and most of all a call that beats your Instinct, since you make one on every turn you rate before Rotom says. A weaker game or call earns nothing, and nothing is ever taken away.</p>
+          {exp.total > 0 && <p>So far: {expWhy(exp)}.</p>}
+        </details>
       </div>
 
       <div className="card p-skill">
