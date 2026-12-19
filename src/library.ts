@@ -68,6 +68,13 @@ export function hashLog(log: string): string {
 /** "B / A" and "A / B" are the same deck. */
 export const archetypeKey = (name: string) => name.split(' / ').map(s => s.trim()).filter(Boolean).sort().join(' / ');
 
+/**
+ * Whether a label was changed after the engine's view was shown: it differs from the call first made (engine.call).
+ * Such a label isn't blind, so the training pool, the weight fit and the blind agreement stats leave it out. The call
+ * itself still counts in the player's track record (agreement.ts callRecord). An edit that kept the same label is blind.
+ */
+export const changedAfterVerdict = (l: Pick<LabelRecord, 'label' | 'engine'>) => l.engine.call !== undefined && l.engine.call !== l.label;
+
 export const labelKey = (l: Pick<LabelRecord, 'gameId' | 'seq' | 'labeler'>) => `${l.gameId}#${l.seq}#${l.labeler}`;
 
 const pad = (n: number) => String(n).padStart(2, '0');

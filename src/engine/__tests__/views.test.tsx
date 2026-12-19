@@ -47,6 +47,13 @@ it('renders stats with the first-player and month breakdowns and deck trust', ()
   expect(months.indexOf('2026-11')).toBeLessThan(months.indexOf('Unknown'));
 });
 
+it('leaves labels changed after seeing the engine\'s view out of You vs the engine', () => {
+  const changed = { ...l, engine: { ...l.engine, call: l.label === 'Best' ? 'Mistake' as const : 'Best' as const } };
+  const html = renderToString(<Stats games={[g]} labels={[changed]} onOpenTurn={noop} onBack={noop} />).replace(/<!-- -->/g, '');
+  expect(html).toContain('0 labeled turns');
+  expect(html).toContain('1 label was changed after seeing the engine&#x27;s view');
+});
+
 it('shows labeler x labeler agreement only once there are two labelers', () => {
   const one = renderToString(<Stats games={[g]} labels={[l]} onOpenTurn={noop} onBack={noop} />);
   expect(one).not.toContain('Labeler × labeler');

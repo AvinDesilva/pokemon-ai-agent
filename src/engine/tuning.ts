@@ -34,7 +34,7 @@ import { analyzeSaved, deckReadiness, logHealth } from './health';
 import { ADDED, LABEL_GAPS, labelFor, LOOK, W, type AddedTerm, type LookParts, type Raw, type TurnReview, type Terms } from './policy';
 import { ORDINAL, ordinalAgreement, raterPairs } from './agreement';
 import { planText } from './aiLabels';
-import { isAiLabeler, type GameRecord, type LabelRecord } from '../library';
+import { changedAfterVerdict, isAiLabeler, type GameRecord, type LabelRecord } from '../library';
 
 /** The weights the fit can change: W's entries, one multiplier each. */
 export const TERM_KEYS = ['prizes', 'win', 'exposure', 'readyNext', 'pressure', 'evolution', 'bench', 'energy'] as const satisfies readonly (keyof typeof W)[];
@@ -144,8 +144,12 @@ export function buildDataset(games: GameRecord[], labels: LabelRecord[], referen
   }
   // Labels from decks the engine can't rate well yet would fit the engine's blind spots, not its weights.
   const trusted = new Set(deckReadiness(health).filter(d => d.trusted).map(d => d.deck));
-  const inLib = labels.filter(l => analysed.has(l.gameId));
-  countUp(excluded, 'labels for games not in the library', labels.length - inLib.length);
+  // A label changed after the engine's view was shown isn't blind: it would fit the engine to itself. It stays out of
+  // the rows and of the agreement gate.
+  const blind = labels.filter(l => !changedAfterVerdict(l));
+  countUp(excluded, "labels changed after seeing the engine's view", labels.length - blind.length);
+  const inLib = blind.filter(l => analysed.has(l.gameId));
+  countUp(excluded, 'labels for games not in the library', blind.length - inLib.length);
 
   // Who counts, and how much: the reference fully; others by their agreement with the reference on shared turns.
   const names = [...new Set(inLib.map(l => l.labeler))].sort();
