@@ -1,5 +1,5 @@
 import { it, expect } from 'vitest';
-import { callRecord, callXp, expLevel, levelXp } from '../agreement';
+import { callRecord, callXp, expLevel, instinctGrade, instinctScore, levelXp } from '../agreement';
 import type { LabelRecord, HumanLabel } from '../../library';
 import type { Label } from '../policy';
 
@@ -62,4 +62,12 @@ it('keeps the call first made when a label is changed after the engine\'s view: 
   // Without the kept call, the change would score as a match.
   expect(callRecord([{ ...changed, engine: first.engine }]).agreed).toBe(1);
   expect(callRecord([changed]).agreed).toBe(0);
+});
+
+it('scores Instinct from calls: the average of exact and within-one matches, once there are ten', () => {
+  const ls = Array.from({ length: 10 }, (_, i) => rec(i, i < 5 ? 'Best' : i < 8 ? 'Good' : 'Mistake', 'Best'));
+  // 5 exact, 3 one step off, 2 further: (5 + 8) / 20.
+  expect(instinctScore(callRecord(ls))).toBe(65);
+  expect(instinctScore(callRecord(ls.slice(0, 9)))).toBeNull();
+  expect([95, 85, 75, 65, 40, null].map(instinctGrade)).toEqual(['S', 'A', 'B', 'C', 'D', '–']);
 });

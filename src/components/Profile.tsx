@@ -4,7 +4,7 @@ import { buildProfile, loadRank, RANKS, RATED, saveRank, type Axis, type GameFac
 import type { GameRecord, Store } from '../library';
 import type { SavedDeck } from '../decks';
 import { LabelBadge } from './Panels';
-import { TREND_WINDOW, type CallRecord } from '../engine/agreement';
+import { INSTINCT_MIN_CALLS, TREND_WINDOW, type CallRecord } from '../engine/agreement';
 import { ExpBar } from './ExpBar';
 import { useMedia } from '../useMedia';
 
@@ -34,7 +34,7 @@ export function Profile({ games, facts, updating = 0, onOpen, savedDecks, record
   const [last, setLast] = useState<number>(20);
   const store = browserStore();
   const [rank, setRank] = useState(() => (store ? loadRank(store) : ''));
-  const p = useMemo(() => buildProfile(games, facts, last, savedDecks), [games, facts, last, savedDecks]);
+  const p = useMemo(() => buildProfile(games, facts, last, savedDecks, record), [games, facts, last, savedDecks, record]);
   if (!games.length) return null;
   const reading = p.read + p.failed < p.games;
   return (
@@ -77,15 +77,14 @@ export function Profile({ games, facts, updating = 0, onOpen, savedDecks, record
         {updating > 0 && <p className="muted small">The engine or card data was updated: re-reviewing {updating} game{updating === 1 ? '' : 's'}, so these numbers may shift a little.</p>}
       </div>
 
-      {record && <TrackRecord r={record} />}
-
       <div className="card p-skill">
         <div className="card-title">Skill chart <span className="muted small">engine's view</span></div>
         <Radar axes={p.axes} />
+        {record && <TrackRecord r={record} />}
         <details className="small muted">
           <summary>What the axes mean</summary>
           <ul className="plain-axes">{p.axes.map(a => <li key={a.key}><b>{a.title}</b>: {a.about}</li>)}</ul>
-          <p>Each turn axis is the turn's accuracy counting only that part of the engine's score: 100 when the engine found nothing better there. Grades: S 95+ (cyan), A 88+ (green), B 80+ (blue), C 70+ (amber), D below that (red).</p>
+          <p>Each turn axis is the turn's accuracy counting only that part of the engine's score: 100 when the engine found nothing better there. Grades: S 95+ (cyan), A 88+ (green), B 80+ (blue), C 70+ (amber), D below that (red). Instinct is graded on a gentler scale, since a call is harder to match than a turn is to play well: S 90+, A 80+, B 70+, C 60+.</p>
         </details>
       </div>
       <div className="card p-ratings">
@@ -160,7 +159,8 @@ function Radar({ axes }: { axes: Axis[] }) {
   const known = axes.every(a => a.score !== null);
   return (
     <div className="radar">
-      <svg viewBox="-69 16 418 296" role="img" aria-label={`Skill chart: ${axes.map(a => `${a.title} ${a.score ?? 'not enough games'}${a.score !== null ? ` (${a.grade})` : ''}`).join(', ')}.`}>
+      {/* An even number of axes puts one at the bottom, whose label needs more room below the chart. */}
+      <svg viewBox={`-69 16 418 ${axes.length % 2 ? 296 : 328}`} role="img" aria-label={`Skill chart: ${axes.map(a => `${a.title} ${a.score ?? 'not enough games'}${a.score !== null ? ` (${a.grade})` : ''}`).join(', ')}.`}>
         {[60, 70, 80, 90, 100].map(v => <polygon key={v} className="radar-ring" points={ring(v)} />)}
         {axes.map((_, i) => { const [x, y] = at(i, 100); return <line key={i} className="radar-ring" x1={cx} y1={c} x2={x} y2={y} />; })}
         {known && <polygon className="radar-shape" points={axes.map((a, i) => at(i, a.score!).join(',')).join(' ')} />}
@@ -278,46 +278,39 @@ function Results({ points, onOpen }: { points: Point[]; onOpen: (id: string) => 
 }
 
 /**
- * The player's track record: how often their calls (turns rated before Rotom said) matched Rotom, with its trend over
- * time. Rising, it says so in green and marks a new high, to reward rating more turns; with too few calls it shows how
- * many more unlock the trend.
+ * The player's track record, named Instinct on the skill chart: how well their calls (turns rated before Rotom said) match
+ * Rotom's, with its trend over time and their level. Rising, it says so in green and marks a new high, to reward rating
+ * more turns; with too few calls it says how many more bring it onto the chart and then unlock the trend.
  */
 export function TrackRecord({ r }: { r: CallRecord }) {
   const need = 2 * TREND_WINDOW;
   const now = r.rolling.at(-1);
   const high = now !== undefined && r.rolling.length > TREND_WINDOW && now >= Math.max(...r.rolling.slice(0, -1)) && (r.trend ?? 0) > 0;
   const pts = r.trend === null ? null : Math.round(100 * r.trend);
-  const W = 120, H = 32;
-  const line = r.rolling.map((v, i) => `${(i / Math.max(1, r.rolling.length - 1)) * W},${H - 2 - v * (H - 4)}`).join(' ');
+  const more = (n: number) => `${n} more turn${n === 1 ? '' : 's'}`;
   return (
-    <div className="card p-track">
-      <div className="card-title">Track record <span className="muted small">your calls vs Rotom</span></div>
-      <div className="track-record">
-        <div className="track-main">
-          <b className="track-pct">{r.calls ? `${Math.round(100 * r.agreed / r.calls)}%` : '–'}</b>
-          {pts !== null && (
-            <span className={`track-trend ${pts > 0 ? 'up' : pts < 0 ? 'down' : ''}`} title={`Your last ${TREND_WINDOW} calls against the ${TREND_WINDOW} before them`}>
-              {pts > 0 ? '▲' : pts < 0 ? '▼' : '■'} {pts > 0 ? '+' : ''}{pts} pts
-            </span>
-          )}
-          {high && <span className="track-high">New high!</span>}
-        </div>
-        {r.rolling.length > 1 && (
-          <svg className="track-spark" viewBox={`0 0 ${W} ${H}`} width={W} height={H} role="img"
-            aria-label={`Calls matching Rotom over your last ${r.rolling.length + TREND_WINDOW - 1} calls, ${TREND_WINDOW} at a time: from ${Math.round(100 * r.rolling[0])}% to ${Math.round(100 * now!)}%.`}>
-            <polyline points={line} fill="none" strokeWidth="2" className={pts !== null && pts > 0 ? 'up' : ''} />
-            <circle cx={W} cy={H - 2 - now! * (H - 4)} r="3" />
-          </svg>
+    <div className="track-record">
+      <div className="card-title">Instinct <span className="muted small">your calls vs Rotom</span></div>
+      <div className="track-main">
+        <b className="track-pct">{r.calls ? `${Math.round(100 * r.agreed / r.calls)}%` : '–'}</b>
+        <span className="muted small">matched exactly</span>
+        {pts !== null && (
+          <span className={`track-trend ${pts > 0 ? 'up' : pts < 0 ? 'down' : ''}`} title={`Your last ${TREND_WINDOW} calls against the ${TREND_WINDOW} before them`}>
+            {pts > 0 ? '▲' : pts < 0 ? '▼' : '■'} {pts > 0 ? '+' : ''}{pts} pts
+          </span>
         )}
-        <p className="small track-note">
-          {r.calls < need
-            ? <>Rate {need - r.calls} more turn{need - r.calls === 1 ? '' : 's'} before Rotom tells you, and your trend unlocks.</>
-            : pts !== null && pts > 0 ? <>Your calls are getting sharper. Keep rating turns to push it higher.</>
-            : <>Rate more turns before Rotom tells you to sharpen your eye.</>}
-          {r.best >= 3 && <span className="muted"> Best run: {r.best} in a row.</span>}
-        </p>
-        <div className="track-exp"><ExpBar xp={r.xp} /></div>
+        {high && <span className="track-high">New high!</span>}
       </div>
+      <p className="small track-note">
+        {r.calls < INSTINCT_MIN_CALLS
+          ? <>Rate {more(INSTINCT_MIN_CALLS - r.calls)} before Rotom tells you, and Instinct joins your skill chart.</>
+          : r.calls < need
+          ? <>Rate {more(need - r.calls)} before Rotom tells you, and your trend unlocks.</>
+          : pts !== null && pts > 0 ? <>Your calls are getting sharper. Keep rating turns to push it higher.</>
+          : <>Rate more turns before Rotom tells you to sharpen your eye.</>}
+        {r.best >= 3 && <span className="muted"> Best run: {r.best} in a row.</span>}
+      </p>
+      <ExpBar xp={r.xp} />
     </div>
   );
 }

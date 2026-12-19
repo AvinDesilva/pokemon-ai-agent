@@ -1,6 +1,7 @@
 import { it, expect } from 'vitest';
 import { buildProfile, gameFacts, gradeFor, loadRank, resultOf, saveRank, RANK_KEY, type GameFacts } from '../../profile';
 import type { GameRecord, Store } from '../../library';
+import { callRecord } from '../agreement';
 import { realLog, reviewOk } from './reviewed';
 
 let n = 0;
@@ -140,4 +141,19 @@ it('grades axis scores, and keeps only a known rank', () => {
   expect(loadRank(s)).toBe('Ultra Ball');
   data[RANK_KEY] = 'Grandmaster';
   expect(loadRank(s)).toBe('');
+});
+
+it('adds Instinct to the skill chart once the player has made enough calls', () => {
+  const lab = (i: number, label: 'Best' | 'Mistake') => ({
+    gameId: 'g', seq: i, turn: i, labeler: 'me', label, confidence: 2 as const, at: new Date(Date.UTC(2026, 11, 1, i)).toISOString(),
+    engine: { label: 'Best' as const, gap: 0, version: 34 },
+  });
+  const few = callRecord(Array.from({ length: 9 }, (_, i) => lab(i, 'Best')));
+  const enough = callRecord(Array.from({ length: 10 }, (_, i) => lab(i, i < 8 ? 'Best' : 'Mistake')));
+  const gs = [win()];
+  expect(buildProfile(gs, new Map()).axes.map(a => a.key)).not.toContain('instinct');
+  expect(buildProfile(gs, new Map(), 0, [], few).axes.map(a => a.key)).not.toContain('instinct');
+  const inst = buildProfile(gs, new Map(), 0, [], enough).axes.find(a => a.key === 'instinct')!;
+  // 8 of 10 exact and within one: (8 + 8) / 20.
+  expect(inst).toMatchObject({ title: 'Instinct', score: 80, grade: 'A' });
 });

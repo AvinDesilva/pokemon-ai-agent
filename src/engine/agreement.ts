@@ -135,6 +135,15 @@ export function expLevel(xp: number): { level: number; into: number; span: numbe
   while (levelXp(level + 1) <= xp) level++;
   return { level, into: xp - levelXp(level), span: levelXp(level + 1) - levelXp(level) };
 }
+/** Fewest calls before Instinct (the track record as a skill chart axis) says anything. */
+export const INSTINCT_MIN_CALLS = 10;
+/**
+ * Instinct: how well the player's own rating of a turn, made before Rotom said, matches Rotom's. The average of the share
+ * of calls that matched exactly and the share within one step, out of 100; null until INSTINCT_MIN_CALLS calls.
+ */
+export const instinctScore = (r: CallRecord) => (r.calls >= INSTINCT_MIN_CALLS ? Math.round(100 * (r.agreed + r.close) / (2 * r.calls)) : null);
+/** A letter for Instinct. A call is harder to match than a turn is to play well, so the bands sit lower than the turn axes'. */
+export const instinctGrade = (x: number | null) => (x === null ? '–' : x >= 90 ? 'S' : x >= 80 ? 'A' : x >= 70 ? 'B' : x >= 60 ? 'C' : 'D');
 /** How many calls each point of the track record's trend covers. */
 export const TREND_WINDOW = 10;
 export function callRecord(labels: LabelRecord[], recentN = 20): CallRecord {

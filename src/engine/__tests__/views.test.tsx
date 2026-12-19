@@ -305,14 +305,17 @@ it('tells the admin what happens after a game goes into the gold set', async () 
   expect(mid.match(/✓/g)).toHaveLength(1);
 });
 
-it('shows the player\'s track record on their profile: what unlocks the trend, then whether it\'s rising', async () => {
+it('shows the player\'s track record, named Instinct, under the skill chart: what unlocks it, then whether it\'s rising', async () => {
   const { TrackRecord } = await import('../../components/Profile');
   const clean = (h: string) => h.replace(/<!-- -->/g, '');
   const base = { calls: 6, agreed: 3, close: 5, streak: 1, best: 3, recent: { calls: 6, agreed: 3 }, rolling: [], trend: null, xp: 120, gain: 10 };
   const early = clean(renderToString(<TrackRecord r={base} />));
-  expect(early).toContain('Track record');
+  expect(early).toContain('Instinct');
   expect(early).toContain('50%');
-  expect(early).toContain('Rate 14 more turns');
+  // Under ten calls it isn't on the chart yet; then it's the trend that's next.
+  expect(early).toContain('Rate 4 more turns');
+  expect(early).toContain('Instinct joins your skill chart');
+  expect(clean(renderToString(<TrackRecord r={{ ...base, calls: 12 }} />))).toContain('Rate 8 more turns before Rotom tells you, and your trend unlocks');
   expect(early).toContain('Lv. 2');
   expect(early).toContain('30 to Lv. 3');
   expect(early).not.toContain('+10 EXP');

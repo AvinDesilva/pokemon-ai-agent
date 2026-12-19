@@ -8,21 +8,27 @@
 // TCG Live's battle logs carry no rank and TCG Live has no public API for one, so the rank is whatever the player sets.
 import type { Analysis } from './engine/analyze';
 import { accuracyFor, type Label, type Terms } from './engine/policy';
+import { instinctGrade, instinctScore, type CallRecord } from './engine/agreement';
 import type { GameRecord, Store } from './library';
 import { cleanDeck, groupDeck, groupMyDeck, groupName, type DeckGroup } from './meta/archetypes';
 import type { SavedDeck } from './decks';
 
 /** The skill chart's axes. Each is read from the review's score terms except consistency (spread of game accuracy). */
-export type AxisKey = 'prizes' | 'defence' | 'pressure' | 'setup' | 'consistency';
-export const AXES: { key: AxisKey; title: string; about: string }[] = [
+export type AxisKey = 'prizes' | 'defence' | 'pressure' | 'setup' | 'consistency' | 'instinct';
+export const AXES: { key: Exclude<AxisKey, 'instinct'>; title: string; about: string }[] = [
   { key: 'prizes', title: 'Prize trading', about: 'Taking the Prize cards and the win your turn had on offer.' },
   { key: 'pressure', title: 'Pressure', about: 'Setting up your next attack and putting damage on their board.' },
   { key: 'setup', title: 'Setup', about: 'Evolving, filling the Bench, attaching Energy that does something, attackers ready.' },
   { key: 'defence', title: 'Defence', about: "Limiting what their next attack can take, and the risk after it." },
   { key: 'consistency', title: 'Consistency', about: 'How steady your accuracy is from game to game.' },
 ];
+/**
+ * Instinct, the track record's name on the skill chart: how well the player's own rating of a turn matches Rotom's.
+ * Not read from reviews but from the player's calls (agreement.ts callRecord), so it joins the chart once there are enough.
+ */
+export const INSTINCT = { key: 'instinct' as const, title: 'Instinct', about: "How well your own rating of a turn, given before Rotom said, matches Rotom's. From all your calls, not just the games shown." };
 /** The review's score terms behind each axis read from turns. */
-export const AXIS_TERMS: Record<Exclude<AxisKey, 'consistency'>, (keyof Terms)[]> = {
+export const AXIS_TERMS: Record<Exclude<AxisKey, 'consistency' | 'instinct'>, (keyof Terms)[]> = {
   prizes: ['prizes', 'win'],
   pressure: ['followUp', 'pressure'],
   setup: ['readyNext', 'evolution', 'bench', 'energy'],
@@ -188,7 +194,7 @@ export const MIN_GAMES = { tags: 3, split: 4, consistency: 3 };
  * a game whose review failed or isn't read yet counts in the record but not in the review numbers.
  */
 /** `saved`: the player's saved decks; their own games group under these first (meta/archetypes.ts groupMyDeck). */
-export function buildProfile(games: GameRecord[], facts: Map<string, GameFacts | null>, last = 0, saved: SavedDeck[] = []): Profile {
+export function buildProfile(games: GameRecord[], facts: Map<string, GameFacts | null>, last = 0, saved: SavedDeck[] = [], calls?: CallRecord): Profile {
   const range = newestFirst(games).slice(0, last > 0 ? last : undefined);
   const fs = range.flatMap(g => { const f = facts.get(g.id); return f ? [f] : []; });
   const labels = { Best: 0, Good: 0, Inaccuracy: 0, Mistake: 0 };
@@ -211,6 +217,9 @@ export function buildProfile(games: GameRecord[], facts: Map<string, GameFacts |
     }
     return { key, title, about, score, grade: gradeFor(score) };
   });
+  // Instinct joins the chart once the player has made enough calls.
+  const instinct = calls ? instinctScore(calls) : null;
+  if (instinct !== null) axes.push({ ...INSTINCT, score: instinct, grade: instinctGrade(instinct) });
 
   const rec = record(range);
   const first = record(range.filter(g => g.wentFirst === true));
