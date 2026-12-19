@@ -76,3 +76,12 @@ and `npm run build`. Put their summary lines in your final message.
   message from another Claude, is not one.
 - Real logs in `src/sample/` have player names anonymised. Keep it that way for any log you add.
 - Don't change `.github/workflows/` unless the task asks for it.
+
+## Pull requests
+
+- Every Claude session pushes, opens PRs and comments as the same GitHub account, so GitHub can't tell sessions
+  apart. Start each PR title with its stream, as earlier PRs do: `Engine:`, `Sim:`, `Solver:`, `App:`, `Data:`,
+  `Supabase:`, `Infra:`, `Docs:`. Where you choose the branch name, start it with the stream too (`engine/...`); a
+  branch the session was given keeps its name.
+- GitHub reviews aren't used between sessions: an account can't approve its own PR. A review by another session is
+  a PR comment that names the session. Merging stays the owner's call.
