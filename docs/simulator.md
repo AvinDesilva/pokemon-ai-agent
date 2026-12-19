@@ -216,8 +216,14 @@ printed Weakness only, so Lillie's Clefairy ex's Full Moon Rondo looked half as 
 it brings an attack closer without costing the giver, and the card waits otherwise); and while no Pokémon can attack,
 Energy goes first to the attack it completes, then to the one fewest Energy short (`energyScore`; only for an attack at
 least half the side's best, so a Basic's small attack doesn't take it). Kangaskhan/Ogerpon against Dragapult 18% → 35%
-(real 77% in 22 games, 60% on fullbench's whole-format page). Excadrill's gap is still open: its Drilbur and Beldum
-are Knocked Out in the Active Spot about 1.5 times a game, real ones about 0.3.
+(real 77% in 22 games, 60% on fullbench's whole-format page). Excadrill: its Drilbur and Beldum were Knocked Out in
+the Active Spot about 1.5 times a game (real: 0.3), mostly a third Drilbur that Dragapult's Boss's Orders pulled up;
+a Basic only worth evolving now stays in the hand once as many copies are in play as evolutions are left
+(`spareBasic`). Excadrill against Dragapult 40% → 45% (real 82% in 17); Drilbur in the Active lost 0.82 → 0.62 a game.
+
+Per-pair check after this round (1,000 games a pair, train-window records): 4 of 16 pairs miss, Dragapult beating
+Kangaskhan/Ogerpon (bots 66%, real 23 ±18) and Excadrill (55%, real 18 ±18), and Festival beating both Kangaskhan
+lists. Pooled: Dragapult 58% (real 44 ±10), Kangaskhan/Ogerpon 38% (68 ±13), Excadrill 49% (65 ±13) still miss.
 
 ## Deck comparison
 
@@ -381,7 +387,7 @@ Shred through Dig's shield, Checkup, Adrena-Brain).
 `src/sim/__tests__/agents.test.ts`: the heuristic bot's attacker picks, fewer deck-outs than the scripted one, Night
 Joker's copy when Rampaging Thunder locks, Energy only toward payable attacks, Festival Lead's second attack, and Phantom
 Dive's counters aimed at Knock Outs, Energy before the attack, an Ability's Energy put where it pays, Fairy Zone's
-Weakness in the bot's damage, and Energy Switch finishing the Active's attack.
+Weakness in the bot's damage, Energy Switch finishing the Active's attack, and a spare Drilbur kept off the Bench.
 `src/sim/__tests__/compare.test.ts`: deck exports, the comparison's intervals and weights, and lists it won't rate.
 
 `src/sim/__tests__/replayCheck.test.ts`: two real games from the simulator split (`fixtures/rules-check/`) replay to

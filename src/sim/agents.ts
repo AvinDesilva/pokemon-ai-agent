@@ -365,6 +365,7 @@ export const heuristicAgent = (seed: number): Agent => {
       }
       if (a === 6) return lowDeck && /Trade|Run Away Draw|Recon/.test(label) ? -1 : 90;
       if (a === 1) {
+        if (pl.bench.length >= 2 && spareBasic(s, p, card(s, o.v[1]) as PokemonCard)) return -1;
         if (pl.bench.length < 4) return 80;
         // Attacks that count the Bench (Do the Wave) want it full.
         if (inPlayOf(pl).some(m => monCard(s, m).at.some(x => /for each of your Benched Pokémon/.test(x.t ?? '')))) return 77;
@@ -484,6 +485,19 @@ function switchPlan(s: GameState, p: PlayerId, def: Mon | null | undefined): { r
 /** An attack's cost with the extra Energy its text asks for ("at least 2 extra Energy attached") as Colorless. */
 const fullCost = (atk: Attack) => atk.c + 'C'.repeat(+(/at least (\d+) extra Energy/.exec(atk.t ?? '')?.[1] ?? 0));
 
+/**
+ * A Basic that is only worth evolving, with as many copies in play as its evolutions left to find (deck and hand): one
+ * more on the Bench is a Prize to give up (a gust target), so it stays in the hand.
+ */
+function spareBasic(s: GameState, p: PlayerId, c: PokemonCard): boolean {
+  if (c.st !== 0 || /ex$/.test(c.n)) return false;
+  const pl = s.p[p];
+  const evos = [...pl.deck, ...pl.hand].filter(u => { const x = card(s, u); return x.s === 'P' && (x as PokemonCard).ef === c.n; }).length;
+  if (!evos && !linePotential(s, p, c.n, 0)) return false;
+  const best = Math.max(0, ...inPlayOf(pl).map(m => potential(s, m)));
+  if (Math.max(0, ...c.at.map(printed)) * 2 >= best && best > 0) return false;
+  return inPlayOf(pl).filter(m => monName(s, m) === c.n).length >= evos;
+}
 /** How much a card is worth taking into the hand now (searches, recoveries). */
 function cardValue(s: GameState, p: PlayerId, uid: number): number {
   const c = card(s, uid);
@@ -497,6 +511,7 @@ function cardValue(s: GameState, p: PlayerId, uid: number): number {
     const pc = c as PokemonCard;
     if (pc.st === 0 && pc.n.startsWith("N's ") && !inPlayNames.has(pc.n) && copierIn(s, p)) return 5;
     if (pc.st > 0) return inPlayNames.has(pc.ef ?? '') ? 5 + linePotential(s, p, pc.n, Math.max(0, ...pc.at.map(printed))) / 1000 : 2;
+    if (spareBasic(s, p, pc)) return 0.5;
     return pl.bench.length < 5 ? 3 + linePotential(s, p, pc.n, Math.max(0, ...pc.at.map(printed))) / 1000 : 0.5;
   }
   if (c.s === 'E') return inHand(x => x.s === 'E') ? 1.5 : pl.active && ready(s, pl.active) === 0 ? 5 : 4;

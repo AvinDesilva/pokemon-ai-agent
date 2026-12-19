@@ -123,4 +123,12 @@ describe('heuristicAgent', () => {
     expect(s.p[0].active!.energy.length).toBe(3);
     expect(s.p[0].bench[0].energy.length).toBe(0);
   });
+  it('keeps a spare Drilbur in the hand when every Mega Excadrill ex left already has one to evolve', () => {
+    // Two Drilbur on the Bench and at most two Mega Excadrill ex left: a third is only a Prize for a gust.
+    const s = board({ deckA: DECKS.excadrill, a: ['sv05-113', 'sv05-114'], b: ['me01-54'], benchA: [['me05-46'], ['me05-46']], hand: ['me05-46'] });
+    expect(s.pending!.options.some(o => /Bench Drilbur/.test(o.label))).toBe(true);
+    const ag = heuristicAgent(1);
+    for (let k = 0; k < 20 && s.pending && s.turn === 3; k++) step(s, ag(s, s.pending));
+    expect(s.p[0].bench.length).toBe(2);
+  });
 });
