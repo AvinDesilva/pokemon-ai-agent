@@ -3507,6 +3507,74 @@ function promoteCheck(r: TurnReview, parsed: ParsedLog, snaps: Snapshot[], k0: K
   return { chosen: chosenName, better: top.name, gap, label: labelFor(gap), plan: top.plan };
 }
 
+/** A position to plan from, outside a log: the simulator's board (src/sim/toEngine.ts) at the start of a turn or mid-turn. */
+export interface PlanInput {
+  start: Snapshot; user: string; opp: string; k: Knowledge;
+  /** The user's hand, by name. */
+  hand: string[];
+  /** The user's cards they can't see (deck, and Prize cards they haven't looked at), by name: for next turn's outs. */
+  pool: Record<string, number>;
+  /** The user's own turn number (1 for their first). */
+  ownTurn: number;
+  /** This turn's Supporter, Energy attachment or retreat is already spent. */
+  supporterDone?: boolean; attachDone?: boolean; retreatDone?: boolean;
+  /** How many lines the look-ahead re-ranks (LOOK.top by default). */
+  top?: number;
+}
+export interface PlanResult { plan: PlanStep[]; highlight: Highlight; score: number; prizesTaken: number; uses: string[]; lines: number }
+
+/**
+ * The engine's best line for a turn from a position no log describes (the simulator's bot, docs/simulator.md). It is
+ * the review's own search, without the parts only a log can feed (what a Supporter the user played found, Claw takes,
+ * disruption cards): generate the turn's lines, shortlist by the one-turn score, re-rank the shortlist with the
+ * look-ahead. Next turn's outs come from the hand the line keeps and the user's unseen cards. Used by no label.
+ */
+export function planTurn(inp: PlanInput): PlanResult | null {
+  const { start, user, opp, k, hand, pool } = inp;
+  const me = start.sides[user], op = start.sides[opp];
+  const first = start.seq === 1;
+  const seenE = me.seen;
+  const myEnergy = Object.keys(seenE).filter(n => /^basic \w+ energy$/i.test(n)).sort((a, b) => seenE[b] - seenE[a]);
+  const stadium = start.stadium;
+  const canSup = !first && !inp.supporterDone;
+  const cands = generate({
+    start, user, opp, res: hand, k, seq: start.seq, ownTurn: inp.ownTurn, canAttack: !first, canSupporter: canSup,
+    supporterGust: canSup, supporterFree: canSup, played: [], stadium, fetched: null, fetchedEvolve: null,
+    defaultEnergy: myEnergy[0] ?? 'Colorless Energy', myEnergy, handIfNothing: hand.length,
+    attachDone: !!inp.attachDone || me.energyAttached, retreatDone: !!inp.retreatDone,
+  });
+  if (!cands.length) return null;
+  const ctx0 = oppCtx({ k, stadium, oppSeen: op.seen, myEnergy, seq: start.seq }, op, [], false, deckTypeOf(op.seen));
+  const unknown = Object.values(pool).reduce((t, v) => t + v, 0);
+  const inPool = (f: (c: string) => boolean) => Object.entries(pool).reduce((n, [c, v]) => n + (f(c) ? v : 0), 0);
+  const outs = (kept: string[]): Outs => {
+    const odds = (f: (c: string) => boolean) => (kept.some(f) ? 1 : ownGustOdds(inPool(f), unknown, 1));
+    const energy: Record<string, number> = {};
+    for (const e of myEnergy.slice(0, 3)) energy[e] = odds(c => c === e);
+    const evolve: Record<string, { into: string; p: number }[]> = {};
+    const candy = odds(c => c === 'Rare Candy');
+    for (const x of new Set([...kept, ...Object.keys(pool)])) {
+      const from = evolvesFrom(k, x);
+      if (!from && !basicOf(k, x)) continue;
+      const px = odds(c => c === x);
+      if (from) (evolve[from] ??= []).push({ into: x, p: px });
+      const basic = basicOf(k, x);
+      if (basic && (pokemon(x)?.st === 2 || k.mons[x]?.candyFrom)) (evolve[basic] ??= []).push({ into: x, p: px * candy });
+    }
+    return { gust: odds(isGust), switch: odds(isSwitch), energy, evolve };
+  };
+  const planKey = (c: Candidate) => c.plan.filter(p => !/^Bench /.test(p.text)).map(p => plainStep(p.text)).join('|');
+  const keys = new Set<string>();
+  const shortlist = cands.map(c => ({ c, one: evalBoard(c.board, ctx0).total })).sort((x, y) => y.one - x.one)
+    .filter(x => !keys.has(planKey(x.c)) && !!keys.add(planKey(x.c))).slice(0, inp.top ?? LOOK.top);
+  let best: { c: Candidate; score: number } | undefined;
+  for (const { c } of shortlist) {
+    const score = evalDeep(c.board, ctx0, outs(without(hand, c.uses))).total;
+    if (!best || score > best.score) best = { c, score };
+  }
+  return best ? { plan: best.c.plan, highlight: best.c.hl, score: best.score, prizesTaken: best.c.board.prizesTaken, uses: best.c.uses, lines: cands.length } : null;
+}
+
 /** Internals exposed for scenario tests. */
 export const __test = {
   generate, evalDeep, evalBoard, spreadVariants, escapeOdds, switchOdds, oppDisruption, oppTopDeck, bestFollowUp, gustOdds, energyOdds, oppCtx, counterVariants, checkup, bestReply, missedKoFloor, onlyAttacker,
