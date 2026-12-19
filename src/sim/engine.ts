@@ -6,6 +6,7 @@
 // answers it and runs on to the next decision. Continuations are data ({ fn, d }) on `state.stack`, never closures,
 // so a game copies with structuredClone at any decision (what search needs).
 import { canPay, cardByKey, type Attack, type Card, type PokemonCard, type TrainerCard } from '../engine/cards';
+import { evolvesSameTurn } from '../engine/effects';
 import type { Choice, Cont, GameState, Mon, Option, Player, PlayerId } from './types';
 
 // ---------- Cards ----------
@@ -746,9 +747,13 @@ export function mainOptions(s: GameState): Option[] {
     if (c.s === 'P' && c.st > 0 && !isFirstTurnOf(s, p)) {
       for (const ref of refsOf(pl)) {
         const m = monAt(pl, ref)!;
-        // Forest of Vitality: Grass Pokémon can evolve into Grass Pokémon the turn they were played.
-        const fresh = m.playedTurn < s.turn || (stadiumIs(s, 'Forest of Vitality') && c.ty === 'G' && monCard(s, m).ty === 'G');
-        if (monName(s, m) === c.ef && fresh && m.evolvedTurn < s.turn) add(`Evolve ${monLabel(s, pl, ref)} into ${c.n}`, [A.EVOLVE, uid, ref], `e${k}${ref}`);
+        // A Pokémon can't evolve the turn it was played or evolved. A Stadium like Forest of Vitality (read from its text by
+        // `evolvesSameTurn`, as the review engine does) lifts both for Grass into Grass: the
+        // Evolution card just played is a Pokémon played this turn too, so Bulbasaur -> Ivysaur -> Mega Venusaur ex can all
+        // happen in one turn (ruled so for Forest of Giant Plants, which has the same wording).
+        const settled = m.playedTurn < s.turn && m.evolvedTurn < s.turn;
+        const forest = !!s.stadium && evolvesSameTurn({ name: nameOf(s, s.stadium.uid), owner: '' }, monName(s, m), c.n);
+        if (monName(s, m) === c.ef && (settled || forest)) add(`Evolve ${monLabel(s, pl, ref)} into ${c.n}`, [A.EVOLVE, uid, ref], `e${k}${ref}`);
       }
     }
     if (c.s === 'P') {
