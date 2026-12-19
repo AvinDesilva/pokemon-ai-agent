@@ -172,3 +172,24 @@ Pokémon's family, against the board with earlier moved picks applied. Board che
 copy match 1,145 of 1,182 (96.9%), sure-and-wrong 87 (the new ones were all wrong before too, just uncertain). Test
 games: 323 rated uncertain turns, 206 same verdict either way, 233 still out of training (was 279); board fixes
 193 -> 176.
+
+Engine 34 (2026-12-17) drops other boards that aren't other boards: those that are the replay's own board (or one
+already listed) with like Benched copies trading cards and damage, both at the turn's start and at its end (`boardKey`
+in worlds.ts; the Bench has no order, and the turn's lines act on each copy by uid, so trades alike at the start can
+part later), and those that a damage breakdown of the turn rules out (`fitsBreakdowns`). A turn with none left is sure
+after all. That needs no re-review, so the app's first pass marks it too, and the app's background job
+(`orderCheckGame`) now runs the re-reviews for the rest. No label changes. With the worlds check on (checkWorlds), rated
+uncertain turns, engine 33 -> 34:
+
+| Set | Rated turns | Uncertain | Same verdict either way | Trained on | Still out of training |
+|---|---:|---:|---:|---:|---:|
+| dev (419 training games outside the regression set) | 2,136 | 544 | 352 -> 357 | 137 -> 147 | 407 -> 397 |
+| engine regression set (177 games) | 971 | 298 | 195 -> 195 | 84 -> 87 | 214 -> 211 |
+
+Turns whose boards all give the same rating and best line but a different training row (whether the Active can
+attack, the Energy lead) are trained on too since engine 34 (`trainable` in policy.ts), with the replay's own board as
+the row. The test behind it (2026-12-18, dev games, `fit_value.py` defaults, scored on the same held-out turns with sure
+boards): adding those turns lowered held-out log loss by 0.0003 to 0.0038 (flat guess about 0.07 worse than either), in
+45 of 50 runs over two date splits and 5-fold by game x 5 seeds, with and without conceded games; most single-split gaps
+are inside the split-to-split noise. With them, the uncertain turns still out of training on dev are 544 - 357 = 187,
+on the regression set 298 - 195 = 103: those whose boards give a different rating or best line.

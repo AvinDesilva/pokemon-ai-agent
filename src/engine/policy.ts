@@ -251,8 +251,17 @@
  *    no such Active, and a damage breakdown's "N attached Energy" the board doesn't give (Myriad Leaf Shower counts both
  *    Active Pokémon), count against the board's picks, so the replay tries the other copies; a breakdown still off
  *    after that takes the missing Energy from the other copies and leaves the turn's board uncertain.
+ * 34 (2026-12-17; after 33, PR #81): fewer turns left out as "Board uncertain" (worlds.ts). The other boards an
+ *    uncertain turn is checked on drop those that are the replay's own board, or another one, with like Benched copies
+ *    trading cards and damage, at the turn's start and its end (the Bench has no order; when a copy came into play or
+ *    used an Ability before this turn is all one), and those that the turn's own damage breakdowns rule out ("N
+ *    attached Energy" for Myriad Leaf Shower). A turn with no other board left is sure after all: trained on, and
+ *    marked so in the app's first pass too (no re-review needed). The app's background job (orderCheckGame) now runs
+ *    the re-reviews for the other uncertain turns, so their note says when the rating and best line hold either way.
+ *    A turn whose boards all give the same rating and best line is trained on too, even when the training row differs
+ *    (sameEitherWay 'review'; its row is the replay's board; trainable). No label changes.
  */
-export const ENGINE_VERSION = 33;
+export const ENGINE_VERSION = 34;
 import { deepCopy } from './copy';
 import { copyName, plainStep } from './copies';
 import { type ParsedLog, type LogEvent, isUnread, turnDraw } from './parser';
@@ -314,13 +323,19 @@ export function liveBugNote(notes: string[]): string {
   return `TCG Live bug: ${notes.join('; ')}. The card rules don't allow this, so the board follows the log but this turn is rated by the real rules and isn't used for training.`;
 }
 
+/**
+ * Does training use this turn? Not when a TCG Live bug changed its board (liveBug), nor when its board is uncertain and
+ * the boards the doubt allows don't all give the same rating and best line (sameEitherWay, worlds.ts).
+ */
+export const trainable = (r: Pick<TurnReview, 'uncertain' | 'sameEitherWay' | 'liveBug'>): boolean => !r.liveBug && (!r.uncertain?.length || !!r.sameEitherWay);
+
 /** The review's line for a turn whose starting board is uncertain (TurnReview.uncertain). */
 export function uncertainNote(u: string[], same?: TurnReview['sameEitherWay']): string {
   const names = [...new Set(u)].map(x => { const i = x.indexOf(': '); return i < 0 ? x : `${x.slice(0, i)}'s ${x.slice(i + 2)}`; });
   const list = names.length > 1 ? `${names.slice(0, -1).join(', ')} or ${names[names.length - 1]}` : names[0];
   const why = `the log doesn't say which copy of ${list} some cards or damage went to`;
   if (same === 'training') return `Board uncertain (${why}), but the rating, the best line and the training inputs are the same either way.`;
-  if (same === 'review') return `Board uncertain (${why}), but the rating and the best line are the same either way. This turn isn't used for training.`;
+  if (same === 'review') return `Board uncertain (${why}), but the rating and the best line are the same either way, so this turn is used for training (on the most likely board).`;
   return `Board uncertain: ${why}. This turn isn't used for training.`;
 }
 
@@ -360,7 +375,7 @@ export interface TurnReview {
   uncertain?: string[];
   /**
    * For an uncertain turn, set when every board the doubt allows gives the same rating and best line ('review'), and the
-   * same training row too ('training': the turn is trained on after all). See worlds.ts.
+   * same training row too ('training'). Either way the turn is trained on after all (trainable). See worlds.ts.
    */
   sameEitherWay?: 'review' | 'training';
   /**

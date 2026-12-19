@@ -81,7 +81,7 @@ describe('real games', () => {
     const benching = lines.filter(l => l.includes('Bench Meowth ex'));
     expect(benching.length).toBeGreaterThan(0);
     for (const l of benching) expect(l[l.indexOf('Bench Meowth ex') + 1]).toMatch(/^Meowth ex: Last-Ditch Catch; you get /);
-  });
+  }, 30_000); // the first review of realLog3 in this file: ~5 s on the CI runner, right at the default timeout
 
   it("shows the user's own Last-Ditch Catch on a line that benches Meowth ex (realLog4 turn 4)", () => {
     // The user benched Meowth ex and found Lisia's Appeal with it; the engine's line benches it too, and says so.

@@ -304,6 +304,25 @@ export function damageCountersOwner(e: LogEvent, before: Snapshot, events: LogEv
  */
 type AttachHints = Map<number, number>;
 
+/**
+ * TCG Live's damage breakdown under an attack that counts attached Energy ("N attached Energy: X damage"), for attacks
+ * whose text counts the Energy on this Pokemon or on both Active Pokemon (Myriad Leaf Shower): the count the line gives
+ * and the one board `s` (the board as the line comes) gives. `top` is the attack line the breakdown belongs to. Used by
+ * worlds.ts to rule out other boards; the replay's own fix is in replayOnce's 'info' case.
+ */
+export function breakdownEnergy(e: LogEvent, top: LogEvent | undefined, s: Snapshot): { side: Side; mon: Mon; counted: number; want: number } | undefined {
+  const n = e.kind === 'info' && /damage breakdown/i.test(e.raw) ? /\b(\d+) attached Energy:/i.exec(e.raw) : null;
+  const at = n && top?.kind === 'attack' && top.player ? s.sides[top.player] : undefined;
+  const mon = at?.active && at.active.name === top?.card ? at.active : undefined;
+  if (!n || !at || !mon || !top?.attack) return undefined;
+  const text = effectText(mon.name, top.attack);
+  const both = /each energy attached to both active pok[eé]mon/i.test(text);
+  const foe = both && top.targetOwner ? s.sides[top.targetOwner]?.active : undefined;
+  const want = both ? (foe ? mon.energy.length + foe.energy.length : undefined)
+    : /each energy attached to this pok[eé]mon/i.test(text) ? mon.energy.length : undefined;
+  return want === undefined ? undefined : { side: at, mon, counted: +n[1], want };
+}
+
 export function replay(parsed: ParsedLog): Snapshot[] {
   let hints: AttachHints = new Map();
   let r = replayOnce(parsed, hints);

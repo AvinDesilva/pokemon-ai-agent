@@ -6,7 +6,7 @@
 // on to win. Then: python3 solver/train/fit_value.py value.jsonl --out model.json
 import { readFileSync, writeFileSync } from 'node:fs';
 import { analyzeSaved } from '../src/engine/health';
-import { ENGINE_VERSION } from '../src/engine/policy';
+import { ENGINE_VERSION, trainable } from '../src/engine/policy';
 import { endingOf } from '../src/engine/winfit';
 import { normalizeGame, type Bundle } from '../src/library';
 import { turnRequest } from '../src/solver/encode';
@@ -24,7 +24,7 @@ const rows: string[] = [];
 const skipped: Record<string, number> = {};
 const skip = (why: string) => { skipped[why] = (skipped[why] ?? 0) + 1; };
 for (const g of b.games.map(normalizeGame)) {
-  // Each uncertain turn is checked on every board its doubt allows: one whose row is the same either way is kept.
+  // Each uncertain turn is checked on every board its doubt allows: one whose verdict is the same either way is kept.
   const a = analyzeSaved(g, { checkWorlds: true });
   if ('error' in a) { skip("games the engine couldn't read"); continue; }
   const winner = a.winner ?? g.winner;
@@ -35,11 +35,11 @@ for (const g of b.games.map(normalizeGame)) {
   for (const r of a.reviews) {
     const req = turnRequest(a, r, ENGINE_VERSION);
     if (!req) { skip('Unrated turns'); continue; }
-    // A starting board the log leaves uncertain (which same-named copy got what) isn't trained on, unless every board
-    // the doubt allows gives the same row (worlds.ts).
-    if (r.uncertain && r.sameEitherWay !== 'training') { skip('turns whose board is uncertain'); continue; }
     // A board a TCG Live bug changed against the card rules isn't what real-life play can reach.
     if (r.liveBug) { skip('turns a TCG Live bug changed'); continue; }
+    // A starting board the log leaves uncertain (which same-named copy got what) isn't trained on, unless every board
+    // the doubt allows gives the same rating and best line (worlds.ts); the row is the replay's own board.
+    if (!trainable(r)) { skip('turns whose board is uncertain'); continue; }
     rows.push(JSON.stringify({ game: g.id, date, schema: req.schema, engineVersion: req.engineVersion, features: req.features, x: req.lines[0].x, won: winner === a.user ? 1 : 0 }));
   }
 }
