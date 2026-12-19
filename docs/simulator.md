@@ -242,6 +242,20 @@ Kangaskhan/Rayquaza, which opens the same way, is now 64% pooled (real 49 ±13).
 within the margin against Zoroark, Festival, Kangaskhan/Rayquaza and Alakazam; it is off only against Basic Box (bots 57%,
 real 23 ±18) and Excadrill (56%, real 18 ±18), so those gaps sit with how those two decks are played.
 
+Split re-cut (2026-12-19, Avin's decision C): `REAL_RECORDS` now come from the train window of the 2026-12-19 crawl
+(190 games between two simulated decks, 2026-10-14 to 2026-12-13; 16 of the 21 pairs have 5 or more), not from the
+55 games before 2026-12-02. Same bots (as merged in PR 72), 1,000 games a pair, each pair with 5+ real games checked on its
+own against `realTarget`'s margin for that pair's games:
+
+| Records | Pairs checked (5+ games) | Pairs missing | Decks missing pooled |
+|---|---|---|---|
+| Before 2026-12-02 (55 games) | 4 | 1: Dragapult over Kangaskhan/Ogerpon (bots 58, real 20 ±35) | Kangaskhan/Ogerpon (bots 45, real 75 ±30) |
+| Train window to 2026-12-13 (190 games) | 16 | 4: Dragapult over Kangaskhan/Ogerpon (58, real 23 ±18) and over Excadrill (58, real 18 ±18), Kangaskhan/Rayquaza over Excadrill (bots 72, real 40 ±30), Zoroark over Festival (41, real 14 ±26) | Dragapult (57, real 45 ±10), Excadrill (46, 65 ±13), Kangaskhan/Ogerpon (46, 68 ±13), Kangaskhan/Rayquaza (63, 48 ±13) |
+
+More pairs and narrower margins turn misses the old records hid into misses: with the old records only Dragapult's
+pairs had 5 games, and Excadrill's pooled miss sat inside a ±28 margin. Zoroark over Festival sits on its edge (bots
+41, limit 40): it passed in the PR 72 thread's 1,000-game run and misses in this one.
+
 ## Planner-guided bot (2026-12-19)
 
 An attempt to make the bots plan a turn like the review engine, so Basic Box (Kangaskhan/Ogerpon) and Excadrill play
@@ -265,7 +279,7 @@ closer to their real records. Three pieces, all in this repo:
   Dance), gust target, attacker and attack, and before the turn ends what the line still has to do (bench, attach,
   gust, retreat or switch). Everything else stays the heuristic bot's.
 
-**Result: it doesn't close the gaps.** `npx tsx scripts/planner-calibrate.ts --planner <decks>` (records from PR 91, the
+**Result: it doesn't close the gaps.** `npx tsx scripts/planner-calibrate.ts --planner <decks>` (`REAL_RECORDS` from PR 91, the
 2026-12-19 crawl's train window; per pair with 5 or more real games; same seeds for both bots):
 
 | Bots | Pairs missing (of 16) | K/O v Dragapult (real 77%) | Excadrill v Dragapult (real 82%) | Pooled K/O (68%) | Pooled Excadrill (65%) | Pooled Dragapult (45%) |
@@ -301,7 +315,7 @@ from the review engine, so the calibration doesn't check the engine against itse
 Cost: about 3.3 ms a playout, 137 ms a decision, 5 s a game for the searching side. `npx tsx
 scripts/planner-calibrate.ts --bot search` with K/O and Excadrill searching, 100 games a pair: 26 minutes on 4 cores.
 
-Calibration on PR 91's records, same seeds as the heuristic run (100 games a pair):
+Calibration on `REAL_RECORDS` (the 2026-12-19 re-cut, PR 91), same seeds as the heuristic run (100 games a pair):
 
 | Bots | Pairs missing (of 16) | K/O v Dragapult (real 77%) | Excadrill v Dragapult (real 82%) | Pooled K/O (68%) | Pooled Excadrill (65%) | Pooled Dragapult (45%) | Pooled K/Rayquaza (48%) | Decks missing pooled |
 |---|---|---|---|---|---|---|---|---|
@@ -336,15 +350,16 @@ as real ones, medium. Each matchup also splits wins and losses that came from a 
 
 **Calibration** (`calibrate`, default 100 games a pair in the script): the opponent decks play a round robin with the
 same bots, and each deck's bot win rate is checked against its real record against the other decks in the comparison
-(`REAL_RECORDS`, `realTarget`: fullbench games played 2026-10-14 to 2026-12-01, both sides, mirrors and the held-out
-test games left out). The bots' rate is weighted like the real record, by real games a pair (`botRate`), so both face
+(`REAL_RECORDS`, `realTarget`: since 2026-12-19 the train window of the 2026-12-19 crawl's split, games played
+2026-10-14 to 2026-12-13, both sides, mirrors, the validation games and the held-out test games left out; made by
+`scripts/fullbench-split.ts` as `splits/sim-records.json`). The bots' rate is weighted like the real record, by real games a pair (`botRate`), so both face
 the same mix of opponents. A deck more than 10 points off, or more than its real record's 95% margin when that is wider,
 is one the bots play badly (or too well): its matchups are flagged and a second meta-weighted line leaves it out. A
 deck with no real games against the others is checked, over an even mix, against 50% ± 15 (`MISPLAY_GAP`). Until
 2026-12-12 the target was each deck's rate against the whole field (`REAL_WIN_RATES`, kept for context); Avin chose
 the head-to-head records after Dragapult turned out to be 46% against everyone but 16–16 against the sim's decks (its
-losses were to Mew Box, Slowking and Ogerpon/Hydrapple, which the sim doesn't have). The records are small (8 to 32
-games a deck), so the margins are wide.
+losses were to Mew Box, Slowking and Ogerpon/Hydrapple, which the sim doesn't have). The records are small (37 to 94
+games a deck since the re-cut, 8 to 32 before), so the margins are wide.
 
 First run, 2026-12-12, 2,000 games a matchup. With the scripted beginner on both sides: Venusaur/Meganium 67.4%,
 Venusaur/Tera Orb/Regigigas 69.4% over the seven decks (−2.1 points), trust low (31% deck-outs). With the first heuristic

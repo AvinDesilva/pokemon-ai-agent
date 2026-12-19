@@ -42,7 +42,9 @@ and `npm run build`. Put their summary lines in your final message.
 - New score terms start at weight 0 until `tuning.ts` fits them.
 - Rules the engine relies on are listed in `docs/rules-checklist.md`. Update it when you add or test one.
 - `docs/engine-evaluation-roadmap.md` sets the order of engine work (phases A to F).
-- The fullbench held-out set (`splits/test.bundle.json`) is never read, trained on or developed against. The engine
+- The fullbench held-out set (`splits/test.bundle.json`) is never read, trained on or developed against. It is cut per crawl:
+  since the 2026-12-19 re-cut it is the games of 2026-12-15 to 12-19, and the old 2026-12-02 to 12-03 test games are now
+  train games, so a number measured on them is no longer held-out. The engine
   regression set (`splits/engine-test.json`) is for `scripts/fullbench-eval.ts` reports only; develop on other training
   games.
 - Where TCG Live itself breaks a card rule, the board follows the log, the engine rates by the real rules, the review
