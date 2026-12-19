@@ -55,5 +55,5 @@ Start a step only when the one before it is done. Each step's "done when" is wha
 - On `main`: stage 0 plumbing (Lambda, stub model, `src/solver/`), `fit_value.py`, `league.py`, the `env.py`
   interface, `scripts/solver-dataset.ts`, the simulator (seven decks) and the fullbench tooling.
 - Not built: the simulator worker and adapter, the daytime runner, the stage 2 learner and MCTS, the league loop.
-- Open: #72 (deck comparison in the simulator), #84 (engine 35).
+- Open: #72 (deck comparison in the simulator). #84 (engine 35) merged on 2026-12-18; build datasets on engine 35.
 - Step 1 can start now.

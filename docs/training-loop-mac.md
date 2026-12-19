@@ -48,7 +48,7 @@ library exports never go in the repo. Each run records the commit, `ENGINE_VERSI
 
 ## Engine versions
 The value net learns from the engine's own features (`src/solver/encode.ts`), and `fit_value.py` refuses rows from
-different feature schemas. When an engine PR merges (for example #84, engine 35), rebuild the datasets before the
+different feature schemas. When an engine PR merges, rebuild the datasets before the
 next fit. Stages 2 and 3 depend on the simulator rather than the review engine, but record the version anyway.
 
 ## Order
@@ -61,7 +61,7 @@ next fit. Stages 2 and 3 depend on the simulator rather than the review engine, 
 5. **Stage 3,** in the windows. Only if a week of windows stops being enough games, consider the optional AWS
    Batch queues; that's the owner's decision.
 
-## Open PRs that touch this
+## PRs that touch this
 - **#72 (deck comparison in the simulator):** adds cards and the trust check. Useful for stages 2 and 3, not needed
   for stage 1.
-- **#84 (engine 35):** a feature change. Rebuild stage 1's dataset after it merges.
+- **#84 (engine 35):** merged 2026-12-18. Build stage 1's first dataset on engine 35.
