@@ -112,11 +112,12 @@ it('the background job carries the worlds verdict the first pass leaves out', ()
   expect(b7.sameEitherWay).toBeUndefined();
   const shown = { ...r7, ...b7 };
   expect(trainable(shown)).toBe(false);
+  expect(b7.reason).toMatch(/^Rated over 6 possible boards \(average gap \d+\)\. On the most likely board \(Inaccuracy, gap 82\): /);
   expect(uncertainNote(shown)).toMatch(/Rated on 6 possible boards \(Inaccuracy on 4, Mistake on 2\).*average gap.*\(Inaccuracy there\).*isn't used for training/);
 }, 120_000);
 
 describe('rateOverBoards: a turn whose boards disagree (engine 35)', () => {
-  const review = (label: TurnReview['label'], gap: number) => ({ label, gap, accuracy: 0 }) as TurnReview;
+  const review = (label: TurnReview['label'], gap: number) => ({ label, gap, accuracy: 0, reason: 'Why.' }) as TurnReview;
   it('rates by the mean gap, each board alike', () => {
     const r = review('Good', 60);
     rateOverBoards(r, [60, 60, 480], ['Good', 'Good', 'Mistake']);
@@ -128,6 +129,10 @@ describe('rateOverBoards: a turn whose boards disagree (engine 35)', () => {
     rateOverBoards(r, [10, 20], ['Inaccuracy', 'Mistake']);
     expect([r.label, r.gap]).toEqual(['Inaccuracy', 15]);
   });
+});
+
+it('says when another board could not be rated', () => {
+  expect(uncertainNote({ uncertain: ['A: Ogerpon'], boardUnrated: true })).toMatch(/Another possible board couldn't be rated, so the rating is for the most likely board/);
 });
 
 it('after a draw-check verdict, the uncertain note claims the rating only for the most likely board', () => {

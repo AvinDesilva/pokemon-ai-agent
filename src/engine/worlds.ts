@@ -233,6 +233,7 @@ export function settleMootDoubts(reviews: TurnReview[], parsed: ParsedLog, snaps
     const row = trainingRow(snaps, r, user, opp, first);
     let sameRow = true;
     let same = true;
+    let unrated = false;
     // Each board's gap and label, the replay's own first.
     const gaps = [r.gap];
     const labels: Label[] = [r.label];
@@ -240,8 +241,8 @@ export function settleMootDoubts(reviews: TurnReview[], parsed: ParsedLog, snaps
       // The training row reads the snapshot before the turn's first (r.startEvent), so the change starts there.
       const alt = applyWorld(snaps, w, r.startEvent, r.endEvent + 1, r.startEvent + 1);
       const rv = reviewGame(parsed, alt, k, user, opp, deck, oppExported, new Set([r.startEvent]), { noPromoteCheck: true })[0];
-      // A board the review can't rate leaves nothing to average: the replay's verdict stands.
-      if (!rv || rv.label === 'Unrated') { same = false; labels.length = 0; break; }
+      // A board the review can't rate leaves nothing to average: the replay's verdict stands, and the note says so.
+      if (!rv || rv.label === 'Unrated') { same = false; unrated = true; break; }
       gaps.push(rv.gap);
       labels.push(rv.label);
       if (rv.label !== r.label || rv.plan.map(p => p.text).join('|') !== plan) same = false;
@@ -250,6 +251,7 @@ export function settleMootDoubts(reviews: TurnReview[], parsed: ParsedLog, snaps
     if (same) r.sameEitherWay = sameRow ? 'training' : 'review';
     // (Not over a draw-check verdict: the other boards were reviewed without the check, so their gaps measure another
     // thing.)
+    else if (unrated) r.boardUnrated = true;
     else if (!r.draw && labels.some(l => l !== r.label)) rateOverBoards(r, gaps, labels);
   }
 }
@@ -259,13 +261,15 @@ export function settleMootDoubts(reviews: TurnReview[], parsed: ParsedLog, snaps
  * alike, as a poker review rates a decision by its average loss over the hands the opponent may hold. The label is the
  * mean gap's band (LABEL_GAPS), kept between the best and worst board's own labels, so a rule that moves a label off its
  * band on every board (a missed KO's floor, a turn the engine can't fully simulate) still holds. The plan stays the
- * replay's board's; TurnReview.boards keeps each board's label for the note.
+ * replay's board's, and so is the reason, after a line saying the rating is the average; TurnReview.boards keeps each
+ * board's label for the note.
  */
 export function rateOverBoards(r: TurnReview, gaps: number[], labels: Label[]): void {
   const gap = Math.round(gaps.reduce((a, x) => a + x, 0) / gaps.length);
   const ranks = labels.map(l => RANK.indexOf(l));
   const lo = Math.min(...ranks), hi = Math.max(...ranks);
   r.boards = { labels, replayLabel: r.label, replayGap: r.gap };
+  r.reason = `Rated over ${labels.length} possible boards (average gap ${gap}). On the most likely board (${r.label}, gap ${r.gap}): ${r.reason}`;
   r.gap = gap;
   r.label = RANK[Math.min(hi, Math.max(lo, RANK.indexOf(labelFor(gap))))];
   r.accuracy = accuracyFor(gap);

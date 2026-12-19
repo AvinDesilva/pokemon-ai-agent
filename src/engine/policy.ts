@@ -264,7 +264,9 @@
  *    of the boards' gaps (worlds.ts, rateOverBoards; each board counted alike, the replay's own included), not by the
  *    replay's board alone. The label is the mean gap's band, kept between the best and the worst board's own labels (a
  *    missed KO's floor that holds on every board still holds); the best line shown is still the replay board's, and
- *    TurnReview.boards keeps each board's label for the note ("Rated on 3 possible boards (Good on 2, Mistake on 1)").
+ *    TurnReview.boards keeps each board's label for the note ("Rated on 3 possible boards (Good on 2, Mistake on 1)"),
+ *    and the reason starts by saying the rating is the average. When another board can't be rated, the replay board's
+ *    rating stands and the note says so (TurnReview.boardUnrated).
  *    Such a turn still isn't trained on. The worlds check now reviews every board instead of stopping at the first
  *    that disagrees. In the app the averaged rating comes from the background job (orderCheckGame), which replaces the
  *    first pass's label like the draw check's does. Not over a draw-check verdict (the other boards were reviewed
@@ -344,7 +346,7 @@ export const trainable = (r: Pick<TurnReview, 'uncertain' | 'sameEitherWay' | 'l
  * (TurnReview.draw), which the other boards weren't checked with, it says the rating holds for the most likely board
  * only: sameEitherWay compared the first pass's rating, and judged the boards at the turn's start and end alone.
  */
-export function uncertainNote(r: Pick<TurnReview, 'uncertain' | 'sameEitherWay' | 'boards' | 'draw'>): string {
+export function uncertainNote(r: Pick<TurnReview, 'uncertain' | 'sameEitherWay' | 'boards' | 'draw' | 'boardUnrated'>): string {
   const u = r.uncertain ?? [];
   const same = r.draw ? undefined : r.sameEitherWay;
   const names = [...new Set(u)].map(x => { const i = x.indexOf(': '); return i < 0 ? x : `${x.slice(0, i)}'s ${x.slice(i + 2)}`; });
@@ -362,6 +364,7 @@ export function uncertainNote(r: Pick<TurnReview, 'uncertain' | 'sameEitherWay' 
     const list = [...counts].map(([l, n]) => `${l} on ${n}`).join(', ');
     return `Board uncertain: ${why}. Rated on ${r.boards.labels.length} possible boards (${list}); the rating is from their average gap, and the best line shown is for the most likely board (${r.boards.replayLabel} there). This turn isn't used for training.`;
   }
+  if (r.boardUnrated) return `Board uncertain: ${why}. Another possible board couldn't be rated, so the rating is for the most likely board. This turn isn't used for training.`;
   return `Board uncertain: ${why}. This turn isn't used for training.`;
 }
 
@@ -409,6 +412,8 @@ export interface TurnReview {
    * board's own label and gap. label, gap and accuracy are then the mean over the boards (rateOverBoards in worlds.ts).
    */
   boards?: { labels: Label[]; replayLabel: Label; replayGap: number };
+  /** For an uncertain turn, set when another board the doubt allows couldn't be rated: the replay board's rating stands. */
+  boardUnrated?: boolean;
   /**
    * The turn's starting board carries damage a known TCG Live bug dealt against the card rules (Snapshot.liveBug). The
    * turn is still rated by the real rules, flagged in the review, and never trained on.

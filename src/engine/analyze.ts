@@ -94,7 +94,7 @@ export function tryAnalyze(log: string, decklist: string, swap = false, opts: An
  * which the first pass in the app leaves out: TurnReview.sameEitherWay, or, when the boards disagree, the label, gap and
  * accuracy from their mean gap and TurnReview.boards (engine 35), which replace the first pass's.
  */
-export type OrderResult = { seq: number } & Partial<Pick<TurnReview, 'order' | 'orderSkipped' | 'draw' | 'drawSkipped' | 'label' | 'gap' | 'accuracy' | 'plan' | 'reason' | 'notes' | 'engineBetter' | 'engineScore' | 'sameEitherWay' | 'boards'>>;
+export type OrderResult = { seq: number } & Partial<Pick<TurnReview, 'order' | 'orderSkipped' | 'draw' | 'drawSkipped' | 'label' | 'gap' | 'accuracy' | 'plan' | 'reason' | 'notes' | 'engineBetter' | 'engineScore' | 'sameEitherWay' | 'boards' | 'boardUnrated'>>;
 
 /** The review's game accuracy (Analysis.accuracy): the mean over its rated turns. */
 export function gameAccuracy(reviews: TurnReview[]): number | null {
@@ -135,7 +135,8 @@ export function orderCheckGame(log: string, decklist: string, swap: boolean, ord
         const one = { ...r };
         settleMootDoubts([one], a.parsed, a.snaps, a.k, a.user, a.opponent, a.deck, oppExported, first);
         if (one.sameEitherWay) res.sameEitherWay = one.sameEitherWay;
-        if (one.boards) Object.assign(res, { boards: one.boards, label: one.label, gap: one.gap, accuracy: one.accuracy });
+        if (one.boards) Object.assign(res, { boards: one.boards, label: one.label, gap: one.gap, accuracy: one.accuracy, reason: one.reason });
+        if (one.boardUnrated) res.boardUnrated = true;
       }
       out.push(res);
       onTurn?.(res, out.length, turns.length);
