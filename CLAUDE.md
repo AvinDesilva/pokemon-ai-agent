@@ -31,13 +31,16 @@ and `npm run build`. Put their summary lines in your final message.
   off unless `VITE_SOLVER_URL` is set.
 - `supabase/migrations/` and `supabase/tests/*_rls.sql`: database schema and row-level security checks.
 - `scripts/`: card data build, benches, pool check. Run them with `npx tsx scripts/<name>.ts`.
+  `scripts/engine-version.ts status` prints the engine number and any pending changes.
 
 ## Engine rules
 
-- Each engine change that can change a label bumps `ENGINE_VERSION` in `src/engine/policy.ts` and adds changelog
-  lines to that file's header comment, like earlier versions did. One engine change per PR. When other open PRs
-  already hold the next numbers, take the next free one and say in the changelog line which PRs hold the ones
-  before it, so they merge in number order.
+- Each engine change that can change a label gets a new `ENGINE_VERSION`, but the number is given at merge, not in
+  the PR (`docs/engine-versions.md`). Don't edit `ENGINE_VERSION` or the changelog in `src/engine/policy.ts`, and
+  don't claim a number anywhere. Add one file, `src/engine/changes/<slug>.md` (a `# title` line, a blank line, the
+  changelog text), and write `ENGINE_NEXT:<slug>` wherever the number is needed. After the merge a workflow numbers
+  it on `main`. One engine change per PR; the Tests workflow checks both rules. Reports made on the branch record
+  the version as `<main's number>+<slug>`; name report folders by the slug, not a number.
 - Judge a turn only on what the player could know at that moment. No feature may read a later part of the log.
 - New score terms start at weight 0 until `tuning.ts` fits them.
 - Rules the engine relies on are listed in `docs/rules-checklist.md`. Update it when you add or test one.

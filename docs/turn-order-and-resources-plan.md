@@ -59,7 +59,7 @@ These come from the roadmap (`docs/engine-evaluation-roadmap.md`) and the projec
   hindsight for judging order. Order must be judged over *possible* draws, never over the real one.
 - **New terms start at weight 0.** They appear as notes first. Labels change only when `tuning.ts` fits a weight and
   Avin adopts it.
-- **One step, one PR, one `ENGINE_VERSION` bump.** Each PR includes an eval against the last baseline.
+- **One step, one PR, one new `ENGINE_VERSION`** (numbered at merge since 2026-12-19, `docs/engine-versions.md`). Each PR includes an eval against the last baseline.
 - **Held-out data stays held out.** See "How to test" below.
 
 ## Part 1: information within a turn (gaps 1, 2 and 4)

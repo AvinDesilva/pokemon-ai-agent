@@ -12,7 +12,7 @@ These phases are lettered so they don't collide with the validation plan's Phase
 
 ## Rules for every phase
 
-- **One phase, one PR, one `ENGINE_VERSION` bump** (`export const ENGINE_VERSION` in `src/engine/policy.ts`; 22 on `main` as of 2026-12-09, but read the file for the current value, since most engine PRs bump it). Add the version's changelog lines to the header comment in `policy.ts`, as earlier versions did.
+- **One phase, one PR, one new `ENGINE_VERSION`.** Since 2026-12-19 the number is given at merge: the PR adds its changelog text as `src/engine/changes/<slug>.md` and leaves `ENGINE_VERSION` and the changelog in `src/engine/policy.ts` alone (`docs/engine-versions.md`).
 - **Judge each turn only on what the player could know at that moment.** No feature may read a later part of the log. The full log can be used to measure luck or to check a model, never to decide a verdict.
 - **New score terms start at weight 0** until Phase B lets `tuning.ts` fit them. Until then they appear only as notes or in the "why" text, and don't change labels.
 - **Pokémon-specific numbers are starting values, not facts.** None of the sources gives a measured weight.
@@ -179,7 +179,7 @@ Use a small number of random samples only for chained opponent plays the Phase C
 
 ## Starting Phase A in a new session (historical)
 
-Phase A merged in PR #28, so this section is kept only as a record of how it was started. To start a later phase, branch from current `main`, bump `ENGINE_VERSION` by one from the value in `policy.ts`, and adapt the prompt below.
+Phase A merged in PR #28, so this section is kept only as a record of how it was started. To start a later phase, branch from current `main`, add the phase's change file in `src/engine/changes/` (`docs/engine-versions.md`; no number), and adapt the prompt below, whose "bumping `ENGINE_VERSION` to 11" predates that.
 
 Before starting (as of then):
 - `main` is clean at the last merge (PR #27, `ENGINE_VERSION` 10).

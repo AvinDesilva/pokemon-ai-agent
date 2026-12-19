@@ -12,6 +12,7 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { analyze } from '../src/engine/analyze';
 import { ENGINE_VERSION, type TurnReview } from '../src/engine/policy';
+import { engineStamp, stampText } from './engine-stamp';
 import type { Mon } from '../src/engine/game';
 import { rng, seedOf } from '../src/engine/order';
 import { turnDraw } from '../src/engine/parser';
@@ -43,7 +44,7 @@ interface Side { a: MonView | null; b: MonView[]; p: number; deck: number; disca
 interface MonView { n: string; e: string[]; t: string[]; d: number }
 
 const res = {
-  engine: ENGINE_VERSION, games: 0, turns: 0, checked: 0, skipped: {} as Record<string, number>,
+  engine: ENGINE_VERSION, pending: engineStamp().pending, games: 0, turns: 0, checked: 0, skipped: {} as Record<string, number>,
   moved: {} as Record<string, number>, up: 0, down: 0, playedChecked: 0, heldChecked: 0,
   msPerGame: [] as number[], items: [] as Item[],
 };
@@ -111,7 +112,7 @@ if (merging) {
 }
 
 const ms = [...res.msPerGame].sort((a, b) => a - b);
-console.log(`\nEngine ${res.engine}. Training games: ${res.games} (engine-test and the held-out test bundle left out); turns ${res.turns}`);
+console.log(`\nEngine ${stampText()}. Training games: ${res.games} (engine-test and the held-out test bundle left out); turns ${res.turns}`);
 console.log(`Draw check ran on ${res.checked} turns (${res.playedChecked} where a draw Supporter was played, ${res.heldChecked} where one was held or reachable); skipped: ${JSON.stringify(res.skipped)}`);
 console.log(`Labels moved on ${res.up + res.down} turns: ${res.up} got a bigger gap, ${res.down} a smaller one. ${JSON.stringify(res.moved)}`);
 const kinds: Record<string, number> = {};

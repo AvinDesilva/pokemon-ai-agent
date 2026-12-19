@@ -27,8 +27,8 @@
 // - Validation: the fit is judged on games it didn't see (by game folds, and leaving each deck out), on the reference
 //   labeler's turns only, against today's engine. A proposal is marked ready for review only when it beats today's
 //   weights there by a margin on enough turns and decks, and makes no deck clearly worse.
-// - Output only: a proposal is a file. Adopting it is a code change to W / LABEL_GAPS with a new ENGINE_VERSION, made
-//   by a person; there is no way to load a proposal into the app, so a crafted proposal file has nowhere to go.
+// - Output only: a proposal is a file. Adopting it is a code change to W / LABEL_GAPS, made by a person, which gets a
+//   new ENGINE_VERSION at merge (docs/engine-versions.md); there is no way to load a proposal into the app, so a crafted proposal file has nowhere to go.
 // - Bounded work: rows, games and iterations are capped, so a huge import can't hang the page.
 import { analyzeSaved, deckReadiness, logHealth } from './health';
 import { ADDED, LABEL_GAPS, labelFor, LOOK, W, type AddedTerm, type LookParts, type Raw, type TurnReview, type Terms } from './policy';
