@@ -4,10 +4,13 @@
 import { useMedia } from '../useMedia';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { Analysis } from '../engine/analyze';
-import { ENGINE_VERSION, uncertainNote, liveBugNote, type Label, type TurnReview, type Highlight } from '../engine/policy';
+import { ENGINE_VERSION, type TurnReview } from '../engine/policy';
 import { foldSteps, playedEvents, type Luck, type WinPoint, type HalfTurn, type KeyTurnItem } from '../engine/summary';
 import type { LabelRecord } from '../library';
-import { HandView, LabelCard, CompareCard, OrderNote, OrderDetail, type LabelInput, type LabelOpts } from './Panels';
+import { HandView, type LabelInput, type LabelOpts } from './Panels';
+import { TurnTalk, TalkReplies } from './Talk';
+import type { CallRecord } from '../engine/agreement';
+import type { Row } from './talkScenes';
 import { Mat } from './Mat';
 import { useBarHeight } from '../useBarHeight';
 import { scrollToElement } from '../viewport';
@@ -26,7 +29,7 @@ const pct = (p: number) => `${Math.round(100 * p)}%`;
 /** When a turn's page shows the board beside the lines: the same test as the turn page's two-column rules in index.css. */
 const TWO_COLUMNS = '(min-width: 800px) and (min-height: 460px) and (min-aspect-ratio: 1/1), (horizontal-viewport-segments: 2)';
 /** What a turn's page can hold the reader's place by, in reading order. */
-const PLACES = '.turn-head, .label-card, .compare, .section-title, .rotom, .lines tbody tr, .notes, .turn-board';
+const PLACES = '.turn-head, .section-title, .rotom, .talk-replies li, .turn-board';
 
 /**
  * Keeps the reader's place when the page switches between one and two columns (folding or unfolding a foldable, or
@@ -223,10 +226,14 @@ function verdict(a: Analysis, curve: WinPoint[]): { text: string; mood: Mood } {
   return { text: `The log ends with you ${standing}. Let's review your game.`, mood: 'standard' };
 }
 
-export function SummaryPage({ a, curve, mine, hidden, labeled, onOpen }: {
+export function SummaryPage({ a, curve, mine, hidden, labeled, onOpen, onStart, onRevealAll, calls }: {
   a: Analysis; curve: WinPoint[]; mine: Luck;
   /** Blind labeling isn't finished: hide what the engine thinks of the user's turns. */
   hidden: boolean; labeled: number; onOpen: (p: WinPoint) => void;
+  /** While hidden: go through the turns still to rate, or skip rating and see everything (the player's own games). */
+  onStart?: () => void; onRevealAll?: () => void;
+  /** The player's calls on this game's turns against the engine's labels: how many matched, of how many. */
+  calls?: { agreed: number; total: number };
 }) {
   const last = a.snaps[a.snaps.length - 1];
   const taken = 6 - (last.sides[a.user]?.prizesLeft ?? 6);
@@ -236,9 +243,16 @@ export function SummaryPage({ a, curve, mine, hidden, labeled, onOpen }: {
     <section className="page">
       <RotomSays mood={said.mood} title={<h1 className="page-title">Summary</h1>}>
         <p>{said.text}</p>
-        <p>{hidden
-          ? `Finish labeling your turns (${labeled} of ${a.reviews.length} done) and I'll show you your Strategy score.`
-          : <>Tap <b>Start review</b> below and I'll take you through the turns that mattered.</>}</p>
+        {hidden ? <>
+          <p>Let's go through your turns together. On each one, tell me how you think you played, and then I'll show you what I found. ({labeled} of {a.reviews.length} rated.)</p>
+          {onStart && <TalkReplies scene="summary" onPick={r => (r.id === 'start' ? onStart : onRevealAll)?.()} replies={[
+            { id: 'start', text: labeled ? "Let's pick up where we left off." : "Let's go." },
+            ...(onRevealAll ? [{ id: 'all', text: 'Skip the rating. Just show me everything.' }] : []),
+          ]} />}
+        </> : <>
+          {calls && calls.total > 0 && <p>We agreed on <b>{calls.agreed} of {calls.total}</b> of your calls this game.{calls.agreed === calls.total && calls.total > 1 ? ' Every one!' : ''}</p>}
+          <p>Tap <b>Start review</b> below and I'll take you through the turns that mattered.</p>
+        </>}
       </RotomSays>
       <table className="versus">
         <tbody>
@@ -341,19 +355,20 @@ function lineName(plan: { text: string }[]): { name: string; rest: string } {
   return { name: m ? m[1] : key.text, rest: steps.filter(p => p !== key).map(p => p.text).join(' · ') };
 }
 
-interface Row { key: string; name: string; rest: string; accuracy: number | null; label: Label; plan?: { text: string }[]; hl?: Highlight; yours?: boolean; solver?: number }
-
-export function TurnPage({ a, t, review, labelMode, mine, onSaveLabel, onNextUnlabeled, labelOpts }: {
+export function TurnPage({ a, t, review, labelMode, mine, onSaveLabel, onNextUnlabeled, labelOpts, onPeek, record }: {
   a: Analysis; t: HalfTurn; review?: TurnReview;
   labelMode: boolean; mine?: LabelRecord; onSaveLabel: (r: TurnReview, l: LabelInput) => void;
   /** Opens the next of the user's turns not labeled yet, if any. */
   onNextUnlabeled?: () => void;
   labelOpts?: LabelOpts;
+  /** Skips rating this turn, to hear what Rotom found (the player's own games). */
+  onPeek?: () => void;
+  /** The labeler's track record of calls, for Rotom to cheer a run of agreement. */
+  record?: CallRecord;
 }) {
   // The board starts at the end of the turn (before Pokemon Checkup), the way it was left.
   const [idx, setIdx] = useState(t.end);
   const [view, setView] = useState<string | null>(null);
-  const [editing, setEditing] = useState(false);
   const board = useRef<HTMLDivElement>(null);
   const pageRef = useRef<HTMLElement>(null);
   useKeepPlace(pageRef);
@@ -427,7 +442,6 @@ export function TurnPage({ a, t, review, labelMode, mine, onSaveLabel, onNextUnl
   });
   const snap = shown?.board ?? (played ? a.snaps[lineStart] : a.snaps[snapIdx]);
   const ev = a.parsed.events[idx];
-  const blind = labelMode && t.mine && !!review && (!mine || editing);
   const they = a.opponent;
 
   // Said from the turn's rating, which a missed Knock Out that mattered lowers even when the scores are close.
@@ -467,53 +481,24 @@ export function TurnPage({ a, t, review, labelMode, mine, onSaveLabel, onNextUnl
   return (
     <section className="page turn-page" ref={pageRef}>
       <div className="turn-main">
-        {/* The title sits beside Rotom's portrait when Rotom speaks: the engine's verdict on your turn, or a note on theirs.
-            While a turn is being labeled blind, Rotom stays quiet and the title stands alone. */}
-        {!blind && review ? (
-          <RotomSays mood={mood} title={head}>
-            <p>{say}</p>
-            {review.engineBetter && <p>{review.reason}</p>}
-            {rows.length > 1 && <p className="muted">Tap <b>View</b> on a line to see it on the board.</p>}
-          </RotomSays>
+        {/* Your turns: talking it over with Rotom, its verdict, the lines and labeling in one box (Talk.tsx). While a turn
+            is being labeled blind, Rotom only asks how you'd rate it. Their turns: a note under the title. */}
+        {review ? (
+          <TurnTalk review={review} head={head} rows={rows} say={say} mood={mood} labelMode={labelMode} mine={mine}
+            onSave={l => onSaveLabel(review, l)} opts={labelOpts} view={view} step={view && played ? step : undefined} onStep={toStep}
+            onView={key => {
+              const r = rows.find(x => x.key === key);
+              if (!r) { if (view === 'you') setIdx(t.end); openLine(null); return; }
+              // Your own line plays what you did; with no steps to play (you passed), it shows the board as you left it.
+              if (r.yours) setIdx(t.end);
+              if (r.yours && !r.plan) { go(t.end); setView(r.key); } else openLine(r.key);
+              setToBoard(n => n + 1);
+            }}
+            onReplay={() => { setStep(-1); setPlaying(true); setToBoard(n => n + 1); }}
+            onJumpEnd={() => go(t.end)} atTurnEnd={idx >= t.end} onNextUnlabeled={onNextUnlabeled} onPeek={onPeek} record={record} />
         ) : !t.mine ? (
           <RotomSays title={head}><p>Your opponent's hand is hidden, so the engine doesn't rate their turns. Step through it with <PixelIcon name="prev" inline /> <PixelIcon name="next" inline /> under the board to see what they did.</p></RotomSays>
         ) : head}
-
-        {blind && review && (
-          <LabelCard
-            key={`${review.seq}-${editing}`} turn={review.turn}
-            initial={editing && mine ? { label: mine.label, confidence: mine.confidence, betterLine: mine.betterLine } : undefined}
-            onSave={l => { onSaveLabel(review, l); setEditing(false); }}
-            onCancel={editing ? () => setEditing(false) : undefined}
-            onJumpEnd={() => go(t.end)} atTurnEnd={idx >= t.end} onNextUnlabeled={onNextUnlabeled} opts={labelOpts}
-          />
-        )}
-        {!blind && labelMode && t.mine && mine && review && <CompareCard mine={mine} r={review} onEdit={labelOpts?.final ? undefined : () => setEditing(true)} onNextUnlabeled={onNextUnlabeled} />}
-
-        {!blind && review && (
-          <>
-            <h2 className="section-title">Suggested lines</h2>
-            <table className="lines">
-              <thead><tr><th scope="col">Line</th><th scope="col">Strategy</th><th scope="col"><span className="sr-only">View</span></th></tr></thead>
-              <tbody>
-                {rows.map(r => (
-                  <LineRow key={r.key} r={r} open={view === r.key} step={view === r.key && played ? step : undefined} onStep={toStep} onView={() => {
-                    // Closing a line stays put; opening one goes to the board. Your own line plays what you did, and
-                    // closing it leaves the board at your end of turn.
-                    const closing = view === r.key;
-                    if (r.yours) setIdx(t.end);
-                    // With no steps to play (you passed), your line shows the board as you left it. With less motion
-                    // asked for, it opens like a suggested line: paused before its first step, stepped through by hand.
-                    if (r.yours && !r.plan) go(t.end); else openLine(closing ? null : r.key);
-                    if (!closing) setToBoard(n => n + 1);
-                  }} />
-                ))}
-              </tbody>
-            </table>
-            {(review.notes.length > 0 || review.uncertain || review.order?.show === 'note' || review.liveBug) && <ul className="notes">{review.notes.map((n, i) => <li key={i}>{n}</li>)}<OrderNote r={review} />{review.uncertain && <li className="muted">{uncertainNote(review)}</li>}{review.liveBug && <li className="muted">{liveBugNote(review.liveBug)}</li>}</ul>}
-            <OrderDetail r={review} />
-          </>
-        )}
       </div>
 
       <div className="turn-board" ref={board} role="region" aria-label="Board">
@@ -551,42 +536,6 @@ export function TurnPage({ a, t, review, labelMode, mine, onSaveLabel, onNextUnl
         )}
       </div>
     </section>
-  );
-}
-
-function LineRow({ r, open, onView, step, onStep }: {
-  r: Row; open: boolean; onView: () => void;
-  /** While the line plays on the board: the step shown (-1 before the first), and a way to jump to a step. */
-  step?: number; onStep?: (i: number) => void;
-}) {
-  return (
-    <>
-      <tr className={`${r.yours ? 'yours' : ''} ${open ? 'open' : ''}`}>
-        <td>
-          <b className="line-name">{r.name}</b>
-          {r.yours && <span className="muted small"> · your line</span>}
-          {r.rest && <span className="line-rest">{r.rest}</span>}
-        </td>
-        <td>
-          <span className="score">
-            <b>{r.accuracy ?? '–'}</b>
-            <span className="meter" aria-hidden><span className={r.label.toLowerCase()} style={{ width: `${r.accuracy ?? 0}%` }} /></span>
-            <span className="score-label">{r.label}</span>
-          </span>
-          {r.solver !== undefined && <span className="muted small solver" title="The learned solver's chance that this line goes on to win (experimental)">Solver: {Math.round(r.solver * 100)}% to win</span>}
-        </td>
-        <td className="view-cell">
-          <button className={`btn small ${open ? 'on' : 'ghost'}`} onClick={onView} aria-expanded={r.yours && !r.plan ? undefined : open}>View</button>
-        </td>
-      </tr>
-      {open && r.plan && (
-        <tr className="plan-row"><td colSpan={3}><ol className={step !== undefined ? 'plan playable' : 'plan'}>{r.plan.map((p, i) => step === undefined
-          ? <li key={i}>{p.text}</li>
-          : <li key={i} className={i === step ? 'current' : i < step ? 'done' : ''} aria-current={i === step ? 'step' : undefined}>
-              <button type="button" className="step-btn" onClick={() => onStep?.(i)}>{p.text}</button>
-            </li>)}</ol></td></tr>
-      )}
-    </>
   );
 }
 

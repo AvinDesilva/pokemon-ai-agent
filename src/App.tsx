@@ -14,6 +14,7 @@ import { AccountContext, type AccountState } from './components/accountContext';
 import { DeckPicker } from './components/Decks';
 import { upsertDeck, type SavedDeck } from './decks';
 import { tryAnalyze, type Analysis } from './engine/analyze';
+import { callRecord } from './engine/agreement';
 import { parseDecklist } from './engine/prizes';
 import { ENGINE_VERSION, type TurnReview } from './engine/policy';
 import { AiLabels } from './components/AiLabels';
@@ -246,7 +247,9 @@ export default function App() {
   // The box keeps what was typed; everything else uses the trimmed name.
   const [labelerInput, setLabeler] = useState(() => store.getItem(KEYS.labeler) || 'me');
   const labeler = labelerInput.trim() || 'me';
-  const [labelMode, setLabelMode] = useState(false);
+  // Whether Rotom asks for the player's rating of each turn before saying what it found. Every game opens asking; the
+  // player can skip a turn, or the whole game, from Rotom's replies.
+  const [labelMode, setLabelMode] = useState(true);
   const [startPage, setStartPage] = useState<Start>({ page: 'summary' });
   // A message belongs to the page it was left on ('*': whichever page is showing, for news from the account): moving to
   // another page clears it, so a note such as "Saved: …" doesn't follow the player around.
@@ -302,7 +305,7 @@ export default function App() {
   const toLoad = wanted && wanted !== gameId ? findGame(wanted) : undefined;
   if (toLoad && hashLog(toLoad.log) === wanted) {
     // Adjusting state while rendering (React re-renders straight away with it), so the old game never shows at the new address.
-    setLog(toLoad.log); setDeck(toLoad.deck); setSwap(toLoad.swap); setLabelMode(false); setStartPage({ page: 'summary' });
+    setLog(toLoad.log); setDeck(toLoad.deck); setSwap(toLoad.swap); setLabelMode(true); setStartPage({ page: 'summary' });
   }
   // Signed in (say, by a link opened in another tab), or with no accounts set up, the sign-in page gives way to the home page.
   useEffect(() => { if (route.name === 'signin' && (!cloud || userId)) navigate(PATHS.home, { replace: true }); }, [route.name, userId]);
@@ -516,17 +519,32 @@ export default function App() {
     }, () => {});
   };
 
+  // Every game opens with Rotom asking for ratings (see labelMode), so opening one, from the library or an address, is when a
+  // calibration check may be offered. It's worked out once per game opened.
+  useEffect(() => {
+    if (route.name === 'game' && gameId && wanted === gameId) maybeOfferRecheck(routePath);
+    // Only when the game changes: not on every render, which would roll the 1-in-10 chance again.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [route.name, gameId]);
+
+  // Turns the player chose not to rate ("Just tell me what you found"), by game and who's who. A swap changes whose turns
+  // they are, so it starts over; a deck edit, which remounts the screen, keeps them.
+  const [peekedBy, setPeekedBy] = useState<Record<string, number[]>>({});
+  const peekKey = `${gameId}-${swap}`;
+
   const labelsBySeq = useMemo(
     () => new Map(labels.filter(l => l.gameId === gameId && l.labeler === labeler).map(l => [l.seq, l])),
     [labels, gameId, labeler],
   );
 
+  // The player's track record of calls against the engine, for Rotom to cheer runs of agreement.
+  const record = useMemo(() => callRecord(labels.filter(l => l.labeler === labeler)), [labels, labeler]);
+
   const openGame = (id: string, label: boolean, seq?: number) => {
     const g = games.find(x => x.id === id);
     if (!g) return;
     // A turn opened from Stats opens that turn's page; labeling opens the first unlabeled turn; reviewing starts at the summary.
-    setLog(g.log); setDeck(g.deck); setSwap(g.swap); setLabelMode(label); setStartPage(seq !== undefined ? { page: 'turn', seq } : label ? { page: 'label' } : { page: 'summary' });
-    if (label && seq === undefined) maybeOfferRecheck(gamePath(hashLog(g.log)));
+    setLog(g.log); setDeck(g.deck); setSwap(g.swap); setLabelMode(true); setStartPage(seq !== undefined ? { page: 'turn', seq } : label ? { page: 'label' } : { page: 'summary' });
     navigate(gamePath(hashLog(g.log)));
   };
 
@@ -534,9 +552,10 @@ export default function App() {
     if (!result || 'error' in result) return;
     // Labeling a game that isn't in the library yet saves it, as a game the user played.
     const g = games.some(x => x.id === gameId) ? games : upsertGame(games, gameRecord(result, log, deck, swap, 'manual', chooseDate(pendingDate)));
+    const { call, ...given } = input;
     const rec: LabelRecord = {
-      gameId, seq: r.seq, turn: r.turn, labeler, ...input, at: new Date().toISOString(),
-      engine: { label: r.label, gap: r.gap, version: ENGINE_VERSION },
+      gameId, seq: r.seq, turn: r.turn, labeler, ...given, at: new Date().toISOString(),
+      engine: { label: r.label, gap: r.gap, version: ENGINE_VERSION, ...(call ? { call } : {}) },
     };
     commit(g, upsertLabel(labels, rec));
   };
@@ -621,7 +640,8 @@ export default function App() {
               initial={startPage}
               onSwap={() => { setSwap(!swap); resync(log, deck, !swap); }}
               onEditDeck={() => { setOpenDeck(true); navigate(PATHS.home); }}
-              labelMode={labelMode} onToggleLabel={() => { if (!labelMode) maybeOfferRecheck(routePath); setLabelMode(m => !m); }} labels={labelsBySeq} onSaveLabel={saveLabel}
+              labelMode={labelMode} onRevealAll={() => setLabelMode(false)} record={record}
+              peeked={new Set(peekedBy[peekKey] ?? [])} onPeek={seq => setPeekedBy(p => ({ ...p, [peekKey]: [...(p[peekKey] ?? []), seq] }))} labels={labelsBySeq} onSaveLabel={saveLabel}
               message={message} onDismiss={() => setMessage(undefined)} footer={footer}
               aiCard={
                 <AiLabels a={result} gameId={gameId} onImport={importLabels} onDownload={download}
