@@ -128,7 +128,9 @@ export function otherWorlds(snaps: Snapshot[], at: number, end = at): World[] | 
   // Every mix of the groups' boards (each group may also keep the replay's own), less those that are the replay's board
   // or another one's with like copies in one spot traded (see boardKey).
   // The turn's later lines act on each copy by uid, so two trades alike at the start can part later (an attachment to
-  // a traded copy): a board counts as the same only when the turn's end is the same board too.
+  // a traded copy): a board counts as the same only when the turn's end is the same board too. The snapshots between
+  // don't count: the review rates the engine's lines from the start board and the user's line from the end board
+  // (reviewGame: actualBoard is snaps[endEvent + 1]), so a trade that only changes which copy acted first rates the same.
   const turnKey = (w: World) => end > at ? `${boardKey(start, w)}|${boardKey(applyWorld(snaps, w, end, end, at)[end], new Map())}` : boardKey(start, w);
   const seenBoards = new Set([turnKey(new Map())]);
   const distinct = (ws: World[]) => ws.filter(w => { const key = turnKey(w); if (seenBoards.has(key)) return false; seenBoards.add(key); return true; });

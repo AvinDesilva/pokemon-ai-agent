@@ -1,6 +1,7 @@
 import { it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { analyze, type Analysis } from '../analyze';
+import { fitsBreakdowns } from '../worlds';
 
 // Board rules the fullbench board check (scripts/fullbench-board.ts) showed were missing. They apply to TCG Live logs
 // too; the logs here are in the converted fullbench form (players "Player" and "Opponent").
@@ -462,4 +463,9 @@ Player's Teal Mask Ogerpon ex used Myriad Leaf Shower on Opponent's Blaziken ex 
   const fixNote = a.snaps.flatMap(s => s.fixes ?? []).find(f => /was on the other one/.test(f.text));
   expect(fixNote).toBeDefined();
   expect(a.reviews.at(-1)?.uncertain).toEqual(['Player: Teal Mask Ogerpon ex']);
+  // The replay's own board needed that fix, so the breakdown can't rule out the other boards (worlds.ts): the turn
+  // isn't made sure by them.
+  const r = a.reviews.at(-1)!;
+  expect(fitsBreakdowns(a.parsed.events, a.snaps, r.startEvent, r.endEvent)).toBe(false);
+  expect(r.sameEitherWay).toBeUndefined();
 });
