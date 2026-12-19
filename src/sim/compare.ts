@@ -227,29 +227,32 @@ export function compareDecks(o: CompareOptions): CompareReport {
 export const MISPLAY_GAP = 0.15;
 
 /**
- * Real records of the simulator's meta decks against each other: fullbench replays (docs/fullbench-dataset.md) played
- * 2026-10-14 to 2026-12-01, both sides of each game, by the archetype the prepared data maps to each DECKS list
- * (games.jsonl playerSimDeck/opponentSimDeck; mirrors left out). The held-out test games (from 2026-12-02) are left out.
- * `[wins, games]` for the first deck against the second. Few games a pair, so the check uses a deck's whole record
- * against the decks in the comparison, with its margin.
+ * Real records of the simulator's meta decks against each other: fullbench replays (docs/fullbench-dataset.md) in the
+ * train window of the 2026-12-19 crawl's split (played 2026-10-14 to 2026-12-13, Standard only), both sides of each
+ * game, by the archetype the prepared data maps to each DECKS list (games.jsonl playerSimDeck/opponentSimDeck; mirrors
+ * left out). The validation (2026-12-14 to 12-15) and held-out test games (2026-12-15 to 12-19) are left out.
+ * `[wins, games]` for the first deck against the second; 190 games. Made by scripts/fullbench-split.ts
+ * (splits/sim-records.json `vs`). Few games a pair, so the check uses a deck's whole record against the decks in the
+ * comparison, with its margin.
  */
 export const REAL_RECORDS: Record<string, Record<string, [number, number]>> = {
-  dragapult: { alakazam: [2, 4], excadrill: [2, 7], festival: [5, 7], kangaskhanOgerpon: [1, 5], kangaskhanRayquaza: [4, 5], zoroark: [2, 4] },
-  zoroark: { alakazam: [1, 1], dragapult: [2, 4], excadrill: [0, 1], festival: [1, 4], kangaskhanOgerpon: [1, 1], kangaskhanRayquaza: [1, 1] },
-  festival: { alakazam: [1, 2], dragapult: [2, 7], excadrill: [1, 1], kangaskhanOgerpon: [0, 1], kangaskhanRayquaza: [0, 4], zoroark: [3, 4] },
-  kangaskhanRayquaza: { alakazam: [0, 1], dragapult: [1, 5], excadrill: [0, 1], festival: [4, 4], kangaskhanOgerpon: [0, 1], zoroark: [0, 1] },
-  alakazam: { dragapult: [2, 4], festival: [1, 2], kangaskhanRayquaza: [1, 1], zoroark: [0, 1] },
-  excadrill: { dragapult: [5, 7], festival: [0, 1], kangaskhanRayquaza: [1, 1], zoroark: [1, 1] },
-  kangaskhanOgerpon: { dragapult: [4, 5], festival: [1, 1], kangaskhanRayquaza: [1, 1], zoroark: [0, 1] },
+  dragapult: { alakazam: [7, 11], excadrill: [3, 17], festival: [6, 8], kangaskhanOgerpon: [5, 22], kangaskhanRayquaza: [11, 16], zoroark: [10, 20] },
+  zoroark: { alakazam: [3, 8], dragapult: [10, 20], excadrill: [5, 11], festival: [1, 7], kangaskhanOgerpon: [3, 4], kangaskhanRayquaza: [5, 8] },
+  festival: { alakazam: [2, 3], dragapult: [2, 8], excadrill: [2, 3], kangaskhanOgerpon: [1, 6], kangaskhanRayquaza: [1, 10], zoroark: [6, 7] },
+  kangaskhanRayquaza: { alakazam: [3, 5], dragapult: [5, 16], excadrill: [4, 10], festival: [9, 10], kangaskhanOgerpon: [3, 7], zoroark: [3, 8] },
+  alakazam: { dragapult: [4, 11], excadrill: [2, 6], festival: [1, 3], kangaskhanOgerpon: [1, 4], kangaskhanRayquaza: [2, 5], zoroark: [5, 8] },
+  excadrill: { alakazam: [4, 6], dragapult: [14, 17], festival: [1, 3], kangaskhanOgerpon: [2, 4], kangaskhanRayquaza: [6, 10], zoroark: [6, 11] },
+  kangaskhanOgerpon: { alakazam: [3, 4], dragapult: [17, 22], excadrill: [2, 4], festival: [5, 6], kangaskhanRayquaza: [4, 7], zoroark: [1, 4] },
 };
 /**
- * Win rates against the whole field (the same games, every opponent): for context only. Decks the simulator lacks
- * (Mew Box, Slowking, Ogerpon/Hydrapple) pull Dragapult's down to 46% while it went 16–16 against the sim's decks.
+ * Win rates against the whole field (the same window, every opponent, mirrors left out; sim-records.json `field`): for
+ * context only. In the records before 2026-12-02, decks the simulator lacks (Mew Box, Slowking, Ogerpon/Hydrapple) pulled
+ * Dragapult's down to 46% while it went 16–16 against the sim's decks.
  */
 export const REAL_WIN_RATES: Record<string, { rate: number; games: number }> = {
-  dragapult: { rate: 0.458, games: 131 }, zoroark: { rate: 0.681, games: 69 }, festival: { rate: 0.523, games: 44 },
-  kangaskhanRayquaza: { rate: 0.509, games: 53 }, alakazam: { rate: 0.591, games: 22 }, excadrill: { rate: 0.587, games: 46 },
-  kangaskhanOgerpon: { rate: 0.448, games: 29 },
+  dragapult: { rate: 0.499, games: 397 }, zoroark: { rate: 0.557, games: 228 }, festival: { rate: 0.556, games: 99 },
+  kangaskhanRayquaza: { rate: 0.536, games: 220 }, alakazam: { rate: 0.532, games: 111 }, excadrill: { rate: 0.546, games: 194 },
+  kangaskhanOgerpon: { rate: 0.551, games: 156 },
 };
 
 /** What a deck's bot win rate is checked against. */
