@@ -38,7 +38,7 @@ for (const id of ids) {
     unread: h.unread.length, rated: h.turns - h.unrated.length, unrated: h.unrated.length, fixes: h.fixes.length,
     winnerOk: (a.winner === 'Player' ? 'player' : 'opponent') === winners.get(id), labels,
     // Rated turns whose board is uncertain, and those where every board the doubt allows gives the same verdict (and the
-    // same training row): only the rest are left out of training for it.
+    // same training row): only the rest are left out of training for it (engine 34: 'review' turns are trained on too).
     uncertain: a.reviews.filter(r => r.uncertain && r.label !== 'Unrated').length,
     sameReview: a.reviews.filter(r => r.sameEitherWay).length,
     sameTraining: a.reviews.filter(r => r.sameEitherWay === 'training').length,
@@ -54,7 +54,7 @@ const total = (r: Run, which: 'standard' | 'old' = 'standard') => {
     games: g.length, errors: g.filter(s => s.error).length, winnerWrong: g.filter(s => !s.winnerOk).length,
     unreadLines: sum('unread'), ratedTurns: sum('rated'), unratedTurns: sum('unrated'),
     unratedShare: +(sum('unrated') / Math.max(1, sum('rated') + sum('unrated'))).toFixed(3), boardFixes: sum('fixes'),
-    uncertainTurns: sum('uncertain'), sameEitherWay: sum('sameReview'), uncertainLeftOutOfTraining: sum('uncertain') - sum('sameTraining'), labels,
+    uncertainTurns: sum('uncertain'), sameEitherWay: sum('sameReview'), uncertainLeftOutOfTraining: sum('uncertain') - sum('sameReview'), labels,
   };
 };
 

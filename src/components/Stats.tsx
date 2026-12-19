@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { deckReadiness, TRUST_MAX_UNRATED } from '../engine/health';
 import { useSummaries } from '../useSummaries';
 import { ENGINE_VERSION, type Label } from '../engine/policy';
-import { agreement, busiestPair, confusion, distance, ENGINE_COLS, HUMAN_ROWS, ORDINAL, raterAgreement, raterConfusion, raterPairs, type Pair } from '../engine/agreement';
+import { agreement, busiestPair, callRecord, confusion, distance, ENGINE_COLS, HUMAN_ROWS, ORDINAL, raterAgreement, raterConfusion, raterPairs, type Pair } from '../engine/agreement';
 import { SOURCE_LABEL, firstLabel, type GameRecord, type LabelRecord } from '../library';
 import { HumanBadge, LabelBadge } from './Panels';
 import { SiteBar } from './SiteNav';
@@ -25,6 +25,8 @@ export function Stats({ games, labels, labeler, onOpenTurn, onBack, onDownload, 
   footer?: React.ReactNode;
 }) {
   const [basis, setBasis] = useState<Basis>('live');
+  // The user's own track record of calls (agreement.ts callRecord), shown first: the part of this page that's about them.
+  const mineRec = useMemo(() => callRecord(labels.filter(l => l.labeler === (labeler ?? 'me'))), [labels, labeler]);
   const [chosen, setWho] = useState<string>();
   /** The two labelers compared with each other (the pair with the most shared turns until one is picked). */
   const [pick, setPick] = useState<[string, string]>();
@@ -79,6 +81,23 @@ export function Stats({ games, labels, labeler, onOpenTurn, onBack, onDownload, 
   return (
     <main className="review-screen">
       <SiteBar title={<b>You vs the engine</b>} sub={<span className="muted"> {rows.length} labeled turns</span>} back={{ label: 'Back to battle logs', onClick: onBack }} />
+      {mineRec.calls > 0 && (
+        <div className="card calls-card">
+          <div className="card-title">Your calls</div>
+          <p className="muted small">{mineRec.calls} turns you rated before Rotom said what it thought.</p>
+          <div className="stat-tiles">
+            <div><b>{pct(mineRec.agreed / mineRec.calls)}</b><span>matched Rotom</span></div>
+            <div><b>{pct(mineRec.close / mineRec.calls)}</b><span>within one step</span></div>
+            <div><b>{mineRec.streak}</b><span>in a row now</span></div>
+            <div><b>{mineRec.best}</b><span>best run</span></div>
+          </div>
+          {mineRec.calls > mineRec.recent.calls && (
+            <p className="muted small">Your last {mineRec.recent.calls} calls: {pct(mineRec.recent.agreed / mineRec.recent.calls)} matched
+              {mineRec.recent.agreed / mineRec.recent.calls > mineRec.agreed / mineRec.calls ? ', better than your overall.' : '.'}</p>
+          )}
+          <p className="muted small">Each call is checked against the engine's label when you made it.</p>
+        </div>
+      )}
       <div className="card row gap wrap">
         <span className="muted small">Compare with</span>
         <button className={`btn small ${basis === 'live' ? 'on' : 'ghost'}`} onClick={() => setBasis('live')}>Current engine</button>

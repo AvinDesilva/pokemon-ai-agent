@@ -28,7 +28,7 @@ dc (discard by name), prizes }`, a Pokémon `{ id, n, d (damage), e (energy), t 
 ### Prepared files
 | file | what |
 |---|---|
-| `games.jsonl` | One row per game: `id, url, date (YYYY-MM-DD), playerDeck, opponentDeck, playerSimDeck, opponentSimDeck, result, winner, firstPlayer, went, firstKo {turn, victim}, turns, steps, ending (prizes, board, deckout, conceded, timeout), status (ok, duplicate, invalid, parseError), publicHash, duplicateOf`, and `engine`: what our engine made of the converted log (user picked, winner, ending, archetypes, unread lines, unknown cards, rated and unrated turns, board fixes, mismatches against fullbench's boards). |
+| `games.jsonl` | One row per game: `id, url, date (YYYY-MM-DD), playerDeck, opponentDeck, playerSimDeck, opponentSimDeck, result, winner, firstPlayer, went, firstKo {turn, victim}, turns, steps, ending (prizes, board, deckout, conceded, timeout), status (ok, duplicate, invalid, notStandard with the cards in `illegal`, parseError), publicHash, duplicateOf`, and `engine`: what our engine made of the converted log (user picked, winner, ending, archetypes, unread lines, unknown cards, rated and unrated turns, board fixes, mismatches against fullbench's boards). |
 | `logs/<id>.txt` | The game as a TCG Live style log (no set ids). Paste into the app, or use in parser tests. |
 | `decks.jsonl` | Per game and side: the fewest copies of each card the deck must hold (the most ever seen outside the deck at once), cards seen, won, `simDeck`. |
 | `bundle.json` | The kept games as a Battle Review export: import it in the app (Battle logs → Import), or feed `scripts/solver-dataset.ts`. |
@@ -37,6 +37,16 @@ dc (discard by name), prizes }`, a Pokémon `{ id, n, d (damage), e (energy), t 
 ### Checks the prep makes
 - JSON shape, a result line that agrees with `result`, a coin-flip choice that agrees with `went`, turn numbers in order.
 - Duplicates: the same file twice, or one game uploaded by both players (same public actions with sides swapped).
+- Standard only (from the 2026-12-19 crawl): a game is left out as `notStandard` when fullbench's boards show a card no
+  Standard deck could play on the game's date (`isLegal` in `src/meta/legality.ts`; a name the card data lacks counts,
+  since it holds every card legal since the 2023 rotation; Basic Energy is always legal). 61 of the 3,202 games of that
+  crawl were Expanded games (Radiant Greninja, Quick Ball, Nest Ball, Arven, Mew VMAX...).
+- Inline replays: 16 games of the 2026-12-19 crawl (all uploaded within minutes on Dec 9) carry a step's effects in its
+  own text, with the players named PlayerA (the uploader) and PlayerB: "Player played Ultra Ball: PlayerA discarded 2
+  cards., Latias ex, Dusclops, PlayerA drew Talonflame ex., PlayerA shuffled their deck." The converter splits those
+  into sub lines and card lists (`splitInline`). fullbench's own boards for these games miss many of those effects
+  (hand sizes in particular), so their board mismatches stay high; the engine's board fixes there fell from about 21
+  to 3 a game.
 - Dates: fullbench gives no year; the latest such date on or before the crawl. The day is in the crawler's time zone.
 - Engine: the converted log is parsed and reviewed; the report counts lines no parser rule reads, cards the card data
   lacks, and turns the engine can't rate. At every turn start the engine's board is compared with fullbench's. Both are
@@ -58,7 +68,12 @@ its rules go before the TCG Live ones, and only for a fullbench log (players "Pl
 logs pasted from TCG Live are read as before. It reads an attack's extra damage ("Opponent's Mew ex took 30 damage.",
 added to the main hit; this matched fullbench's board in all 463 cases), "Damage to X was prevented.", "X chose
 <attack or option>", Academy at Night's "put a card / Kyurem on top of their deck.", "didn't take an action in time.",
-and the doubled Stadium line "attached Legendary Pyroduct to Legendary Pyroduct.".
+and the doubled Stadium line "attached Legendary Pyroduct to Legendary Pyroduct.". Engine 36 (2026-12-19) added the lines the
+2026-12-19 crawl brought: "was healed for N damage", "placed N damage counters on", Night Stretcher's "moved Basic
+Grass Energy to their hand.", Transformation Tome's "moved Player's N's Zorua to the Active Spot." (the Pokémon takes
+the place of the one the next line moves away), "used Academy at Night.", "'s effect was triggered.", "has recovered
+from all Special Conditions.", "Entering Sudden Death.", and lines where nothing happens (Tera effect, Prize cards
+shuffled, VSTAR Power used, "was not healed", "7 cards were drawn.").
 
 ## Splits and where each goes
 `npx tsx scripts/fullbench-split.ts <prepared dir>` writes `<prepared dir>/splits/`:
@@ -172,3 +187,39 @@ Pokémon's family, against the board with earlier moved picks applied. Board che
 copy match 1,145 of 1,182 (96.9%), sure-and-wrong 87 (the new ones were all wrong before too, just uncertain). Test
 games: 323 rated uncertain turns, 206 same verdict either way, 233 still out of training (was 279); board fixes
 193 -> 176.
+
+Engine 34 (2026-12-17) drops other boards that aren't other boards: those that are the replay's own board (or one
+already listed) with like Benched copies trading cards and damage, both at the turn's start and at its end (`boardKey`
+in worlds.ts; the Bench has no order, and the turn's lines act on each copy by uid, so trades alike at the start can
+part later), and those that a damage breakdown of the turn rules out (`fitsBreakdowns`). A turn with none left is sure
+after all. That needs no re-review, so the app's first pass marks it too, and the app's background job
+(`orderCheckGame`) now runs the re-reviews for the rest. No label changes. With the worlds check on (checkWorlds), rated
+uncertain turns, engine 33 -> 34:
+
+| Set | Rated turns | Uncertain | Same verdict either way | Trained on | Still out of training |
+|---|---:|---:|---:|---:|---:|
+| dev (419 training games outside the regression set) | 2,136 | 544 | 352 -> 357 | 137 -> 147 | 407 -> 397 |
+| engine regression set (177 games) | 971 | 298 | 195 -> 195 | 84 -> 87 | 214 -> 211 |
+
+Turns whose boards all give the same rating and best line but a different training row (whether the Active can
+attack, the Energy lead) are trained on too since engine 34 (`trainable` in policy.ts), with the replay's own board as
+the row. The test behind it (2026-12-18, dev games, `fit_value.py` defaults, scored on the same held-out turns with sure
+boards): adding those turns lowered held-out log loss by 0.0003 to 0.0038 (flat guess about 0.07 worse than either), in
+45 of 50 runs over two date splits and 5-fold by game x 5 seeds, with and without conceded games; most single-split gaps
+are inside the split-to-split noise. With them, the uncertain turns still out of training on dev are 544 - 357 = 187,
+on the regression set 298 - 195 = 103: those whose boards give a different rating or best line.
+
+Engine 35 (2026-12-19) rates the turns whose boards give different ratings by the mean of the boards' score gaps
+(`rateOverBoards` in worlds.ts), each board counted alike and the replay's own included, instead of by the replay's
+board alone. The label is the mean gap's band (`LABEL_GAPS`), kept between the best and worst board's own labels; the
+best line shown stays the replay board's, and the note lists each board's label. These turns still aren't trained on.
+The app's first pass still shows the replay board's rating, and its background job replaces it. With the worlds check
+on, engine 34 -> 35:
+
+| Set | Rated turns | Gap changed | Label changed | Harsher | Kinder | 2+ bands |
+|---|---:|---:|---:|---:|---:|---:|
+| dev (training games outside the regression set) | 2,162 | 119 | 77 | 57 | 20 | 22 |
+| engine regression set (177 games) | 976 | 58 | 33 | 22 | 11 | 9 |
+
+Most moves are harsher because a gap has no ceiling: one board with a big miss (a KO there that isn't there on the
+replay's board) pulls the mean further than several boards a little off.

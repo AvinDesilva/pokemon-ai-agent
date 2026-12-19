@@ -30,11 +30,15 @@ export interface Analysis {
 /**
  * checkWorlds: review each uncertain turn again on every board its doubt allows (worlds.ts; marks sameEitherWay). It can
  * take several times as long as the review itself, so the app leaves it off and the dataset and eval scripts turn it on.
+ * Without it, a turn whose doubt allows no other board (like copies traded, or boards a damage breakdown rules out) is
+ * still marked, as that needs no second review.
  */
 export interface AnalyzeOptions {
   checkWorlds?: boolean;
   /** Run the order check on every turn (order.ts). Slow: the app runs it in a background worker (orderWorker.ts). */
   order?: ReviewOptions['order'];
+  /** Run the draw-Supporter check on every turn (drawCheck.ts). Slow like the order check; it can change labels. */
+  draw?: ReviewOptions['draw'];
 }
 
 export function analyze(log: string, decklist: string, swap = false, opts: AnalyzeOptions = {}): Analysis | { error: string } {
@@ -52,11 +56,12 @@ export function analyze(log: string, decklist: string, swap = false, opts: Analy
     const last = snaps[snaps.length - 1];
     const deck = decklist.trim() ? parseDecklist(decklist) : [];
     // In a swapped review the opponent exported the log, so the hand it names for them is theirs alone.
-    const reviews = reviewGame(parsed, snaps, k, user, opponent, deck, opponent === det.user, undefined, { order: opts.order });
+    const reviews = reviewGame(parsed, snaps, k, user, opponent, deck, opponent === det.user, undefined, { order: opts.order, draw: opts.draw });
     // Uncertain turns where the doubt changes nothing: the same verdict (and training row) on every board it allows.
-    if (opts.checkWorlds) settleMootDoubts(reviews, parsed, snaps, k, user, opponent, deck, opponent === det.user, firstPlayer(parsed) ?? parsed.events.find(e => e.kind === 'turn')?.player);
-    const rated = reviews.flatMap(r => (r.accuracy === null ? [] : [r.accuracy]));
-    const accuracy = rated.length ? Math.round(rated.reduce((a, x) => a + x, 0) / rated.length) : null;
+    // Without checkWorlds only the cheap part runs: turns whose every other board is the same board or one the turn's own
+    // lines rule out.
+    settleMootDoubts(reviews, parsed, snaps, k, user, opponent, deck, opponent === det.user, firstPlayer(parsed) ?? parsed.events.find(e => e.kind === 'turn')?.player, !!opts.checkWorlds);
+    const accuracy = gameAccuracy(reviews);
     return {
       parsed, snaps, k, user, opponent, confidence: det.confidence,
       userDeck: archetype(parsed, k, user, last.sides[user].seen),
@@ -82,13 +87,25 @@ export function tryAnalyze(log: string, decklist: string, swap = false, opts: An
   }
 }
 
-/** One turn's order check result, by half-turn (TurnReview.order / orderSkipped). */
-export interface OrderResult { seq: number; order?: TurnReview['order']; orderSkipped?: string }
+/**
+ * One turn's background result, by half-turn: the order check (TurnReview.order / orderSkipped) and the draw-Supporter
+ * check (TurnReview.draw / drawSkipped). Where the draw check ran, it also carries the turn's new label, gap, accuracy,
+ * plan, reason and notes, which replace the first pass's. For an uncertain turn it carries the worlds check's verdict,
+ * which the first pass in the app leaves out: TurnReview.sameEitherWay, or, when the boards disagree, the label, gap and
+ * accuracy from their mean gap and TurnReview.boards (engine 35), which replace the first pass's.
+ */
+export type OrderResult = { seq: number } & Partial<Pick<TurnReview, 'order' | 'orderSkipped' | 'draw' | 'drawSkipped' | 'label' | 'gap' | 'accuracy' | 'plan' | 'reason' | 'notes' | 'engineBetter' | 'engineScore' | 'sameEitherWay' | 'boards' | 'boardUnrated'>>;
+
+/** The review's game accuracy (Analysis.accuracy): the mean over its rated turns. */
+export function gameAccuracy(reviews: TurnReview[]): number | null {
+  const rated = reviews.flatMap(r => (r.accuracy === null ? [] : [r.accuracy]));
+  return rated.length ? Math.round(rated.reduce((a, x) => a + x, 0) / rated.length) : null;
+}
 
 /**
  * The order check for a whole game, a turn at a time, for a background worker (src/orderWorker.ts): the turns most
  * likely to have an order problem first (a commitment before a draw), then the rest. `onTurn` reports each turn as it
- * finishes. The review itself is analyze's; this only adds TurnReview.order. Throws like analyze on a broken game.
+ * finishes. The review itself is analyze's; this adds TurnReview.order, and the draw-Supporter check's verdict (TurnReview.draw). Throws like analyze on a broken game.
  */
 export function orderCheckGame(log: string, decklist: string, swap: boolean, order: NonNullable<AnalyzeOptions['order']>,
   onTurn?: (r: OrderResult, done: number, total: number) => void): OrderResult[] {
@@ -97,6 +114,7 @@ export function orderCheckGame(log: string, decklist: string, swap: boolean, ord
   return withCardIds(a.parsed.cardIds, () => {
     const oppExported = a.opponent === detectUser(a.parsed).user;
     const evs = a.parsed.events;
+    const first = a.firstPlayer ?? evs.find(e => e.kind === 'turn')?.player;
     const commitFirst = (r: TurnReview) => {
       const s = turnScript(evs, r.startEvent + 1, r.endEvent, a.user);
       return s.some((x, i) => x.how === 'draw' && i > 0 && s[i - 1].kind === 'commit');
@@ -104,8 +122,22 @@ export function orderCheckGame(log: string, decklist: string, swap: boolean, ord
     const turns = [...a.reviews].sort((x, y) => +commitFirst(y) - +commitFirst(x) || x.seq - y.seq);
     const out: OrderResult[] = [];
     for (const r of turns) {
-      const rv = reviewGame(a.parsed, a.snaps, a.k, a.user, a.opponent, a.deck, oppExported, new Set([r.startEvent]), { order })[0];
-      const res: OrderResult = { seq: r.seq, ...(rv?.order ? { order: rv.order } : {}), ...(rv?.orderSkipped ? { orderSkipped: rv.orderSkipped } : {}) };
+      const rv = reviewGame(a.parsed, a.snaps, a.k, a.user, a.opponent, a.deck, oppExported, new Set([r.startEvent]), { order, draw: order })[0];
+      const res: OrderResult = {
+        seq: r.seq, ...(rv?.order ? { order: rv.order } : {}), ...(rv?.orderSkipped ? { orderSkipped: rv.orderSkipped } : {}),
+        ...(rv?.drawSkipped ? { drawSkipped: rv.drawSkipped } : {}),
+        // The draw check's verdict replaces the first pass's label, plan and notes (the worlds check isn't re-run here).
+        ...(rv?.draw ? { draw: rv.draw, label: rv.draw.label, gap: rv.gap, accuracy: rv.accuracy, plan: rv.plan, reason: rv.reason, notes: rv.notes, engineBetter: rv.engineBetter, engineScore: rv.engineScore } : {}),
+      };
+      // An uncertain turn the review left open is reviewed on the other boards its doubt allows (worlds.ts), which the
+      // first pass skips for time. Not after a draw-check verdict, which the other boards weren't checked against.
+      if (r.uncertain && !r.sameEitherWay && !rv?.draw) {
+        const one = { ...r };
+        settleMootDoubts([one], a.parsed, a.snaps, a.k, a.user, a.opponent, a.deck, oppExported, first);
+        if (one.sameEitherWay) res.sameEitherWay = one.sameEitherWay;
+        if (one.boards) Object.assign(res, { boards: one.boards, label: one.label, gap: one.gap, accuracy: one.accuracy, reason: one.reason });
+        if (one.boardUnrated) res.boardUnrated = true;
+      }
       out.push(res);
       onTurn?.(res, out.length, turns.length);
     }

@@ -3,7 +3,7 @@
 import type { ParsedLog } from './parser';
 import type { Snapshot, Mon } from './game';
 import { pokemon, canPay, energyType, type CardIds, type PokemonCard, type Attack, type TypeLetter } from './cards';
-import { energyUnits, exactCounterKO, hpBonus, retreatTools, attachedBoosts, boostDamage, snipeAttack, effectAttack, copiesAttack, copiesTopDeckAttack, knocksOutBoth, attackDefence, type DamageBoost, type Snipe, type Stadium } from './effects';
+import { energyUnits, exactCounterKO, hpBonus, retreatTools, attachedBoosts, boostDamage, snipeAttack, effectAttack, copiesAttack, isTera, teraBonus, copiesTopDeckAttack, knocksOutBoth, attackDefence, type DamageBoost, type Snipe, type Stadium } from './effects';
 
 export interface AttackInfo { name: string; damages: number[]; energyAtUse: number[] }
 
@@ -119,6 +119,8 @@ export interface AttackCtx {
   topDeck?: { name: string; p: number }[];
   /** The Stadium in play: it can switch off the defender's Abilities (Team Rocket's Watchtower). */
   stadium?: Stadium;
+  /** The half-turn (seq) the attack is made in, when known: Growl set on the attacker the half-turn before cuts it. */
+  attackSeq?: number;
 }
 
 /** "This Pokémon can use the attacks of any of your Benched Pokémon" (Mew ex's Memory Helix). */
@@ -131,6 +133,14 @@ export function locked(mon: Mon, attack: string, when: 'now' | 'next' = 'now'): 
   return !l.attack || l.attack === attack;
 }
 
+/**
+ * Growl on the attacker ("attacks used by the Defending Pokémon do 20 less damage", before Weakness and Resistance): only
+ * on its owner's next turn, the half-turn after Growl was used.
+ */
+function weakened(me: Mon, ctx: AttackCtx, dmg: number): number {
+  return me.weak && ctx.attackSeq === me.weak.seq + 1 && dmg > 0 ? Math.max(0, dmg - me.weak.less) : dmg;
+}
+
 /** Damage of a snipe (any one of the opponent's Pokemon) on the defender, or null when it can't hit it. */
 function snipeDamage(card: PokemonCard, s: Snipe, me: Mon, ctx: AttackCtx): number | null {
   if (s.benchOnly && !ctx.benched) return null;
@@ -138,12 +148,14 @@ function snipeDamage(card: PokemonCard, s: Snipe, me: Mon, ctx: AttackCtx): numb
   if (s.per === 'own counters') count = me.damage / 10;
   else if (s.per === 'target counters') count = (ctx.defender?.damage ?? 0) / 10;
   else if (s.per === 'prizes taken') count = ctx.defenderTaken ?? 0;
-  else if (s.per === 'own energy') count = s.energyType ? me.energy.filter(e => energyType(e) === s.energyType).length : energyUnits(me.energy, ctx.myBoost);
+  // Boosted Energy counts twice: under Wild Growth a Basic Grass Energy is 2 Grass Energy (Bug's Cannon).
+  else if (s.per === 'own energy') count = energyUnits(s.energyType ? me.energy.filter(e => energyType(e) === s.energyType) : me.energy, ctx.myBoost);
   let dmg = s.n * count;
   if (dmg <= 0) return 0;
-  if (ctx.benched) return dmg; // no Weakness or Resistance on the Bench, and boosts count only against the Active
+  if (ctx.benched) return weakened(me, ctx, dmg); // no Weakness or Resistance on the Bench, and boosts count only against the Active
   const behind = (ctx.attackerTaken ?? 0) < (ctx.defenderTaken ?? 0);
   dmg += boostDamage([...attachedBoosts(me), ...(ctx.turn ?? [])], me, ctx.defender, behind);
+  dmg = weakened(me, ctx, dmg);
   const def = ctx.defender ? pokemon(ctx.defender.name) : undefined;
   if (def?.w && card.ty.includes(def.w)) dmg *= 2;
   if (def?.r && card.ty.includes(def.r[0])) dmg = Math.max(0, dmg - Math.abs(def.r[1]));
@@ -185,7 +197,12 @@ function dbDamage(card: PokemonCard, a: Attack, me: Mon, ctx: AttackCtx): number
     let count: number | null = null;
     if (/energy attached to both active/.test(t)) count = myE + defE;
     else if (/energy attached to your opponent's active/.test(t)) count = defE;
-    else if (/energy attached to this pok/.test(t)) count = myE;
+    else if (/energy attached to this pok/.test(t)) {
+      // "for each Grass Energy attached to this Pokémon" (Giant Bouquet) counts only that type, boosted Energy twice.
+      const ty = t.match(/for each (\w+) energy attached to this pok/)?.[1];
+      const letter = ty ? energyType(`Basic ${ty} Energy`) : undefined;
+      count = letter && letter !== 'C' ? energyUnits(me.energy.filter(e => energyType(e) === letter), ctx.myBoost) : myE;
+    }
     else if (/damage counter on your opponent's active/.test(t)) count = (ctx.defender?.damage ?? 0) / 10;
     else if (/damage counter on this pok/.test(t)) count = me.damage / 10;
     else if (/your benched pok/.test(t)) count = ctx.myBench ?? 0;
@@ -197,11 +214,14 @@ function dbDamage(card: PokemonCard, a: Attack, me: Mon, ctx: AttackCtx): number
     // An unknown count on a "+" attack: assume the base damage (still apply Weakness below).
     dmg = count === null ? base : a.d.endsWith('+') ? base + n * count : n * count;
   }
+  // "If your opponent's Active Pokémon is a Tera Pokémon, this attack does 230 more damage" (Jewel Breaker).
+  if (!ctx.benched && isTera(ctx.defender?.name)) dmg += teraBonus(a.t);
   // Boosts from Tools, Special Energy and this turn's Trainer cards, before Weakness (rulebook p. 20: none if the damage is 0).
   if (dmg > 0) {
     const behind = (ctx.attackerTaken ?? 0) < (ctx.defenderTaken ?? 0);
     dmg += boostDamage([...attachedBoosts(me), ...(ctx.turn ?? [])], me, ctx.defender, behind);
   }
+  dmg = weakened(me, ctx, dmg);
   // Weakness / resistance on the defender
   const def = ctx.defender ? pokemon(ctx.defender.name) : undefined;
   if (def?.w && card.ty.includes(def.w)) dmg *= 2;

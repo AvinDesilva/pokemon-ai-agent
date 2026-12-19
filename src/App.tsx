@@ -9,10 +9,12 @@ import { AdminPage } from './components/Admin';
 import { PoolQueuePage } from './components/PoolQueue';
 import { ShareCard } from './components/Share';
 import { fitForAccount, createSaver } from './sync';
-import { AccountBar, SignIn } from './components/Account';
+import { SignIn } from './components/Account';
+import { AccountContext, type AccountState } from './components/accountContext';
 import { DeckPicker } from './components/Decks';
 import { upsertDeck, type SavedDeck } from './decks';
 import { tryAnalyze, type Analysis } from './engine/analyze';
+import { callRecord } from './engine/agreement';
 import { parseDecklist } from './engine/prizes';
 import { ENGINE_VERSION, type TurnReview } from './engine/policy';
 import { AiLabels } from './components/AiLabels';
@@ -23,6 +25,7 @@ import { Library } from './components/Library';
 import { RotomSays, Announce } from './components/Rotom';
 import { Stats } from './components/Stats';
 import { forgetSummaries } from './summaries';
+import { loadSkillExp } from './profile';
 import { AboutPage } from './components/About';
 import { ReviewerIndex, GameMissing, NotFound } from './components/Pages';
 import { SiteBar, SiteFooter, SiteMenu } from './components/SiteNav';
@@ -30,7 +33,7 @@ import { PATHS, gamePath, linkProps, navigate, pathOf, scrollForPage, sectionOf,
 import { forgetSaved } from './engine/health';
 import { DEMO_LOG, DEMO_DECKLIST } from './sample/demoGame';
 import {
-  KEYS, SOURCE_LABEL, hashLog, archetypeKey, loadGames, loadLabels, saveAll, upsertGame, upsertLabel, removeGame,
+  KEYS, SOURCE_LABEL, hashLog, archetypeKey, loadGames, loadLabels, saveAll, upsertGame, upsertLabel,
   exportBundle, importBundle, newLabelsUnder, IMPORT_LIMITS, storageBytes, localDate, isDate, chooseDate, setPlayedOn, type GameRecord, type LabelRecord, type Source, type Store,
 } from './library';
 
@@ -107,7 +110,7 @@ function rememberReviewed(log: string, deck: string) {
   }
 }
 
-function PasteScreen({ onAnalyze, onSave, libraryCount, initialLog, initialDeck, error, openDeck, savedDate, account, notice, decks, boxesRef, footer }: {
+function PasteScreen({ onAnalyze, onSave, libraryCount, initialLog, initialDeck, error, openDeck, savedDate, notice, decks, boxesRef, footer }: {
   /** playedOn is the date the user picked, or undefined when they left it alone (or cleared it). */
   onAnalyze: (log: string, deck: string, playedOn?: string) => void;
   onSave: (log: string, deck: string, source: Source, playedOn?: string) => void;
@@ -117,8 +120,6 @@ function PasteScreen({ onAnalyze, onSave, libraryCount, initialLog, initialDeck,
   initialLog: string; initialDeck: string; openDeck?: boolean;
   /** Why the log in `log` couldn't be reviewed or saved. Shown only while that log is still the one in the box. */
   error?: { text: string; log: string };
-  /** The account bar, when the app is set up for accounts. */
-  account?: React.ReactNode;
   /** A note about saving to the account. */
   notice?: string;
   /** The saved-decks row's data and actions, when the app is set up for accounts. */
@@ -155,7 +156,6 @@ function PasteScreen({ onAnalyze, onSave, libraryCount, initialLog, initialDeck,
     <main className="review-screen home">
       <SiteBar title={<b>Home</b>} sub={<span className="muted"> · review a battle log</span>} />
       <div className="paste">
-      {account}
       <Announce text={failed} />
       {/* index.html repeats this name, and the tagline in Rotom's first box below (its meta description and static
           placeholder, which Google's verification reads): change them there too. */}
@@ -248,7 +248,9 @@ export default function App() {
   // The box keeps what was typed; everything else uses the trimmed name.
   const [labelerInput, setLabeler] = useState(() => store.getItem(KEYS.labeler) || 'me');
   const labeler = labelerInput.trim() || 'me';
-  const [labelMode, setLabelMode] = useState(false);
+  // Whether Rotom asks for the player's rating of each turn before saying what it found. Every game opens asking; the
+  // player can skip a turn, or the whole game, from Rotom's replies.
+  const [labelMode, setLabelMode] = useState(true);
   const [startPage, setStartPage] = useState<Start>({ page: 'summary' });
   // A message belongs to the page it was left on ('*': whichever page is showing, for news from the account): moving to
   // another page clears it, so a note such as "Saved: …" doesn't follow the player around.
@@ -304,7 +306,7 @@ export default function App() {
   const toLoad = wanted && wanted !== gameId ? findGame(wanted) : undefined;
   if (toLoad && hashLog(toLoad.log) === wanted) {
     // Adjusting state while rendering (React re-renders straight away with it), so the old game never shows at the new address.
-    setLog(toLoad.log); setDeck(toLoad.deck); setSwap(toLoad.swap); setLabelMode(false); setStartPage({ page: 'summary' });
+    setLog(toLoad.log); setDeck(toLoad.deck); setSwap(toLoad.swap); setLabelMode(true); setStartPage({ page: 'summary' });
   }
   // Signed in (say, by a link opened in another tab), or with no accounts set up, the sign-in page gives way to the home page.
   useEffect(() => { if (route.name === 'signin' && (!cloud || userId)) navigate(PATHS.home, { replace: true }); }, [route.name, userId]);
@@ -402,9 +404,10 @@ export default function App() {
     setRemote(null); saver.reset();
     setMessage(undefined);
   };
-  const accountBar = cloud ? (
-    <AccountBar email={session?.user.email} loading={account === 'loading'} unsaved={unsaved} onRetry={() => { saver.retry(); }} onSignIn={goSignIn} onSignOut={signOut} />
-  ) : undefined;
+  // The account button in every top bar: signed in or out, and what it offers.
+  const accountState: AccountState = cloud
+    ? { signedIn: !!userId, email: session?.user.email, loading: account === 'loading', unsaved, onRetry: () => { saver.retry(); }, onSignIn: goSignIn, onSignOut: signOut }
+    : null;
   /** Re-save a library game after it's reviewed differently (Swap, or an edited deck list). */
   const resync = (l: string, d: string, sw: boolean, playedOn?: string) => {
     const g = games.find(x => x.id === hashLog(l));
@@ -517,17 +520,35 @@ export default function App() {
     }, () => {});
   };
 
+  // Every game opens with Rotom asking for ratings (see labelMode), so opening one, from the library or an address, is when a
+  // calibration check may be offered. It's worked out once per game opened.
+  useEffect(() => {
+    if (route.name === 'game' && gameId && wanted === gameId) maybeOfferRecheck(routePath);
+    // Only when the game changes: not on every render, which would roll the 1-in-10 chance again.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [route.name, gameId]);
+
+  // Turns the player chose not to rate ("Just tell me what you found"), by game and who's who. A swap changes whose turns
+  // they are, so it starts over; a deck edit, which remounts the screen, keeps them.
+  const [peekedBy, setPeekedBy] = useState<Record<string, number[]>>({});
+  const peekKey = `${gameId}-${swap}`;
+
   const labelsBySeq = useMemo(
     () => new Map(labels.filter(l => l.gameId === gameId && l.labeler === labeler).map(l => [l.seq, l])),
     [labels, gameId, labeler],
   );
 
+  // The player's track record of calls against the engine, for Rotom to cheer runs of agreement.
+  const record = useMemo(() => callRecord(labels.filter(l => l.labeler === labeler)), [labels, labeler]);
+  // The player's EXP from games, as the profile last worked it out (kept per device), for the level shown after a call.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const skillXp = useMemo(() => loadSkillExp(store), [route.name, record]);
+
   const openGame = (id: string, label: boolean, seq?: number) => {
     const g = games.find(x => x.id === id);
     if (!g) return;
     // A turn opened from Stats opens that turn's page; labeling opens the first unlabeled turn; reviewing starts at the summary.
-    setLog(g.log); setDeck(g.deck); setSwap(g.swap); setLabelMode(label); setStartPage(seq !== undefined ? { page: 'turn', seq } : label ? { page: 'label' } : { page: 'summary' });
-    if (label && seq === undefined) maybeOfferRecheck(gamePath(hashLog(g.log)));
+    setLog(g.log); setDeck(g.deck); setSwap(g.swap); setLabelMode(true); setStartPage(seq !== undefined ? { page: 'turn', seq } : label ? { page: 'label' } : { page: 'summary' });
     navigate(gamePath(hashLog(g.log)));
   };
 
@@ -535,9 +556,10 @@ export default function App() {
     if (!result || 'error' in result) return;
     // Labeling a game that isn't in the library yet saves it, as a game the user played.
     const g = games.some(x => x.id === gameId) ? games : upsertGame(games, gameRecord(result, log, deck, swap, 'manual', chooseDate(pendingDate)));
+    const { call, ...given } = input;
     const rec: LabelRecord = {
-      gameId, seq: r.seq, turn: r.turn, labeler, ...input, at: new Date().toISOString(),
-      engine: { label: r.label, gap: r.gap, version: ENGINE_VERSION },
+      gameId, seq: r.seq, turn: r.turn, labeler, ...given, at: new Date().toISOString(),
+      engine: { label: r.label, gap: r.gap, version: ENGINE_VERSION, ...(call ? { call } : {}) },
     };
     commit(g, upsertLabel(labels, rec));
   };
@@ -571,12 +593,12 @@ export default function App() {
       case 'battlelogs':
         return (
           <Library
+            savedDecks={Array.isArray(savedDecks) ? savedDecks : undefined}
             games={games} labels={labels} labeler={labelerInput} onLabeler={n => setLabeler(n.slice(0, IMPORT_LIMITS.labelerChars))}
             message={message} bytes={storageBytes(games, labels)}
-            accountBar={accountBar} signedIn={!!userId} browserOnly={browserOnly.length} onAddBrowser={addBrowserGames}
+            signedIn={!!userId} browserOnly={browserOnly.length} onAddBrowser={addBrowserGames}
             pool={cloud && userId ? { shares, onShare: (g, a, m) => shareGame(a, g, m), onWithdraw: withdrawGame } : undefined}
             onOpen={(id, label) => openGame(id, label)}
-            onDelete={id => { const r = removeGame(games, labels, id); commit(r.games, r.labels); }}
             onPlayedOn={(id, date) => commit(setPlayedOn(games, id, date), labels)}
             onExport={() => download(`battle-review-${new Date().toISOString().slice(0, 10)}.json`, JSON.stringify(exportBundle(games, labels), null, 1))}
             onImport={async f => {
@@ -622,7 +644,8 @@ export default function App() {
               initial={startPage}
               onSwap={() => { setSwap(!swap); resync(log, deck, !swap); }}
               onEditDeck={() => { setOpenDeck(true); navigate(PATHS.home); }}
-              labelMode={labelMode} onToggleLabel={() => { if (!labelMode) maybeOfferRecheck(routePath); setLabelMode(m => !m); }} labels={labelsBySeq} onSaveLabel={saveLabel}
+              labelMode={labelMode} onRevealAll={() => setLabelMode(false)} record={record} skillXp={skillXp}
+              peeked={new Set(peekedBy[peekKey] ?? [])} onPeek={seq => setPeekedBy(p => ({ ...p, [peekKey]: [...(p[peekKey] ?? []), seq] }))} labels={labelsBySeq} onSaveLabel={saveLabel}
               message={message} onDismiss={() => setMessage(undefined)} footer={footer}
               aiCard={
                 <AiLabels a={result} gameId={gameId} onImport={importLabels} onDownload={download}
@@ -652,7 +675,7 @@ export default function App() {
     }
     return (
       <PasteScreen
-        initialLog={log} initialDeck={deck} boxesRef={boxesRef} openDeck={openDeck} libraryCount={games.length} account={accountBar} notice={message}
+        initialLog={log} initialDeck={deck} boxesRef={boxesRef} openDeck={openDeck} libraryCount={games.length} notice={message}
         decks={deckActions}
         savedDate={l => { const id = hashLog(l); return games.find(g => g.id === id)?.playedOn; }}
         error={pasteError}
@@ -689,7 +712,7 @@ export default function App() {
   return (
     <SiteMenu current={sectionOf(route)} page={routePath} signedIn={!!cloud && !!userId} admin={!!admin}>
       <Announce text={message} />
-      {screen()}
+      <AccountContext.Provider value={accountState}>{screen()}</AccountContext.Provider>
     </SiteMenu>
   );
 }

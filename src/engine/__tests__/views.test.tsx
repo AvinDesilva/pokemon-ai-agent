@@ -12,19 +12,21 @@ const g: GameRecord = normalizeGame({
 const l: LabelRecord = { gameId: g.id, seq: 2, turn: 1, labeler: 'me', label: 'Good', confidence: 2, at: '2026-11-20T13:00:00Z', engine: { label: 'Best', gap: 0, version: 4 } };
 const noop = () => {};
 
-it('renders the library with who went first and the date played', () => {
+it('renders the library with who went first, the date played and the labeled count', () => {
   const html = renderToString(
-    <Library games={[g]} labels={[l]} labeler="me" onLabeler={noop} onOpen={noop} onDelete={noop} onPlayedOn={noop}
+    <Library games={[g]} labels={[l]} labeler="me" onLabeler={noop} onOpen={noop} onPlayedOn={noop}
       onExport={noop} onImport={noop} onStats={noop} bytes={1000} />,
   );
   expect(html).toContain('Went second');
+  expect(html).not.toContain('>Label<');
   expect(html).toContain('value="2026-11-20"');
+  expect(html.replace(/<!-- -->/g, '')).toContain('Labeled 1/');
   // Log checks fill in after the list shows (one game at a time), so the first render lists the game without one.
   expect(html).toContain('Gardevoir ex');
   // Imported games without addedAt or a date still sort without crashing.
   const bare = { ...g, addedAt: undefined as unknown as string, playedOn: undefined };
   expect(() => renderToString(
-    <Library games={[bare, { ...bare, id: 'b2' }]} labels={[]} labeler="me" onLabeler={noop} onOpen={noop} onDelete={noop} onPlayedOn={noop}
+    <Library games={[bare, { ...bare, id: 'b2' }]} labels={[]} labeler="me" onLabeler={noop} onOpen={noop} onPlayedOn={noop}
       onExport={noop} onImport={noop} onStats={noop} bytes={0} />,
   )).not.toThrow();
 });
@@ -32,6 +34,8 @@ it('renders the library with who went first and the date played', () => {
 it('renders stats with the first-player and month breakdowns and deck trust', () => {
   const html = renderToString(<Stats games={[g]} labels={[l]} onOpenTurn={noop} onBack={noop} />).replace(/<!-- -->/g, "");
   expect(html).toContain('By who went first');
+  // The player's own track record of calls comes first.
+  expect(html).toContain('Your calls');
   expect(html).toContain('You went second');
   expect(html).toContain('By month played');
   expect(html).toContain('2026-11');
@@ -59,7 +63,7 @@ it('starts You vs the engine on your own labels, and warns off labeling under an
   expect(html).toContain(' 1 labeled turns');
   expect(html).toMatch(/<option value="me" selected="">/);
   const lib = (labeler: string) => renderToString(
-    <Library games={[g]} labels={[l, claude]} labeler={labeler} onLabeler={noop} onOpen={noop} onDelete={noop} onPlayedOn={noop}
+    <Library games={[g]} labels={[l, claude]} labeler={labeler} onLabeler={noop} onOpen={noop} onPlayedOn={noop}
       onExport={noop} onImport={noop} onStats={noop} bytes={0} />,
   );
   const warning = 'is an AI model&#x27;s labeler name';
@@ -130,6 +134,10 @@ it('renders the summary, key turns and a turn page, hiding the engine while labe
   expect(sum(false)).toContain(`<strong>${a.accuracy}</strong>`);
   expect(sum(false)).toContain('isn&#x27;t calibrated yet');
   expect(sum(true)).toContain('hidden while labeling');
+  // While turns wait for a rating, Rotom invites the player through them, or to skip rating altogether.
+  const invite = clean(renderToString(<SummaryPage a={a} curve={curve} mine={luck(a)} hidden labeled={0} onOpen={noop} onStart={noop} onRevealAll={noop} />));
+  expect(invite).toContain('Let&#x27;s go.');
+  expect(invite).toContain('Just show me everything.');
   expect(sum(true)).not.toContain(`<strong>${a.accuracy}</strong>`);
   const items = keyTurnList(a, curve);
   expect(clean(renderToString(<KeyTurnsPage a={a} items={items} turns={halfTurns(a)} hidden={false} labeled={0} onOpen={noop} />))).toContain('The key turns we&#x27;ll review');
@@ -138,36 +146,59 @@ it('renders the summary, key turns and a turn page, hiding the engine while labe
   const r = a.reviews.find(x => x.seq === t.seq)!;
   const page = clean(renderToString(<TurnPage a={a} t={t} review={r} labelMode={false} onSaveLabel={noop} />));
   expect(page).toContain('You used Miracle Force on Charmander');
-  expect(page).toContain('Suggested lines');
-  expect(page).toContain('your line');
+  // Rotom's verdict, the lines and labeling are one talk: Rotom speaks, and the reader picks a reply.
+  expect(page).toContain('What would you have played?');
+  expect(page).toContain('Show me what I did again.');
+  expect(page).toContain('Why that rating?');
   // Your line says what you did, worded like the engine's lines, so the two can be compared.
   const played = playedSteps(a, t).map(s => s.text);
   expect(played.some(s => / uses Miracle Force on Charmander/.test(s))).toBe(true);
-  const yourRow = page.slice(page.indexOf('<tr class="yours'), page.indexOf('</tr>', page.indexOf('<tr class="yours')));
   expect(played.length).toBeGreaterThan(1);
-  expect(yourRow).toContain('line-rest');
-  // Title, then suggested lines, then the lines, then the board.
+  // Title, then Rotom's replies, then the board.
   const at = (x: string) => page.indexOf(x);
-  expect(at('page-title')).toBeLessThan(at('Suggested lines'));
-  expect(at('Suggested lines')).toBeLessThan(at('class="lines"'));
-  expect(at('class="lines"')).toBeLessThan(at('class="turn-board"'));
-  // Labeling a turn not labeled yet: the engine's lines stay hidden.
+  expect(at('page-title')).toBeLessThan(at('talk-replies'));
+  expect(at('talk-replies')).toBeLessThan(at('class="turn-board"'));
+  // Labeling a turn not labeled yet: Rotom only asks for a rating, and the engine's lines stay hidden.
   const blind = clean(renderToString(<TurnPage a={a} t={t} review={r} labelMode onSaveLabel={noop} />));
-  expect(blind).not.toContain('Suggested lines');
-  expect(blind).toContain('Label turn 4');
+  expect(blind).not.toContain('What would you have played?');
+  expect(blind).not.toContain(r.reason);
+  expect(blind).toContain('how do you think you played turn 4?');
+  // On the player's own games a turn can be skipped, to hear what Rotom found; a gold game (no onPeek) can't.
+  expect(blind).not.toContain('Just tell me what you found.');
+  expect(clean(renderToString(<TurnPage a={a} t={t} review={r} labelMode onSaveLabel={noop} onPeek={noop} />))).toContain('Just tell me what you found.');
+  expect(blind).toContain('I played it perfectly.');
   // A missed Knock Out lowers the rating even when the scores are close: the page says so, not "the best line".
   const missed = { ...r, label: 'Mistake' as const, engineBetter: false, notes: ['You had a KO that would have won the game.'] };
   const mp = clean(renderToString(<TurnPage a={a} t={t} review={missed} labelMode={false} onSaveLabel={noop} />));
   expect(mp).toContain('You missed a Knock Out that would have won the game.');
   expect(mp).not.toContain('You played the best line');
   // Labeling offers the next unlabeled turn, before and after saving.
-  expect(clean(renderToString(<TurnPage a={a} t={t} review={r} labelMode onSaveLabel={noop} onNextUnlabeled={noop} />))).toContain('Skip to next unlabeled');
+  expect(clean(renderToString(<TurnPage a={a} t={t} review={r} labelMode onSaveLabel={noop} onNextUnlabeled={noop} />))).toContain('skip this one for now');
   const saved: LabelRecord = { ...l, seq: t.seq, turn: t.turn };
-  expect(clean(renderToString(<TurnPage a={a} t={t} review={r} labelMode mine={saved} onSaveLabel={noop} onNextUnlabeled={noop} />))).toMatch(/[Nn]ext unlabeled/);
+  const after = clean(renderToString(<TurnPage a={a} t={t} review={r} labelMode mine={saved} onSaveLabel={noop} onNextUnlabeled={noop} />));
+  expect(after).toContain('On to the next turn to label.');
+  // Once labeled, Rotom says what you said next to what it thinks, and offers to change the label.
+  expect(after).toContain('You said');
+  expect(after).toContain('change my label');
+  // On the latest call, Rotom cheers a run of agreement and says how the player's calls add up.
+  if (r.label !== 'Unrated') {
+    const agreed: LabelRecord = { ...saved, label: r.label, engine: { ...saved.engine, label: r.label } };
+    const record = { calls: 5, agreed: 4, close: 5, streak: 3, best: 3, recent: { calls: 5, agreed: 4 }, lastAt: agreed.at, rolling: [], trend: null, xp: 60, gain: 25 };
+    const cheer = clean(renderToString(<TurnPage a={a} t={t} review={r} labelMode mine={agreed} onSaveLabel={noop} record={record} />));
+    // Reopening the latest call later doesn't tell of its run again: that's only in the visit it was made.
+    expect(cheer).not.toContain('in a row');
+    const { Streak } = await import('../../components/Talk');
+    const run = clean(renderToString(<Streak r={record} agreed />));
+    expect(run).toContain('3 calls in a row');
+    expect(run).toContain('Your best run yet.');
+    expect(clean(renderToString(<Streak r={record} agreed={false} />))).toBe('');
+    // The EXP it earned pops up after a save in the browser, not in the dialogue box.
+    expect(cheer).not.toContain('EXP');
+  }
   // The opponent's turns are shown but not rated.
   const theirs = halfTurns(a).find(x => !x.mine && x.turn === 4)!;
   const tp = clean(renderToString(<TurnPage a={a} t={theirs} labelMode={false} onSaveLabel={noop} />));
-  expect(tp).not.toContain('Suggested lines');
+  expect(tp).not.toContain('talk-replies');
   expect(tp).toContain('doesn&#x27;t rate their turns');
   expect(sum(false)).not.toContain('Them');
 });
@@ -195,7 +226,7 @@ it('renders the share consent, a shared game\'s status, and the share card', asy
 
 it('renders the library with sharing on, before the games\' pool keys are worked out', () => {
   const html = renderToString(
-    <Library games={[g]} labels={[l]} labeler="me" onLabeler={noop} onOpen={noop} onDelete={noop} onPlayedOn={noop}
+    <Library games={[g]} labels={[l]} labeler="me" onLabeler={noop} onOpen={noop} onPlayedOn={noop}
       onExport={noop} onImport={noop} onStats={noop} bytes={1000} signedIn
       pool={{ shares: new Map(), onShare: async () => null, onWithdraw: async () => null }} />,
   );
@@ -272,4 +303,59 @@ it('tells the admin what happens after a game goes into the gold set', async () 
   expect(mid).toContain('8 turns left');
   expect(mid).toContain('Now: 2 games, 12 turns.');
   expect(mid.match(/✓/g)).toHaveLength(1);
+});
+
+it('shows the player\'s track record, named Instinct, under the skill chart: what unlocks it, then whether it\'s rising', async () => {
+  const { TrackRecord } = await import('../../components/Profile');
+  const clean = (h: string) => h.replace(/<!-- -->/g, '');
+  const base = { calls: 6, agreed: 3, close: 5, streak: 1, best: 3, recent: { calls: 6, agreed: 3 }, rolling: [], trend: null, xp: 120, gain: 10 };
+  const early = clean(renderToString(<TrackRecord r={base} />));
+  expect(early).toContain('Instinct');
+  expect(early).toContain('50%');
+  // Under ten calls it isn't on the chart yet; then it's the trend that's next.
+  expect(early).toContain('Rate 4 more turns');
+  expect(early).toContain('Instinct joins your skill chart');
+  expect(clean(renderToString(<TrackRecord r={{ ...base, calls: 12 }} />))).toContain('Rate 8 more turns before Rotom tells you, and your trend unlocks');
+  // The level isn't Instinct's alone any more: it's under the player's name, for the whole skill chart.
+  expect(early).not.toContain('Lv.');
+  // The bar alone fills from where it was before the call: 35 EXP is level 1, and the 25 just earned reach level 2.
+  const { ExpBar } = await import('../../components/ExpBar');
+  const bar = clean(renderToString(<ExpBar xp={60} gain={25} animate />));
+  expect(bar).toContain('Lv. 1');
+  expect(bar).toContain('+25 EXP');
+  const rolling = [0.4, 0.4, 0.5, 0.5, 0.5, 0.6, 0.6, 0.6, 0.6, 0.7, 0.7, 0.8];
+  const rising = clean(renderToString(<TrackRecord r={{ ...base, calls: 21, agreed: 13, rolling, trend: 0.4 }} />));
+  expect(rising).toContain('▲ +40 pts');
+  expect(rising).toContain('New high!');
+  expect(rising).toContain('getting sharper');
+  const falling = clean(renderToString(<TrackRecord r={{ ...base, calls: 21, agreed: 10, rolling: [...rolling].reverse(), trend: -0.4 }} />));
+  expect(falling).toContain('▼ -40 pts');
+  expect(falling).not.toContain('New high!');
+});
+
+it('shows the player\'s level under their name, with where its EXP came from', async () => {
+  const { Profile } = await import('../../components/Profile');
+  const clean = (h: string) => h.replace(/<!-- -->/g, '');
+  const games = [{ id: 'g1', log: '', deck: '', swap: false, source: 'manual' as const, addedAt: '2026-12-01T00:00:00Z', user: 'Me', opponent: 'Opp', userDeck: 'Deck A', oppDeck: 'Deck X', turns: 5 }];
+  const record = { calls: 6, agreed: 3, close: 5, streak: 1, best: 3, recent: { calls: 6, agreed: 3 }, rolling: [], trend: null, xp: 120, gain: 0 };
+  const html = clean(renderToString(<Profile games={games} facts={new Map()} onOpen={() => {}} record={record} />));
+  // 120 EXP, all from Instinct: level 2, 30 short of level 3. It has its own box, between the profile data and the skill chart,
+  // with the explanation folded away.
+  expect(html).toContain('Lv. 2');
+  expect(html).toContain('30 to Lv. 3');
+  expect(html).toContain('So far: Instinct 120.');
+  expect(html).toContain('<summary>How EXP works</summary>');
+  expect(html.indexOf('Lv. 2')).toBeLessThan(html.indexOf('Skill chart'));
+  expect(html).toContain('>League</label>');
+  expect(html).not.toContain('>Rank</label>');
+  expect(clean(renderToString(<Profile games={games} facts={new Map()} onOpen={() => {}} />))).not.toContain('So far');
+  // The tags sit on the League and Games row, before the stat tiles and the Level box; none, no Tags label.
+  const won = [{ ...games[0], winner: 'Me' }];
+  const facts = new Map([['g1', { accuracy: 80, labels: { Best: 1, Good: 0, Inaccuracy: 0, Mistake: 0, Unrated: 0 }, axes: { prizes: { sum: 0, n: 0 }, pressure: { sum: 0, n: 0 }, setup: { sum: 0, n: 0 }, defence: { sum: 0, n: 0 } }, taken: 6, given: 4, worstDeficit: 2 }]]);
+  const tagged = clean(renderToString(<Profile games={won} facts={facts} onOpen={() => {}} />));
+  expect(tagged).toContain('aria-label="Player tags"');
+  expect(tagged.indexOf('profile-range')).toBeLessThan(tagged.indexOf('aria-label="Player tags"'));
+  expect(tagged.indexOf('aria-label="Player tags"')).toBeLessThan(tagged.indexOf('stat-tiles'));
+  expect(tagged.indexOf('stat-tiles')).toBeLessThan(tagged.indexOf('Lv. 1'));
+  expect(html).not.toContain('Player tags');
 });

@@ -71,7 +71,8 @@ describe('cards the game never showed, without a deck list', () => {
 describe('draw Supporters', () => {
   it("reads the cards each draws, only when the draw comes first", () => {
     expect(supporterDraws("Professor's Research", 4, 6)).toBe(7);
-    expect(supporterDraws("Lillie's Determination", 4, 6)).toBe(6);
+    expect(supporterDraws("Lillie's Determination", 4, 6)).toBe(8); // 8 at exactly 6 Prize cards (engine 29)
+    expect(supporterDraws("Lillie's Determination", 4, 5)).toBe(6);
     expect(supporterDraws('Judge', 4, 6)).toBe(4);
     expect(supporterDraws('Iono', 4, 3)).toBe(3);
     expect(supporterDraws('Naveen', 2, 6)).toBe(3); // until 5 in hand

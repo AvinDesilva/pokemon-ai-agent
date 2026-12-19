@@ -7,19 +7,16 @@
 //
 // Reads only the value model's training games (splits/train.bundle.json) less the engine regression set
 // (splits/engine-test.json). The held-out test bundle is never read. fullbench games have no saved deck list, so the
-// sampled draws come from a list the meta guesser completes (src/meta/guess.ts) from the uploader's cards seen so far.
-// Its meta lists are built from the other training games' deck floors (decks.jsonl), dated no later than the game, one
-// list per deck name: each card at the most copies any one game showed, trimmed or padded to 60.
+// sampled draws come from a list the meta guesser completes (src/meta/guess.ts) from the uploader's cards seen so far,
+// with meta lists from the other training games (scripts/fullbench-meta.ts).
 //
 // Reports how deep the search went, how long it took, how often a note would show, and the ship gate (plan, Decisions
 // 7): of the turns where the engine says the order was worth more than 60 points, how often the player's order was the
 // engine's.
 import { readFileSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
 import { analyze } from '../src/engine/analyze';
-import { keyOf } from '../src/engine/order';
-import { buildMeta, type MetaList } from '../src/meta/meta';
 import { ORDER } from '../src/engine/order';
+import { trainingGames, metaFor } from './fullbench-meta';
 
 const args = process.argv.slice(2);
 const opt = (k: string) => (args.includes(k) ? args[args.indexOf(k) + 1] : undefined);
@@ -46,39 +43,13 @@ if (merging) {
     res.examples.push(...p.examples); res.slow.push(...p.slow); res.disagree.push(...p.disagree);
   }
 } else {
-  const testIds = new Set(JSON.parse(readFileSync(join(dir, 'splits', 'engine-test.json'), 'utf8')) as string[]);
-  const bundle = JSON.parse(readFileSync(join(dir, 'splits', 'train.bundle.json'), 'utf8')) as { games: { id: string; log: string; playedOn: string }[] };
-  const games = bundle.games.map(g => ({ ...g, id: g.id.replace(/^fullbench-/, '') })).filter(g => !testIds.has(g.id)).slice(0, maxGames)
-    .filter((_, n) => { if (!shard) return true; const [a, b] = shard.split('/').map(Number); return n % b === a - 1; });
-  const trainIds = new Set(bundle.games.map(g => g.id.replace(/^fullbench-/, '')).filter(id => !testIds.has(id)));
-
-  interface Floor { game: string; date: string; deck: string; floor: Record<string, number> }
-  const floors = readFileSync(join(dir, 'decks.jsonl'), 'utf8').trim().split('\n').map(l => JSON.parse(l) as Floor).filter(f => trainIds.has(f.game) && f.deck);
-
-  const isBasicEnergy = (n: string) => /^Basic \w+ Energy$/.test(n);
-  /** One 60-card list per deck name from the floors of other games up to `date`. */
-  function metaLists(game: string, date: string): MetaList[] {
-    const by = new Map<string, Floor[]>();
-    for (const f of floors) if (f.game !== game && f.date <= date) by.set(f.deck, [...(by.get(f.deck) ?? []), f]);
-    const out: MetaList[] = [];
-    for (const [deck, fs] of by) {
-      const most: Record<string, number> = {}, games: Record<string, number> = {};
-      for (const f of fs) for (const [c, n] of Object.entries(f.floor)) { most[c] = Math.max(most[c] ?? 0, n); games[c] = (games[c] ?? 0) + 1; }
-      let cards = Object.entries(most).sort((a, b) => games[b[0]] - games[a[0]]).flatMap(([c, n]) => Array<string>(n).fill(c));
-      if (cards.length > 60) cards = cards.slice(0, 60);
-      const energy = Object.keys(most).filter(isBasicEnergy).sort((a, b) => most[b] - most[a])[0];
-      while (cards.length < 60 && energy) cards.push(energy);
-      const keys = cards.map(keyOf);
-      if (keys.length !== 60 || keys.some(k => !k)) continue;
-      out.push({ date: fs.map(f => f.date).sort().at(-1)!, cards: keys as string[], deck, weight: fs.length });
-    }
-    return out;
-  }
+  const games = trainingGames(dir, maxGames, shard);
+  const metaOf = metaFor(dir);
 
   const bump = (o: Record<string, number>, k: string) => { o[k] = (o[k] ?? 0) + 1; };
 
   for (const g of games) {
-    const meta = buildMeta(metaLists(g.id, g.playedOn), { date: g.playedOn });
+    const meta = metaOf(g);
     const t0 = performance.now();
     const a = analyze(g.log, '', false, { order: { meta } });
     res.msPerGame.push(Math.round(performance.now() - t0));

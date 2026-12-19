@@ -17,9 +17,10 @@ const portrait = (mood: Mood) => PORTRAITS[`../assets/rotom/${mood}.png`];
  * Rotom saying something: its portrait above the left end of a dialogue box, the name in yellow, the words in white.
  * `title` (the page's heading) sits to the right of the portrait, filling the space beside it.
  * A box that appears after an action isn't announced by itself: pair it with <Announce>.
+ * `noNext` leaves out the arrow under the text, for a box that ends in replies to pick from instead.
  */
-export function RotomSays({ mood = 'standard', title, children, className = '' }: {
-  mood?: Mood; title?: ReactNode; children: ReactNode; className?: string;
+export function RotomSays({ mood = 'standard', title, children, className = '', noNext }: {
+  mood?: Mood; title?: ReactNode; children: ReactNode; className?: string; noNext?: boolean;
 }) {
   const root = useRef<HTMLDivElement>(null);
   // Whether anything follows Rotom to scroll to, checked once it's on the page: a box in a dialog (the site menu) or at
@@ -42,7 +43,7 @@ export function RotomSays({ mood = 'standard', title, children, className = '' }
         <div className="rotom-text">{children}</div>
         {/* The blinking arrow under the text, as in the games. It looks like it moves things on, so it does: it brings the
             next part of the page into view. */}
-        {canGo
+        {noNext ? null : canGo
           ? <button type="button" className="rotom-next" aria-label="Go to the next section" onClick={() => root.current && scrollToNextSection(root.current)} />
           : <span className="rotom-next" aria-hidden />}
       </div>

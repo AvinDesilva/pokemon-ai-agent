@@ -100,3 +100,87 @@ export function busiestPair(labels: LabelRecord[]): [string, string] | null {
   }
   return best;
 }
+
+/**
+ * A labeler's track record of calls against the engine, in the order they were made: how many agreed exactly or within
+ * one step, the current and best runs of exact agreement, and the same for the last `recentN` calls. Each call is judged
+ * against the engine's label when it was made (LabelRecord.engine), the answer the labeler was guessing. Unsure labels
+ * and turns the engine couldn't rate aren't calls, and don't break a run.
+ */
+export interface CallRecord {
+  calls: number; agreed: number; close: number;
+  /** Exact agreements in a row, ending with the latest call; the longest such run. */
+  streak: number; best: number;
+  recent: { calls: number; agreed: number };
+  /** When the latest call was made (LabelRecord.at), so a streak is only told about on that call. */
+  lastAt?: string;
+  /**
+   * The share of each run of TREND_WINDOW calls that matched, from the TREND_WINDOW-th call on (one point per call), and
+   * how far the latest point is above the one TREND_WINDOW calls before it (null until there are two windows' worth).
+   */
+  rolling: number[]; trend: number | null;
+  /** Instinct's share of the player's experience (callXp), in total and from the latest call. */
+  xp: number; gain: number;
+}
+/** A call on Instinct's scale: 100 for a match, 50 one step off, 0 further (instinctScore averages these). */
+export const callValue = (d: number) => (d === 0 ? 100 : d === 1 ? 50 : 0);
+/**
+ * Experience per point a call beats the player's Instinct so far. Every turn rated before Rotom says is a call, so with
+ * this rate Instinct earns several times what the other skill chart axes do, which earn per game (profile.ts SKILL_EXP).
+ */
+export const INSTINCT_EXP = 1;
+/**
+ * The experience a call earns, like a Pokémon's after a battle, but for getting better: the points by which it beats the
+ * average of the player's earlier calls (`before`, 50 before any). A call at or under that average earns nothing, and
+ * nothing is ever taken away.
+ */
+export const callXp = (d: number, before = 50) => Math.round(INSTINCT_EXP * Math.max(0, callValue(d) - before));
+/** The experience a level starts at: 50 for level 2, then each level needs 50 more than the last (150, 300, 500, …). */
+export const levelXp = (level: number) => 25 * level * (level - 1);
+/** The level for an amount of experience, and how far into it: `into` of `span` points toward the next. */
+export function expLevel(xp: number): { level: number; into: number; span: number } {
+  let level = 1;
+  while (levelXp(level + 1) <= xp) level++;
+  return { level, into: xp - levelXp(level), span: levelXp(level + 1) - levelXp(level) };
+}
+/**
+ * The title that goes with a level, from Bulbapedia's list of trainer classes: each starts at its level, so a new player
+ * is a Youngster and a long-time one a Master Class. Classes that name a place or point to the games outright (Gym
+ * Leader, Pokémon Breeder, a team's Grunt) are left out.
+ */
+export const TRAINER_CLASSES: readonly (readonly [fromLevel: number, name: string])[] = [
+  [1, 'Youngster'], [4, 'Bug Catcher'], [7, 'Camper'], [10, 'Fisher'], [13, 'Hiker'], [16, 'Gentleman'], [19, 'Psychic'],
+  [22, 'Scientist'], [25, 'Black Belt'], [28, 'Expert'], [31, 'Veteran'], [36, 'Sage'], [45, 'Master Class'],
+];
+export const trainerClass = (level: number) => [...TRAINER_CLASSES].reverse().find(([from]) => level >= from)![1];
+/** Fewest calls before Instinct (the track record as a skill chart axis) says anything. */
+export const INSTINCT_MIN_CALLS = 10;
+/**
+ * Instinct: how well the player's own rating of a turn, made before Rotom said, matches Rotom's. The average of the share
+ * of calls that matched exactly and the share within one step, out of 100; null until INSTINCT_MIN_CALLS calls.
+ */
+export const instinctScore = (r: CallRecord) => (r.calls >= INSTINCT_MIN_CALLS ? Math.round(100 * (r.agreed + r.close) / (2 * r.calls)) : null);
+/** A letter for Instinct. A call is harder to match than a turn is to play well, so the bands sit lower than the turn axes'. */
+export const instinctGrade = (x: number | null) => (x === null ? '–' : x >= 90 ? 'S' : x >= 80 ? 'A' : x >= 70 ? 'B' : x >= 60 ? 'C' : 'D');
+/** How many calls each point of the track record's trend covers. */
+export const TREND_WINDOW = 10;
+export function callRecord(labels: LabelRecord[], recentN = 20): CallRecord {
+  const calls = labels
+    // A label changed after the engine's view was shown counts as the call first made (engine.call), not the change.
+    .map(l => ({ at: l.at, d: distance({ human: l.engine.call ?? l.label, engine: l.engine.label }) }))
+    .filter((x): x is { at: string; d: number } => x.d !== null)
+    .sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
+  let run = 0, best = 0;
+  for (const c of calls) { run = c.d === 0 ? run + 1 : 0; best = Math.max(best, run); }
+  const recent = calls.slice(-recentN);
+  const rolling: number[] = [];
+  for (let i = TREND_WINDOW; i <= calls.length; i++) rolling.push(calls.slice(i - TREND_WINDOW, i).filter(c => c.d === 0).length / TREND_WINDOW);
+  const trend = rolling.length > TREND_WINDOW ? rolling[rolling.length - 1] - rolling[rolling.length - 1 - TREND_WINDOW] : null;
+  let xp = 0, gain = 0, sum = 0;
+  calls.forEach((c, i) => { gain = callXp(c.d, i ? sum / i : 50); xp += gain; sum += callValue(c.d); });
+  return {
+    rolling, trend, xp, gain,
+    calls: calls.length, agreed: calls.filter(c => c.d === 0).length, close: calls.filter(c => c.d <= 1).length,
+    streak: run, best, recent: { calls: recent.length, agreed: recent.filter(c => c.d === 0).length }, lastAt: calls.at(-1)?.at,
+  };
+}

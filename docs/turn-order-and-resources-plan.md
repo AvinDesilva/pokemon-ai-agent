@@ -273,7 +273,7 @@ These are guesses until step 0 measures the patterns.
 | 0 | script only | Measure how often each gap happens in training games | No |
 | 1 | engine +1 | Next-turn outs (Part 2, items 1 to 3, 5), replacing the gust-only odds | Yes, small: eval, Avin checks ~10 moved turns |
 | 2 | engine +1 | Turn script (commit/reveal tags), sampled hands with deepening, background order check, the order note (hidden until the gate passes), depth report | No |
-| 3 | engine +1 | Draw-Supporter lines the engine can propose (step 6), plus safe-first notes | Notes first; labels after review |
+| 3 | engine +1 | Draw-Supporter lines the engine can propose (step 6), plus safe-first notes. Built in engine 32 as the draw-Supporter check: see `docs/draw-supporter-plan.md` | Yes, in the background check (Avin, 2026-12-16) |
 | 4 | engine +1 | `orderGap` and `retention` as weight-0 terms for the tuner | No |
 | 5 | later | Rollout cross-check with the simulator, once the rules check and card coverage allow | No |
 
@@ -348,8 +348,9 @@ Limits of this version:
 ## Decisions (Avin, 2026-12-08 and 2026-12-09)
 
 1. **Order verdicts are notes only** until stronger players have checked a sample and agree. Only then can `orderGap`
-   be fitted and change labels. This plan applies the same rule to the draw-Supporter lines in step 2, since they come
-   from the same sampled hands.
+   be fitted and change labels. This plan applied the same rule to the draw-Supporter lines in step 2, since they come
+   from the same sampled hands. Changed for draw Supporters (Avin, 2026-12-16): they change labels when they ship, and
+   a review sample of the turns they move goes to reviewers afterwards (`docs/draw-supporter-plan.md`).
 2. **No fixed limit on reveals.** The engine deepens until the verdict stops changing (see "How deep to look").
 3. **Which cards the sampled draws come from.** With a saved deck list, that list (exact). Without one, a list the meta
    guesser completes (`src/meta/guess.ts`, run on the player's own seen cards), and the note says it is based on a

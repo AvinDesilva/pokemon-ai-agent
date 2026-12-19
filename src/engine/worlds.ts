@@ -1,10 +1,12 @@
-// Uncertain turns (TurnReview.uncertain) where the doubt changes nothing.
+// Uncertain turns (TurnReview.uncertain): where the doubt changes nothing, and how the rest are rated.
 //
 // The log sometimes never says which of two unlike copies got an Energy, a hit or an Evolution, so the replay's board
 // is one of several. For each such turn the review is run again on every other board the doubt allows. When every board
 // gives the same rating and the same best line, the review is sure of its verdict (`sameEitherWay: 'review'`); when the
-// training row is the same too (the win curve's board inputs and each line's terms), the turn is trained on after all
-// (`'training'`).
+// training row is the same too (the win curve's board inputs and each line's terms), `'training'`. Either way the turn is
+// trained on (engine 34), with the replay's own board as its row: on the dev games, adding the 'review' turns lowered
+// the value model's held-out log loss a little in 45 of 50 runs (docs/fullbench-dataset.md). When the boards give
+// different ratings, the turn is rated by the mean of their gaps (rateOverBoards, engine 35) and isn't trained on.
 //
 // The other boards, for each doubted Pokemon and the copies it was confused with (Snapshot.unsureTwins):
 // - a twin still in play, of the same line (same name, or one has evolved since): the two swap damage, Energy and Tools;
@@ -12,12 +14,17 @@
 // - a twin that has left play: this one takes the state the twin had when it left, plus what has happened to this one
 //   since (the twin may have left with this one's cards, and this one kept the twin's).
 // Each board is the turn's start changed that way, and every later snapshot of the turn keeps the same change.
-import type { ParsedLog } from './parser';
-import type { Mon, Snapshot } from './game';
+//
+// Boards that aren't other boards are dropped (engine 34): one that is the replay's own, or another one already listed,
+// with like Benched copies trading cards and damage (boardKey; the Bench has no order), at the turn's start and at its
+// end, and one that a damage breakdown of the turn rules out (fitsBreakdowns). A turn with none left is sure after all.
+import type { LogEvent, ParsedLog } from './parser';
+import { breakdownEnergy, type Mon, type Snapshot } from './game';
 import type { Knowledge } from './knowledge';
 import type { DeckEntry } from './prizes';
-import { reviewGame, type TurnReview } from './policy';
+import { accuracyFor, labelFor, reviewGame, type Label, type TurnReview } from './policy';
 import { winFeatures, WIN_KEYS } from './summary';
+import { deepCopy } from './copy';
 
 /** Most boards tried per turn; a turn whose doubt allows more stays uncertain. */
 const MAX_WORLDS = 24;
@@ -53,10 +60,10 @@ function orders<T>(a: T[]): T[][] {
 }
 
 /**
- * The other boards a turn's doubt allows (see the top of this file), given the snapshots and the index of the turn's
- * start; null when there are too many or the doubt can't be rebuilt.
+ * The other boards a turn's doubt allows (see the top of this file), given the snapshots and the indices of the turn's
+ * start and end (the end defaults to the start); null when there are too many or the doubt can't be rebuilt.
  */
-export function otherWorlds(snaps: Snapshot[], at: number): World[] | null {
+export function otherWorlds(snaps: Snapshot[], at: number, end = at): World[] | null {
   const start = snaps[at];
   const twins = start.unsureTwins ?? {};
   const inPlay = new Map(allMons(start).map(m => [m.uid, m]));
@@ -119,13 +126,44 @@ export function otherWorlds(snaps: Snapshot[], at: number): World[] | null {
     if (!opts.length) return null;
     perGroup.push(opts);
   }
-  // Every mix of the groups' boards (each group may also keep the replay's own).
+  // Every mix of the groups' boards (each group may also keep the replay's own), less those that are the replay's board
+  // or another one's with like copies in one spot traded (see boardKey).
+  // The turn's later lines act on each copy by uid, so two trades alike at the start can part later (an attachment to
+  // a traded copy): a board counts as the same only when the turn's end is the same board too. The snapshots between
+  // don't count: the review rates the engine's lines from the start board and the user's line from the end board
+  // (reviewGame: actualBoard is snaps[endEvent + 1]), so a trade that only changes which copy acted first rates the same.
+  const turnKey = (w: World) => end > at ? `${boardKey(start, w)}|${boardKey(applyWorld(snaps, w, end, end, at)[end], new Map())}` : boardKey(start, w);
+  const seenBoards = new Set([turnKey(new Map())]);
+  const distinct = (ws: World[]) => ws.filter(w => { const key = turnKey(w); if (seenBoards.has(key)) return false; seenBoards.add(key); return true; });
   let worlds: World[] = [new Map()];
   for (const opts of perGroup) {
-    worlds = worlds.flatMap(w => [w, ...opts.map(o => new Map([...w, ...o]))]);
+    worlds = [...worlds, ...distinct(worlds.flatMap(w => opts.map(o => new Map([...w, ...o]))))];
     if (worlds.length > MAX_WORLDS + 1) return null;
   }
   return worlds.filter(w => w.size);
+}
+
+/**
+ * The board `world` makes of `start`, as the player sees it: each side's Active and its Benched Pokemon in any order,
+ * each Pokemon by everything but its uid (any turn before this one counting as one). Two Benched copies alike in all but
+ * their cards and damage that trade them give the same board, so the turn is the same turn on both (the bench has no order, and which card is which copy is only the
+ * replay's bookkeeping).
+ */
+export function boardKey(start: Snapshot, world: World): string {
+  const one = (m: Mon) => {
+    const { uid: _uid, ...rest } = m;
+    const st = world.get(m.uid) ?? stateOf(m);
+    // When it came into play (or evolved) or last used an Ability matters only within this turn (evolving, once per
+    // turn): any earlier turn is all one.
+    return JSON.stringify({
+      ...rest, damage: st.damage, energy: [...st.energy].sort(), tools: [...st.tools].sort(),
+      enteredTurn: Math.max(m.enteredTurn, start.seq - 1), abilityUsed: (m.abilityUsed ?? -1) >= start.seq ? m.abilityUsed : undefined,
+    });
+  };
+  return JSON.stringify(Object.keys(start.sides).sort().map(n => {
+    const sd = start.sides[n];
+    return [sd.active ? one(sd.active) : null, sd.bench.map(one).sort()];
+  }));
 }
 
 /**
@@ -136,7 +174,7 @@ export function applyWorld(snaps: Snapshot[], world: World, from: number, to: nu
   const out = snaps.slice();
   const base = new Map(allMons(snaps[at]).map(m => [m.uid, stateOf(m)]));
   for (let i = from; i <= Math.min(to, out.length - 1); i++) {
-    const s = structuredClone(out[i]);
+    const s = deepCopy(out[i]);
     for (const m of allMons(s)) {
       const alt = world.get(m.uid), was = base.get(m.uid);
       if (alt && was) Object.assign(m, shifted(alt, stateOf(m), was));
@@ -144,6 +182,23 @@ export function applyWorld(snaps: Snapshot[], world: World, from: number, to: nu
     out[i] = s;
   }
   return out;
+}
+
+/**
+ * Does a board (snapshots changed by applyWorld) agree with the damage breakdowns of events from..to? A breakdown that
+ * counts attached Energy (breakdownEnergy) names how many the attacker had, which the replay's own board was made to
+ * give; another board that gives a different count isn't the one played.
+ */
+export function fitsBreakdowns(events: LogEvent[], snaps: Snapshot[], from: number, to: number): boolean {
+  let top: LogEvent | undefined;
+  for (let i = from; i <= to && i < events.length; i++) {
+    const e = events[i];
+    if (e.kind === 'info') {
+      const bd = snaps[i] ? breakdownEnergy(e, top, snaps[i]) : undefined;
+      if (bd && bd.want !== bd.counted) return false;
+    } else if (!e.sub) top = e;
+  }
+  return true;
 }
 
 const round = (x: number) => Math.round(x * 1000) / 1000;
@@ -158,23 +213,65 @@ function trainingRow(snaps: Snapshot[], r: TurnReview, user: string, opp: string
   ])]);
 }
 
-/** Marks each uncertain review whose verdict (and training row) is the same on every board the doubt allows. */
-export function settleMootDoubts(reviews: TurnReview[], parsed: ParsedLog, snaps: Snapshot[], k: Knowledge, user: string, opp: string, deck: DeckEntry[], oppExported: boolean, first?: string): void {
+/**
+ * Marks each uncertain review whose verdict (and training row) is the same on every board the doubt allows. With
+ * `reviewOthers` false, only the turns with no other board (no re-review needed, so the app can afford it) are marked.
+ */
+export function settleMootDoubts(reviews: TurnReview[], parsed: ParsedLog, snaps: Snapshot[], k: Knowledge, user: string, opp: string, deck: DeckEntry[], oppExported: boolean, first?: string, reviewOthers = true): void {
   for (const r of reviews) {
-    if (!r.uncertain || r.label === 'Unrated') continue;
-    const worlds = otherWorlds(snaps, r.startEvent + 1);
-    if (!worlds?.length) continue;
+    if (!r.uncertain || r.label === 'Unrated' || r.boards) continue;
+    const all = otherWorlds(snaps, r.startEvent + 1, Math.min(r.endEvent + 1, snaps.length - 1));
+    if (!all) continue;
+    // (Only when the replay's own board fits them: one still off after the replay's fix proves nothing about the others.)
+    const fits = fitsBreakdowns(parsed.events, snaps, r.startEvent, r.endEvent);
+    const worlds = fits ? all.filter(w => fitsBreakdowns(parsed.events, applyWorld(snaps, w, r.startEvent, r.endEvent + 1, r.startEvent + 1), r.startEvent, r.endEvent)) : all;
+    // Every other board is the replay's own with like copies traded, or one the turn's own lines rule out: the board is
+    // sure after all, as far as this turn goes.
+    if (!worlds.length) { r.sameEitherWay = 'training'; continue; }
+    if (!reviewOthers) continue;
     const plan = r.plan.map(p => p.text).join('|');
     const row = trainingRow(snaps, r, user, opp, first);
     let sameRow = true;
     let same = true;
+    let unrated = false;
+    // Each board's gap and label, the replay's own first.
+    const gaps = [r.gap];
+    const labels: Label[] = [r.label];
     for (const w of worlds) {
       // The training row reads the snapshot before the turn's first (r.startEvent), so the change starts there.
       const alt = applyWorld(snaps, w, r.startEvent, r.endEvent + 1, r.startEvent + 1);
       const rv = reviewGame(parsed, alt, k, user, opp, deck, oppExported, new Set([r.startEvent]), { noPromoteCheck: true })[0];
-      if (!rv || rv.label !== r.label || rv.plan.map(p => p.text).join('|') !== plan) { same = false; break; }
-      if (sameRow && trainingRow(alt, rv, user, opp, first) !== row) sameRow = false;
+      // A board the review can't rate leaves nothing to average: the replay's verdict stands, and the note says so.
+      if (!rv || rv.label === 'Unrated') { same = false; unrated = true; break; }
+      gaps.push(rv.gap);
+      labels.push(rv.label);
+      if (rv.label !== r.label || rv.plan.map(p => p.text).join('|') !== plan) same = false;
+      else if (same && sameRow && trainingRow(alt, rv, user, opp, first) !== row) sameRow = false;
     }
     if (same) r.sameEitherWay = sameRow ? 'training' : 'review';
+    // (Not over a draw-check verdict: the other boards were reviewed without the check, so their gaps measure another
+    // thing.)
+    else if (unrated) r.boardUnrated = true;
+    else if (!r.draw && labels.some(l => l !== r.label)) rateOverBoards(r, gaps, labels);
   }
 }
+
+/**
+ * A turn whose boards give different ratings (engine 35): rated by the mean of the boards' gaps, each board counted
+ * alike, as a poker review rates a decision by its average loss over the hands the opponent may hold. The label is the
+ * mean gap's band (LABEL_GAPS), kept between the best and worst board's own labels, so a rule that moves a label off its
+ * band on every board (a missed KO's floor, a turn the engine can't fully simulate) still holds. The plan stays the
+ * replay's board's, and so is the reason, after a line saying the rating is the average; TurnReview.boards keeps each
+ * board's label for the note.
+ */
+export function rateOverBoards(r: TurnReview, gaps: number[], labels: Label[]): void {
+  const gap = Math.round(gaps.reduce((a, x) => a + x, 0) / gaps.length);
+  const ranks = labels.map(l => RANK.indexOf(l));
+  const lo = Math.min(...ranks), hi = Math.max(...ranks);
+  r.boards = { labels, replayLabel: r.label, replayGap: r.gap };
+  r.reason = `Rated over ${labels.length} possible boards (average gap ${gap}). On the most likely board (${r.label}, gap ${r.gap}): ${r.reason}`;
+  r.gap = gap;
+  r.label = RANK[Math.min(hi, Math.max(lo, RANK.indexOf(labelFor(gap))))];
+  r.accuracy = accuracyFor(gap);
+}
+const RANK: Label[] = ['Best', 'Good', 'Inaccuracy', 'Mistake'];

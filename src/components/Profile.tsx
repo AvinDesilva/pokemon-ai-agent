@@ -1,8 +1,11 @@
 // The player profile at the top of the battle logs page (profile.ts works out the numbers).
-import { useMemo, useRef, useState } from 'react';
-import { buildProfile, loadRank, RANKS, RATED, saveRank, type Axis, type GameFacts, type Point, type Profile as P, type Record3, type DeckRow } from '../profile';
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
+import { AXES, buildProfile, playerExp, loadRank, loadSkillExp, saveSkillExp, RANKS, RATED, saveRank, type Axis, type Exp, type GameFacts, type Point, type Profile as P, type Record3, type DeckRow } from '../profile';
 import type { GameRecord, Store } from '../library';
+import type { SavedDeck } from '../decks';
 import { LabelBadge } from './Panels';
+import { INSTINCT_MIN_CALLS, TREND_WINDOW, type CallRecord } from '../engine/agreement';
+import { ExpBar } from './ExpBar';
 import { useMedia } from '../useMedia';
 
 /** When the results chart spans the page: the wide-screen rules in index.css, but not on an opened dual screen (its cards keep to one screen). */
@@ -16,67 +19,85 @@ const RANGES = [[20, 'Last 20'], [50, 'Last 50'], [0, 'All games']] as const;
 /** The browser's storage when there is one (the rank is kept there), or none in node tests. */
 const browserStore = (): Store | undefined => { try { return typeof localStorage === 'undefined' ? undefined : localStorage; } catch { return undefined; } };
 
-export function Profile({ games, facts, updating = 0, onOpen }: {
+export function Profile({ games, facts, updating = 0, onOpen, savedDecks, record }: {
   games: GameRecord[];
+  /** The signed-in player's saved decks: "Your decks" groups their games under these first. */
+  savedDecks?: SavedDeck[];
   /** Each game's review facts, by game id, as the battle logs page reads them (null: the review failed). */
   facts: Map<string, GameFacts | null>;
   /** Games whose facts are from an older engine version while the new engine reviews them. */
   updating?: number;
   onOpen: (id: string) => void;
+  /** The player's track record of calls against Rotom (agreement.ts callRecord). */
+  record?: CallRecord;
 }) {
   const [last, setLast] = useState<number>(20);
   const store = browserStore();
   const [rank, setRank] = useState(() => (store ? loadRank(store) : ''));
-  const p = useMemo(() => buildProfile(games, facts, last), [games, facts, last]);
+  const p = useMemo(() => buildProfile(games, facts, last, savedDecks, record), [games, facts, last, savedDecks, record]);
+  const exp = useMemo(() => playerExp(games, facts, record, store ? loadSkillExp(store) : 0), [games, facts, record, store]);
+  // Kept, so the level never falls (a re-review, a deleted game) and the reviewer shows the same level.
+  useEffect(() => { if (store) saveSkillExp(store, exp.total - exp.axes.instinct); }, [store, exp]);
   if (!games.length) return null;
   const reading = p.read + p.failed < p.games;
   return (
     <section className="profile" aria-label="Your profile">
       <div className="card profile-head p-head">
-        <div className="profile-id">
-          <div className="profile-avatar" aria-hidden>{(p.name || '?').slice(0, 1).toUpperCase()}</div>
-          <div>
+        <div className="profile-who">
+          <div className="profile-id">
+            <div className="profile-avatar" aria-hidden>{(p.name || '?').slice(0, 1).toUpperCase()}</div>
             <div className="profile-name">{p.name || 'You'}</div>
-            <label className="small muted row gap">Rank
-              <select value={rank} aria-label="Your TCG Live rank" title="Battle logs don't include your rank, so set it here if you like."
-                onChange={e => { setRank(e.target.value); if (store) saveRank(store, e.target.value); }}>
-                <option value="">Not set</option>
-                {RANKS.map(r => <option key={r} value={r}>{r}</option>)}
-              </select>
-            </label>
           </div>
-          <span style={{ flex: 1 }} />
-          <select value={last} onChange={e => setLast(+e.target.value)} aria-label="Games to include">
-            {RANGES.map(([n, t]) => <option key={n} value={n}>{t}</option>)}
-          </select>
+          <div className="profile-pick small muted">
+            <label htmlFor="profile-rank">League</label>
+            <select id="profile-rank" value={rank} title="Battle logs don't include your league, so set it here if you like."
+              onChange={e => { setRank(e.target.value); if (store) saveRank(store, e.target.value); }}>
+              <option value="">Not set</option>
+              {RANKS.map(r => <option key={r} value={r}>{r}</option>)}
+            </select>
+            <label htmlFor="profile-range">Games</label>
+            <select id="profile-range" value={last} onChange={e => setLast(+e.target.value)}>
+              {RANGES.map(([n, t]) => <option key={n} value={n}>{t}</option>)}
+            </select>
+            {p.tags.length > 0 && <>
+              <span className="profile-tags-label">Tags</span>
+              <ul className="profile-tags" aria-label="Player tags">{p.tags.map(t => <li key={t.text} className={`tag ${t.tone}`} title={t.why}>{t.text}</li>)}</ul>
+            </>}
+          </div>
         </div>
+        <div className="profile-nums">
         <div className="stat-tiles profile-tiles">
           <div><b>{wl(p.record)}</b><span>record{p.record.games > p.record.wins + p.record.losses ? ` · ${p.record.games - p.record.wins - p.record.losses} unfinished` : ''}</span></div>
           <div><b>{pct(p.record.rate)}</b><span>win rate</span></div>
           <div><b>{p.accuracy === null ? '–' : `${p.accuracy}%`}</b><span>accuracy</span></div>
-          <div><b>{p.prizes ? `${p.prizes.taken.toFixed(1)}–${p.prizes.given.toFixed(1)}` : '–'}</b><span>Prize cards taken–given</span></div>
         </div>
         <div className="profile-split small">
           <span>Going first <b>{pct(p.first.rate)}</b> <span className="muted">({wl(p.first)})</span></span>
           <span>Going second <b>{pct(p.second.rate)}</b> <span className="muted">({wl(p.second)})</span></span>
         </div>
-        {p.tags.length > 0 && (
-          <div className="profile-tags">
-            <div className="small muted">Player tags</div>
-            <ul>{p.tags.map(t => <li key={t.text} className={`tag ${t.tone}`} title={t.why}>{t.text}</li>)}</ul>
-          </div>
-        )}
+        </div>
         {reading && <p className="muted small">Reading your games: {p.read} of {p.games} reviewed so far.</p>}
         {updating > 0 && <p className="muted small">The engine or card data was updated: re-reviewing {updating} game{updating === 1 ? '' : 's'}, so these numbers may shift a little.</p>}
+      </div>
+
+      <div className="card p-exp">
+        <div className="card-title">Level</div>
+        <ExpBar xp={exp.total} />
+        <details className="small muted">
+          <summary>How EXP works</summary>
+          <p>EXP comes from improving, not from playing more. A game that beats your average on a skill chart axis earns EXP, and most of all a call that beats your Instinct, since you make one on every turn you rate before Rotom says. A weaker game or call earns nothing, and your level never drops: this device remembers the most you've earned from games. EXP counts all your games, whatever the Games range says.</p>
+          {exp.total > 0 && <p>So far: {expWhy(exp)}.</p>}
+        </details>
       </div>
 
       <div className="card p-skill">
         <div className="card-title">Skill chart <span className="muted small">engine's view</span></div>
         <Radar axes={p.axes} />
+        {record && <TrackRecord r={record} />}
         <details className="small muted">
           <summary>What the axes mean</summary>
           <ul className="plain-axes">{p.axes.map(a => <li key={a.key}><b>{a.title}</b>: {a.about}</li>)}</ul>
-          <p>Each turn axis is the turn's accuracy counting only that part of the engine's score: 100 when the engine found nothing better there. Grades: S 95+ (cyan), A 88+ (green), B 80+ (blue), C 70+ (amber), D below that (red).</p>
+          <p>Each turn axis is the turn's accuracy counting only that part of the engine's score: 100 when the engine found nothing better there. Grades: S 95+ (cyan), A 88+ (green), B 80+ (blue), C 70+ (amber), D below that (red). Instinct is graded on a gentler scale, since a call is harder to match than a turn is to play well: S 90+, A 80+, B 70+, C 60+.</p>
         </details>
       </div>
       <div className="card p-ratings">
@@ -89,26 +110,54 @@ export function Profile({ games, facts, updating = 0, onOpen }: {
         <Results points={p.points} onOpen={onOpen} />
       </div>
 
-      <DeckTable title="Your decks" rows={p.decks} className="p-decks" />
-      <DeckTable title="Matchups" rows={p.matchups} className="p-matchups" />
+      <DeckTable title="Your decks" rows={p.decks} className="p-decks" note={p.decks.some(d => d.saved) ? 'by saved deck' : 'by archetype'} />
+      <DeckTable title="Matchups" rows={p.matchups} className="p-matchups" note="by archetype" />
     </section>
   );
 }
 
-function DeckTable({ title, rows, className }: { title: string; rows: DeckRow[]; className: string }) {
+function DeckTable({ title, rows, className, note }: { title: string; rows: DeckRow[]; className: string; note: string }) {
   const [all, setAll] = useState(false);
+  const [open, setOpen] = useState<string | null>(null);
   const shown = all ? rows : rows.slice(0, 6);
+  const toggle = (deck: string) => setOpen(o => (o === deck ? null : deck));
   return (
     <div className={`card ${className}`}>
-      <div className="card-title">{title}</div>
+      <div className="card-title">{title} <span className="muted small">{note}</span></div>
       <table className="confusion breakdown">
         <thead><tr><th /><th>Games</th><th>Record</th><th>Win</th></tr></thead>
-        <tbody>{shown.map(r => <tr key={r.deck}><th title={r.deck}>{r.deck}</th><td>{r.games}</td><td>{wl(r)}</td><td>{pct(r.rate)}</td></tr>)}</tbody>
+        <tbody>{shown.map(r => {
+          // A row that groups more than one deck name opens to list them.
+          const many = r.variants.length > 1 || (r.variants.length === 1 && r.variants[0].deck !== r.deck);
+          return (
+            <Fragment key={r.key}>
+              <tr>
+                <th title={r.variants.map(v => v.deck).join('\n')}>
+                  {many
+                    ? <button className="deck-toggle" aria-expanded={open === r.key} onClick={() => toggle(r.key)}>{open === r.key ? '▾' : '▸'} {r.deck}</button>
+                    : r.deck}
+                  {r.saved && <span className="muted small" title="One of your saved decks"> ★</span>}
+                </th>
+                <td>{r.games}</td><td>{wl(r)}</td><td>{pct(r.rate)}</td>
+              </tr>
+              {many && open === r.key && r.variants.map(v => (
+                <tr key={v.deck} className="deck-variant"><th title={v.deck}>{v.deck}</th><td>{v.games}</td><td /><td /></tr>
+              ))}
+            </Fragment>
+          );
+        })}</tbody>
       </table>
       {rows.length > 6 && <button className="btn small ghost" onClick={() => setAll(!all)}>{all ? 'Show fewer' : `Show all ${rows.length}`}</button>}
     </div>
   );
 }
+
+/** Where the player's EXP came from, skill by skill, most first. */
+const expWhy = (e: Exp) => {
+  const title = (k: string) => (k === 'instinct' ? 'Instinct' : AXES.find(a => a.key === k)?.title ?? k);
+  const rows = [...Object.entries(e.axes).map(([k, x]) => [title(k), x] as const), ['Earlier games', e.earlier] as const].filter(([, x]) => x > 0).sort((a, b) => b[1] - a[1]);
+  return rows.map(([t, x]) => `${t} ${x}`).join(' · ');
+};
 
 /** A grade's colour, the same on its letter and its node: S cyan, then the rating colours from green (A) to red (D). */
 const GRADE_VAR: Record<string, string> = { S: 'var(--cyan)', A: 'var(--best)', B: 'var(--good)', C: 'var(--inacc)', D: 'var(--mistake)', '–': 'var(--muted)' };
@@ -130,7 +179,8 @@ function Radar({ axes }: { axes: Axis[] }) {
   const known = axes.every(a => a.score !== null);
   return (
     <div className="radar">
-      <svg viewBox="-69 16 418 296" role="img" aria-label={`Skill chart: ${axes.map(a => `${a.title} ${a.score ?? 'not enough games'}${a.score !== null ? ` (${a.grade})` : ''}`).join(', ')}.`}>
+      {/* An even number of axes puts one at the bottom, whose label needs more room below the chart. */}
+      <svg viewBox={`-69 16 418 ${axes.length % 2 ? 296 : 328}`} role="img" aria-label={`Skill chart: ${axes.map(a => `${a.title} ${a.score ?? 'not enough games'}${a.score !== null ? ` (${a.grade})` : ''}`).join(', ')}.`}>
         {[60, 70, 80, 90, 100].map(v => <polygon key={v} className="radar-ring" points={ring(v)} />)}
         {axes.map((_, i) => { const [x, y] = at(i, 100); return <line key={i} className="radar-ring" x1={cx} y1={c} x2={x} y2={y} />; })}
         {known && <polygon className="radar-shape" points={axes.map((a, i) => at(i, a.score!).join(',')).join(' ')} />}
@@ -244,5 +294,42 @@ function Results({ points, onOpen }: { points: Point[]; onOpen: (id: string) => 
           : <span className="muted">Point at or tap a game to read it; click or tap again to open it.</span>}
       </p>
     </>
+  );
+}
+
+/**
+ * The player's track record, named Instinct on the skill chart: how well their calls (turns rated before Rotom said) match
+ * Rotom's, with its trend over time. Rising, it says so in green and marks a new high, to reward rating
+ * more turns; with too few calls it says how many more bring it onto the chart and then unlock the trend.
+ */
+export function TrackRecord({ r }: { r: CallRecord }) {
+  const need = 2 * TREND_WINDOW;
+  const now = r.rolling.at(-1);
+  const high = now !== undefined && r.rolling.length > TREND_WINDOW && now >= Math.max(...r.rolling.slice(0, -1)) && (r.trend ?? 0) > 0;
+  const pts = r.trend === null ? null : Math.round(100 * r.trend);
+  const more = (n: number) => `${n} more turn${n === 1 ? '' : 's'}`;
+  return (
+    <div className="track-record">
+      <div className="card-title">Instinct <span className="muted small">your calls vs Rotom</span></div>
+      <div className="track-main">
+        <b className="track-pct">{r.calls ? `${Math.round(100 * r.agreed / r.calls)}%` : '–'}</b>
+        <span className="muted small">matched exactly</span>
+        {pts !== null && (
+          <span className={`track-trend ${pts > 0 ? 'up' : pts < 0 ? 'down' : ''}`} title={`Your last ${TREND_WINDOW} calls against the ${TREND_WINDOW} before them`}>
+            {pts > 0 ? '▲' : pts < 0 ? '▼' : '■'} {pts > 0 ? '+' : ''}{pts} pts
+          </span>
+        )}
+        {high && <span className="track-high">New high!</span>}
+      </div>
+      <p className="small track-note">
+        {r.calls < INSTINCT_MIN_CALLS
+          ? <>Rate {more(INSTINCT_MIN_CALLS - r.calls)} before Rotom tells you, and Instinct joins your skill chart.</>
+          : r.calls < need
+          ? <>Rate {more(need - r.calls)} before Rotom tells you, and your trend unlocks.</>
+          : pts !== null && pts > 0 ? <>Your calls are getting sharper. Keep rating turns to push it higher.</>
+          : <>Rate more turns before Rotom tells you to sharpen your eye.</>}
+        {r.best >= 3 && <span className="muted"> Best run: {r.best} in a row.</span>}
+      </p>
+    </div>
   );
 }
