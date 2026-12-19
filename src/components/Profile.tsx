@@ -67,7 +67,6 @@ export function Profile({ games, facts, updating = 0, onOpen, savedDecks, record
           <span>Going first <b>{pct(p.first.rate)}</b> <span className="muted">({wl(p.first)})</span></span>
           <span>Going second <b>{pct(p.second.rate)}</b> <span className="muted">({wl(p.second)})</span></span>
         </div>
-        {record && <TrackRecord r={record} />}
         {p.tags.length > 0 && (
           <div className="profile-tags">
             <div className="small muted">Player tags</div>
@@ -77,6 +76,8 @@ export function Profile({ games, facts, updating = 0, onOpen, savedDecks, record
         {reading && <p className="muted small">Reading your games: {p.read} of {p.games} reviewed so far.</p>}
         {updating > 0 && <p className="muted small">The engine or card data was updated: re-reviewing {updating} game{updating === 1 ? '' : 's'}, so these numbers may shift a little.</p>}
       </div>
+
+      {record && <TrackRecord r={record} />}
 
       <div className="card p-skill">
         <div className="card-title">Skill chart <span className="muted small">engine's view</span></div>
@@ -289,32 +290,34 @@ export function TrackRecord({ r }: { r: CallRecord }) {
   const W = 120, H = 32;
   const line = r.rolling.map((v, i) => `${(i / Math.max(1, r.rolling.length - 1)) * W},${H - 2 - v * (H - 4)}`).join(' ');
   return (
-    <div className="track-record">
-      <div className="track-main">
-        <div className="small muted">Track record</div>
-        <b className="track-pct">{r.calls ? `${Math.round(100 * r.agreed / r.calls)}%` : '–'}</b>
-        {pts !== null && (
-          <span className={`track-trend ${pts > 0 ? 'up' : pts < 0 ? 'down' : ''}`} title={`Your last ${TREND_WINDOW} calls against the ${TREND_WINDOW} before them`}>
-            {pts > 0 ? '▲' : pts < 0 ? '▼' : '■'} {pts > 0 ? '+' : ''}{pts} pts
-          </span>
+    <div className="card p-track">
+      <div className="card-title">Track record <span className="muted small">your calls vs Rotom</span></div>
+      <div className="track-record">
+        <div className="track-main">
+          <b className="track-pct">{r.calls ? `${Math.round(100 * r.agreed / r.calls)}%` : '–'}</b>
+          {pts !== null && (
+            <span className={`track-trend ${pts > 0 ? 'up' : pts < 0 ? 'down' : ''}`} title={`Your last ${TREND_WINDOW} calls against the ${TREND_WINDOW} before them`}>
+              {pts > 0 ? '▲' : pts < 0 ? '▼' : '■'} {pts > 0 ? '+' : ''}{pts} pts
+            </span>
+          )}
+          {high && <span className="track-high">New high!</span>}
+        </div>
+        {r.rolling.length > 1 && (
+          <svg className="track-spark" viewBox={`0 0 ${W} ${H}`} width={W} height={H} role="img"
+            aria-label={`Calls matching Rotom over your last ${r.rolling.length + TREND_WINDOW - 1} calls, ${TREND_WINDOW} at a time: from ${Math.round(100 * r.rolling[0])}% to ${Math.round(100 * now!)}%.`}>
+            <polyline points={line} fill="none" strokeWidth="2" className={pts !== null && pts > 0 ? 'up' : ''} />
+            <circle cx={W} cy={H - 2 - now! * (H - 4)} r="3" />
+          </svg>
         )}
-        {high && <span className="track-high">New high!</span>}
+        <p className="small track-note">
+          {r.calls < need
+            ? <>Rate {need - r.calls} more turn{need - r.calls === 1 ? '' : 's'} before Rotom tells you, and your trend unlocks.</>
+            : pts !== null && pts > 0 ? <>Your calls are getting sharper. Keep rating turns to push it higher.</>
+            : <>Rate more turns before Rotom tells you to sharpen your eye.</>}
+          {r.best >= 3 && <span className="muted"> Best run: {r.best} in a row.</span>}
+        </p>
+        <div className="track-exp"><ExpBar xp={r.xp} /></div>
       </div>
-      {r.rolling.length > 1 && (
-        <svg className="track-spark" viewBox={`0 0 ${W} ${H}`} width={W} height={H} role="img"
-          aria-label={`Calls matching Rotom over your last ${r.rolling.length + TREND_WINDOW - 1} calls, ${TREND_WINDOW} at a time: from ${Math.round(100 * r.rolling[0])}% to ${Math.round(100 * now!)}%.`}>
-          <polyline points={line} fill="none" strokeWidth="2" className={pts !== null && pts > 0 ? 'up' : ''} />
-          <circle cx={W} cy={H - 2 - now! * (H - 4)} r="3" />
-        </svg>
-      )}
-      <p className="small track-note">
-        {r.calls < need
-          ? <>Rate {need - r.calls} more turn{need - r.calls === 1 ? '' : 's'} before Rotom tells you, and your trend unlocks.</>
-          : pts !== null && pts > 0 ? <>Your calls are getting sharper. Keep rating turns to push it higher.</>
-          : <>Rate more turns before Rotom tells you to sharpen your eye.</>}
-        {r.best >= 3 && <span className="muted"> Best run: {r.best} in a row.</span>}
-      </p>
-      <div className="track-exp"><ExpBar xp={r.xp} /></div>
     </div>
   );
 }
