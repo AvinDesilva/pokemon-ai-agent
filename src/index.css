@@ -880,8 +880,10 @@ a { padding-block: 13px; }
 .profile-pick { display: grid; grid-template-columns: auto minmax(0, 1.15fr) auto minmax(0, 1fr); align-items: center; gap: 6px; margin: 12px 0; }
 .profile-pick select { min-width: 0; width: 100%; }
 .profile-who { margin-bottom: 14px; }
-.profile-who .profile-tags { margin-top: 0; text-align: left; }
-.profile-who .profile-tags ul { justify-content: flex-start; }
+/* The player tags sit on the same row as League and Games (a row of their own on a narrow screen), centred on the selects. */
+.profile-pick .profile-tags-label { grid-column: 1; }
+.profile-pick .profile-tags { grid-column: 2 / -1; }
+.profile-pick .profile-tags { margin: 0; text-align: left; list-style: none; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .profile-avatar {
   width: 52px; height: 52px; flex: none; display: grid; place-items: center; font-size: 26px; color: var(--bg);
   background: var(--yellow); box-shadow: inset 0 0 0 3px var(--b4), inset 0 -6px 0 rgba(0, 0, 0, .2); clip-path: var(--px-corners);
@@ -933,8 +935,6 @@ a { padding-block: 13px; }
 @media (prefers-reduced-motion: reduce) { .exp-fill { transition: none; } .exp-gain, .exp-up, .exp-toast { animation: none; transition: none; } }
 .profile-split { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 20px; margin-top: 10px; }
 .profile-split b { color: var(--yellow); font-weight: 400; }
-.profile-tags { margin-top: 12px; text-align: center; }
-.profile-tags ul { list-style: none; margin: 6px 0 0; padding: 0; display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
 .tag { padding: 3px 12px; font-size: 13.5px; box-shadow: inset 0 0 0 2px var(--line); color: var(--text); cursor: help; }
 .tag.deck { box-shadow: inset 0 0 0 2px var(--best); }
 .tag.hot { box-shadow: inset 0 0 0 2px var(--orange); }
@@ -984,7 +984,10 @@ a { padding-block: 13px; }
 @media (min-width: 800px) and (min-height: 460px) and (min-aspect-ratio: 1/1) {
   .profile { grid-template-areas: "head head" "exp exp" "results results" "skill ratings" "decks matchups"; }
   /* Two columns: who (name, rank, games shown, then the tags), and the numbers. */
-  .p-head { display: grid; grid-template-columns: minmax(240px, 1fr) minmax(0, 2fr); column-gap: 24px; align-items: center; }
+  .p-head { display: grid; grid-template-columns: minmax(440px, 1.3fr) minmax(0, 1fr); column-gap: 24px; align-items: center; }
+  .profile-pick { grid-template-columns: auto minmax(0, 9em) auto minmax(0, 8.5em) auto minmax(0, 1fr); }
+  .profile-pick .profile-tags-label { grid-column: 5; }
+  .profile-pick .profile-tags { grid-column: 6; }
   .p-head > .profile-who { grid-column: 1; grid-row: 1; margin-bottom: 0; }
   .p-head > .profile-nums { grid-column: 2; grid-row: 1; }
   .p-head > :not(.profile-who, .profile-nums) { grid-column: 1 / -1; }

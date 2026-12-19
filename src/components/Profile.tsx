@@ -57,13 +57,11 @@ export function Profile({ games, facts, updating = 0, onOpen, savedDecks, record
             <select id="profile-range" value={last} onChange={e => setLast(+e.target.value)}>
               {RANGES.map(([n, t]) => <option key={n} value={n}>{t}</option>)}
             </select>
+            {p.tags.length > 0 && <>
+              <span className="profile-tags-label">Tags</span>
+              <ul className="profile-tags" aria-label="Player tags">{p.tags.map(t => <li key={t.text} className={`tag ${t.tone}`} title={t.why}>{t.text}</li>)}</ul>
+            </>}
           </div>
-          {p.tags.length > 0 && (
-            <div className="profile-tags">
-              <div className="small muted">Player tags</div>
-              <ul>{p.tags.map(t => <li key={t.text} className={`tag ${t.tone}`} title={t.why}>{t.text}</li>)}</ul>
-            </div>
-          )}
         </div>
         <div className="profile-nums">
         <div className="stat-tiles profile-tiles">
