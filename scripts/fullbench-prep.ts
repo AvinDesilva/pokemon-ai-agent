@@ -245,8 +245,13 @@ function notStandard(g: FbGame, date: string): string[] {
     for (const m of [side.active, ...side.bench]) if (m) [m.n, ...m.e, ...m.t].forEach(n => names.add(n));
     for (const n of [...side.h, ...side.dc]) if (n) names.add(n);
   }
-  return [...names].filter(n => n && !/^Basic \w+ Energy$/.test(n))
-    .filter(n => !(keysByName!.get(nameKey(n)) ?? []).some(k => isLegal(k, date))).sort();
+  // fullbench's discard pile sometimes holds a line's words instead of a card ("Risky Ruins to the Stadium Spot", "3 cards
+  // from their Metagross"): a name the card data lacks counts only when it reads like a card name.
+  const junk = (n: string) => /[:.]| to the | from their |^\d/.test(n);
+  return [...names].filter(n => n && !/^Basic \w+ Energy$/.test(n)).filter(n => {
+    const keys = keysByName!.get(nameKey(n));
+    return keys ? !keys.some(k => isLegal(k, date)) : !junk(n);
+  }).sort();
 }
 
 // ---- run --------------------------------------------------------------------------------------------------------------
