@@ -1,7 +1,7 @@
 // Simple agents for the simulator: a uniform random one, and a scripted one that plays like a beginner (develop the
 // board, then attack with the hardest-hitting attack). They are opponents and baselines for self-play, not the policy.
 import { cardByKey, energyType, type Attack, type PokemonCard } from '../engine/cards';
-import { ATTACKS, card, canPayAttack, energyNames, hpOf, retreatCost, monAt, monCard, monName, nameOf, opp, ownerOf } from './engine';
+import { ATTACKS, abilityInPlay, card, canPayAttack, energyNames, hpOf, retreatCost, monAt, monCard, monName, nameOf, opp, ownerOf } from './engine';
 import type { Choice, GameState, Mon, Option, PlayerId } from './types';
 
 export type Agent = (s: GameState, c: Choice) => number[];
@@ -172,7 +172,13 @@ const topOf = (s: GameState, m: Mon) => {
   return (ok.length ? ok : at).reduce((x, y) => (printed(y) > printed(x) ? y : x), (ok.length ? ok : at)[0]);
 };
 const printed = (atk: Attack) => (atk.n === 'Night Joker' ? (ctx ? jokerBest(ctx.s, ctx.p) : 0) : printedOf(atk));
-const weakTo = (s: GameState, by: Mon, m: Mon | null | undefined) => (m && monCard(s, m).w === monCard(s, by).ty ? 2 : 1);
+/** Weakness as the engine applies it: printed, or Psychic for a Dragon while the attacker's side has Fairy Zone in play. */
+const weakTo = (s: GameState, by: Mon, m: Mon | null | undefined) => {
+  if (!m) return 1;
+  const t = monCard(s, m);
+  const weak = t.ty === 'N' && abilityInPlay(s, ownerOf(s, by), 'Fairy Zone') ? 'P' : t.w;
+  return weak === monCard(s, by).ty ? 2 : 1;
+};
 /** The most damage `m` can do with the Energy it has now (to `def`, with Weakness). */
 const ready = (s: GameState, m: Mon, def?: Mon | null) => {
   const p = ownerOf(s, m);
@@ -233,6 +239,7 @@ const GUSTS = /Boss's Orders|Prime Catcher|Counter Catcher|Pokémon Catcher/;
 
 export const heuristicAgent = (seed: number): Agent => {
   const fallback = scriptedAgent(seed);
+  let plan: ReturnType<typeof switchPlan> = null;
   return (s, c) => {
     const p = c.player;
     const pl = s.p[p];
@@ -247,6 +254,17 @@ export const heuristicAgent = (seed: number): Agent => {
       const share = locksNext(atk) ? lockShare(s, p) : 1;
       return def && dmg >= hpLeft(s, def) ? 10_000 - (share < 1 ? 1000 : 0) - dmg / 1000 : raw * share;
     })];
+    // Energy Switch: the move switchPlan found (which Energy, then where to).
+    if (c.prompt === 'Energy Switch: move which Basic Energy?') {
+      plan = switchPlan(s, p, def);
+      const i = plan ? c.options.findIndex(o => o.v[0] === plan!.r && o.v[1] === plan!.u) : -1;
+      if (i >= 0) return [i];
+    }
+    if (c.kind === 'target' && c.owner === p && /^Move .+ to which Pokémon\?$/.test(c.prompt) && plan) {
+      const i = c.options.findIndex(o => o.v[0] === plan!.to);
+      plan = null;
+      if (i >= 0) return [i];
+    }
     // Energy from an effect (Metal Maker, Crispin): the same choice as attaching from the hand.
     if (c.kind === 'target' && c.owner === p && /^Attach (.+) to which Pokémon\?$/.test(c.prompt)) {
       const name = /^Attach (.+) to which/.exec(c.prompt)![1];
@@ -368,6 +386,7 @@ export const heuristicAgent = (seed: number): Agent => {
           return (switchFirst || !canAttack) && pl.bench.some(m => ready(s, m, def) > 0) ? 51 : -1;
         }
         if (GUSTS.test(label)) return canAttack && s.p[opp(p)].bench.some(koable) ? 65 : -1;
+        if (/^Play Energy Switch/.test(label)) return switchPlan(s, p, def)?.score ?? -1;
         return 60;
       }
       if (a === 5) { // retreat (after developing) for a Benched Pokémon that hits harder now
@@ -414,10 +433,53 @@ function energyScore(s: GameState, p: PlayerId, ref: number, uid: number, canAtt
   // An Ability that works only with Energy of a type attached (Adrena-Brain): its first one.
   const needs = (monCard(s, m).ab ?? []).map(x => /has any (\w+) Energy attached/.exec(x.t)?.[1]).find(Boolean);
   if (needs && TYPE_OF[needs] === energyType(nameOf(s, uid)) && !m.energy.some(u => energyType(nameOf(s, u)) === TYPE_OF[needs])) return 73;
-  if (after < before) return 72 + potential(s, m) / 1000 + 0.01 / Math.max(1, after) + (ref < 0 ? 0.0001 : 0);
+  // A step toward an attack. A Pokémon that can't attack yet comes first when this completes its attack, then the fewer
+  // Energy it is short the better; past that, the hardest hitter.
+  // Only while no Pokémon of the side can attack, and for an attack worth building (half the side's best or more), so a
+  // Basic's small attack doesn't take the Energy and a built attacker keeps growing.
+  const worth = damageNow(s, p, m, top) * weakTo(s, m, def) >= 0.5 * Math.max(0, ...inPlayOf(pl).map(x => potential(s, x)));
+  const first = worth && !inPlayOf(pl).some(x => ready(s, x, def) > 0);
+  const close = first ? (after === 0 ? 0.6 : 0.3 / after) : 0.01 / Math.max(1, after);
+  if (after < before) return 72 + close + potential(s, m) / 1000 + (ref < 0 ? 0.0001 : 0);
   // A stuck Active (can't attack, can't pay to retreat) takes Energy to get out.
   if (ref < 0 && !canAttack && pl.active && pl.active.energy.length < retreatCost(s, pl.active)) return 71;
   return 55;
+}
+/**
+ * Energy Switch: the best move of one Basic Energy between your Pokémon, or null when none helps. A move counts when it
+ * brings the receiver closer to its best attack and the giver loses nothing it needs, or when it readies the receiver
+ * and the giver wasn't ready anyway (and hits no harder). Scored like a play: readying the Active 74, readying another
+ * 63, a step closer 61.
+ */
+function switchPlan(s: GameState, p: PlayerId, def: Mon | null | undefined): { r: number; u: number; to: number; score: number } | null {
+  const pl = s.p[p];
+  const refs = [-1, ...pl.bench.map((_, i) => i)].filter(r => monAt(pl, r));
+  const short = (m: Mon) => { const top = topOf(s, m); return top ? missing(fullCost(top), energyNames(s, m)) : 99; };
+  let out: { r: number; u: number; to: number; score: number } | null = null;
+  for (const r of refs) {
+    const from = monAt(pl, r)!;
+    for (const u of [...new Set(from.energy)]) {
+      if (!/^Basic .+ Energy$/.test(nameOf(s, u))) continue;
+      const fromBefore = short(from), fromReady = ready(s, from, def) > 0;
+      from.energy.splice(from.energy.indexOf(u), 1);
+      const fromAfter = short(from);
+      for (const to of refs) {
+        if (to === r) continue;
+        const m = monAt(pl, to)!;
+        const before = short(m);
+        m.energy.push(u);
+        const after = short(m), nowReady = ready(s, m, def) > 0;
+        m.energy.pop();
+        if (after >= before) continue;
+        const free = fromAfter <= fromBefore;
+        if (!free && !(after === 0 && !fromReady && potential(s, m) >= potential(s, from))) continue;
+        const score = after === 0 && nowReady && to < 0 ? 74 : after === 0 ? 63 : free ? 61 : -1;
+        if (score > (out?.score ?? 0)) out = { r, u, to, score };
+      }
+      from.energy.push(u);
+    }
+  }
+  return out;
 }
 /** An attack's cost with the extra Energy its text asks for ("at least 2 extra Energy attached") as Colorless. */
 const fullCost = (atk: Attack) => atk.c + 'C'.repeat(+(/at least (\d+) extra Energy/.exec(atk.t ?? '')?.[1] ?? 0));

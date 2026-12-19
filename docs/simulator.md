@@ -158,6 +158,7 @@ two decks we simulate, 737 in all; 1,322 simulated):
 | simulated, heuristic agents (2026-12-12, second round) | 84% | 9% | 0% | 7% | 17 | 6 | 52% |
 | simulated, heuristic agents (2026-12-12, third round) | 88% | 9% | 0% | 4% | 17 | 6 | 54% |
 | simulated, heuristic agents (2026-12-12, Excadrill round) | 88% | 9% | 0% | 2% | 14 | 6 | 51% |
+| simulated, heuristic agents (2026-12-19, Basic Box round) | 92% | 6% | 0% | 2% | 14 | 6 | 54% |
 
 Real games are decided by Prize cards (or a concession) around half-turn 10, with the first Knock Out on half-turn 4
 and essentially no deck-outs. The scripted agents take nearly three times as long, first Knock Out on half-turn 11, and
@@ -206,6 +207,17 @@ Pokémon with the most Energy, the Active on a tie; a Pokémon that can't attack
 worth, and a free retreat swaps it out (Mega Skarmory ex sat Active); a search after this turn's Supporter (Team
 Rocket's Petrel) prefers an Item to another Supporter, and Bench-filling Items while the Bench is short. Deck-outs
 4% → 2%, median turns 17 → 14.
+
+Basic Box round (Avin, 2026-12-19), from Kangaskhan/Ogerpon's games against Dragapult (fullbench's "Basic Box"): real
+players attacked on 70% of their turns, first on their second, and took 3.1 Prizes by game turn 8; the bots attacked on
+36%, first on their fifth, and took 0.5, so Dragapult had time to set up. Three causes, fixed: the bot's `weakTo` read
+printed Weakness only, so Lillie's Clefairy ex's Full Moon Rondo looked half as strong against Dragons under Fairy Zone
+(the engine doubles it); Energy Switch moved a random Energy to a random Pokémon (`switchPlan` now moves one only where
+it brings an attack closer without costing the giver, and the card waits otherwise); and while no Pokémon can attack,
+Energy goes first to the attack it completes, then to the one fewest Energy short (`energyScore`; only for an attack at
+least half the side's best, so a Basic's small attack doesn't take it). Kangaskhan/Ogerpon against Dragapult 18% → 35%
+(real 77% in 22 games, 60% on fullbench's whole-format page). Excadrill's gap is still open: its Drilbur and Beldum
+are Knocked Out in the Active Spot about 1.5 times a game, real ones about 0.3.
 
 ## Deck comparison
 
@@ -368,7 +380,8 @@ Shred through Dig's shield, Checkup, Adrena-Brain).
 `src/sim/__tests__/ogerpon-venusaur.test.ts`: the Ogerpon lists' cards on set-up boards and whole games against every deck.
 `src/sim/__tests__/agents.test.ts`: the heuristic bot's attacker picks, fewer deck-outs than the scripted one, Night
 Joker's copy when Rampaging Thunder locks, Energy only toward payable attacks, Festival Lead's second attack, and Phantom
-Dive's counters aimed at Knock Outs, Energy before the attack, and an Ability's Energy put where it pays.
+Dive's counters aimed at Knock Outs, Energy before the attack, an Ability's Energy put where it pays, Fairy Zone's
+Weakness in the bot's damage, and Energy Switch finishing the Active's attack.
 `src/sim/__tests__/compare.test.ts`: deck exports, the comparison's intervals and weights, and lists it won't rate.
 
 `src/sim/__tests__/replayCheck.test.ts`: two real games from the simulator split (`fixtures/rules-check/`) replay to

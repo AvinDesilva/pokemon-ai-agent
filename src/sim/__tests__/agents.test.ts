@@ -95,4 +95,32 @@ describe('heuristicAgent', () => {
     s.pending = { player: 0, kind: 'target', owner: 0, prompt: 'Attach Basic Metal Energy to which Pokémon?', options: [{ label: 'Beldum (Active)', v: [-1] }, { label: 'Mega Excadrill ex (Bench 1)', v: [0] }], min: 1, max: 1, cont: { fn: 'noop' } } as never;
     expect(heuristicAgent(1)(s, s.pending!)).toEqual([1]);
   });
+  it("counts Fairy Zone's Weakness: promotes Lillie's Clefairy ex over Mega Kangaskhan ex against Dragapult ex", () => {
+    // Full Moon Rondo does 20 + 20 for each of 8 Benched Pokémon = 180, doubled by Fairy Zone to 360; Rapid-Fire Combo 200+.
+    const s = board({
+      deckA: DECKS.kangaskhanOgerpon, a: ['me03-62'], b: ['sv06-128', 'sv06-129', 'sv06-130'],
+      benchA: [['sv09-56'], ['me01-104'], ['me03-62'], ['sv08-76'], ['me02.5-142']], benchB: [['sv06-128'], ['sv06-128'], ['sv06-128']],
+    });
+    s.p[0].bench[0].energy.push(s.keys.push('mee-13') - 1, s.keys.push('mee-9') - 1);
+    s.p[0].bench[1].energy.push(s.keys.push('mee-9') - 1, s.keys.push('mee-9') - 1, s.keys.push('mee-9') - 1);
+    s.pending = { player: 0, kind: 'promote', prompt: 'Promote which Pokémon?', options: [{ label: 'Clefairy', v: [0] }, { label: 'Kangaskhan', v: [1] }], min: 1, max: 1, cont: { fn: 'noop' } } as never;
+    expect(heuristicAgent(1)(s, s.pending!)).toEqual([0]);
+  });
+
+  it('plays Energy Switch to finish the Active\'s attack with Energy a Benched Pokémon has no use for', () => {
+    // Mega Kangaskhan ex (Rapid-Fire Combo, CCC) Active with 2 Energy; Teal Mask Ogerpon ex (GGG) holds a Fighting Energy.
+    const s = board({ deckA: DECKS.kangaskhanOgerpon, a: ['me01-104'], b: ['me01-54'], benchA: [['sv06-25']], energyA: ['mee-9', 'mee-9'], hand: ['me01-115'] });
+    s.p[0].bench[0].energy.push(s.keys.push('mee-14') - 1);
+    const ag = heuristicAgent(1);
+    const played: string[] = [];
+    for (let k = 0; k < 20 && s.pending; k++) {
+      const c = s.pending, pk = ag(s, c);
+      if (c.kind === 'main') { const l = c.options[pk[0]].label; played.push(l); if (/^Attack|^End turn/.test(l)) break; }
+      step(s, pk);
+    }
+    expect(played).toContain('Play Energy Switch');
+    expect(played.at(-1)).toMatch(/^Attack.*Rapid-Fire Combo/);
+    expect(s.p[0].active!.energy.length).toBe(3);
+    expect(s.p[0].bench[0].energy.length).toBe(0);
+  });
 });
