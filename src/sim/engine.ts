@@ -727,9 +727,12 @@ export function mainOptions(s: GameState): Option[] {
     if (c.s === 'P' && c.st > 0 && !isFirstTurnOf(s, p)) {
       for (const ref of refsOf(pl)) {
         const m = monAt(pl, ref)!;
-        // Forest of Vitality: Grass Pokémon can evolve into Grass Pokémon the turn they were played.
-        const fresh = m.playedTurn < s.turn || (stadiumIs(s, 'Forest of Vitality') && c.ty === 'G' && monCard(s, m).ty === 'G');
-        if (monName(s, m) === c.ef && fresh && m.evolvedTurn < s.turn) add(`Evolve ${monLabel(s, pl, ref)} into ${c.n}`, [A.EVOLVE, uid, ref], `e${k}${ref}`);
+        // A Pokémon can't evolve the turn it was played or evolved. Forest of Vitality lifts both for Grass into Grass: the
+        // Evolution card just played is a Pokémon played this turn too, so Bulbasaur -> Ivysaur -> Mega Venusaur ex can all
+        // happen in one turn (ruled so for Forest of Giant Plants, which has the same wording).
+        const settled = m.playedTurn < s.turn && m.evolvedTurn < s.turn;
+        const forest = stadiumIs(s, 'Forest of Vitality') && c.ty === 'G' && monCard(s, m).ty === 'G';
+        if (monName(s, m) === c.ef && (settled || forest)) add(`Evolve ${monLabel(s, pl, ref)} into ${c.n}`, [A.EVOLVE, uid, ref], `e${k}${ref}`);
       }
     }
     if (c.s === 'P') {

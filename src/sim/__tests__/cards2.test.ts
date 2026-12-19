@@ -283,6 +283,42 @@ describe('rules check fixes', () => {
     // Memory Helix uses a Benched Koraidon ex's Orichalcum Fang, which no Mew ex printing has.
     expect(printingFor('Mew ex', ['Teleportation Burst', 'Orichalcum Fang'])).toBe('30th-66');
   });
+
+  // TCG Live allows the chain, and the Compendium rules the same for Forest of Giant Plants (same wording).
+  it('Forest of Vitality: Bulbasaur benched this turn evolves twice, into Ivysaur then Mega Venusaur ex', () => {
+    const BULBASAUR = 'me01-133', IVYSAUR = 'me01-134', VENUSAUR = 'mep-13', FOREST = 'me01-117';
+    const s = board({ a: ['me01-104'], b: ['me01-54'], hand: [BULBASAUR, IVYSAUR, VENUSAUR], stadium: FOREST });
+    pick(s, 'Bench Bulbasaur');
+    pick(s, /Evolve .*Bulbasaur.* into Ivysaur/);
+    pick(s, /Evolve .*Ivysaur.* into Mega Venusaur ex/);
+    expect(s.p[0].bench[0].stack.map(u => s.keys[u])).toEqual([BULBASAUR, IVYSAUR, VENUSAUR]);
+  });
+
+  it('Forest of Vitality: Bayleef in play since last turn evolves, then evolves again into Meganium', () => {
+    const s = board({ a: ['me01-104'], b: ['me01-54'], benchA: [['mep-69']], hand: ['me01-9', 'mep-1'], stadium: 'me01-117' });
+    pick(s, /Evolve .*Chikorita.* into Bayleef/);
+    pick(s, /Evolve .*Bayleef.* into Meganium/);
+    expect(s.p[0].bench[0].stack).toHaveLength(3);
+  });
+
+  it('without Forest of Vitality a Pokémon evolves once a turn, and not the turn it was played', () => {
+    const s = board({ a: ['me01-104'], b: ['me01-54'], benchA: [['me01-133']], hand: ['me01-133', 'me01-134', 'mep-13'] });
+    pick(s, 'Bench Bulbasaur');
+    expect(labels(s).filter(l => l.startsWith('Evolve'))).toHaveLength(1); // only the Bulbasaur from last turn
+    pick(s, /Evolve .*Bulbasaur.* into Ivysaur/);
+    expect(labels(s).some(l => /into Mega Venusaur ex/.test(l))).toBe(false);
+  });
+
+  it('Forest of Vitality keeps Grass into Grass and the first-turn rule', () => {
+    const abra = board({ a: ['me01-104'], b: ['me01-54'], hand: ['me01-54', 'me01-55'], stadium: 'me01-117' });
+    pick(abra, 'Bench Abra');
+    expect(labels(abra).some(l => l.startsWith('Evolve'))).toBe(false); // Psychic: no help from the Stadium
+    const s = board({ a: ['me01-104'], b: ['me01-54'], hand: ['me01-133', 'me01-134'], stadium: 'me01-117' });
+    s.turn = 1;
+    s.pending!.options = mainOptions(s);
+    pick(s, 'Bench Bulbasaur');
+    expect(labels(s).some(l => l.startsWith('Evolve'))).toBe(false);
+  });
 });
 
 // The 2026-12-11 rules check's unsimulated cards; how TCG Live logs each is in the fullbench training games.
