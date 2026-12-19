@@ -320,13 +320,13 @@ export function buildProfile(games: GameRecord[], facts: Map<string, GameFacts |
   };
 }
 
-/** TCG Live's rank names, for the rank the player sets by hand (the logs don't hold it). */
-export const RANKS = ['Beginner League', 'Poké Ball League', 'Great Ball League', 'Ultra Ball League', 'Master Ball League'] as const;
-/** What the rank was called when it was set by hand before the leagues were named right (saved in the browser; PTCG Pocket has the "Ball" ranks). */
-const OLD_RANKS: Record<string, (typeof RANKS)[number]> = { Beginner: 'Beginner League', 'Poké Ball': 'Poké Ball League', 'Great Ball': 'Great Ball League', 'Ultra Ball': 'Ultra Ball League', 'Master Ball': 'Master Ball League' };
+/** TCG Live's leagues (Beginner, Poké Ball, Great Ball, Ultra Ball, Master Ball League), for the one the player sets by hand (the logs don't hold it). Shown under the label "League". */
+export const RANKS = ['Beginner', 'Poké Ball', 'Great Ball', 'Ultra Ball', 'Master Ball'] as const;
+/** A league saved with "League" on the end (an earlier version of the list) reads as the same league. */
+const withoutLeague = (r: string) => r.replace(/ League$/, '');
 export const RANK_KEY = 'tcgr.rank';
 export const loadRank = (store: Store): string => {
-  try { const r = store.getItem(RANK_KEY) ?? ''; return (RANKS as readonly string[]).includes(r) ? r : OLD_RANKS[r] ?? ''; } catch { return ''; }
+  try { const r = store.getItem(RANK_KEY) ?? ''; const k = withoutLeague(r); return (RANKS as readonly string[]).includes(k) ? k : ''; } catch { return ''; }
 };
 export const saveRank = (store: Store, rank: string) => {
   try { store.setItem(RANK_KEY, (RANKS as readonly string[]).includes(rank) ? rank : ''); } catch { /* storage blocked: kept for this page only */ }

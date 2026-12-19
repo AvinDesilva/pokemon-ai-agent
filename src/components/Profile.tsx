@@ -47,8 +47,8 @@ export function Profile({ games, facts, updating = 0, onOpen, savedDecks, record
             <div className="profile-name">{p.name || 'You'}</div>
           </div>
           <div className="profile-pick small muted">
-            <label htmlFor="profile-rank">Rank</label>
-            <select id="profile-rank" value={rank} title="Battle logs don't include your rank, so set it here if you like."
+            <label htmlFor="profile-rank">League</label>
+            <select id="profile-rank" value={rank} title="Battle logs don't include your league, so set it here if you like."
               onChange={e => { setRank(e.target.value); if (store) saveRank(store, e.target.value); }}>
               <option value="">Not set</option>
               {RANKS.map(r => <option key={r} value={r}>{r}</option>)}
@@ -58,31 +58,30 @@ export function Profile({ games, facts, updating = 0, onOpen, savedDecks, record
               {RANGES.map(([n, t]) => <option key={n} value={n}>{t}</option>)}
             </select>
           </div>
+          {p.tags.length > 0 && (
+            <div className="profile-tags">
+              <div className="small muted">Player tags</div>
+              <ul>{p.tags.map(t => <li key={t.text} className={`tag ${t.tone}`} title={t.why}>{t.text}</li>)}</ul>
+            </div>
+          )}
         </div>
         <div className="profile-nums">
         <div className="stat-tiles profile-tiles">
           <div><b>{wl(p.record)}</b><span>record{p.record.games > p.record.wins + p.record.losses ? ` · ${p.record.games - p.record.wins - p.record.losses} unfinished` : ''}</span></div>
           <div><b>{pct(p.record.rate)}</b><span>win rate</span></div>
           <div><b>{p.accuracy === null ? '–' : `${p.accuracy}%`}</b><span>accuracy</span></div>
-          <div><b>{p.prizes ? `${p.prizes.taken.toFixed(1)}–${p.prizes.given.toFixed(1)}` : '–'}</b><span>Prize cards taken–given</span></div>
         </div>
         <div className="profile-split small">
           <span>Going first <b>{pct(p.first.rate)}</b> <span className="muted">({wl(p.first)})</span></span>
           <span>Going second <b>{pct(p.second.rate)}</b> <span className="muted">({wl(p.second)})</span></span>
         </div>
         </div>
-        {p.tags.length > 0 && (
-          <div className="profile-tags">
-            <div className="small muted">Player tags</div>
-            <ul>{p.tags.map(t => <li key={t.text} className={`tag ${t.tone}`} title={t.why}>{t.text}</li>)}</ul>
-          </div>
-        )}
         {reading && <p className="muted small">Reading your games: {p.read} of {p.games} reviewed so far.</p>}
         {updating > 0 && <p className="muted small">The engine or card data was updated: re-reviewing {updating} game{updating === 1 ? '' : 's'}, so these numbers may shift a little.</p>}
       </div>
 
       <div className="card p-exp">
-        <div className="card-title">Level <span className="muted small">grows as you get better</span></div>
+        <div className="card-title">Level</div>
         <ExpBar xp={exp.total} />
         <details className="small muted">
           <summary>How EXP works</summary>

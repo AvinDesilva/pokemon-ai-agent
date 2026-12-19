@@ -876,16 +876,19 @@ a { padding-block: 13px; }
 .profile { display: flex; flex-direction: column; gap: 12px; }
 .profile-id { display: flex; align-items: center; gap: 12px; }
 .profile-id > div { min-width: 0; }
-/* Rank and the games shown, as labelled rows under the name so their selects line up. */
-.profile-pick { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 8px 12px; margin: 12px 0; }
-.profile-who { margin-bottom: 0; }
+/* League and the games shown, side by side under the name. */
+.profile-pick { display: grid; grid-template-columns: auto minmax(0, 1.15fr) auto minmax(0, 1fr); align-items: center; gap: 6px; margin: 12px 0; }
+.profile-pick select { min-width: 0; width: 100%; }
+.profile-who { margin-bottom: 14px; }
+.profile-who .profile-tags { margin-top: 0; text-align: left; }
+.profile-who .profile-tags ul { justify-content: flex-start; }
 .profile-avatar {
   width: 52px; height: 52px; flex: none; display: grid; place-items: center; font-size: 26px; color: var(--bg);
   background: var(--yellow); box-shadow: inset 0 0 0 3px var(--b4), inset 0 -6px 0 rgba(0, 0, 0, .2); clip-path: var(--px-corners);
 }
 .profile-name { font-size: 20px; color: var(--yellow); overflow-wrap: anywhere; }
-.profile-tiles { grid-template-columns: repeat(2, 1fr); row-gap: 12px; }
-@media (min-width: 560px) { .profile-tiles { grid-template-columns: repeat(4, 1fr); } }
+/* Record, win rate and accuracy, always on one row. */
+.profile-tiles { grid-template-columns: repeat(3, 1fr); row-gap: 12px; }
 /* The player's level (Profile.tsx playerExp): one EXP bar for the whole skill chart, in a box under the profile data. */
 .p-exp .card-title { margin-bottom: 6px; }
 .p-exp .exp { margin-top: 0; }
@@ -980,13 +983,11 @@ a { padding-block: 13px; }
    the overview in one short band (name and rank beside the tiles). */
 @media (min-width: 800px) and (min-height: 460px) and (min-aspect-ratio: 1/1) {
   .profile { grid-template-areas: "head head" "exp exp" "results results" "skill ratings" "decks matchups"; }
-  /* Three columns: who (name, rank, games shown), the numbers, then the tags. */
-  .p-head { display: grid; grid-template-columns: minmax(220px, 1fr) minmax(0, 2fr) minmax(150px, 1fr); column-gap: 24px; align-items: center; }
-  .p-head > .profile-who { grid-column: 1; grid-row: 1; }
+  /* Two columns: who (name, rank, games shown, then the tags), and the numbers. */
+  .p-head { display: grid; grid-template-columns: minmax(240px, 1fr) minmax(0, 2fr); column-gap: 24px; align-items: center; }
+  .p-head > .profile-who { grid-column: 1; grid-row: 1; margin-bottom: 0; }
   .p-head > .profile-nums { grid-column: 2; grid-row: 1; }
-  .p-head > .profile-tags { grid-column: 3; grid-row: 1; margin: 0; text-align: left; }
-  .p-head > .profile-tags ul { justify-content: flex-start; }
-  .p-head > :not(.profile-who, .profile-nums, .profile-tags) { grid-column: 1 / -1; }
+  .p-head > :not(.profile-who, .profile-nums) { grid-column: 1 / -1; }
 }
 @media (horizontal-viewport-segments: 2) {
   .profile { grid-template-areas: "head results" "exp exp" "skill ratings" "decks matchups"; }

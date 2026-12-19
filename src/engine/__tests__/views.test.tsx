@@ -347,7 +347,7 @@ it('shows the player\'s level under their name, with where its EXP came from', a
   expect(html).toContain('<summary>How EXP works</summary>');
   expect(html.indexOf('Player tags')).toBeLessThan(html.indexOf('Lv. 2'));
   expect(html.indexOf('Lv. 2')).toBeLessThan(html.indexOf('Skill chart'));
-  expect(html).toContain('Poké Ball League');
-  expect(html).not.toContain('>Poké Ball<');
+  expect(html).toContain('>League</label>');
+  expect(html).not.toContain('>Rank</label>');
   expect(clean(renderToString(<Profile games={games} facts={new Map()} onOpen={() => {}} />))).not.toContain('So far');
 });
