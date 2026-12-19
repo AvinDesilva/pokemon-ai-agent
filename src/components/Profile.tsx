@@ -4,6 +4,8 @@ import { buildProfile, loadRank, RANKS, RATED, saveRank, type Axis, type GameFac
 import type { GameRecord, Store } from '../library';
 import type { SavedDeck } from '../decks';
 import { LabelBadge } from './Panels';
+import { TREND_WINDOW, type CallRecord } from '../engine/agreement';
+import { ExpBar } from './ExpBar';
 import { useMedia } from '../useMedia';
 
 /** When the results chart spans the page: the wide-screen rules in index.css, but not on an opened dual screen (its cards keep to one screen). */
@@ -17,7 +19,7 @@ const RANGES = [[20, 'Last 20'], [50, 'Last 50'], [0, 'All games']] as const;
 /** The browser's storage when there is one (the rank is kept there), or none in node tests. */
 const browserStore = (): Store | undefined => { try { return typeof localStorage === 'undefined' ? undefined : localStorage; } catch { return undefined; } };
 
-export function Profile({ games, facts, updating = 0, onOpen, savedDecks }: {
+export function Profile({ games, facts, updating = 0, onOpen, savedDecks, record }: {
   games: GameRecord[];
   /** The signed-in player's saved decks: "Your decks" groups their games under these first. */
   savedDecks?: SavedDeck[];
@@ -26,6 +28,8 @@ export function Profile({ games, facts, updating = 0, onOpen, savedDecks }: {
   /** Games whose facts are from an older engine version while the new engine reviews them. */
   updating?: number;
   onOpen: (id: string) => void;
+  /** The player's track record of calls against Rotom (agreement.ts callRecord). */
+  record?: CallRecord;
 }) {
   const [last, setLast] = useState<number>(20);
   const store = browserStore();
@@ -63,6 +67,7 @@ export function Profile({ games, facts, updating = 0, onOpen, savedDecks }: {
           <span>Going first <b>{pct(p.first.rate)}</b> <span className="muted">({wl(p.first)})</span></span>
           <span>Going second <b>{pct(p.second.rate)}</b> <span className="muted">({wl(p.second)})</span></span>
         </div>
+        {record && <TrackRecord r={record} />}
         {p.tags.length > 0 && (
           <div className="profile-tags">
             <div className="small muted">Player tags</div>
@@ -268,5 +273,48 @@ function Results({ points, onOpen }: { points: Point[]; onOpen: (id: string) => 
           : <span className="muted">Point at or tap a game to read it; click or tap again to open it.</span>}
       </p>
     </>
+  );
+}
+
+/**
+ * The player's track record: how often their calls (turns rated before Rotom said) matched Rotom, with its trend over
+ * time. Rising, it says so in green and marks a new high, to reward rating more turns; with too few calls it shows how
+ * many more unlock the trend.
+ */
+export function TrackRecord({ r }: { r: CallRecord }) {
+  const need = 2 * TREND_WINDOW;
+  const now = r.rolling.at(-1);
+  const high = now !== undefined && r.rolling.length > TREND_WINDOW && now >= Math.max(...r.rolling.slice(0, -1)) && (r.trend ?? 0) > 0;
+  const pts = r.trend === null ? null : Math.round(100 * r.trend);
+  const W = 120, H = 32;
+  const line = r.rolling.map((v, i) => `${(i / Math.max(1, r.rolling.length - 1)) * W},${H - 2 - v * (H - 4)}`).join(' ');
+  return (
+    <div className="track-record">
+      <div className="track-main">
+        <div className="small muted">Track record</div>
+        <b className="track-pct">{r.calls ? `${Math.round(100 * r.agreed / r.calls)}%` : '–'}</b>
+        {pts !== null && (
+          <span className={`track-trend ${pts > 0 ? 'up' : pts < 0 ? 'down' : ''}`} title={`Your last ${TREND_WINDOW} calls against the ${TREND_WINDOW} before them`}>
+            {pts > 0 ? '▲' : pts < 0 ? '▼' : '■'} {pts > 0 ? '+' : ''}{pts} pts
+          </span>
+        )}
+        {high && <span className="track-high">New high!</span>}
+      </div>
+      {r.rolling.length > 1 && (
+        <svg className="track-spark" viewBox={`0 0 ${W} ${H}`} width={W} height={H} role="img"
+          aria-label={`Calls matching Rotom over your last ${r.rolling.length + TREND_WINDOW - 1} calls, ${TREND_WINDOW} at a time: from ${Math.round(100 * r.rolling[0])}% to ${Math.round(100 * now!)}%.`}>
+          <polyline points={line} fill="none" strokeWidth="2" className={pts !== null && pts > 0 ? 'up' : ''} />
+          <circle cx={W} cy={H - 2 - now! * (H - 4)} r="3" />
+        </svg>
+      )}
+      <p className="small track-note">
+        {r.calls < need
+          ? <>Rate {need - r.calls} more turn{need - r.calls === 1 ? '' : 's'} before Rotom tells you, and your trend unlocks.</>
+          : pts !== null && pts > 0 ? <>Your calls are getting sharper. Keep rating turns to push it higher.</>
+          : <>Rate more turns before Rotom tells you to sharpen your eye.</>}
+        {r.best >= 3 && <span className="muted"> Best run: {r.best} in a row.</span>}
+      </p>
+      <div className="track-exp"><ExpBar xp={r.xp} /></div>
+    </div>
   );
 }

@@ -411,22 +411,9 @@ select, .text-input { font-size: 13.5px; padding: 6px 10px; border-radius: 0; bo
 .dot.learn { background: var(--inacc); }
 
 .tray { margin: 0; text-align: center; }
-.lines { width: 100%; border-collapse: collapse; border-top: 4px solid var(--b1); }
-.lines th { text-align: left; font-size: 13.5px; font-weight: 400; text-transform: uppercase; color: var(--cyan); padding: 10px 6px 6px; border-bottom: 2px solid var(--line); }
-.lines td { padding: 10px 6px; border-bottom: 2px solid var(--line); vertical-align: middle; font-size: 13.5px; }
-.lines tr.yours td { background: var(--accent-soft); }
-.lines .line-name { font-size: 13.5px; font-weight: 400; color: var(--yellow); }
-.line-rest { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; color: var(--muted); font-size: 13.5px; margin-top: 2px; }
-.lines .view-cell { width: 68px; text-align: right; }
-.lines tr.plan-row td { background: var(--well); padding-top: 2px; }
-.lines tr.plan-row .plan { margin: 4px 0; }
-.score { display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; }
-.score b { min-width: 24px; text-align: right; font-weight: 400; font-variant-numeric: tabular-nums; }
 /* Meters are drawn like HP bars. */
 .meter { width: 56px; height: 10px; background: var(--well); box-shadow: inset 0 0 0 2px var(--line); overflow: hidden; padding: 2px; }
 .meter span { display: block; height: 100%; }
-/* The learned solver's chance to win, under the engine's rating (docs/solver-aws.md). */
-.score + .solver { display: block; margin-top: 2px; white-space: nowrap; }
 .meter .best { background: var(--best); }
 .meter .good { background: var(--good); }
 .meter .inaccuracy { background: var(--inacc); }
@@ -526,6 +513,36 @@ button.rotom-next:hover::before, .rotom-next:focus-visible::before { animation: 
 .paste .rotom { align-items: center; }
 .review-screen > .rotom { margin: 0 12px; }
 
+/* Talking a turn over with Rotom (Talk.tsx): what you said last, Rotom's answer, then your replies, set off by a rule on
+   their left like the reply list in a game's dialogue. The diamond marks the reply under the pointer or focus. */
+.talk .rotom-box { padding-bottom: 20px; }
+.talk-said { margin: 0 0 6px; font-size: 13.5px; color: #c3cadb; font-style: normal; }
+.talk-line { animation: talk-in 0.22s ease-out; }
+@keyframes talk-in { from { opacity: 0; transform: translateY(4px); } }
+.talk-compare .badge { vertical-align: 2px; }
+.talk-better { display: flex; flex-direction: column; gap: 4px; margin-top: 10px; font-size: 13.5px; }
+.talk-better textarea { font: inherit; font-size: 13.5px; color: var(--text); background: var(--well); border: 2px solid var(--line); padding: 6px 8px; resize: vertical; }
+.talk-plan { margin: 8px 0 0; font-size: 13.5px; }
+.talk-notes { margin: 8px 0 0; font-size: 13.5px; }
+.talk-replies { list-style: none; margin: 14px 0 0; padding: 4px 0 4px 10px; border-left: 2px solid #8792ad; display: flex; flex-direction: column; gap: 2px; }
+.talk-reply {
+  display: flex; align-items: center; gap: 8px; width: 100%; min-height: 40px; padding: 6px 8px; text-align: left;
+  font: inherit; font-size: 16px; line-height: 1.3; color: #c3cadb; background: none; border: 0; cursor: pointer;
+}
+.talk-reply .cursor { flex: none; width: 14px; color: var(--yellow); visibility: hidden; }
+.talk-reply:hover, .talk-reply:focus-visible, .talk-reply.on { color: #fff; background: rgba(255, 255, 255, 0.07); outline: none; }
+.talk-reply:focus-visible { box-shadow: inset 0 0 0 2px var(--cyan); }
+.talk-reply:hover .cursor, .talk-reply:focus-visible .cursor { visibility: visible; animation: rotom-blink 1s steps(1) infinite; }
+.talk-reply.on .cursor { visibility: visible; }
+.talk-text { flex: 1; min-width: 0; }
+.talk-tag { flex: none; display: inline-flex; align-items: center; gap: 6px; font-size: 13.5px; color: var(--muted); }
+.talk-tag b { color: var(--yellow); font-weight: 400; }
+.talk-key { flex: none; min-width: 20px; padding: 0 4px; text-align: center; font: inherit; font-size: 12px; color: var(--muted); border: 2px solid #5a6680; }
+/* On a narrow box the label's name would crowd the reply: its badge says it. Keys are for keyboards. */
+@container (max-width: 520px) { .talk-tag-name { display: none; } }
+@media (hover: none) { .talk-key { display: none; } }
+@media (prefers-reduced-motion: reduce) { .talk-line { animation: none; } .talk-reply .cursor { animation: none !important; } }
+
 /* Board card names grow when the board is wide (sized from the board, not the screen: in two columns it's narrow). */
 .mat { container-type: inline-size; }
 @container (min-width: 500px) {
@@ -543,12 +560,8 @@ button.rotom-next:hover::before, .rotom-next:focus-visible::before { animation: 
    and the gap is wide enough to keep content off the crease when the phone is partly open. On a dual-screen device
    that reports its hinge, each column fills one screen. The same test is TWO_COLUMNS in Summary.tsx: change both. */
 .turn-main, .turn-board { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
-/* In a narrow column the strategy meter gives way, so the lines table fits. */
+/* The column is a container, so Rotom's replies can drop their label names when it's narrow. */
 .turn-main { container-type: inline-size; }
-@container (max-width: 400px) {
-  .lines .meter { display: none; }
-  .lines .view-cell { width: auto; }
-}
 .turn-board { scroll-margin-top: calc(var(--topbar-h, 64px) + 8px); }
 /* Pinned beside the lines, the board fits between the top bar and the page bar (their measured heights), scrolling by
    itself when it's taller, so its step buttons are always reachable. */
@@ -870,6 +883,47 @@ a { padding-block: 13px; }
 .profile-name { font-size: 20px; color: var(--yellow); overflow-wrap: anywhere; }
 .profile-tiles { grid-template-columns: repeat(2, 1fr); row-gap: 12px; }
 @media (min-width: 560px) { .profile-tiles { grid-template-columns: repeat(4, 1fr); } }
+/* The track record (Profile.tsx TrackRecord): how often the player's calls matched Rotom, and whether that's rising. */
+.track-record { margin-top: 6px; display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 4px 12px; padding: 10px 12px; background: var(--well); border-left: 4px solid var(--yellow); }
+.track-main { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 10px; }
+.track-main .small { width: 100%; }
+.track-pct { font-size: 22.5px; font-weight: 400; color: var(--yellow); font-variant-numeric: tabular-nums; }
+.track-trend { font-size: 13.5px; color: var(--muted); }
+.track-trend.up { color: var(--best); }
+.track-trend.down { color: var(--inacc); }
+.track-high { font-size: 12px; padding: 1px 6px; color: #1b1b1b; background: var(--yellow); animation: track-pop 0.5s ease-out 1; }
+@keyframes track-pop { 0% { transform: scale(0.6); } 70% { transform: scale(1.15); } 100% { transform: scale(1); } }
+.track-spark { grid-row: 1; grid-column: 2; overflow: visible; }
+.track-spark polyline { stroke: var(--muted); }
+.track-spark polyline.up { stroke: var(--best); }
+.track-spark circle { fill: var(--yellow); }
+.track-note { grid-column: 1 / -1; margin: 0; }
+@media (prefers-reduced-motion: reduce) { .track-high { animation: none; } }
+.track-exp { grid-column: 1 / -1; }
+/* The EXP bar (ExpBar.tsx), after the one under a Pokémon's HP in the games: a level, then a thin blue bar labelled EXP. */
+.exp { display: flex; flex-direction: column; gap: 4px; margin-top: 8px; }
+.exp-row { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 10px; font-size: 13.5px; }
+.exp-level { color: var(--yellow); font-size: 16px; }
+.exp-gain { color: var(--cyan); animation: exp-rise 0.6s ease-out 1; }
+.exp-up { padding: 0 6px; color: #1b1b1b; background: var(--yellow); animation: track-pop 0.5s ease-out 1; }
+.exp-next { margin-left: auto; font-size: 12px; }
+.exp-bar { display: flex; align-items: center; gap: 6px; padding: 3px 6px; background: #1b1b1b; border: 2px solid #5a6680; }
+.exp-tag { font-size: 11px; line-height: 1; color: #f8c838; letter-spacing: 1px; }
+.exp-track { flex: 1; height: 6px; background: #3a3f4a; overflow: hidden; }
+.exp-fill { display: block; height: 100%; background: linear-gradient(#78d8ff, #3aa0f0); transition: width 0.9s linear; }
+.exp-fill.jump { transition: none; }
+.exp.leveled .exp-bar { border-color: var(--yellow); }
+@keyframes exp-rise { from { opacity: 0; transform: translateY(6px); } }
+.exp-toast {
+  position: fixed; left: 50%; bottom: calc(var(--pager-h, 0px) + 12px); z-index: 7; transform: translateX(-50%);
+  width: min(360px, calc(100vw - 24px)); padding: 8px 12px 10px; pointer-events: none;
+  background: var(--surface); border: 2px solid var(--b1); box-shadow: var(--frame-thin), 0 6px 18px rgba(0, 0, 0, 0.5);
+  animation: exp-toast-in 0.25s ease-out; transition: opacity 0.4s, transform 0.4s;
+}
+.exp-toast .exp { margin-top: 0; }
+.exp-toast.fading { opacity: 0; transform: translate(-50%, 8px); }
+@keyframes exp-toast-in { from { opacity: 0; transform: translate(-50%, 12px); } }
+@media (prefers-reduced-motion: reduce) { .exp-fill { transition: none; } .exp-gain, .exp-up, .exp-toast { animation: none; transition: none; } }
 .profile-split { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 20px; margin-top: 10px; }
 .profile-split b { color: var(--yellow); font-weight: 400; }
 .profile-tags { margin-top: 12px; text-align: center; }

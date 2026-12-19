@@ -100,3 +100,59 @@ export function busiestPair(labels: LabelRecord[]): [string, string] | null {
   }
   return best;
 }
+
+/**
+ * A labeler's track record of calls against the engine, in the order they were made: how many agreed exactly or within
+ * one step, the current and best runs of exact agreement, and the same for the last `recentN` calls. Each call is judged
+ * against the engine's label when it was made (LabelRecord.engine), the answer the labeler was guessing. Unsure labels
+ * and turns the engine couldn't rate aren't calls, and don't break a run.
+ */
+export interface CallRecord {
+  calls: number; agreed: number; close: number;
+  /** Exact agreements in a row, ending with the latest call; the longest such run. */
+  streak: number; best: number;
+  recent: { calls: number; agreed: number };
+  /** When the latest call was made (LabelRecord.at), so a streak is only told about on that call. */
+  lastAt?: string;
+  /**
+   * The share of each run of TREND_WINDOW calls that matched, from the TREND_WINDOW-th call on (one point per call), and
+   * how far the latest point is above the one TREND_WINDOW calls before it (null until there are two windows' worth).
+   */
+  rolling: number[]; trend: number | null;
+  /** Experience from calls (callXp), in total and from the latest call. */
+  xp: number; gain: number;
+}
+/**
+ * Experience for a call, like a Pokémon's after a battle: every call earns some, a near miss more, a match the most. It
+ * rewards rating turns at all, so exploring pays, and rewards reading them well more.
+ */
+export const callXp = (d: number) => (d === 0 ? 25 : d === 1 ? 15 : 10);
+/** The experience a level starts at: 50 for level 2, then each level needs 50 more than the last (150, 300, 500, …). */
+export const levelXp = (level: number) => 25 * level * (level - 1);
+/** The level for an amount of experience, and how far into it: `into` of `span` points toward the next. */
+export function expLevel(xp: number): { level: number; into: number; span: number } {
+  let level = 1;
+  while (levelXp(level + 1) <= xp) level++;
+  return { level, into: xp - levelXp(level), span: levelXp(level + 1) - levelXp(level) };
+}
+/** How many calls each point of the track record's trend covers. */
+export const TREND_WINDOW = 10;
+export function callRecord(labels: LabelRecord[], recentN = 20): CallRecord {
+  const calls = labels
+    // A label changed after the engine's view was shown counts as the call first made (engine.call), not the change.
+    .map(l => ({ at: l.at, d: distance({ human: l.engine.call ?? l.label, engine: l.engine.label }) }))
+    .filter((x): x is { at: string; d: number } => x.d !== null)
+    .sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
+  let run = 0, best = 0;
+  for (const c of calls) { run = c.d === 0 ? run + 1 : 0; best = Math.max(best, run); }
+  const recent = calls.slice(-recentN);
+  const rolling: number[] = [];
+  for (let i = TREND_WINDOW; i <= calls.length; i++) rolling.push(calls.slice(i - TREND_WINDOW, i).filter(c => c.d === 0).length / TREND_WINDOW);
+  const trend = rolling.length > TREND_WINDOW ? rolling[rolling.length - 1] - rolling[rolling.length - 1 - TREND_WINDOW] : null;
+  const xp = calls.reduce((s, c) => s + callXp(c.d), 0);
+  return {
+    rolling, trend, xp, gain: calls.length ? callXp(calls[calls.length - 1].d) : 0,
+    calls: calls.length, agreed: calls.filter(c => c.d === 0).length, close: calls.filter(c => c.d <= 1).length,
+    streak: run, best, recent: { calls: recent.length, agreed: recent.filter(c => c.d === 0).length }, lastAt: calls.at(-1)?.at,
+  };
+}
