@@ -1,5 +1,5 @@
 import { it, expect } from 'vitest';
-import { callRecord, callXp, expLevel, levelXp } from '../agreement';
+import { callRecord, callXp, expLevel, instinctGrade, instinctScore, levelXp, trainerClass, TRAINER_CLASSES } from '../agreement';
 import type { LabelRecord, HumanLabel } from '../../library';
 import type { Label } from '../policy';
 
@@ -41,10 +41,13 @@ it('follows the track record over time: a point per run of ten calls, and how it
 });
 
 it('turns calls into experience and levels, like a Pokémon after a battle', () => {
-  // Every call earns some: a match 25, one step off 15, further 10.
-  const r = callRecord([rec(1, 'Best', 'Best'), rec(2, 'Good', 'Best'), rec(3, 'Mistake', 'Best'), rec(4, 'Unsure', 'Best')]);
-  expect(r.xp).toBe(50);
-  expect(r.gain).toBe(10);
+  // A call earns the points it beats the earlier calls' average by (a match 100, one off 50, further 0; 50 before any).
+  const r = callRecord([rec(1, 'Best', 'Best'), rec(2, 'Good', 'Best'), rec(3, 'Mistake', 'Best'), rec(4, 'Unsure', 'Best'), rec(5, 'Best', 'Best')]);
+  // 100 over 50, then 50 and 0 under the average (nothing earned, nothing lost), Unsure isn't a call, then 100 over 50.
+  expect(r.xp).toBe(100);
+  expect(r.gain).toBe(50);
+  expect(callRecord([rec(1, 'Good', 'Best')]).xp).toBe(0);
+  expect([callXp(0, 80), callXp(1, 40), callXp(2, 0)]).toEqual([20, 10, 0]);
   expect([1, 2, 3, 4, 5].map(levelXp)).toEqual([0, 50, 150, 300, 500]);
   expect(expLevel(0)).toEqual({ level: 1, into: 0, span: 50 });
   expect(expLevel(50)).toEqual({ level: 2, into: 0, span: 100 });
@@ -58,8 +61,24 @@ it('keeps the call first made when a label is changed after the engine\'s view: 
   const r = callRecord([changed, rec(2, 'Best', 'Best')]);
   expect(r.calls).toBe(2);
   expect(r.agreed).toBe(1);
-  expect(r.xp).toBe(callXp(2) + callXp(0));
+  expect(r.xp).toBe(callXp(2) + callXp(0, 0));
   // Without the kept call, the change would score as a match.
   expect(callRecord([{ ...changed, engine: first.engine }]).agreed).toBe(1);
   expect(callRecord([changed]).agreed).toBe(0);
+});
+
+it('scores Instinct from calls: the average of exact and within-one matches, once there are ten', () => {
+  const ls = Array.from({ length: 10 }, (_, i) => rec(i, i < 5 ? 'Best' : i < 8 ? 'Good' : 'Mistake', 'Best'));
+  // 5 exact, 3 one step off, 2 further: (5 + 8) / 20.
+  expect(instinctScore(callRecord(ls))).toBe(65);
+  expect(instinctScore(callRecord(ls.slice(0, 9)))).toBeNull();
+  expect([95, 85, 75, 65, 40, null].map(instinctGrade)).toEqual(['S', 'A', 'B', 'C', 'D', '–']);
+});
+
+it('gives each level a trainer class, from Youngster up', () => {
+  expect([1, 3, 4, 6, 7, 30, 31, 44, 45, 120].map(trainerClass)).toEqual(['Youngster', 'Youngster', 'Bug Catcher', 'Bug Catcher', 'Camper', 'Expert', 'Veteran', 'Sage', 'Master Class', 'Master Class']);
+  // Starts at level 1, climbs, and never names a place or the games (Bulbapedia's list has such classes; these are left out).
+  expect(TRAINER_CLASSES[0][0]).toBe(1);
+  expect(TRAINER_CLASSES.every(([from], i) => i === 0 || from > TRAINER_CLASSES[i - 1][0])).toBe(true);
+  expect(TRAINER_CLASSES.map(c => c[1]).join(' ')).not.toMatch(/Pok[eé]|Gym|Kanto|Johto|Hoenn|Sinnoh|Unova|Kalos|Alola|Galar|Paldea|Team|Rocket|Lumiose/);
 });

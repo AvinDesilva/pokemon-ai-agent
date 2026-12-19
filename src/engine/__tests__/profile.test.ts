@@ -1,6 +1,7 @@
 import { it, expect } from 'vitest';
-import { buildProfile, gameFacts, gradeFor, loadRank, resultOf, saveRank, RANK_KEY, type GameFacts } from '../../profile';
+import { buildProfile, gameFacts, gradeFor, loadSkillExp, playerExp, saveSkillExp, SKILL_EXP, loadRank, resultOf, saveRank, RANK_KEY, type GameFacts } from '../../profile';
 import type { GameRecord, Store } from '../../library';
+import { callRecord } from '../agreement';
 import { realLog, reviewOk } from './reviewed';
 
 let n = 0;
@@ -140,4 +141,69 @@ it('grades axis scores, and keeps only a known rank', () => {
   expect(loadRank(s)).toBe('Ultra Ball');
   data[RANK_KEY] = 'Grandmaster';
   expect(loadRank(s)).toBe('');
+});
+
+it('adds Instinct to the skill chart once the player has made enough calls', () => {
+  const lab = (i: number, label: 'Best' | 'Mistake') => ({
+    gameId: 'g', seq: i, turn: i, labeler: 'me', label, confidence: 2 as const, at: new Date(Date.UTC(2026, 11, 1, i)).toISOString(),
+    engine: { label: 'Best' as const, gap: 0, version: 34 },
+  });
+  const few = callRecord(Array.from({ length: 9 }, (_, i) => lab(i, 'Best')));
+  const enough = callRecord(Array.from({ length: 10 }, (_, i) => lab(i, i < 8 ? 'Best' : 'Mistake')));
+  const gs = [win()];
+  expect(buildProfile(gs, new Map()).axes.map(a => a.key)).not.toContain('instinct');
+  expect(buildProfile(gs, new Map(), 0, [], few).axes.map(a => a.key)).not.toContain('instinct');
+  const inst = buildProfile(gs, new Map(), 0, [], enough).axes.find(a => a.key === 'instinct')!;
+  // 8 of 10 exact and within one: (8 + 8) / 20.
+  expect(inst).toMatchObject({ title: 'Instinct', score: 80, grade: 'A' });
+});
+
+it('earns EXP for getting better on the skill chart, most of all from Instinct, and never takes it away', () => {
+  const gs = [
+    game({ playedOn: '2026-12-04' }), game({ playedOn: '2026-12-02' }), game({ playedOn: '2026-12-01' }), game({ playedOn: '2026-12-03' }),
+    game({ playedOn: '2026-12-05' }), // not reviewed yet: earns nothing
+  ];
+  const [g4, g2, g1, g3] = gs;
+  const fs = new Map<string, GameFacts | null>([
+    // Axis averages 90 Prize trading, 80 Pressure, 100 Setup, 70 Defence.
+    [g1.id, facts(70)],
+    // +5 Prize trading and +10 Defence over the first game; Pressure fell, which costs nothing.
+    [g2.id, facts(90, { axes: { prizes: { sum: 475, n: 5 }, pressure: { sum: 350, n: 5 }, setup: { sum: 500, n: 5 }, defence: { sum: 400, n: 5 } } })],
+    // Pressure 80 over its average of 75: +5. Consistency starts at the third game (84).
+    [g3.id, facts(80)],
+    // Pressure 80 over 76.7: +3.3. Consistency rises to 86: +2.
+    [g4.id, facts(80)],
+  ]);
+  const e = playerExp(gs, fs);
+  expect(e.axes).toEqual({
+    prizes: 5 * SKILL_EXP, pressure: Math.round((5 + 10 / 3) * SKILL_EXP), setup: 0, defence: 10 * SKILL_EXP, consistency: 2 * SKILL_EXP, instinct: 0,
+  });
+  expect(e.total).toBe(10 + 17 + 20 + 4);
+  // Instinct's share is its calls' EXP (agreement.ts callXp), which in a game of rated turns outweighs the rest.
+  const lab = (i: number) => ({
+    gameId: 'g', seq: i, turn: i, labeler: 'me', label: (i % 2 ? 'Best' : 'Good') as 'Best' | 'Good', confidence: 2 as const,
+    at: new Date(Date.UTC(2026, 11, 1, i)).toISOString(), engine: { label: 'Best' as const, gap: 0, version: 34 },
+  });
+  const calls = callRecord(Array.from({ length: 8 }, (_, i) => lab(i)));
+  const withCalls = playerExp(gs, fs, calls);
+  expect(withCalls.axes.instinct).toBe(calls.xp);
+  expect(calls.xp).toBeGreaterThan(e.total);
+  expect(withCalls.total).toBe(e.total + calls.xp);
+});
+
+it('keeps the most game EXP the device has seen, so the level never falls', () => {
+  const data: Record<string, string> = {};
+  const s: Store = { getItem: k => data[k] ?? null, setItem: (k, v) => { data[k] = v; } };
+  expect(loadSkillExp(s)).toBe(0);
+  saveSkillExp(s, 120);
+  saveSkillExp(s, 80); // a re-review or a deleted game gives less: the kept amount stays
+  expect(loadSkillExp(s)).toBe(120);
+  saveSkillExp(s, 150.7);
+  expect(loadSkillExp(s)).toBe(150);
+  data['tcgr.skillExp'] = 'lots';
+  expect(loadSkillExp(s)).toBe(0);
+  // With no reviews read yet, the games' share is the kept amount, shown as earlier games.
+  const e = playerExp([win()], new Map(), undefined, 120);
+  expect(e).toMatchObject({ total: 120, earlier: 120 });
+  expect(playerExp([win()], new Map(), undefined, 0).earlier).toBe(0);
 });

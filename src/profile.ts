@@ -8,21 +8,27 @@
 // TCG Live's battle logs carry no rank and TCG Live has no public API for one, so the rank is whatever the player sets.
 import type { Analysis } from './engine/analyze';
 import { accuracyFor, type Label, type Terms } from './engine/policy';
+import { instinctGrade, instinctScore, type CallRecord } from './engine/agreement';
 import type { GameRecord, Store } from './library';
 import { cleanDeck, groupDeck, groupMyDeck, groupName, type DeckGroup } from './meta/archetypes';
 import type { SavedDeck } from './decks';
 
 /** The skill chart's axes. Each is read from the review's score terms except consistency (spread of game accuracy). */
-export type AxisKey = 'prizes' | 'defence' | 'pressure' | 'setup' | 'consistency';
-export const AXES: { key: AxisKey; title: string; about: string }[] = [
+export type AxisKey = 'prizes' | 'defence' | 'pressure' | 'setup' | 'consistency' | 'instinct';
+export const AXES: { key: Exclude<AxisKey, 'instinct'>; title: string; about: string }[] = [
   { key: 'prizes', title: 'Prize trading', about: 'Taking the Prize cards and the win your turn had on offer.' },
   { key: 'pressure', title: 'Pressure', about: 'Setting up your next attack and putting damage on their board.' },
   { key: 'setup', title: 'Setup', about: 'Evolving, filling the Bench, attaching Energy that does something, attackers ready.' },
   { key: 'defence', title: 'Defence', about: "Limiting what their next attack can take, and the risk after it." },
   { key: 'consistency', title: 'Consistency', about: 'How steady your accuracy is from game to game.' },
 ];
+/**
+ * Instinct, the track record's name on the skill chart: how well the player's own rating of a turn matches Rotom's.
+ * Not read from reviews but from the player's calls (agreement.ts callRecord), so it joins the chart once there are enough.
+ */
+export const INSTINCT = { key: 'instinct' as const, title: 'Instinct', about: "How well your own rating of a turn, given before Rotom said, matches Rotom's. From all your calls, not just the games shown." };
 /** The review's score terms behind each axis read from turns. */
-export const AXIS_TERMS: Record<Exclude<AxisKey, 'consistency'>, (keyof Terms)[]> = {
+export const AXIS_TERMS: Record<Exclude<AxisKey, 'consistency' | 'instinct'>, (keyof Terms)[]> = {
   prizes: ['prizes', 'win'],
   pressure: ['followUp', 'pressure'],
   setup: ['readyNext', 'evolution', 'bench', 'energy'],
@@ -183,12 +189,73 @@ const mean = (xs: number[]) => (xs.length ? xs.reduce((s, x) => s + x, 0) / xs.l
 /** Fewest games before a tag or a split (going first or second) says anything. */
 export const MIN_GAMES = { tags: 3, split: 4, consistency: 3 };
 
+/** Consistency from the games' accuracies: 100 when every game's is the same; each point of standard deviation costs two. */
+function consistencyOf(acc: number[]): number | null {
+  const m = mean(acc);
+  return m === null || acc.length < MIN_GAMES.consistency ? null
+    : Math.max(0, Math.round(100 - 2 * Math.sqrt(acc.reduce((s, x) => s + (x - m) ** 2, 0) / acc.length)));
+}
+
+/** Experience per point a game beats the player's own average on a skill chart axis (Instinct's rate: agreement.ts INSTINCT_EXP). */
+export const SKILL_EXP = 2;
+
+/** The player's experience, in total and from each skill chart axis; `earlier` is what the device remembers beyond what the games read now give. */
+export interface Exp { total: number; axes: Record<AxisKey, number>; earlier: number }
+
+/**
+ * The most EXP from games (all axes but Instinct) this device has seen, kept so a re-review, a deleted game or a library
+ * still loading never lowers the level. It's per device, like the rank; the reviewer reads it for the level it shows.
+ */
+export const SKILL_EXP_KEY = 'tcgr.skillExp';
+export const loadSkillExp = (store: Store): number => {
+  try { const n = Number(store.getItem(SKILL_EXP_KEY)); return Number.isFinite(n) && n > 0 ? Math.floor(n) : 0; } catch { return 0; }
+};
+export const saveSkillExp = (store: Store, n: number) => {
+  try { if (n > loadSkillExp(store)) store.setItem(SKILL_EXP_KEY, String(Math.floor(n))); } catch { /* storage blocked: kept for this page only */ }
+};
+
+/**
+ * The player's experience, like a Pokémon's level, earned by getting better on the skill chart rather than by playing a
+ * lot. Each reviewed game, oldest first, earns SKILL_EXP for every point by which an axis beats the player's average on
+ * it over the games before; Consistency earns when a game makes it rise. Instinct earns per call (agreement.ts callXp), and
+ * since every turn rated before Rotom says is a call, it earns most. All games count, whatever range the profile shows.
+ * A game or call under the average earns nothing. `floor` is the most game EXP the device has seen (loadSkillExp): the
+ * games' share never falls under it, whatever the reviews now read.
+ */
+export function playerExp(games: GameRecord[], facts: Map<string, GameFacts | null>, calls?: CallRecord, floor = 0): Exp {
+  const axes = Object.fromEntries([...AXES.map(a => a.key), INSTINCT.key].map(k => [k, 0])) as Record<AxisKey, number>;
+  const sums = Object.fromEntries(TURN_AXES.map(k => [k, { sum: 0, n: 0 }])) as GameFacts['axes'];
+  const acc: number[] = [];
+  for (const g of newestFirst(games).reverse()) {
+    const f = facts.get(g.id);
+    if (!f) continue;
+    for (const k of TURN_AXES) {
+      const { sum, n } = f.axes[k];
+      if (!n) continue;
+      const before = sums[k];
+      if (before.n) axes[k] += SKILL_EXP * Math.max(0, sum / n - before.sum / before.n);
+      before.sum += sum; before.n += n;
+    }
+    if (f.accuracy !== null) {
+      const was = consistencyOf(acc);
+      acc.push(f.accuracy);
+      const now = consistencyOf(acc);
+      if (was !== null && now !== null) axes.consistency += SKILL_EXP * Math.max(0, now - was);
+    }
+  }
+  for (const k of TURN_AXES) axes[k] = Math.round(axes[k]);
+  axes.instinct = calls?.xp ?? 0;
+  const fromGames = Object.values(axes).reduce((s, x) => s + x, 0) - axes.instinct;
+  const earlier = Math.max(0, floor - fromGames);
+  return { total: fromGames + earlier + axes.instinct, axes, earlier };
+}
+
 /**
  * The profile of the newest `last` games (all of them when last is 0). facts holds the reviews read so far, by game id;
  * a game whose review failed or isn't read yet counts in the record but not in the review numbers.
  */
 /** `saved`: the player's saved decks; their own games group under these first (meta/archetypes.ts groupMyDeck). */
-export function buildProfile(games: GameRecord[], facts: Map<string, GameFacts | null>, last = 0, saved: SavedDeck[] = []): Profile {
+export function buildProfile(games: GameRecord[], facts: Map<string, GameFacts | null>, last = 0, saved: SavedDeck[] = [], calls?: CallRecord): Profile {
   const range = newestFirst(games).slice(0, last > 0 ? last : undefined);
   const fs = range.flatMap(g => { const f = facts.get(g.id); return f ? [f] : []; });
   const labels = { Best: 0, Good: 0, Inaccuracy: 0, Mistake: 0 };
@@ -201,16 +268,16 @@ export function buildProfile(games: GameRecord[], facts: Map<string, GameFacts |
   const axes: Axis[] = AXES.map(({ key, title, about }) => {
     let score: number | null;
     if (key === 'consistency') {
-      const m = mean(gameAcc);
-      // 100 when every game's accuracy is the same; each point of standard deviation costs two.
-      score = m === null || gameAcc.length < MIN_GAMES.consistency ? null
-        : Math.max(0, Math.round(100 - 2 * Math.sqrt(gameAcc.reduce((s, x) => s + (x - m) ** 2, 0) / gameAcc.length)));
+      score = consistencyOf(gameAcc);
     } else {
       const n = fs.reduce((s, f) => s + f.axes[key].n, 0);
       score = n ? Math.round(fs.reduce((s, f) => s + f.axes[key].sum, 0) / n) : null;
     }
     return { key, title, about, score, grade: gradeFor(score) };
   });
+  // Instinct joins the chart once the player has made enough calls.
+  const instinct = calls ? instinctScore(calls) : null;
+  if (instinct !== null) axes.push({ ...INSTINCT, score: instinct, grade: instinctGrade(instinct) });
 
   const rec = record(range);
   const first = record(range.filter(g => g.wentFirst === true));
@@ -268,7 +335,7 @@ export function buildProfile(games: GameRecord[], facts: Map<string, GameFacts |
   };
 }
 
-/** TCG Live's rank names, for the rank the player sets by hand (the logs don't hold it). */
+/** TCG Live's leagues (Beginner, Poké Ball, Great Ball, Ultra Ball, Master Ball League), for the one the player sets by hand (the logs don't hold it). Shown under the label "League". */
 export const RANKS = ['Beginner', 'Poké Ball', 'Great Ball', 'Ultra Ball', 'Master Ball'] as const;
 export const RANK_KEY = 'tcgr.rank';
 export const loadRank = (store: Store): string => {

@@ -1,9 +1,10 @@
-// The player's eye for the game as a level with an EXP bar, like a Pokémon's in the games: every call (a turn rated
-// before Rotom says) earns experience (agreement.ts callXp). After a call the bar fills from where it was, and on a new
-// level it fills up, says so, and starts the next. That moment pops up over the page (ExpToast) and goes away again.
+// The player's level with an EXP bar, like a Pokémon's in the games. EXP comes from getting better on the skill chart
+// (profile.ts playerExp), most of all from calls (turns rated before Rotom says) that beat the player's Instinct
+// (agreement.ts callXp). The bar sits under the player's name on their profile. After a call that earns some, the bar
+// pops up over the page (ExpToast), fills from where it was (on a new level: fills up, says so, starts the next) and goes.
 import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { expLevel } from '../engine/agreement';
+import { expLevel, trainerClass } from '../engine/agreement';
 
 const FILL_MS = 900;
 const reducedMotion = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -31,7 +32,7 @@ export function ExpBar({ xp, gain = 0, animate = false }: { xp: number; gain?: n
   return (
     <div className={`exp ${animate && leveled && !before ? 'leveled' : ''}`}>
       <div className="exp-row">
-        <span className="exp-level">Lv. {level}</span>
+        <span className="exp-level">Lv. {level} <span className="exp-class">{trainerClass(level)}</span></span>
         {animate && gain > 0 && <span className="exp-gain">+{gain} EXP</span>}
         {animate && leveled && !before && <span className="exp-up" role="status">Level up!</span>}
         {phase === 'done' && <span className="exp-next muted">{end.span - end.into} to Lv. {end.level + 1}</span>}

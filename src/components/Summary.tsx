@@ -355,7 +355,7 @@ function lineName(plan: { text: string }[]): { name: string; rest: string } {
   return { name: m ? m[1] : key.text, rest: steps.filter(p => p !== key).map(p => p.text).join(' · ') };
 }
 
-export function TurnPage({ a, t, review, labelMode, mine, onSaveLabel, onNextUnlabeled, labelOpts, onPeek, record }: {
+export function TurnPage({ a, t, review, labelMode, mine, onSaveLabel, onNextUnlabeled, labelOpts, onPeek, record, skillXp }: {
   a: Analysis; t: HalfTurn; review?: TurnReview;
   labelMode: boolean; mine?: LabelRecord; onSaveLabel: (r: TurnReview, l: LabelInput) => void;
   /** Opens the next of the user's turns not labeled yet, if any. */
@@ -365,6 +365,8 @@ export function TurnPage({ a, t, review, labelMode, mine, onSaveLabel, onNextUnl
   onPeek?: () => void;
   /** The labeler's track record of calls, for Rotom to cheer a run of agreement. */
   record?: CallRecord;
+  /** The player's EXP from the skill chart's other axes, for the level shown after a call. */
+  skillXp?: number;
 }) {
   // The board starts at the end of the turn (before Pokemon Checkup), the way it was left.
   const [idx, setIdx] = useState(t.end);
@@ -495,7 +497,7 @@ export function TurnPage({ a, t, review, labelMode, mine, onSaveLabel, onNextUnl
               setToBoard(n => n + 1);
             }}
             onReplay={() => { setStep(-1); setPlaying(true); setToBoard(n => n + 1); }}
-            onJumpEnd={() => go(t.end)} atTurnEnd={idx >= t.end} onNextUnlabeled={onNextUnlabeled} onPeek={onPeek} record={record} />
+            onJumpEnd={() => go(t.end)} atTurnEnd={idx >= t.end} onNextUnlabeled={onNextUnlabeled} onPeek={onPeek} record={record} skillXp={skillXp} />
         ) : !t.mine ? (
           <RotomSays title={head}><p>Your opponent's hand is hidden, so the engine doesn't rate their turns. Step through it with <PixelIcon name="prev" inline /> <PixelIcon name="next" inline /> under the board to see what they did.</p></RotomSays>
         ) : head}

@@ -25,7 +25,7 @@ export interface Start { page: 'summary' | 'turn' | 'label'; seq?: number }
  * The guided review: Summary, Key turns, one page per half-turn, then the full replay. A fixed bar at the bottom moves
  * between them. `initial` picks the first page: the summary, the replay, or a turn (by its half-turn number).
  */
-export function GameScreen({ a: base, orderJob, deck, initial, onSwap, onEditDeck, labelMode, onRevealAll, labels, record, peeked: peekedProp, onPeek, onSaveLabel, message, onDismiss, footer, aiCard, shareCard, labelOpts, topNote }: {
+export function GameScreen({ a: base, orderJob, deck, initial, onSwap, onEditDeck, labelMode, onRevealAll, labels, record, skillXp, peeked: peekedProp, onPeek, onSaveLabel, message, onDismiss, footer, aiCard, shareCard, labelOpts, topNote }: {
   a: Analysis; deck: string; initial: Start;
   /** The game's log, deck list and swap, for the background order check (useOrderCheck; off until ORDER.ship). */
   orderJob?: OrderJob;
@@ -42,6 +42,8 @@ export function GameScreen({ a: base, orderJob, deck, initial, onSwap, onEditDec
   labelMode: boolean; onRevealAll?: () => void; labels: Map<number, LabelRecord>;
   /** The user's track record of calls against the engine, across their games (agreement.ts callRecord). */
   record?: CallRecord;
+  /** The user's EXP from the skill chart's other axes (profile.ts playerExp), for the level shown after a call. */
+  skillXp?: number;
   /**
    * Turns the user chose not to rate ("Just tell me what you found"): Rotom tells them, and they stay unlabeled. Kept by the
    * caller where the screen is remounted by a change to the game (a deck edit); without it they're kept here.
@@ -160,7 +162,7 @@ export function GameScreen({ a: base, orderJob, deck, initial, onSwap, onEditDec
       {turn && (
         <TurnPage key={turn.seq} a={a} t={turn} review={turn.mine ? a.reviews.find(r => r.seq === turn.seq) : undefined}
           labelMode={labelMode && !peeked.has(turn.seq)} mine={labels.get(turn.seq)} onSaveLabel={onSaveLabel} onNextUnlabeled={nextUnlabeled} labelOpts={labelOpts}
-          onPeek={onRevealAll ? () => peek(turn.seq) : undefined} record={record} />
+          onPeek={onRevealAll ? () => peek(turn.seq) : undefined} record={record} skillXp={skillXp} />
       )}
       {page.id === 'replay' && (
         <section className="page">

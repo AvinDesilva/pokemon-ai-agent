@@ -32,7 +32,7 @@ function gaps(r: TurnReview) {
 }
 
 export function TurnTalk({ review, head, rows, say, mood, labelMode, mine, onSave, opts = {}, view, onView, onReplay, step, onStep,
-  onJumpEnd, atTurnEnd, onNextUnlabeled, onPeek, record }: {
+  onJumpEnd, atTurnEnd, onNextUnlabeled, onPeek, record, skillXp = 0 }: {
   review: TurnReview; head: ReactNode; rows: Row[];
   /** Rotom's verdict on the turn, and how it looks saying it. */
   say: string; mood: Mood;
@@ -46,6 +46,8 @@ export function TurnTalk({ review, head, rows, say, mood, labelMode, mine, onSav
   onPeek?: () => void;
   /** The labeler's track record of calls (agreement.ts callRecord): Rotom cheers a run of agreement on the latest call. */
   record?: CallRecord;
+  /** The player's EXP from games (profile.ts loadSkillExp), added to Instinct's for the level shown. */
+  skillXp?: number;
 }) {
   const [editing, setEditing] = useState(false);
   const blind = labelMode && (!mine || editing);
@@ -53,8 +55,8 @@ export function TurnTalk({ review, head, rows, say, mood, labelMode, mine, onSav
   // What the reader said last, shown above Rotom's answer so the talk reads as one.
   const [said, setSaid] = useState<string | null>(null);
   const [better, setBetter] = useState(mine?.betterLine ?? '');
-  // Calls rated here (not changes to a label): each pops up the EXP it earned, and Rotom tells of a run, once the saved
-  // label comes back as the latest call.
+  // Calls rated here (not changes to a label): one that beats the player's Instinct pops up the EXP it earned, and Rotom
+  // tells of a run, once the saved label comes back as the latest call.
   const [saved, setSaved] = useState(0);
   const withBetter = opts.betterLine ?? true;
   const ctx: TalkCtx = { rows, hasLabel: !!mine, labelMode, final: !!opts.final, atTurnEnd, canSkip: !!onNextUnlabeled, editing, canPeek: !!onPeek && !opts.final };
@@ -171,7 +173,7 @@ export function TurnTalk({ review, head, rows, say, mood, labelMode, mine, onSav
 
   return (
     <>
-    {saved > 0 && record && mine && record.lastAt === mine.at && <ExpToast key={saved} xp={record.xp} gain={record.gain} />}
+    {saved > 0 && record && mine && record.lastAt === mine.at && record.gain > 0 && <ExpToast key={saved} xp={record.xp + skillXp} gain={record.gain} />}
     <RotomSays mood={face} title={head} className="talk" noNext>
       {said && <p className="talk-said"><span aria-hidden>▸ </span><span className="sr-only">You said: </span>{said}</p>}
       <div aria-live="polite"><div className="talk-line" key={sceneKey}>{words}</div></div>

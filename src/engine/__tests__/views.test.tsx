@@ -305,17 +305,19 @@ it('tells the admin what happens after a game goes into the gold set', async () 
   expect(mid.match(/✓/g)).toHaveLength(1);
 });
 
-it('shows the player\'s track record on their profile: what unlocks the trend, then whether it\'s rising', async () => {
+it('shows the player\'s track record, named Instinct, under the skill chart: what unlocks it, then whether it\'s rising', async () => {
   const { TrackRecord } = await import('../../components/Profile');
   const clean = (h: string) => h.replace(/<!-- -->/g, '');
   const base = { calls: 6, agreed: 3, close: 5, streak: 1, best: 3, recent: { calls: 6, agreed: 3 }, rolling: [], trend: null, xp: 120, gain: 10 };
   const early = clean(renderToString(<TrackRecord r={base} />));
-  expect(early).toContain('Track record');
+  expect(early).toContain('Instinct');
   expect(early).toContain('50%');
-  expect(early).toContain('Rate 14 more turns');
-  expect(early).toContain('Lv. 2');
-  expect(early).toContain('30 to Lv. 3');
-  expect(early).not.toContain('+10 EXP');
+  // Under ten calls it isn't on the chart yet; then it's the trend that's next.
+  expect(early).toContain('Rate 4 more turns');
+  expect(early).toContain('Instinct joins your skill chart');
+  expect(clean(renderToString(<TrackRecord r={{ ...base, calls: 12 }} />))).toContain('Rate 8 more turns before Rotom tells you, and your trend unlocks');
+  // The level isn't Instinct's alone any more: it's under the player's name, for the whole skill chart.
+  expect(early).not.toContain('Lv.');
   // The bar alone fills from where it was before the call: 35 EXP is level 1, and the 25 just earned reach level 2.
   const { ExpBar } = await import('../../components/ExpBar');
   const bar = clean(renderToString(<ExpBar xp={60} gain={25} animate />));
@@ -329,4 +331,31 @@ it('shows the player\'s track record on their profile: what unlocks the trend, t
   const falling = clean(renderToString(<TrackRecord r={{ ...base, calls: 21, agreed: 10, rolling: [...rolling].reverse(), trend: -0.4 }} />));
   expect(falling).toContain('▼ -40 pts');
   expect(falling).not.toContain('New high!');
+});
+
+it('shows the player\'s level under their name, with where its EXP came from', async () => {
+  const { Profile } = await import('../../components/Profile');
+  const clean = (h: string) => h.replace(/<!-- -->/g, '');
+  const games = [{ id: 'g1', log: '', deck: '', swap: false, source: 'manual' as const, addedAt: '2026-12-01T00:00:00Z', user: 'Me', opponent: 'Opp', userDeck: 'Deck A', oppDeck: 'Deck X', turns: 5 }];
+  const record = { calls: 6, agreed: 3, close: 5, streak: 1, best: 3, recent: { calls: 6, agreed: 3 }, rolling: [], trend: null, xp: 120, gain: 0 };
+  const html = clean(renderToString(<Profile games={games} facts={new Map()} onOpen={() => {}} record={record} />));
+  // 120 EXP, all from Instinct: level 2, 30 short of level 3. It has its own box, between the profile data and the skill chart,
+  // with the explanation folded away.
+  expect(html).toContain('Lv. 2');
+  expect(html).toContain('30 to Lv. 3');
+  expect(html).toContain('So far: Instinct 120.');
+  expect(html).toContain('<summary>How EXP works</summary>');
+  expect(html.indexOf('Lv. 2')).toBeLessThan(html.indexOf('Skill chart'));
+  expect(html).toContain('>League</label>');
+  expect(html).not.toContain('>Rank</label>');
+  expect(clean(renderToString(<Profile games={games} facts={new Map()} onOpen={() => {}} />))).not.toContain('So far');
+  // The tags sit on the League and Games row, before the stat tiles and the Level box; none, no Tags label.
+  const won = [{ ...games[0], winner: 'Me' }];
+  const facts = new Map([['g1', { accuracy: 80, labels: { Best: 1, Good: 0, Inaccuracy: 0, Mistake: 0, Unrated: 0 }, axes: { prizes: { sum: 0, n: 0 }, pressure: { sum: 0, n: 0 }, setup: { sum: 0, n: 0 }, defence: { sum: 0, n: 0 } }, taken: 6, given: 4, worstDeficit: 2 }]]);
+  const tagged = clean(renderToString(<Profile games={won} facts={facts} onOpen={() => {}} />));
+  expect(tagged).toContain('aria-label="Player tags"');
+  expect(tagged.indexOf('profile-range')).toBeLessThan(tagged.indexOf('aria-label="Player tags"'));
+  expect(tagged.indexOf('aria-label="Player tags"')).toBeLessThan(tagged.indexOf('stat-tiles'));
+  expect(tagged.indexOf('stat-tiles')).toBeLessThan(tagged.indexOf('Lv. 1'));
+  expect(html).not.toContain('Player tags');
 });
