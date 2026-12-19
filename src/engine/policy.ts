@@ -254,10 +254,11 @@
  * 34 (2026-12-17; after 33, PR #81): fewer turns left out as "Board uncertain" (worlds.ts). The other boards an
  *    uncertain turn is checked on drop those that are the replay's own board, or another one, with like Benched copies
  *    trading cards and damage, at the turn's start and its end (the Bench has no order; when a copy came into play or
- *    used an Ability before this turn is all one), and those that the turn's own damage breakdowns rule out ("N attached Energy" for Myriad Leaf
- *    Shower). A turn with no other board left is sure after all: trained on, and marked so in the app's first pass too
- *    (no re-review needed). The app's background job (orderCheckGame) now runs the re-reviews for the other uncertain
- *    turns, so their note says when the rating and best line hold either way. No label changes.
+ *    used an Ability before this turn is all one), and those that the turn's own damage breakdowns rule out ("N
+ *    attached Energy" for Myriad Leaf Shower). A turn with no other board left is sure after all: trained on, and
+ *    marked so in the app's first pass too (no re-review needed). The app's background job (orderCheckGame) now runs
+ *    the re-reviews for the other uncertain turns, so their note says when the rating and best line hold either way.
+ *    No label changes.
  */
 export const ENGINE_VERSION = 34;
 import { deepCopy } from './copy';

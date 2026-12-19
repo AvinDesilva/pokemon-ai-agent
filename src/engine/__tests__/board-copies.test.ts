@@ -430,3 +430,36 @@ it('reads how much Energy the Active Ogerpon held from the damage breakdown of M
   expect(active(at(/PlayerMe's Teal Mask Ogerpon ex is now in the Active Spot/))?.energy.length).toBe(2);
   expect(a.reviews.find(r => r.seq === first.seq)?.uncertain).toBeUndefined();
 });
+
+it('takes Energy off the Active when a damage breakdown counts fewer than the board, and leaves the turn uncertain', () => {
+  const a = run(`Player played Teal Mask Ogerpon ex to the Active Spot.
+Player played Teal Mask Ogerpon ex to the Bench.
+Opponent played Blaziken ex to the Active Spot.
+
+Opponent's Turn
+Opponent drew a card.
+Opponent ended their turn.
+
+Player's Turn
+Player drew a card.
+Player attached Basic Grass Energy to Teal Mask Ogerpon ex in the Active Spot.
+Player ended their turn.
+
+Opponent's Turn
+Opponent drew a card.
+Opponent ended their turn.
+
+Player's Turn
+Player drew a card.
+Player attached Basic Grass Energy to Teal Mask Ogerpon ex in the Active Spot.
+Player's Teal Mask Ogerpon ex used Myriad Leaf Shower on Opponent's Blaziken ex for 60 damage.
+- Damage breakdown:
+   • Base damage: 30 damage
+   • 1 attached Energy: 30 damage
+   • Total damage: 60 damage
+`);
+  expect(energyOf(a, 'Player')).toEqual(['Teal Mask Ogerpon ex:1', 'Teal Mask Ogerpon ex:1']);
+  const fixNote = a.snaps.flatMap(s => s.fixes ?? []).find(f => /was on the other one/.test(f.text));
+  expect(fixNote).toBeDefined();
+  expect(a.reviews.at(-1)?.uncertain).toEqual(['Player: Teal Mask Ogerpon ex']);
+});

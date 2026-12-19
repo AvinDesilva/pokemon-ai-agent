@@ -307,7 +307,8 @@ type AttachHints = Map<number, number>;
 /**
  * TCG Live's damage breakdown under an attack that counts attached Energy ("N attached Energy: X damage"), for attacks
  * whose text counts the Energy on this Pokemon or on both Active Pokemon (Myriad Leaf Shower): the count the line gives
- * and the one board `s` (the board as the line comes) gives. `top` is the attack line the breakdown belongs to.
+ * and the one board `s` (the board as the line comes) gives. `top` is the attack line the breakdown belongs to. Used by
+ * worlds.ts to rule out other boards; the replay's own fix is in replayOnce's 'info' case.
  */
 export function breakdownEnergy(e: LogEvent, top: LogEvent | undefined, s: Snapshot): { side: Side; mon: Mon; counted: number; want: number } | undefined {
   const n = e.kind === 'info' && /damage breakdown/i.test(e.raw) ? /\b(\d+) attached Energy:/i.exec(e.raw) : null;
@@ -315,8 +316,9 @@ export function breakdownEnergy(e: LogEvent, top: LogEvent | undefined, s: Snaps
   const mon = at?.active && at.active.name === top?.card ? at.active : undefined;
   if (!n || !at || !mon || !top?.attack) return undefined;
   const text = effectText(mon.name, top.attack);
-  const foe = (top.targetOwner && s.sides[top.targetOwner]?.active?.energy.length) || 0;
-  const want = /each energy attached to both active pok[eé]mon/i.test(text) ? mon.energy.length + foe
+  const both = /each energy attached to both active pok[eé]mon/i.test(text);
+  const foe = both && top.targetOwner ? s.sides[top.targetOwner]?.active : undefined;
+  const want = both ? (foe ? mon.energy.length + foe.energy.length : undefined)
     : /each energy attached to this pok[eé]mon/i.test(text) ? mon.energy.length : undefined;
   return want === undefined ? undefined : { side: at, mon, counted: +n[1], want };
 }
@@ -416,8 +418,6 @@ function replayOnce(parsed: ParsedLog, hints: AttachHints, settled: Set<number> 
   let ev: LogEvent | undefined;
   /** uids of Pokemon picked by name alone among copies that weren't alike; dropped once no unlike copy is in play. */
   const unsure = new Set<number>();
-  /** Turns whose board a damage breakdown showed wrong (see the 'info' case): uncertain from the turn's start. */
-  const doubted: { seq: number; label: string }[] = [];
   /** Which kinds of event made each of them unsure: a Knock Out list only settles attachments. */
   const unsureBy = new Map<number, Set<string>>();
   /** The copies each of them was picked among (twins even after one evolves). */
@@ -545,20 +545,54 @@ function replayOnce(parsed: ParsedLog, hints: AttachHints, settled: Set<number> 
         // replay's board doesn't give means an earlier pick put Energy on the wrong copy. The picks are replayed against
         // it (see replay); if the count is still off, the missing Energy is taken from the other copies and the board
         // is uncertain from the start of this turn.
-        const bd = breakdownEnergy(e, lastTop, s);
-        if (bd) {
-          const { side: at, mon, counted, want } = bd;
-          if (want !== counted) {
+        const n = /damage breakdown/i.test(e.raw) ? /\b(\d+) attached Energy:/i.exec(e.raw) : null;
+        const at = lastTop?.kind === 'attack' ? side(lastTop.player) : undefined;
+        const mon = at?.active && at.active.name === lastTop?.card ? at.active : undefined;
+        if (n && at && mon && lastTop?.attack) {
+          const text = effectText(mon.name, lastTop.attack);
+          const both = /each energy attached to both active pok[eé]mon/i.test(text);
+          const foeSide = both ? side(lastTop.targetOwner) : undefined;
+          const foeMon = foeSide?.active;
+          const want = both ? (foeMon ? mon.energy.length + foeMon.energy.length : undefined)
+            : /each energy attached to this pok[eé]mon/i.test(text) ? mon.energy.length : undefined;
+          if (want !== undefined && want !== +n[1]) {
             conflict(at, mon.name);
             const twins = at.bench.filter(m => m.name === mon.name);
-            for (let short = counted - want; short > 0; short--) {
-              const donor = twins.filter(m => m.energy.length).sort((x, y) => y.energy.length - x.energy.length)[0];
-              if (!donor) break;
-              mon.energy.push(donor.energy.pop()!);
-            }
-            if (twins.length) {
-              fix(at.name, 'copy', `${mon.name}'s ${lastTop!.attack} counted ${counted} attached Energy, which the replay's board doesn't give: Energy on the other ${mon.name} was on this one.`);
-              doubted.push({ seq: s.seq, label: `${at.name}: ${mon.name}` });
+            // Only when the other side's count can be trusted: a doubt about their Active could be the whole difference.
+            const foeSure = !foeMon || !unsure.has(foeMon.uid);
+            if (twins.length && foeSure) {
+              // The Energy the Active holds most of: the kind its copies were being given.
+              const kind = (from: Mon) => {
+                const counts = new Map<string, number>();
+                for (const c of mon.energy) counts.set(c, (counts.get(c) ?? 0) + 1);
+                return [...from.energy].sort((x, y) => (counts.get(y) ?? 0) - (counts.get(x) ?? 0))[0];
+              };
+              let moved = 0;
+              for (let short = +n[1] - want; short > 0; short--, moved++) {
+                const donor = twins.filter(m => m.energy.length).sort((x, y) => y.energy.length - x.energy.length)[0];
+                if (!donor) break;
+                const c = kind(donor);
+                donor.energy.splice(donor.energy.indexOf(c), 1);
+                mon.energy.push(c);
+              }
+              for (let extra = want - +n[1]; extra > 0 && mon.energy.length; extra--, moved--) {
+                const to = [...twins].sort((x, y) => x.energy.length - y.energy.length)[0];
+                const c = kind(mon);
+                mon.energy.splice(mon.energy.indexOf(c), 1);
+                to.energy.push(c);
+              }
+              if (moved) fix(at.name, 'copy', moved > 0
+                ? `${mon.name}'s ${lastTop.attack} counted ${n[1]} attached Energy, which the replay's board doesn't give: Energy on the other ${mon.name} was on this one.`
+                : `${mon.name}'s ${lastTop.attack} counted ${n[1]} attached Energy, which the replay's board doesn't give: Energy on this ${mon.name} was on the other one.`);
+              // The board is uncertain from the turn's start: earlier snapshots of this turn get the doubt now, so a later
+              // line that settles it (a Knock Out list) clears it from them too.
+              const label = `${at.name}: ${mon.name}`;
+              for (let k = snaps.length - 1; k >= 0 && snaps[k].seq === s.seq; k--) {
+                const sn = snaps[k];
+                if (!sn.unsure?.includes(label)) (sn.unsure ??= []).push(label);
+                (sn.unsureTwins ??= {})[mon.uid] = twins.map(t => t.uid);
+                (sn.unsureFrom ??= {})[mon.uid] = [...(sn.unsureFrom?.[mon.uid] ?? []), { line: e.line, why: 'breakdown:info' }];
+              }
               picks.push({ pool: [mon, ...twins], why: 'breakdown' });
             }
           }
@@ -657,7 +691,8 @@ function replayOnce(parsed: ParsedLog, hints: AttachHints, settled: Set<number> 
           if (user && e.spot && (e.spot === 'active') !== (owner.active?.uid === user.uid)) {
             const inSpot = (e.spot === 'active' ? [owner.active] : owner.bench)
               .filter((m): m is Mon => !!m && m.name === e.target && m.uid !== user!.uid && m.abilityUsed !== s.seq);
-            if (inSpot.length) {
+            if (!inSpot.length) conflict(owner, e.target);
+            else {
               const was = user;
               user = choose(inSpot, inSpot[0], 'ability');
               was.abilityUsed = undefined;
@@ -992,7 +1027,7 @@ function replayOnce(parsed: ParsedLog, hints: AttachHints, settled: Set<number> 
         const retreated = e.sub && lastTop?.kind === 'retreat' && lastTop.card === e.target && lastTop.player === sd?.name ? sd?.bench.at(-1) : undefined;
         const holder = sd && e.target ? (retreated?.name === e.target && (retreated.energy.includes(e.card!) || retreated.tools.includes(e.card!)) ? retreated
           : allMons(sd).find(m => m.name === e.target && (m.energy.includes(e.card!) || m.tools.includes(e.card!)))) : undefined;
-        if (sd && e.card && e.target && !holder && allMons(sd).some(m => m.name === e.target)) conflict(sd, e.target);
+        if (sd && e.card && e.target && (retreated ? holder !== retreated : !holder) && allMons(sd).some(m => m.name === e.target)) conflict(sd, e.target);
         const mon = sd && e.target ? (holder ?? findMon(sd, e.target)) : undefined;
         if (sd && e.card) {
           if (mon) {
@@ -1140,6 +1175,8 @@ function replayOnce(parsed: ParsedLog, hints: AttachHints, settled: Set<number> 
             const pool = (exact.length ? exact : fits)
               .sort((x, y) => Number((x === sd.active) !== upNext) - Number((y === sd.active) !== upNext));
             const m = pool.length > 1 ? choose(pool, pool[0], 'scoop') : pool[0];
+            // A Pokemon moves up next, so the Active went: a world that kept it explains the log worse.
+            if (upNext && m !== sd.active && pool.includes(sd.active!)) conflict(sd, m.name);
             if (sd.active?.uid === m.uid) sd.active = null; else sd.bench = sd.bench.filter(b => b.uid !== m.uid);
             (sd.handPublic ??= []).push(...named);
           } else if (e.sub && lastTop?.card && TO_HAND_OFF_MON.test(effectText(lastTop.card, lastTop.attack))) {
@@ -1250,9 +1287,6 @@ function replayOnce(parsed: ParsedLog, hints: AttachHints, settled: Set<number> 
       if (note) (s.liveBug ??= []).push(note);
     }
     snaps.push(s);
-  }
-  for (const d of doubted) for (const sn of snaps) {
-    if (sn.seq === d.seq && !sn.unsure?.includes(d.label)) (sn.unsure ??= []).push(d.label);
   }
   return { snaps, found, ambiguous, conflicts, picked, conflictLog };
 }
