@@ -176,7 +176,7 @@ export const EXCADRILL = list([
   [16, 'mee-16'],     // Metal Energy MEE 16
 ]);
 
-/** Mega Kangaskhan ex with Teal Mask Ogerpon ex (several types, Area Zero Underdepths). The list had 58. */
+/** Mega Kangaskhan ex with Teal Mask Ogerpon ex (fullbench's "Basic Box"; Avin's list, 2026-12-19, which had 59). */
 export const KANGASKHAN_OGERPON = list([
   [4, 'me01-104'],    // Mega Kangaskhan ex MEG 104
   [3, 'me03-62'],     // Meowth ex POR 62
@@ -195,14 +195,14 @@ export const KANGASKHAN_OGERPON = list([
   [4, 'me01-115'],    // Energy Switch MEG 115
   [3, 'sv07-131'],    // Area Zero Underdepths SCR 131
   [3, 'me01-114'],    // Boss's Orders MEG 114 (2, +1 fill)
-  [3, 'sv08-170'],    // Cyrano SSP 170 (2, +1 fill)
+  [2, 'sv08-170'],    // Cyrano SSP 170
   [2, 'me02.5-196'],  // Night Stretcher ASC 196
   [1, 'sv05-145'],    // Ciphermaniac's Codebreaking TEF 145
   [1, 'sv07-135'],    // Glass Trumpet SCR 135
   [1, 'me03-76'],     // Judge POR 76
   [1, 'me04-82'],     // Special Red Card CRI 82
   [6, 'mee-9'],       // Grass Energy MEE 9
-  [2, 'mee-13'],      // Psychic Energy MEE 13
+  [3, 'mee-13'],      // Psychic Energy MEE 13
   [2, 'mee-14'],      // Fighting Energy MEE 14
   [2, 'mee-12'],      // Lightning Energy MEE 12
   [1, 'mee-11'],      // Water Energy MEE 11
