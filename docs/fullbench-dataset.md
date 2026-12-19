@@ -183,8 +183,8 @@ uncertain turns, engine 33 -> 34:
 
 | Set | Rated turns | Uncertain | Same verdict either way | Trained on | Still out of training |
 |---|---:|---:|---:|---:|---:|
-| dev (419 training games outside the regression set) | 2,136 | 548 | 354 -> 359 | 137 -> 147 | 411 -> 401 |
-| engine regression set (177 games) | 971 | 302 | 197 -> 197 | 84 -> 87 | 218 -> 215 |
+| dev (419 training games outside the regression set) | 2,136 | 544 | 352 -> 357 | 137 -> 147 | 407 -> 397 |
+| engine regression set (177 games) | 971 | 298 | 195 -> 195 | 84 -> 87 | 214 -> 211 |
 
 Most of the turns still out differ for real: the boards give a different training row (whether the Active can attack,
 the Energy lead), a different rating, or a different best line.
