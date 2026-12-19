@@ -1,22 +1,30 @@
 // Splits the prepared fullbench dataset (docs/fullbench-dataset.md) into the sets each use needs:
 //
-//   npx tsx scripts/fullbench-split.ts <prepared dir>
+//   npx tsx scripts/fullbench-split.ts <prepared dir> [--engine-test <earlier engine-test.json>]
 //
 // Writes <prepared dir>/splits/:
 //   train.bundle.json, val.bundle.json, test.bundle.json   value-model data, split by date (oldest to train) so the
 //                                                          model is always checked on games played after the ones it saw
 //   engine-test.json                                       the fixed engine regression set (scripts/fullbench-eval.ts):
-//                                                          ids stratified by uploader deck, drawn from all dates
+//                                                          ids stratified by uploader deck, drawn from all dates;
+//                                                          with --engine-test, an earlier set is kept instead (the ids
+//                                                          still kept), so a re-cut on a bigger crawl doesn't change it
 //   meta-opponent-decks.jsonl                              opponent-side deck floors for meta shares and card play rates
 //   sim-games.jsonl                                        games whose decks map to the simulator's DECKS
+//   sim-records.json                                       train-window records of those decks (REAL_RECORDS and
+//                                                          REAL_WIN_RATES in src/sim/compare.ts)
 //   manifest.json                                          counts and date ranges of each set
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { join } from 'node:path';
 import { exportBundle, type Bundle, type GameRecord } from '../src/library';
 
-const dir = process.argv[2];
-if (!dir) { console.error('Usage: npx tsx scripts/fullbench-split.ts <prepared dir>'); process.exit(1); }
+const args = process.argv.slice(2);
+const keepFrom = args.includes('--engine-test') ? args[args.indexOf('--engine-test') + 1] : undefined;
+const dir = args.find(a => !a.startsWith('--') && a !== keepFrom);
+// A flag with no file after it must not fall back to re-picking the set: that would quietly replace the fixed one.
+if (args.includes('--engine-test') && (!keepFrom || keepFrom.startsWith('--'))) { console.error('--engine-test needs the path of the earlier engine-test.json'); process.exit(1); }
+if (!dir) { console.error('Usage: npx tsx scripts/fullbench-split.ts <prepared dir> [--engine-test <earlier engine-test.json>]'); process.exit(1); }
 const out = join(dir, 'splits');
 mkdirSync(out, { recursive: true });
 
@@ -32,13 +40,19 @@ const nTrain = Math.round(0.75 * rows.length), nVal = Math.round(0.1 * rows.leng
 const setOf = new Map(byDate.map((r, i) => [r.id, i < nTrain ? 'train' : i < nTrain + nVal ? 'val' : 'test']));
 const set = (r: Row) => setOf.get(r.id);
 
-// Engine regression set: up to 5 games per uploader deck, chosen by a hash of the id so the set never changes.
+// Engine regression set: up to 5 games per uploader deck, chosen by a hash of the id so the set never changes. A new
+// crawl adds games and decks, which would change the picks, so a re-cut passes the earlier set (--engine-test): its games
+// stay the regression set (less any the prep no longer keeps) and no new ones join it.
 const h = (s: string) => createHash('sha1').update(s).digest('hex');
 const byDeck = new Map<string, Row[]>();
 for (const r of rows) byDeck.set(r.playerDeck, [...(byDeck.get(r.playerDeck) ?? []), r]);
-const engineTest = [...byDeck.values()].flatMap(g => [...g].sort((x, y) => h(x.id).localeCompare(h(y.id))).slice(0, 5)).map(r => r.id).sort();
+const kept = new Set(rows.map(r => r.id));
+const earlier = keepFrom ? JSON.parse(readFileSync(keepFrom, 'utf8')) as string[] : undefined;
+const engineTest = earlier
+  ? earlier.filter(id => kept.has(id)).sort()
+  : [...byDeck.values()].flatMap(g => [...g].sort((x, y) => h(x.id).localeCompare(h(y.id))).slice(0, 5)).map(r => r.id).sort();
 
-const manifest: Record<string, unknown> = { engineTest: engineTest.length };
+const manifest: Record<string, unknown> = { engineTest: engineTest.length, ...(earlier ? { engineTestKeptFrom: earlier.length } : {}) };
 for (const s of ['train', 'val', 'test'] as const) {
   const mine = byDate.filter(r => set(r) === s);
   const games = mine.map(r => rec.get(r.id)).filter((g): g is GameRecord => !!g);
@@ -49,14 +63,32 @@ for (const s of ['train', 'val', 'test'] as const) {
 writeFileSync(join(out, 'engine-test.json'), JSON.stringify(engineTest, null, 1));
 
 const decks = readFileSync(join(dir, 'decks.jsonl'), 'utf8').trim().split('\n').map(l => JSON.parse(l) as { game: string; side: string });
-const keep = new Set(rows.map(r => r.id));
-const opp = decks.filter(d => d.side === 'opponent' && keep.has(d.game));
+const opp = decks.filter(d => d.side === 'opponent' && kept.has(d.game));
 writeFileSync(join(out, 'meta-opponent-decks.jsonl'), opp.map(d => JSON.stringify(d)).join('\n') + '\n');
 manifest.metaOpponentDecks = opp.length;
 
 const sim = rows.filter(r => r.playerSimDeck || r.opponentSimDeck);
 writeFileSync(join(out, 'sim-games.jsonl'), sim.map(r => JSON.stringify(r)).join('\n') + '\n');
 manifest.simGames = { any: sim.length, both: sim.filter(r => r.playerSimDeck && r.opponentSimDeck).length };
+
+// Real records for the simulator's calibration, from the train window only (val and test stay out): `vs[a][b]` is
+// [wins, games] for deck a against deck b, both sides of each game, mirrors left out; `field[a]` is a's record against
+// every opponent, decks the simulator lacks included, mirrors left out.
+const vs: Record<string, Record<string, [number, number]>> = {}, field: Record<string, [number, number]> = {};
+const add = (a: string, b: string | null | undefined, won: number) => {
+  field[a] ??= [0, 0]; field[a][0] += won; field[a][1]++;
+  if (b) { vs[a] ??= {}; vs[a][b] ??= [0, 0]; vs[a][b][0] += won; vs[a][b][1]++; }
+};
+const trainRows = byDate.filter(r => set(r) === 'train');
+for (const r of trainRows) {
+  const a = r.playerSimDeck, b = r.opponentSimDeck, won = r.winner === 'player' ? 1 : 0;
+  if (a && b && a === b) continue;
+  if (a) add(a, b, won);
+  if (b) add(b, a, 1 - won);
+}
+const sorted = <T,>(o: Record<string, T>) => Object.fromEntries(Object.keys(o).sort().map(k => [k, o[k]]));
+writeFileSync(join(out, 'sim-records.json'), JSON.stringify({ from: trainRows[0]?.date, to: trainRows.at(-1)?.date, vs: sorted(Object.fromEntries(Object.entries(vs).map(([k, v]) => [k, sorted(v)]))), field: sorted(field) }, null, 1));
+manifest.simRecords = Object.values(vs).reduce((n, o) => n + Object.values(o).reduce((m, x) => m + x[1], 0), 0) / 2;
 
 writeFileSync(join(out, 'manifest.json'), JSON.stringify(manifest, null, 2));
 console.log(JSON.stringify(manifest, null, 2));

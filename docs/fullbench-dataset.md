@@ -76,14 +76,18 @@ from all Special Conditions.", "Entering Sudden Death.", and lines where nothing
 shuffled, VSTAR Power used, "was not healed", "7 cards were drawn.").
 
 ## Splits and where each goes
-`npx tsx scripts/fullbench-split.ts <prepared dir>` writes `<prepared dir>/splits/`:
+`npx tsx scripts/fullbench-split.ts <prepared dir> [--engine-test <earlier engine-test.json>]` writes
+`<prepared dir>/splits/`. The counts are from the 2026-12-19 crawl (3,141 Standard games, re-cut 2026-12-19 by Avin's
+decision C); the 2026-12-03 crawl's split (553 / 74 / 110, test 2026-12-02 to 12-03) is superseded, and its test games
+are now train games.
 
 | file | for | what |
 |---|---|---|
-| `train.bundle.json` (553), `val.bundle.json` (74), `test.bundle.json` (110) | value model (`scripts/solver-dataset.ts`, the win curve fit) | By date: oldest 75% train, next 10% validation, newest 15% test, so the model is checked on games played after the ones it learned from. Uploaders win 57% of train and about 64% of val and test, so weight wins and losses to equal totals before fitting. |
-| `engine-test.json` (177 ids) | engine regression check | Up to 5 games per uploader deck from all dates, picked by a hash of the id so the set never changes. |
-| `meta-opponent-decks.jsonl` (737) | meta shares and card play rates (`src/meta`) | Opponent-side deck floors: the opponent is the fairer sample of the ladder, since uploaders choose which of their games to post. |
-| `sim-games.jsonl` (396) | simulator realism | Games where at least one side maps to a `src/sim` DECKS key (74 with both). |
+| `train.bundle.json` (2,356: 2026-10-14 to 12-13), `val.bundle.json` (314: 12-14 to 12-15), `test.bundle.json` (471: 12-15 to 12-19) | value model (`scripts/solver-dataset.ts`, the win curve fit) | By date: oldest 75% train, next 10% validation, newest 15% test, so the model is checked on games played after the ones it learned from. fullbench gives days, not times, so a boundary day is split by id. Uploaders win 58% of train, 60% of val and 57% of test. |
+| `engine-test.json` (171 ids) | engine regression check | Up to 5 games per uploader deck, picked by a hash of the id. A bigger crawl would change the picks, so the re-cut keeps the 2026-12-03 set (`--engine-test`): its 177 games less 6 the Standard-only prep leaves out. |
+| `meta-opponent-decks.jsonl` (3,141) | meta shares and card play rates (`src/meta`) | Opponent-side deck floors: the opponent is the fairer sample of the ladder, since uploaders choose which of their games to post. |
+| `sim-games.jsonl` (1,741) | simulator realism | Games where at least one side maps to a `src/sim` DECKS key (368 with both). |
+| `sim-records.json` | simulator calibration (`REAL_RECORDS`, `REAL_WIN_RATES` in `src/sim/compare.ts`) | Train-window records only: `vs` head to head between simulated decks (190 games, mirrors left out), `field` against every opponent. |
 | `manifest.json` | | Counts and date ranges. |
 
 ## Engine regression check
