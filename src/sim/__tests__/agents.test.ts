@@ -153,4 +153,10 @@ describe('heuristicAgent', () => {
     }
     expect(supporter).toBe('Play Crispin');
   });
+  it('opens with Mega Kangaskhan ex (Run Errand works only from the Active Spot), not Meowth ex', () => {
+    const s = board({ deckA: DECKS.kangaskhanOgerpon, a: ['me01-104'], b: ['me01-54'], hand: ['me03-62', 'me01-104'] });
+    const [meowth, kang] = s.p[0].hand;
+    s.pending = { player: 0, kind: 'setupActive', prompt: 'Choose your Active Pokémon', options: [{ label: 'Meowth ex', v: [meowth] }, { label: 'Mega Kangaskhan ex', v: [kang] }], min: 1, max: 1, cont: { fn: 'noop' } } as never;
+    expect(heuristicAgent(1)(s, s.pending!)).toEqual([1]);
+  });
 });

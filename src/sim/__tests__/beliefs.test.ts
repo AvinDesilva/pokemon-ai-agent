@@ -42,7 +42,7 @@ describe('meta-guessed worlds', () => {
   });
 
   it('still counts a card seen and then shuffled back into hiding', () => {
-    const s = at(5, 4);
+    const s = at(7, 4);
     const p = s.pending!.player;
     const q = (1 - p) as PlayerId;
     const theirs = q === 0 ? DRAGAPULT : ZOROARK;
@@ -89,7 +89,7 @@ describe('meta-guessed worlds', () => {
   });
 
   it('spreads worlds over the lists that fit, keeping what the player sees', () => {
-    const s = at(5, 4);
+    const s = at(7, 4);
     const p = s.pending!.player;
     const q = (1 - p) as PlayerId;
     const theirs = q === 0 ? DRAGAPULT : ZOROARK;

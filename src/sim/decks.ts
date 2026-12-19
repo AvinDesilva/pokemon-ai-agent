@@ -2,7 +2,7 @@
 // Keys are TCGdex printings, so each card's numbers are exactly that printing's.
 const list = (entries: [number, string][]) => entries.flatMap(([n, k]) => Array<string>(n).fill(k));
 
-/** Dragapult ex with Munkidori (Fire, Psychic and Darkness Energy). */
+/** Dragapult ex with Munkidori (Fire, Psychic and Darkness Energy). Avin's list, 2026-12-19. */
 export const DRAGAPULT = list([
   [4, 'sv06-128'],    // Dreepy TWM 128
   [4, 'sv06-129'],    // Drakloak TWM 129
@@ -13,6 +13,7 @@ export const DRAGAPULT = list([
   [1, 'me02.5-142'],  // Fezandipiti ex ASC 142
   [1, 'sv05-129'],    // Dudunsparce TEF 129
   [1, 'sv05-128'],    // Dunsparce TEF 128
+  [1, 'me02-14'],     // Moltres PFL 14
   [4, 'me01-119'],    // Lillie's Determination MEG 119
   [4, 'sv05-144'],    // Buddy-Buddy Poffin TEF 144
   [4, 'me03-81'],     // Poké Pad POR 81
@@ -27,7 +28,7 @@ export const DRAGAPULT = list([
   [1, 'me03-84'],     // Rosa's Encouragement POR 84
   [3, 'mee-10'],      // Fire Energy MEE 10
   [3, 'mee-13'],      // Psychic Energy MEE 13
-  [3, 'mee-15'],      // Darkness Energy MEE 15
+  [2, 'mee-15'],      // Darkness Energy MEE 15
 ]);
 
 /** N's Zoroark ex (Darkness). */

@@ -304,7 +304,14 @@ export const heuristicAgent = (seed: number): Agent => {
     }
     // Start with a Pokémon worth few Prizes that retreats cheaply: the attackers stay safe on the Bench.
     // A Pokémon whose Ability the deck's other Abilities need in the Active Spot (Festival Lead for Boom Boom Groove) first.
-    if (c.kind === 'setupActive') return [best(c.options, o => { const pc = card(s, o.v[0]) as PokemonCard; return -10 * (pc.pv ?? 1) - pc.rc + (leads(s, p, pc) ? 5 : 0); })];
+    // The opening Active: few Prizes and a cheap retreat, but one whose Ability works only from the Active Spot (Run
+    // Errand) leads, and one whose Ability works only when played onto the Bench (Last-Ditch Catch) doesn't.
+    if (c.kind === 'setupActive') return [best(c.options, o => {
+      const pc = card(s, o.v[0]) as PokemonCard;
+      const ab = (pc.ab ?? []).map(a => a.t).join(' ');
+      return -10 * (pc.pv ?? 1) - pc.rc + (leads(s, p, pc) ? 5 : 0) + (/if this Pokémon is in the Active Spot/.test(ab) ? 15 : 0)
+        - (/when you play this Pokémon from your hand onto your Bench/.test(ab) ? 10 : 0);
+    })];
     // A Tool goes on the Active Pokémon if it can attack, else on the hardest hitter.
     if (c.kind === 'tool') {
       // A Tool that cuts the Retreat Cost (Air Balloon) goes on an Active that can't attack; others on the attacker.

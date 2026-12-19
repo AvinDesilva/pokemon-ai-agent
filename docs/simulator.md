@@ -233,6 +233,15 @@ Avin's (3 Psychic Energy, 2 Cyrano). Kangaskhan/Ogerpon's first attack comes on 
 fifth); against Dragapult 36% → 38% (real 77% in 22); pooled 42% (real 68 ±13). Still 4 of 16 pairs miss: the
 heuristic tweaks have flattened out for this deck.
 
+Openings and Dragapult (2026-12-19): the bot opened with Meowth ex (fewest Prizes, cheapest retreat), which loses
+Last-Ditch Catch and hands Dragapult two Prizes; real Basic Box players open with Mega Kangaskhan ex in 37% of games and
+Meowth ex in 3%. The opening Active now counts an Ability that works only from the Active Spot (Run Errand, +15) and
+against one that works only when played onto the Bench (−10). The Dragapult list is Avin's (1 Moltres, 2 Darkness
+Energy). Kangaskhan/Ogerpon against Dragapult 38% → 43%; Festival's misses against both Kangaskhan lists cleared, but
+Kangaskhan/Rayquaza, which opens the same way, is now 64% pooled (real 49 ±13). Dragapult's bots match the real records
+within the margin against Zoroark, Festival, Kangaskhan/Rayquaza and Alakazam; it is off only against Basic Box (bots 57%,
+real 23 ±18) and Excadrill (56%, real 18 ±18), so those gaps sit with how those two decks are played.
+
 ## Deck comparison
 
 Added 2026-12-12 for Avin's two Teal Mask Ogerpon ex lists. `compareDecks` (`src/sim/compare.ts`) plays two or more
@@ -396,7 +405,7 @@ Shred through Dig's shield, Checkup, Adrena-Brain).
 Joker's copy when Rampaging Thunder locks, Energy only toward payable attacks, Festival Lead's second attack, and Phantom
 Dive's counters aimed at Knock Outs, Energy before the attack, an Ability's Energy put where it pays, Fairy Zone's
 Weakness in the bot's damage, Energy Switch finishing the Active's attack, a spare Drilbur kept off the Bench, Torrential Pump only for a Bench
-Knock Out, and Crispin ahead of Cyrano when it readies an attacker.
+Knock Out, Crispin ahead of Cyrano when it readies an attacker, and Mega Kangaskhan ex opening over Meowth ex.
 `src/sim/__tests__/compare.test.ts`: deck exports, the comparison's intervals and weights, and lists it won't rate.
 
 `src/sim/__tests__/replayCheck.test.ts`: two real games from the simulator split (`fixtures/rules-check/`) replay to
