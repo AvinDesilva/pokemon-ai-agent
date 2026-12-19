@@ -25,3 +25,17 @@ it('keeps a labeler\'s track record against the engine, with runs of agreement',
   expect(callRecord(ls, 2).recent).toEqual({ calls: 2, agreed: 2 });
   expect(callRecord([]).streak).toBe(0);
 });
+
+it('follows the track record over time: a point per run of ten calls, and how it moved since ten calls ago', () => {
+  // Twenty calls: the first ten miss every other time, the last ten all match.
+  const ls = Array.from({ length: 20 }, (_, i) => rec(i, i < 10 && i % 2 ? 'Mistake' : 'Best', 'Best'))
+    .map((l, i) => ({ ...l, at: new Date(Date.UTC(2026, 11, 1, i)).toISOString() }));
+  const r = callRecord(ls);
+  expect(r.rolling).toHaveLength(11);
+  expect(r.rolling[0]).toBe(0.5);
+  expect(r.rolling.at(-1)).toBe(1);
+  expect(r.trend).toBeCloseTo(0.5);
+  // Too few calls for a trend: none yet.
+  expect(callRecord(ls.slice(0, 15)).trend).toBeNull();
+  expect(callRecord(ls.slice(0, 9)).rolling).toEqual([]);
+});

@@ -883,6 +883,24 @@ a { padding-block: 13px; }
 .profile-name { font-size: 20px; color: var(--yellow); overflow-wrap: anywhere; }
 .profile-tiles { grid-template-columns: repeat(2, 1fr); row-gap: 12px; }
 @media (min-width: 560px) { .profile-tiles { grid-template-columns: repeat(4, 1fr); } }
+/* The track record (Profile.tsx TrackRecord): how often the player's calls matched Rotom, and whether that's rising. */
+.track-record { margin-top: 6px; display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 4px 12px; padding: 10px 12px; background: var(--well); border-left: 4px solid var(--yellow); }
+.track-main { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 10px; }
+.track-main .small { width: 100%; }
+.track-pct { font-size: 22.5px; font-weight: 400; color: var(--yellow); font-variant-numeric: tabular-nums; }
+.track-trend { font-size: 13.5px; color: var(--muted); }
+.track-trend.up { color: var(--best); }
+.track-trend.down { color: var(--inacc); }
+.track-high { font-size: 12px; padding: 1px 6px; color: #1b1b1b; background: var(--yellow); animation: track-pop 0.5s ease-out 1; }
+@keyframes track-pop { 0% { transform: scale(0.6); } 70% { transform: scale(1.15); } 100% { transform: scale(1); } }
+.track-spark { grid-row: 1; grid-column: 2; overflow: visible; }
+.track-spark polyline { stroke: var(--muted); }
+.track-spark polyline.up { stroke: var(--best); }
+.track-spark circle { fill: var(--yellow); }
+.track-note { grid-column: 1 / -1; margin: 0; }
+.track-progress { grid-column: 1 / -1; height: 10px; background: var(--surface); box-shadow: inset 0 0 0 2px var(--line); padding: 2px; }
+.track-progress span { display: block; height: 100%; background: var(--yellow); }
+@media (prefers-reduced-motion: reduce) { .track-high { animation: none; } }
 .profile-split { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 20px; margin-top: 10px; }
 .profile-split b { color: var(--yellow); font-weight: 400; }
 .profile-tags { margin-top: 12px; text-align: center; }

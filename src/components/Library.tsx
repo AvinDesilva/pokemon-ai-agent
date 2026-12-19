@@ -1,6 +1,7 @@
-import { useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { IMPORT_LIMITS, STORAGE_WARN_BYTES, isAiLabeler, localDate, type GameRecord, type LabelRecord } from '../library';
 import { analyzeSaved, type LogHealth } from '../engine/health';
+import { callRecord } from '../engine/agreement';
 import { RotomSays } from './Rotom';
 import { SiteBar } from './SiteNav';
 import { ShareConsent, ShareStatus } from './Share';
@@ -98,6 +99,8 @@ export function Library({ savedDecks, games, labels, labeler: typed, onLabeler, 
   const file = useRef<HTMLInputElement>(null);
   // An empty box means the default name, "me".
   const labeler = typed.trim() || 'me';
+  // The player's track record of calls against Rotom, for their profile.
+  const record = useMemo(() => callRecord(labels.filter(l => l.labeler === labeler)), [labels, labeler]);
   const done = (g: GameRecord) => new Set(labels.filter(l => l.gameId === g.id && l.labeler === labeler).map(l => l.seq)).size;
   const sorted = [...games].sort(newestFirst);
   // Log checks, profile facts and pool keys need each game's review: kept ones show at once, the rest are worked out in
@@ -111,7 +114,7 @@ export function Library({ savedDecks, games, labels, labeler: typed, onLabeler, 
       <SiteBar title={<b>Battle logs</b>} sub={<span className="muted"> {games.length} games · {labels.length} labels</span>}>
         <button className="btn small" onClick={onStats} disabled={!labels.length}>Stats</button>
       </SiteBar>
-      <Profile games={games} facts={facts} updating={updating} onOpen={id => onOpen(id, false)} savedDecks={savedDecks} />
+      <Profile games={games} facts={facts} updating={updating} onOpen={id => onOpen(id, false)} savedDecks={savedDecks} record={record} />
       {games.length > 0 && <h2 className="section-title">Battle log history</h2>}
       <div className="card row gap wrap">
         <label className="row gap small">Your labeler name

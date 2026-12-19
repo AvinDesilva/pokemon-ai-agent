@@ -183,7 +183,7 @@ it('renders the summary, key turns and a turn page, hiding the engine while labe
   // On the latest call, Rotom cheers a run of agreement and says how the player's calls add up.
   if (r.label !== 'Unrated') {
     const agreed: LabelRecord = { ...saved, label: r.label, engine: { ...saved.engine, label: r.label } };
-    const record = { calls: 5, agreed: 4, close: 5, streak: 3, best: 3, recent: { calls: 5, agreed: 4 }, lastAt: agreed.at };
+    const record = { calls: 5, agreed: 4, close: 5, streak: 3, best: 3, recent: { calls: 5, agreed: 4 }, lastAt: agreed.at, rolling: [], trend: null };
     const cheer = clean(renderToString(<TurnPage a={a} t={t} review={r} labelMode mine={agreed} onSaveLabel={noop} record={record} />));
     expect(cheer).toContain('3 calls in a row');
     expect(cheer).toContain('Your best run yet.');
@@ -299,4 +299,24 @@ it('tells the admin what happens after a game goes into the gold set', async () 
   expect(mid).toContain('8 turns left');
   expect(mid).toContain('Now: 2 games, 12 turns.');
   expect(mid.match(/✓/g)).toHaveLength(1);
+});
+
+it('shows the player\'s track record on their profile: what unlocks the trend, then whether it\'s rising', async () => {
+  const { TrackRecord } = await import('../../components/Profile');
+  const clean = (h: string) => h.replace(/<!-- -->/g, '');
+  const base = { calls: 6, agreed: 3, close: 5, streak: 1, best: 3, recent: { calls: 6, agreed: 3 }, rolling: [], trend: null };
+  const early = clean(renderToString(<TrackRecord r={base} />));
+  expect(early).toContain('Track record');
+  expect(early).toContain('50%');
+  expect(early).toContain('Rate 14 more turns');
+  expect(early).toContain('progressbar');
+  const rolling = [0.4, 0.4, 0.5, 0.5, 0.5, 0.6, 0.6, 0.6, 0.6, 0.7, 0.7, 0.8];
+  const rising = clean(renderToString(<TrackRecord r={{ ...base, calls: 21, agreed: 13, rolling, trend: 0.4 }} />));
+  expect(rising).toContain('▲ +40 pts');
+  expect(rising).toContain('New high!');
+  expect(rising).toContain('getting sharper');
+  expect(rising).not.toContain('progressbar');
+  const falling = clean(renderToString(<TrackRecord r={{ ...base, calls: 21, agreed: 10, rolling: [...rolling].reverse(), trend: -0.4 }} />));
+  expect(falling).toContain('▼ -40 pts');
+  expect(falling).not.toContain('New high!');
 });

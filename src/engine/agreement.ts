@@ -114,7 +114,14 @@ export interface CallRecord {
   recent: { calls: number; agreed: number };
   /** When the latest call was made (LabelRecord.at), so a streak is only told about on that call. */
   lastAt?: string;
+  /**
+   * The share of each run of TREND_WINDOW calls that matched, from the TREND_WINDOW-th call on (one point per call), and
+   * how far the latest point is above the one TREND_WINDOW calls before it (null until there are two windows' worth).
+   */
+  rolling: number[]; trend: number | null;
 }
+/** How many calls each point of the track record's trend covers. */
+export const TREND_WINDOW = 10;
 export function callRecord(labels: LabelRecord[], recentN = 20): CallRecord {
   const calls = labels
     .map(l => ({ at: l.at, d: distance({ human: l.label, engine: l.engine.label }) }))
@@ -123,7 +130,11 @@ export function callRecord(labels: LabelRecord[], recentN = 20): CallRecord {
   let run = 0, best = 0;
   for (const c of calls) { run = c.d === 0 ? run + 1 : 0; best = Math.max(best, run); }
   const recent = calls.slice(-recentN);
+  const rolling: number[] = [];
+  for (let i = TREND_WINDOW; i <= calls.length; i++) rolling.push(calls.slice(i - TREND_WINDOW, i).filter(c => c.d === 0).length / TREND_WINDOW);
+  const trend = rolling.length > TREND_WINDOW ? rolling[rolling.length - 1] - rolling[rolling.length - 1 - TREND_WINDOW] : null;
   return {
+    rolling, trend,
     calls: calls.length, agreed: calls.filter(c => c.d === 0).length, close: calls.filter(c => c.d <= 1).length,
     streak: run, best, recent: { calls: recent.length, agreed: recent.filter(c => c.d === 0).length }, lastAt: calls.at(-1)?.at,
   };
