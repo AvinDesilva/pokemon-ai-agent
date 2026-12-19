@@ -41,10 +41,13 @@ it('follows the track record over time: a point per run of ten calls, and how it
 });
 
 it('turns calls into experience and levels, like a Pokémon after a battle', () => {
-  // Every call earns some: a match 25, one step off 15, further 10.
-  const r = callRecord([rec(1, 'Best', 'Best'), rec(2, 'Good', 'Best'), rec(3, 'Mistake', 'Best'), rec(4, 'Unsure', 'Best')]);
-  expect(r.xp).toBe(50);
-  expect(r.gain).toBe(10);
+  // A call earns the points it beats the earlier calls' average by (a match 100, one off 50, further 0; 50 before any).
+  const r = callRecord([rec(1, 'Best', 'Best'), rec(2, 'Good', 'Best'), rec(3, 'Mistake', 'Best'), rec(4, 'Unsure', 'Best'), rec(5, 'Best', 'Best')]);
+  // 100 over 50, then 50 and 0 under the average (nothing earned, nothing lost), Unsure isn't a call, then 100 over 50.
+  expect(r.xp).toBe(100);
+  expect(r.gain).toBe(50);
+  expect(callRecord([rec(1, 'Good', 'Best')]).xp).toBe(0);
+  expect([callXp(0, 80), callXp(1, 40), callXp(2, 0)]).toEqual([20, 10, 0]);
   expect([1, 2, 3, 4, 5].map(levelXp)).toEqual([0, 50, 150, 300, 500]);
   expect(expLevel(0)).toEqual({ level: 1, into: 0, span: 50 });
   expect(expLevel(50)).toEqual({ level: 2, into: 0, span: 100 });
@@ -58,7 +61,7 @@ it('keeps the call first made when a label is changed after the engine\'s view: 
   const r = callRecord([changed, rec(2, 'Best', 'Best')]);
   expect(r.calls).toBe(2);
   expect(r.agreed).toBe(1);
-  expect(r.xp).toBe(callXp(2) + callXp(0));
+  expect(r.xp).toBe(callXp(2) + callXp(0, 0));
   // Without the kept call, the change would score as a match.
   expect(callRecord([{ ...changed, engine: first.engine }]).agreed).toBe(1);
   expect(callRecord([changed]).agreed).toBe(0);

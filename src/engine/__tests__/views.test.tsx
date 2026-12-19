@@ -316,9 +316,8 @@ it('shows the player\'s track record, named Instinct, under the skill chart: wha
   expect(early).toContain('Rate 4 more turns');
   expect(early).toContain('Instinct joins your skill chart');
   expect(clean(renderToString(<TrackRecord r={{ ...base, calls: 12 }} />))).toContain('Rate 8 more turns before Rotom tells you, and your trend unlocks');
-  expect(early).toContain('Lv. 2');
-  expect(early).toContain('30 to Lv. 3');
-  expect(early).not.toContain('+10 EXP');
+  // The level isn't Instinct's alone any more: it's under the player's name, for the whole skill chart.
+  expect(early).not.toContain('Lv.');
   // The bar alone fills from where it was before the call: 35 EXP is level 1, and the 25 just earned reach level 2.
   const { ExpBar } = await import('../../components/ExpBar');
   const bar = clean(renderToString(<ExpBar xp={60} gain={25} animate />));
@@ -332,4 +331,18 @@ it('shows the player\'s track record, named Instinct, under the skill chart: wha
   const falling = clean(renderToString(<TrackRecord r={{ ...base, calls: 21, agreed: 10, rolling: [...rolling].reverse(), trend: -0.4 }} />));
   expect(falling).toContain('▼ -40 pts');
   expect(falling).not.toContain('New high!');
+});
+
+it('shows the player\'s level under their name, with where its EXP came from', async () => {
+  const { Profile } = await import('../../components/Profile');
+  const clean = (h: string) => h.replace(/<!-- -->/g, '');
+  const games = [{ id: 'g1', log: '', deck: '', swap: false, source: 'manual' as const, addedAt: '2026-12-01T00:00:00Z', user: 'Me', opponent: 'Opp', userDeck: 'Deck A', oppDeck: 'Deck X', turns: 5 }];
+  const record = { calls: 6, agreed: 3, close: 5, streak: 1, best: 3, recent: { calls: 6, agreed: 3 }, rolling: [], trend: null, xp: 120, gain: 0 };
+  const html = clean(renderToString(<Profile games={games} facts={new Map()} onOpen={() => {}} record={record} />));
+  // 120 EXP, all from Instinct: level 2, 30 short of level 3.
+  expect(html).toContain('Lv. 2');
+  expect(html).toContain('30 to Lv. 3');
+  expect(html).toContain('So far: Instinct 120.');
+  expect(html.indexOf('Lv. 2')).toBeLessThan(html.indexOf('Skill chart'));
+  expect(clean(renderToString(<Profile games={games} facts={new Map()} onOpen={() => {}} />))).not.toContain('So far');
 });

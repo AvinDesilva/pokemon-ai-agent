@@ -24,7 +24,8 @@ import { GameScreen, type Start } from './components/Game';
 import { Library } from './components/Library';
 import { RotomSays, Announce } from './components/Rotom';
 import { Stats } from './components/Stats';
-import { forgetSummaries } from './summaries';
+import { forgetSummaries, loadSummaries } from './summaries';
+import { playerExp, type GameFacts } from './profile';
 import { AboutPage } from './components/About';
 import { ReviewerIndex, GameMissing, NotFound } from './components/Pages';
 import { SiteBar, SiteFooter, SiteMenu } from './components/SiteNav';
@@ -539,6 +540,15 @@ export default function App() {
 
   // The player's track record of calls against the engine, for Rotom to cheer runs of agreement.
   const record = useMemo(() => callRecord(labels.filter(l => l.labeler === labeler)), [labels, labeler]);
+  // The player's EXP from the skill chart's other axes, for the level shown after a call: from the reviews the battle logs
+  // page kept (summaries.ts), read again when the library changes. A game not reviewed there yet doesn't count until it is.
+  const [kept, setKept] = useState<Map<string, GameFacts | null>>(() => new Map());
+  useEffect(() => {
+    let off = false;
+    void loadSummaries(games.map(g => g.id)).then(m => { if (!off) setKept(new Map([...m].map(([id, s]) => [id, s.facts]))); });
+    return () => { off = true; };
+  }, [games]);
+  const skillXp = useMemo(() => playerExp(games, kept).total, [games, kept]);
 
   const openGame = (id: string, label: boolean, seq?: number) => {
     const g = games.find(x => x.id === id);
@@ -640,7 +650,7 @@ export default function App() {
               initial={startPage}
               onSwap={() => { setSwap(!swap); resync(log, deck, !swap); }}
               onEditDeck={() => { setOpenDeck(true); navigate(PATHS.home); }}
-              labelMode={labelMode} onRevealAll={() => setLabelMode(false)} record={record}
+              labelMode={labelMode} onRevealAll={() => setLabelMode(false)} record={record} skillXp={skillXp}
               peeked={new Set(peekedBy[peekKey] ?? [])} onPeek={seq => setPeekedBy(p => ({ ...p, [peekKey]: [...(p[peekKey] ?? []), seq] }))} labels={labelsBySeq} onSaveLabel={saveLabel}
               message={message} onDismiss={() => setMessage(undefined)} footer={footer}
               aiCard={

@@ -883,6 +883,11 @@ a { padding-block: 13px; }
 .profile-name { font-size: 20px; color: var(--yellow); overflow-wrap: anywhere; }
 .profile-tiles { grid-template-columns: repeat(2, 1fr); row-gap: 12px; }
 @media (min-width: 560px) { .profile-tiles { grid-template-columns: repeat(4, 1fr); } }
+/* The player's level (Profile.tsx playerExp): one EXP bar for the whole skill chart, under the name and rank. */
+.profile-exp { margin: 0 0 14px; }
+.profile-exp .exp { margin-top: 0; }
+.profile-exp p { margin: 6px 0 0; }
+@media (min-width: 800px) and (min-height: 460px) and (min-aspect-ratio: 1/1) { .p-head > .profile-exp { margin: 12px 0 0; } }
 /* Instinct, the track record (Profile.tsx TrackRecord): how often the player's calls matched Rotom, and whether that's rising.
    It sits under the skill chart's radar, in the same card. */
 .track-record { margin-top: 10px; padding-top: 10px; border-top: 2px solid var(--line); }

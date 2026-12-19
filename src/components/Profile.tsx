@@ -1,6 +1,6 @@
 // The player profile at the top of the battle logs page (profile.ts works out the numbers).
 import { Fragment, useMemo, useRef, useState } from 'react';
-import { buildProfile, loadRank, RANKS, RATED, saveRank, type Axis, type GameFacts, type Point, type Profile as P, type Record3, type DeckRow } from '../profile';
+import { AXES, buildProfile, playerExp, loadRank, RANKS, RATED, saveRank, type Axis, type Exp, type GameFacts, type Point, type Profile as P, type Record3, type DeckRow } from '../profile';
 import type { GameRecord, Store } from '../library';
 import type { SavedDeck } from '../decks';
 import { LabelBadge } from './Panels';
@@ -35,6 +35,7 @@ export function Profile({ games, facts, updating = 0, onOpen, savedDecks, record
   const store = browserStore();
   const [rank, setRank] = useState(() => (store ? loadRank(store) : ''));
   const p = useMemo(() => buildProfile(games, facts, last, savedDecks, record), [games, facts, last, savedDecks, record]);
+  const exp = useMemo(() => playerExp(games, facts, record), [games, facts, record]);
   if (!games.length) return null;
   const reading = p.read + p.failed < p.games;
   return (
@@ -56,6 +57,11 @@ export function Profile({ games, facts, updating = 0, onOpen, savedDecks, record
           <select value={last} onChange={e => setLast(+e.target.value)} aria-label="Games to include">
             {RANGES.map(([n, t]) => <option key={n} value={n}>{t}</option>)}
           </select>
+        </div>
+        <div className="profile-exp">
+          <ExpBar xp={exp.total} />
+          <p className="muted small">EXP grows as you get better: a game that beats your average on a skill, and most of all a call that beats your Instinct.
+            {exp.total > 0 && <> So far: {expWhy(exp)}.</>}</p>
         </div>
         <div className="stat-tiles profile-tiles">
           <div><b>{wl(p.record)}</b><span>record{p.record.games > p.record.wins + p.record.losses ? ` · ${p.record.games - p.record.wins - p.record.losses} unfinished` : ''}</span></div>
@@ -138,6 +144,13 @@ function DeckTable({ title, rows, className, note }: { title: string; rows: Deck
     </div>
   );
 }
+
+/** Where the player's EXP came from, skill by skill, most first. */
+const expWhy = (e: Exp) => {
+  const title = (k: string) => (k === 'instinct' ? 'Instinct' : AXES.find(a => a.key === k)?.title ?? k);
+  const rows = Object.entries(e.axes).filter(([, x]) => x > 0).sort((a, b) => b[1] - a[1]);
+  return rows.map(([k, x]) => `${title(k)} ${x}`).join(' · ');
+};
 
 /** A grade's colour, the same on its letter and its node: S cyan, then the rating colours from green (A) to red (D). */
 const GRADE_VAR: Record<string, string> = { S: 'var(--cyan)', A: 'var(--best)', B: 'var(--good)', C: 'var(--inacc)', D: 'var(--mistake)', '–': 'var(--muted)' };
@@ -279,7 +292,7 @@ function Results({ points, onOpen }: { points: Point[]; onOpen: (id: string) => 
 
 /**
  * The player's track record, named Instinct on the skill chart: how well their calls (turns rated before Rotom said) match
- * Rotom's, with its trend over time and their level. Rising, it says so in green and marks a new high, to reward rating
+ * Rotom's, with its trend over time. Rising, it says so in green and marks a new high, to reward rating
  * more turns; with too few calls it says how many more bring it onto the chart and then unlock the trend.
  */
 export function TrackRecord({ r }: { r: CallRecord }) {
@@ -310,7 +323,6 @@ export function TrackRecord({ r }: { r: CallRecord }) {
           : <>Rate more turns before Rotom tells you to sharpen your eye.</>}
         {r.best >= 3 && <span className="muted"> Best run: {r.best} in a row.</span>}
       </p>
-      <ExpBar xp={r.xp} />
     </div>
   );
 }

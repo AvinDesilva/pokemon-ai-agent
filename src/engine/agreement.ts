@@ -119,14 +119,22 @@ export interface CallRecord {
    * how far the latest point is above the one TREND_WINDOW calls before it (null until there are two windows' worth).
    */
   rolling: number[]; trend: number | null;
-  /** Experience from calls (callXp), in total and from the latest call. */
+  /** Instinct's share of the player's experience (callXp), in total and from the latest call. */
   xp: number; gain: number;
 }
+/** A call on Instinct's scale: 100 for a match, 50 one step off, 0 further (instinctScore averages these). */
+export const callValue = (d: number) => (d === 0 ? 100 : d === 1 ? 50 : 0);
 /**
- * Experience for a call, like a Pokémon's after a battle: every call earns some, a near miss more, a match the most. It
- * rewards rating turns at all, so exploring pays, and rewards reading them well more.
+ * Experience per point a call beats the player's Instinct so far. Every turn rated before Rotom says is a call, so with
+ * this rate Instinct earns several times what the other skill chart axes do, which earn per game (profile.ts SKILL_EXP).
  */
-export const callXp = (d: number) => (d === 0 ? 25 : d === 1 ? 15 : 10);
+export const INSTINCT_EXP = 1;
+/**
+ * The experience a call earns, like a Pokémon's after a battle, but for getting better: the points by which it beats the
+ * average of the player's earlier calls (`before`, 50 before any). A call at or under that average earns nothing, and
+ * nothing is ever taken away.
+ */
+export const callXp = (d: number, before = 50) => Math.round(INSTINCT_EXP * Math.max(0, callValue(d) - before));
 /** The experience a level starts at: 50 for level 2, then each level needs 50 more than the last (150, 300, 500, …). */
 export const levelXp = (level: number) => 25 * level * (level - 1);
 /** The level for an amount of experience, and how far into it: `into` of `span` points toward the next. */
@@ -158,9 +166,10 @@ export function callRecord(labels: LabelRecord[], recentN = 20): CallRecord {
   const rolling: number[] = [];
   for (let i = TREND_WINDOW; i <= calls.length; i++) rolling.push(calls.slice(i - TREND_WINDOW, i).filter(c => c.d === 0).length / TREND_WINDOW);
   const trend = rolling.length > TREND_WINDOW ? rolling[rolling.length - 1] - rolling[rolling.length - 1 - TREND_WINDOW] : null;
-  const xp = calls.reduce((s, c) => s + callXp(c.d), 0);
+  let xp = 0, gain = 0, sum = 0;
+  calls.forEach((c, i) => { gain = callXp(c.d, i ? sum / i : 50); xp += gain; sum += callValue(c.d); });
   return {
-    rolling, trend, xp, gain: calls.length ? callXp(calls[calls.length - 1].d) : 0,
+    rolling, trend, xp, gain,
     calls: calls.length, agreed: calls.filter(c => c.d === 0).length, close: calls.filter(c => c.d <= 1).length,
     streak: run, best, recent: { calls: recent.length, agreed: recent.filter(c => c.d === 0).length }, lastAt: calls.at(-1)?.at,
   };

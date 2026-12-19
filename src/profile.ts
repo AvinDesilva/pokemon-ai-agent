@@ -189,6 +189,52 @@ const mean = (xs: number[]) => (xs.length ? xs.reduce((s, x) => s + x, 0) / xs.l
 /** Fewest games before a tag or a split (going first or second) says anything. */
 export const MIN_GAMES = { tags: 3, split: 4, consistency: 3 };
 
+/** Consistency from the games' accuracies: 100 when every game's is the same; each point of standard deviation costs two. */
+function consistencyOf(acc: number[]): number | null {
+  const m = mean(acc);
+  return m === null || acc.length < MIN_GAMES.consistency ? null
+    : Math.max(0, Math.round(100 - 2 * Math.sqrt(acc.reduce((s, x) => s + (x - m) ** 2, 0) / acc.length)));
+}
+
+/** Experience per point a game beats the player's own average on a skill chart axis (Instinct's rate: agreement.ts INSTINCT_EXP). */
+export const SKILL_EXP = 2;
+
+/** The player's experience, in total and from each skill chart axis. */
+export interface Exp { total: number; axes: Record<AxisKey, number> }
+
+/**
+ * The player's experience, like a Pokémon's level, earned by getting better on the skill chart rather than by playing a
+ * lot. Each reviewed game, oldest first, earns SKILL_EXP for every point by which an axis beats the player's average on
+ * it over the games before; Consistency earns when a game makes it rise. Instinct earns per call (agreement.ts callXp), and
+ * since every turn rated before Rotom says is a call, it earns most. All games count, whatever range the profile shows.
+ * Nothing is ever taken away: a game or call under the average earns nothing.
+ */
+export function playerExp(games: GameRecord[], facts: Map<string, GameFacts | null>, calls?: CallRecord): Exp {
+  const axes = Object.fromEntries([...AXES.map(a => a.key), INSTINCT.key].map(k => [k, 0])) as Record<AxisKey, number>;
+  const sums = Object.fromEntries(TURN_AXES.map(k => [k, { sum: 0, n: 0 }])) as GameFacts['axes'];
+  const acc: number[] = [];
+  for (const g of newestFirst(games).reverse()) {
+    const f = facts.get(g.id);
+    if (!f) continue;
+    for (const k of TURN_AXES) {
+      const { sum, n } = f.axes[k];
+      if (!n) continue;
+      const before = sums[k];
+      if (before.n) axes[k] += SKILL_EXP * Math.max(0, sum / n - before.sum / before.n);
+      before.sum += sum; before.n += n;
+    }
+    if (f.accuracy !== null) {
+      const was = consistencyOf(acc);
+      acc.push(f.accuracy);
+      const now = consistencyOf(acc);
+      if (was !== null && now !== null) axes.consistency += SKILL_EXP * Math.max(0, now - was);
+    }
+  }
+  for (const k of TURN_AXES) axes[k] = Math.round(axes[k]);
+  axes.instinct = calls?.xp ?? 0;
+  return { total: Object.values(axes).reduce((s, x) => s + x, 0), axes };
+}
+
 /**
  * The profile of the newest `last` games (all of them when last is 0). facts holds the reviews read so far, by game id;
  * a game whose review failed or isn't read yet counts in the record but not in the review numbers.
@@ -207,10 +253,7 @@ export function buildProfile(games: GameRecord[], facts: Map<string, GameFacts |
   const axes: Axis[] = AXES.map(({ key, title, about }) => {
     let score: number | null;
     if (key === 'consistency') {
-      const m = mean(gameAcc);
-      // 100 when every game's accuracy is the same; each point of standard deviation costs two.
-      score = m === null || gameAcc.length < MIN_GAMES.consistency ? null
-        : Math.max(0, Math.round(100 - 2 * Math.sqrt(gameAcc.reduce((s, x) => s + (x - m) ** 2, 0) / gameAcc.length)));
+      score = consistencyOf(gameAcc);
     } else {
       const n = fs.reduce((s, f) => s + f.axes[key].n, 0);
       score = n ? Math.round(fs.reduce((s, f) => s + f.axes[key].sum, 0) / n) : null;

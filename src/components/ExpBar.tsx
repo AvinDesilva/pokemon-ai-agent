@@ -1,6 +1,7 @@
-// The player's eye for the game as a level with an EXP bar, like a Pokémon's in the games: every call (a turn rated
-// before Rotom says) earns experience (agreement.ts callXp). After a call the bar fills from where it was, and on a new
-// level it fills up, says so, and starts the next. That moment pops up over the page (ExpToast) and goes away again.
+// The player's level with an EXP bar, like a Pokémon's in the games. EXP comes from getting better on the skill chart
+// (profile.ts playerExp), most of all from calls (turns rated before Rotom says) that beat the player's Instinct
+// (agreement.ts callXp). The bar sits under the player's name on their profile. After a call that earns some, the bar
+// pops up over the page (ExpToast), fills from where it was (on a new level: fills up, says so, starts the next) and goes.
 import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { expLevel } from '../engine/agreement';
