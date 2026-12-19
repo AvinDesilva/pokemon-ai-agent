@@ -1,4 +1,4 @@
-# Plan: running the engine's training loop on Avin's MacBook Pro
+# Plan: running the engine's training loop on a Mac
 
 Status: plan only (2026-12-18). Nothing here is built yet.
 
