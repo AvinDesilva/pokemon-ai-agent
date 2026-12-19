@@ -186,5 +186,10 @@ uncertain turns, engine 33 -> 34:
 | dev (419 training games outside the regression set) | 2,136 | 544 | 352 -> 357 | 137 -> 147 | 407 -> 397 |
 | engine regression set (177 games) | 971 | 298 | 195 -> 195 | 84 -> 87 | 214 -> 211 |
 
-Most of the turns still out differ for real: the boards give a different training row (whether the Active can attack,
-the Energy lead), a different rating, or a different best line.
+Turns whose boards all give the same rating and best line but a different training row (whether the Active can
+attack, the Energy lead) are trained on too since engine 34 (`trainable` in policy.ts), with the replay's own board as
+the row. The test behind it (2026-12-18, dev games, `fit_value.py` defaults, scored on the same held-out turns with sure
+boards): adding those turns lowered held-out log loss by 0.0003 to 0.0038 (flat guess about 0.07 worse than either), in
+45 of 50 runs over two date splits and 5-fold by game x 5 seeds, with and without conceded games; most single-split gaps
+are inside the split-to-split noise. With them, the uncertain turns still out of training on dev are 544 - 357 = 187,
+on the regression set 298 - 195 = 103: those whose boards give a different rating or best line.

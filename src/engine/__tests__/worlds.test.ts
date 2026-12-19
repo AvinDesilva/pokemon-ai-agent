@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import type { Mon, Snapshot } from '../game';
 import { analyze, orderCheckGame } from '../analyze';
+import { trainable, uncertainNote } from '../policy';
 import { applyWorld, boardKey, fitsBreakdowns, otherWorlds } from '../worlds';
 
 const mon = (uid: number, name: string, energy: string[] = [], damage = 0, line = [name]): Mon => ({ uid, name, line, energy, tools: [], damage, enteredTurn: 1 });
@@ -108,4 +109,14 @@ it('keeps a trade between Benched copies that the turn then acts on differently'
   expect(otherWorlds([start], 0)).toHaveLength(2); // start only: Active 1 or 0
   expect(otherWorlds([start, end], 0, 1)!.length).toBeGreaterThan(2);
   expect(ends(otherWorlds([start, end], 0, 1)).size).toBe(otherWorlds([start, end], 0, 1)!.length);
+});
+
+it("trains on an uncertain turn whose boards all give the same rating and best line, even with a different row", () => {
+  expect(trainable({})).toBe(true);
+  expect(trainable({ uncertain: ['A: Ogerpon'] })).toBe(false);
+  expect(trainable({ uncertain: ['A: Ogerpon'], sameEitherWay: 'review' })).toBe(true);
+  expect(trainable({ uncertain: ['A: Ogerpon'], sameEitherWay: 'training' })).toBe(true);
+  expect(trainable({ liveBug: ['x'] })).toBe(false);
+  expect(uncertainNote(['A: Ogerpon'], 'review')).toMatch(/used for training/);
+  expect(uncertainNote(['A: Ogerpon'], 'review')).not.toMatch(/isn't used/);
 });

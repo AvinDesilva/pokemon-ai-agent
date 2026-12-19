@@ -3,8 +3,9 @@
 // The log sometimes never says which of two unlike copies got an Energy, a hit or an Evolution, so the replay's board
 // is one of several. For each such turn the review is run again on every other board the doubt allows. When every board
 // gives the same rating and the same best line, the review is sure of its verdict (`sameEitherWay: 'review'`); when the
-// training row is the same too (the win curve's board inputs and each line's terms), the turn is trained on after all
-// (`'training'`).
+// training row is the same too (the win curve's board inputs and each line's terms), `'training'`. Either way the turn is
+// trained on (engine 34), with the replay's own board as its row: on the dev games, adding the 'review' turns lowered
+// the value model's held-out log loss a little in 45 of 50 runs (docs/fullbench-dataset.md).
 //
 // The other boards, for each doubted Pokemon and the copies it was confused with (Snapshot.unsureTwins):
 // - a twin still in play, of the same line (same name, or one has evolved since): the two swap damage, Energy and Tools;
