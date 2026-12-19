@@ -984,10 +984,8 @@ a { padding-block: 13px; }
 @media (min-width: 800px) and (min-height: 460px) and (min-aspect-ratio: 1/1) {
   .profile { grid-template-areas: "head head" "exp exp" "results results" "skill ratings" "decks matchups"; }
   /* Two columns: who (name, rank, games shown, then the tags), and the numbers. */
-  .p-head { display: grid; grid-template-columns: minmax(440px, 1.3fr) minmax(0, 1fr); column-gap: 24px; align-items: center; }
-  .profile-pick { grid-template-columns: auto minmax(0, 9em) auto minmax(0, 8.5em) auto minmax(0, 1fr); }
-  .profile-pick .profile-tags-label { grid-column: 5; }
-  .profile-pick .profile-tags { grid-column: 6; }
+  .p-head { display: grid; grid-template-columns: minmax(380px, 1fr) minmax(0, 1fr); column-gap: 24px; align-items: center; }
+  .profile-pick { grid-template-columns: auto minmax(0, 1.15fr) auto minmax(0, 1fr); max-width: 30em; }
   .p-head > .profile-who { grid-column: 1; grid-row: 1; margin-bottom: 0; }
   .p-head > .profile-nums { grid-column: 2; grid-row: 1; }
   .p-head > :not(.profile-who, .profile-nums) { grid-column: 1 / -1; }
