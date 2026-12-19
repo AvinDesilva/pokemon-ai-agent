@@ -92,12 +92,15 @@ const inlineNames = (t: string) => t.replace(/\bPlayerA\b/g, 'Player').replace(/
  * or ":", or names a player) starts an effect; a bare card name after it belongs to that effect's card list. Items after
  * "Damage breakdown:" are its bullet list, as TCG Live writes it.
  */
-function splitInline(text: string): { head: string; subs: { line: string; list: string[] }[] } {
+function splitInline(raw: string): { head: string; subs: { line: string; list: string[] }[] } {
+  // In an inline replay every step's effects follow its first colon, also where no PlayerA/PlayerB is named ("Battle Cage
+  // was activated: Damage to Snorunt was prevented.", "Player took a mulligan: Cards revealed from Mulligan 1, ...").
+  const text = inlineNames(raw);
   const at = text.indexOf(': ');
   if (at < 0) return { head: text, subs: [] };
   const head = /[.!]$/.test(text.slice(0, at)) ? text.slice(0, at) : `${text.slice(0, at)}.`;
   const groups: { line: string; list: string[] }[] = [];
-  for (const item of inlineNames(text.slice(at + 2)).split(/, /)) {
+  for (const item of text.slice(at + 2).split(/, /)) {
     const last = groups[groups.length - 1];
     if (last?.line === 'Damage breakdown:' || (last && !/[.:]$/.test(item) && !/^(Player|Opponent)\b|\b(was|were)\b/.test(item))) last.list.push(item);
     else groups.push({ line: item, list: [] });
@@ -247,7 +250,7 @@ function notStandard(g: FbGame, date: string): string[] {
   }
   // fullbench's discard pile sometimes holds a line's words instead of a card ("Risky Ruins to the Stadium Spot", "3 cards
   // from their Metagross"): a name the card data lacks counts only when it reads like a card name.
-  const junk = (n: string) => /[:.]| to the | from their |^\d/.test(n);
+  const junk = (n: string) => /:| to the | from their |^\d/.test(n);
   return [...names].filter(n => n && !/^Basic \w+ Energy$/.test(n)).filter(n => {
     const keys = keysByName!.get(nameKey(n));
     return keys ? !keys.some(k => isLegal(k, date)) : !junk(n);
