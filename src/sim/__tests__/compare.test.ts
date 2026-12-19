@@ -57,9 +57,9 @@ describe('compareDecks', () => {
     expect(Object.keys(st).sort()).toEqual(['dragapult', 'festival', 'zoroark']);
     // A round robin: each pair's two rates add to one.
     expect(vs.zoroark.festival + vs.festival.zoroark).toBeCloseTo(1);
-    // Real records among these three: Dragapult 2-4 v Zoroark and 5-7 v Festival, so 7 of 11, weighted the same way.
-    expect(tg.dragapult).toMatchObject({ rate: 7 / 11, games: 11 });
-    expect(st.dragapult).toBeCloseTo((4 * vs.dragapult.zoroark + 7 * vs.dragapult.festival) / 11);
+    // Real records among these three: Dragapult 10-20 v Zoroark and 6-8 v Festival, so 16 of 28, weighted the same way.
+    expect(tg.dragapult).toMatchObject({ rate: 16 / 28, games: 28 });
+    expect(st.dragapult).toBeCloseTo((20 * vs.dragapult.zoroark + 8 * vs.dragapult.festival) / 28);
     for (const m of r.decks[0].matchups) expect(!!m.oppMisplayed).toBe(Math.abs(st[m.opp] - tg[m.opp].rate) > tg[m.opp].gap);
   });
 
