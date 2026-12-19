@@ -193,3 +193,18 @@ boards): adding those turns lowered held-out log loss by 0.0003 to 0.0038 (flat 
 45 of 50 runs over two date splits and 5-fold by game x 5 seeds, with and without conceded games; most single-split gaps
 are inside the split-to-split noise. With them, the uncertain turns still out of training on dev are 544 - 357 = 187,
 on the regression set 298 - 195 = 103: those whose boards give a different rating or best line.
+
+Engine 35 (2026-12-19) rates the turns whose boards give different ratings by the mean of the boards' score gaps
+(`rateOverBoards` in worlds.ts), each board counted alike and the replay's own included, instead of by the replay's
+board alone. The label is the mean gap's band (`LABEL_GAPS`), kept between the best and worst board's own labels; the
+best line shown stays the replay board's, and the note lists each board's label. These turns still aren't trained on.
+The app's first pass still shows the replay board's rating, and its background job replaces it. With the worlds check
+on, engine 34 -> 35:
+
+| Set | Rated turns | Gap changed | Label changed | Harsher | Kinder | 2+ bands |
+|---|---:|---:|---:|---:|---:|---:|
+| dev (training games outside the regression set) | 2,162 | 119 | 77 | 57 | 20 | 22 |
+| engine regression set (177 games) | 976 | 58 | 33 | 22 | 11 | 9 |
+
+Most moves are harsher because a gap has no ceiling: one board with a big miss (a KO there that isn't there on the
+replay's board) pulls the mean further than several boards a little off.

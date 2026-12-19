@@ -22,11 +22,12 @@ vi.mock('../copy', async orig => {
   return { deepCopy: <T>(v: T): T => { copies++; if (shared(v).length) sharedInputs.push(v); return real.deepCopy(v); } };
 });
 
+// Four whole reviews: about 2 s alone, but near vitest's default 5 s when the suite's other files share the CPU.
 it('never asks the engine to copy a board that holds an object twice', () => {
   for (const n of [1, 2] as const) for (const swap of [false, true]) reviewOk(realLog(n), '', swap);
   expect(copies).toBeGreaterThan(10000);
   expect(sharedInputs).toEqual([]);
-});
+}, 30_000);
 
 it('copies every board of a real game the same as structuredClone, sharing nothing with it', () => {
   const a = reviewOk(realLog(2));

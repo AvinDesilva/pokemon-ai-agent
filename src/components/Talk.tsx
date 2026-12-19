@@ -147,7 +147,7 @@ export function TurnTalk({ review, head, rows, say, mood, labelMode, mine, onSav
     words = <>
       <p>{review.accuracy === null ? 'I could not score this turn.' : <>Your line scored <b>{review.actualScore}</b>; the best I found scored <b>{review.engineScore}</b>.</>} {review.reason}</p>
       {g.length > 0 && review.engineBetter && <p>Where it pulls ahead: {g.map((x, i) => <span key={x.k}>{i ? ', ' : ''}<b>{TERM_LABEL[x.k]}</b> ({x.e} vs your {x.y})</span>)}.</p>}
-      {hasNotes && <ul className="notes talk-notes">{review.notes.map((n, i) => <li key={i}>{n}</li>)}<OrderNote r={review} />{review.uncertain && <li className="muted">{uncertainNote(review.uncertain, review.sameEitherWay)}</li>}{review.liveBug && <li className="muted">{liveBugNote(review.liveBug)}</li>}</ul>}
+      {hasNotes && <ul className="notes talk-notes">{review.notes.map((n, i) => <li key={i}>{n}</li>)}<OrderNote r={review} />{review.uncertain && <li className="muted">{uncertainNote(review)}</li>}{review.liveBug && <li className="muted">{liveBugNote(review.liveBug)}</li>}</ul>}
       <OrderDetail r={review} />
     </>;
   } else {
