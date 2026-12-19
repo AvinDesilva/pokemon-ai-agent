@@ -131,4 +131,26 @@ describe('heuristicAgent', () => {
     for (let k = 0; k < 20 && s.pending && s.turn === 3; k++) step(s, ag(s, s.pending));
     expect(s.p[0].bench.length).toBe(2);
   });
+  it('gives up Torrential Pump\'s Energy only for a Knock Out on the Bench', () => {
+    const ask = (benchB: string[][]) => {
+      const s = board({ deckA: DECKS.kangaskhanOgerpon, a: ['sv06-64'], b: ['me01-54'], benchB });
+      s.pending = { player: 0, kind: 'yesno', prompt: 'Torrential Pump: shuffle 3 Energy into your deck to do 120 to a Benched Pokémon?', options: [{ label: 'Yes', v: [1] }, { label: 'No', v: [0] }], min: 1, max: 1, cont: { fn: 'noop' } } as never;
+      return heuristicAgent(1)(s, s.pending!);
+    };
+    expect(ask([['sv06-128']])).toEqual([0]); // Dreepy, 70 HP
+    expect(ask([['sv06-128', 'sv06-129', 'sv06-130']])).toEqual([1]); // Dragapult ex, 320 HP
+  });
+
+  it('plays Crispin over Cyrano when its Energy lets the Active attack', () => {
+    // Mega Kangaskhan ex (CCC) Active with 2 Energy, no Energy in hand.
+    const s = board({ deckA: DECKS.kangaskhanOgerpon, a: ['me01-104'], b: ['me01-54'], energyA: ['mee-9', 'mee-9'], hand: ['sv08-170', 'sv07-133'] });
+    const ag = heuristicAgent(1);
+    let supporter = '';
+    for (let k = 0; k < 20 && s.pending && !supporter; k++) {
+      const c = s.pending, pk = ag(s, c);
+      if (c.kind === 'main') { const l = c.options[pk[0]].label; if (/Crispin|Cyrano/.test(l)) supporter = l; if (/^Attack|^End turn/.test(l)) break; }
+      step(s, pk);
+    }
+    expect(supporter).toBe('Play Crispin');
+  });
 });

@@ -171,6 +171,10 @@ const topOf = (s: GameState, m: Mon) => {
   const ok = at.filter(a => payable(s, p, a));
   return (ok.length ? ok : at).reduce((x, y) => (printed(y) > printed(x) ? y : x), (ok.length ? ok : at)[0]);
 };
+/** An attack's extra damage to one of the opponent's Benched Pokémon ("also does 120 damage to 1 of …"), else 0. */
+const snipe = (atk: Attack) => +(/also does (\d+) damage to 1 of your opponent's Benched Pokémon/.exec(atk.t ?? '')?.[1] ?? 0);
+/** Whether `n` damage Knocks Out one of `p`'s opponent's Benched Pokémon. */
+const benchKO = (s: GameState, p: PlayerId, n: number) => n > 0 && s.p[opp(p)].bench.some(m => hpLeft(s, m) <= n);
 const printed = (atk: Attack) => (atk.n === 'Night Joker' ? (ctx ? jokerBest(ctx.s, ctx.p) : 0) : printedOf(atk));
 /** Weakness as the engine applies it: printed, or Psychic for a Dragon while the attacker's side has Fairy Zone in play. */
 const weakTo = (s: GameState, by: Mon, m: Mon | null | undefined) => {
@@ -194,7 +198,7 @@ const twice = (s: GameState, m: Mon) => {
 /** The best printed attack in a Pokémon's line from here: its own, or a card of its owner's that evolves from it. */
 const potential = (s: GameState, m: Mon) => {
   const p = ownerOf(s, m);
-  return linePotential(s, p, monName(s, m), Math.max(0, ...monCard(s, m).at.map(a => (a.n === 'Night Joker' ? jokerLater(s, p) : !payable(s, p, a) ? 0 : Math.max(printed(a), damageNow(s, p, m, a))))));
+  return linePotential(s, p, monName(s, m), Math.max(0, ...monCard(s, m).at.map(a => (a.n === 'Night Joker' ? jokerLater(s, p) : !payable(s, p, a) ? 0 : Math.max(printed(a), damageNow(s, p, m, a)) + (benchKO(s, p, snipe(a)) ? snipe(a) : 0)))));
 };
 const lineCache = new WeakMap<string[], Map<string, number>>();
 function linePotential(s: GameState, p: PlayerId, name: string, own: number, depth = 0): number {
@@ -254,6 +258,8 @@ export const heuristicAgent = (seed: number): Agent => {
       const share = locksNext(atk) ? lockShare(s, p) : 1;
       return def && dmg >= hpLeft(s, def) ? 10_000 - (share < 1 ? 1000 : 0) - dmg / 1000 : raw * share;
     })];
+    // Torrential Pump: give up the 3 Energy only for a Knock Out on the Bench.
+    if (c.kind === 'yesno' && c.prompt.startsWith('Torrential Pump:')) return [benchKO(s, p, 120) ? 0 : 1];
     // Energy Switch: the move switchPlan found (which Energy, then where to).
     if (c.prompt === 'Energy Switch: move which Basic Energy?') {
       plan = switchPlan(s, p, def);
@@ -350,7 +356,8 @@ export const heuristicAgent = (seed: number): Agent => {
         // Attacking ends the turn, so it scores below every useful move (Energy toward an attack 72+, gusts 65,
         // Trainers 60) and above idle ones: 56 to 60 by the share of the Defending Pokémon's HP it takes.
         const share = Math.min(1, Math.min(dmg, def ? hpLeft(s, def) : dmg) / Math.max(1, def ? hpLeft(s, def) : 300));
-        return 56 + 3.5 * share * (locksNext(atk) && !ko ? lockShare(s, p) : 1) + (ko ? 0.4 : 0);
+        // A Knock Out on the Bench (Torrential Pump) counts like one on the Active.
+        return 56 + 3.5 * share * (locksNext(atk) && !ko ? lockShare(s, p) : 1) + (ko ? 0.4 : 0) + (benchKO(s, p, snipe(atk)) ? 0.4 : 0);
       }
       // Evolve the Pokémon with the most Energy first (it attacks soonest), the Active on a tie.
       if (a === 2) { const m = monAt(pl, o.v[2]); return 100 + (m ? m.energy.length / 10 : 0) + (o.v[2] < 0 ? 0.05 : 0); }
@@ -388,6 +395,8 @@ export const heuristicAgent = (seed: number): Agent => {
         }
         if (GUSTS.test(label)) return canAttack && s.p[opp(p)].bench.some(koable) ? 65 : -1;
         if (/^Play Energy Switch/.test(label)) return switchPlan(s, p, def)?.score ?? -1;
+        // Crispin attaches a Basic Energy from the deck: ahead of other Supporters (Cyrano) when that readies an attacker.
+        if (label === 'Play Crispin' && crispinReadies(s, p, def)) return 63;
         return 60;
       }
       if (a === 5) { // retreat (after developing) for a Benched Pokémon that hits harder now
@@ -481,6 +490,15 @@ function switchPlan(s: GameState, p: PlayerId, def: Mon | null | undefined): { r
     }
   }
   return out;
+}
+/** Whether one Basic Energy from the deck, attached by Crispin, would let a Pokémon of `p`'s that can't attack yet attack. */
+function crispinReadies(s: GameState, p: PlayerId, def: Mon | null | undefined): boolean {
+  const pl = s.p[p];
+  const kinds = [...new Map(pl.deck.filter(u => /^Basic .+ Energy$/.test(nameOf(s, u))).map(u => [nameOf(s, u), u])).values()];
+  return inPlayOf(pl).some(m => {
+    if (ready(s, m, def) > 0) return false;
+    return kinds.some(u => { m.energy.push(u); const r = ready(s, m, def) > 0; m.energy.pop(); return r; });
+  });
 }
 /** An attack's cost with the extra Energy its text asks for ("at least 2 extra Energy attached") as Colorless. */
 const fullCost = (atk: Attack) => atk.c + 'C'.repeat(+(/at least (\d+) extra Energy/.exec(atk.t ?? '')?.[1] ?? 0));
