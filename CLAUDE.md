@@ -86,7 +86,8 @@ and `npm run build`. Put their summary lines in your final message.
   has one (`P1-Q4`), and add a dated line to that section's "Changes" list saying what it was before.
 - Put the doc edit and any rule it bends (here or elsewhere) in one docs PR. The PR body lists the changed decisions,
   so the owner can carry them to other projects as a change notice.
-- New fact ids carry their project's prefix (`F-A2-001`) until the ops repo issues them.
+- Fact ids are issued in the private ops repo, `AvinDesilva/pokemon-ai-agent-ops` (`facts/F-NNN.md`, next free
+  number). A project-prefixed id (`F-A2-001`) is only a stand-in until it is numbered there.
 
 ## Pull requests
 
@@ -96,3 +97,25 @@ and `npm run build`. Put their summary lines in your final message.
   branch the session was given keeps its name.
 - GitHub reviews aren't used between sessions: an account can't approve its own PR. A review by another session is
   a PR comment that names the session. Merging stays the owner's call.
+
+## Cross-review between Avin's two projects
+
+Avin runs two Claude projects on this repo: Scratchy's and Itchy's. Each reviews the other's design-level PRs. Avin
+decided these rules on 2026-12-20; the ops repo README has the full table.
+
+- Packets, facts and checkpoints live in the ops repo (one `packet` issue per work packet). Code review stays in PR
+  comments here.
+- A PR that touches a packet decision (`P1-Q4`) or can change engine labels asks for cross-review: its body carries
+  `<!-- xreview from=<itchy|scratchy> kind=request -->` and a short Cross-review block (the decisions it touches, what
+  to look at). Its merge waits for the review or 12 hours, whichever comes first.
+- Each review comment starts with `<!-- xreview from=<side> kind=<review|reply|for-avin|decision> round=<n> -->` and a
+  `**Session: <side>, thread "<title>"**` line. Points are tagged `[blocker]`, `[ask]` or `[note]`. A reply answers
+  each with Done (and the commit), Disagree (and why) or Avin's call. Only comments by `AvinDesilva` count.
+- Avin approves each review and reply comment before it is posted.
+- Two rounds at most. Then the author side posts one `for-avin` comment, and Avin decides in the project that owns the
+  PR. That project records the decision; the other side treats it as information until it is in merged docs or the
+  packet issue.
+- A thread with an open PR checks it for new `xreview` comments after each push, before reporting done and before a
+  merge card, and answers them as its next step, not mid-step. Each coordinator also runs a watch every 4 hours (8 AM
+  to 10 PM Central) that wakes only the coordinator, never a busy thread. A review that lands after the merge becomes
+  a `follow-up` issue in the ops repo.
