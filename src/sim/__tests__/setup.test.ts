@@ -49,4 +49,33 @@ describe('opening plans', () => {
     s.turn = 9;
     expect(planGap(s, 0, 'Latias ex')).toBe(0);
   });
+
+  // Kangaskhan/Rayquaza (real: the Energy skips an empty Kangaskhan while Talonflame ex or Mega Rayquaza ex lacks it).
+  const kr = (benchA: string[][], energyA: string[] = [], hand: string[] = []) =>
+    board({ deckA: DECKS.kangaskhanRayquaza, a: ['me01-104'], b: ['me05-46'], benchA, energyA, hand });
+
+  it("puts the Energy from the hand on Talonflame ex, not on an empty Mega Kangaskhan ex kept Active for Run Errand", () => {
+    const s = kr([['me06-88']], [], ['mee-10']);
+    const bot = heuristicAgent(1);
+    for (let k = 0; k < 30 && s.pending && s.turn === 3 && !s.p[0].bench[0].energy.length && !s.p[0].active!.energy.length; k++) step(s, bot(s, s.pending));
+    expect(s.p[0].bench[0].energy.length).toBe(1);
+    expect(s.p[0].active!.energy.length).toBe(0);
+  });
+
+  it('attacks with Talonflame ex over Mega Kangaskhan ex on the first turns when both Knock Out', () => {
+    const attacker = (hp: number) => {
+      const s = kr([['me06-88'], ['sv08-76']], ['mee-10', 'mee-10', 'mee-10']);
+      s.p[0].bench[0].energy.push(s.keys.push('mee-10') - 1, s.keys.push('mee-10') - 1);
+      s.p[1].active!.dmg = 70 - hp; // Drilbur (70 HP) with `hp` left
+      const bot = heuristicAgent(1);
+      for (let k = 0; k < 40 && s.pending && s.turn === 3; k++) {
+        const o = s.pending.options[bot(s, s.pending)[0]];
+        if (s.pending.kind === 'main' && o.v[0] === 7) return monName(s, s.p[0].active!);
+        step(s, [s.pending.options.indexOf(o)]);
+      }
+      return 'none';
+    };
+    expect(attacker(70)).toBe("Talonflame ex");
+  });
 });
+

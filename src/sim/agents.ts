@@ -2,7 +2,7 @@
 // board, then attack with the hardest-hitting attack). They are opponents and baselines for self-play, not the policy.
 import { cardByKey, energyType, type Attack, type PokemonCard } from '../engine/cards';
 import { ATTACKS, abilityInPlay, card, canPayAttack, energyNames, hpOf, retreatCost, monAt, monCard, monName, nameOf, opp, ownerOf } from './engine';
-import { planFill, planGap, planOf, planRank } from './setup';
+import { attackPref, attackWindow, isEngine, planFill, planGap, planOf, plannedAttackers, planRank } from './setup';
 import type { Choice, GameState, Mon, Option, PlayerId } from './types';
 
 export type Agent = (s: GameState, c: Choice) => number[];
@@ -107,6 +107,9 @@ function damageNow(s: GameState, p: PlayerId, m: Mon, atk: Attack): number {
   if (per) return +per[1] * 10 * s.p[p].hand.length;
   const base = ATTACKS[atk.n]?.base;
   if (!base) return printedOf(atk);
+  // "200+, flip a coin until tails": the bot can't see the coins, so it counts on the printed floor (as real players do:
+  // Rapid-Fire Combo was used with the Defending Pokémon's HP at 200 or less on 64% of its real uses).
+  if (atk.d.endsWith('+') && /[Ff]lip a coin/.test(atk.t ?? '')) return parseInt(atk.d, 10) || 0;
   const pl = s.p[p];
   const was = pl.active;
   const i = pl.bench.indexOf(m);
@@ -233,12 +236,30 @@ const leads = (s: GameState, p: PlayerId, c: PokemonCard) => {
 };
 const asActive = (s: GameState, m: Mon, def: Mon | null | undefined) => {
   const now = ready(s, m, def) + (leads(s, ownerOf(s, m), monCard(s, m)) ? 10 : 0);
+  const rank = now > 0 ? attackRank(s, m, def) : null;
+  if (rank) return 1_000_000 + rank;
   if (now > 0) return now * 10 + potential(s, m) + hpLeft(s, m) / 100;
   // Not ready: worth its best attack only as far as the Energy it still lacks allows, less what it costs to get out.
   const top = topOf(s, m);
   const short = top ? missing(top.c, energyNames(s, m)) : 4;
   // A Pokémon worth more Prizes is a worse wall while it can't hit back (Mega Skarmory ex, 3).
   return potential(s, m) / (1 + short) - 30 * Math.max(0, retreatCost(s, m) - m.energy.length) - 20 * prizeOf(s, m) + hpLeft(s, m) / 100;
+};
+/**
+ * How good `m` is to attack with now, for a deck whose plan orders its attackers (setup.ts): a Knock Out first, by the
+ * plan's preference (an engine Pokémon like Mega Kangaskhan ex last); without one, an attacker in its turn window, then
+ * damage; 0 when it can't attack. Null when the
+ * plan has no attacker list (the bot then goes by damage alone).
+ */
+const attackRank = (s: GameState, m: Mon, def: Mon | null | undefined): number | null => {
+  const p = ownerOf(s, m);
+  const pref = attackPref(s, p, monName(s, m));
+  if (pref === null) return null;
+  const d = ready(s, m, def);
+  if (d <= 0) return 0;
+  if (def && d >= hpLeft(s, def)) return 100_000 + 100 * pref + d / 1000;
+  // No Knock Out: an attacker in its turn window (Talon Hunt on turns 1 to 3), else the hardest hitter.
+  return (attackWindow(s, p, monName(s, m)) ? 10_000 : 0) + d + pref / 100;
 };
 const GUSTS = /Boss's Orders|Prime Catcher|Counter Catcher|Pokémon Catcher/;
 
@@ -364,7 +385,10 @@ export const heuristicAgent = (seed: number): Agent => {
     const lowDeck = pl.deck.length < 12;
     const active = pl.active;
     const canAttack = c.options.some(o => o.v[0] === 7);
-    const switchFirst = c.options.some(o => o.v[0] === 5) && Math.max(0, ...pl.bench.map(m => ready(s, m, def))) > (active ? ready(s, active, def) : 0);
+    // Retreat first when a Benched Pokémon would attack better: harder, or for a deck that orders its attackers, ranked
+    // higher (Talonflame ex over Mega Kangaskhan ex unless Kangaskhan's 200 Knocks Out).
+    const rankOf = (m: Mon) => attackRank(s, m, def) ?? ready(s, m, def);
+    const switchFirst = c.options.some(o => o.v[0] === 5) && Math.max(0, ...pl.bench.map(rankOf)) > (active ? rankOf(active) : 0);
     const koable = (m: Mon) => !!active && ready(s, active, m) >= hpLeft(s, m);
     const score = (o: Option): number => {
       const [a] = o.v;
@@ -468,6 +492,12 @@ function energyScore(s: GameState, p: PlayerId, ref: number, uid: number, canAtt
   const after = missing(cost, energyNames(s, m));
   const now = ready(s, m, def);
   m.energy.pop();
+  // An engine Pokémon (Mega Kangaskhan ex, kept Active for Run Errand) gets its first Energy only once no planned
+  // attacker in play still lacks Energy for its attack (setup.ts).
+  if (!m.energy.length && isEngine(s, p, monName(s, m))) {
+    const planned = plannedAttackers(s, p);
+    if (inPlayOf(pl).some(x => x !== m && planned.has(monName(s, x)) && ready(s, x, def) === 0)) return 56;
+  }
   if (ref < 0 && !canAttack && now > 0 && !pl.bench.some(b => ready(s, b, def) > 0)) return 79;
   // An Ability that works only with Energy of a type attached (Adrena-Brain): its first one.
   const needs = (monCard(s, m).ab ?? []).map(x => /has any (\w+) Energy attached/.exec(x.t)?.[1]).find(Boolean);

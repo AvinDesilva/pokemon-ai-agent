@@ -371,6 +371,39 @@ Talonflame ex (1.44 a side) and Mega Rayquaza ex (1.03; Kangaskhan 0.34), and re
 Lillie's Clefairy ex's Full Moon Rondo against Dragapult (17 times in 21 games, 11 of the 14 Dragapult ex they Knocked
 Out). Genesect ex also still lands on the first turn less often than for real players.
 
+## Attacker choice for the Kangaskhan decks (2026-12-20)
+
+With the opening plans in, both Kangaskhan bots still attacked with Mega Kangaskhan ex about 2.2 times a game. Real
+games (train window; 216 Kangaskhan/Rayquaza and 145 Kangaskhan/Ogerpon sides, 1,826 own turns) show Kangaskhan/Rayquaza
+treating Kangaskhan as a draw engine: it starts the turn Active for Run Errand and pivots out for free (Latias ex), the
+Energy from the hand skips an empty Kangaskhan while Talonflame ex or Mega Rayquaza ex still lacks Energy (96% of 431),
+Talonflame ex attacks on turns 1 to 3 (Talon Hunt on 93% of those turns when it is ready), Mega Rayquaza ex after, and
+Kangaskhan attacks only when its 200 Knocks Out or nothing else is ready (96% of its 74 attacks).
+
+A plan can now name `engine` Pokémon and an ordered `attackers` list (`src/sim/setup.ts`). The bot gives an engine
+Pokémon its first Energy only once no listed attacker in play lacks Energy (`energyScore`), and ranks attackers
+(`attackRank`, used for retreating and promoting): a Knock Out first, by the list's order with the engine last; without
+one, an attacker inside its turn window (Talonflame ex on turns 1 to 3), then damage. The bot also no longer peeks at
+coin flips: "200+, flip until tails" counts at its printed 200 (`damageNow`), as real players do.
+
+Kangaskhan/Rayquaza's bots now attack like the real ones (per game: Talon Hunt 1.5, Storm Emerald 1.3, Rapid-Fire Combo
+0.65; real per side 1.44, 1.03, 0.34). Kangaskhan/Ogerpon is different: Kangaskhan is its most used real attacker, and
+starving it for the others took the bots from 44% to 32% pooled, so that plan orders the attackers (Lillie's Clefairy ex
+first) without an engine.
+
+Calibration (300 games a pair, same seeds as above):
+
+| Bots | Pairs missing (of 16) | Decks missing pooled | Pooled Kangaskhan/Rayquaza (real 48 ±13) | Pooled Kangaskhan/Ogerpon (68 ±13) |
+|---|---|---|---|---|
+| opening plans | 3 | 2 | 65% | 43% |
+| opening plans and attacker choice | 4 | 1 | 58% | 42% |
+
+The pairs missing: Dragapult under Kangaskhan/Rayquaza (46%, limit 46), Dragapult over Kangaskhan/Ogerpon (58%, real 23
+±18), Festival under Kangaskhan/Rayquaza (32%, limit 29) and over Kangaskhan/Ogerpon (47%, limit 47; 6 real games).
+Kangaskhan/Ogerpon still plays too weakly against Dragapult: real players won 17 of 22, closing with Full Moon Rondo
+(21 of 21 Knocked Out), and the real lists are broader than the simulator's (Passimian, Raging Bolt and Iron Leaves
+builds share the label).
+
 ## Deck comparison
 
 Added 2026-12-12 for Avin's two Teal Mask Ogerpon ex lists. `compareDecks` (`src/sim/compare.ts`) plays two or more

@@ -15,6 +15,17 @@ export interface SetupPlan {
   board: Record<string, number>;
   /** Extra Pokémon wanted against an opponent whose cards include one of `oppHas` (by name). */
   vs?: { oppHas: string[]; board: Record<string, number> }[];
+  /**
+   * Pokémon kept in the Active Spot for an Ability (Mega Kangaskhan ex's Run Errand) and loaded only once no planned
+   * attacker still lacks Energy.
+   */
+  engine?: string[];
+  /**
+   * Attackers in order of preference, each for the player's turns `from` to `to` (all turns when left out). The bot
+   * attacks with the first ready one that Knocks Out, else with one inside its turn window, else with the hardest
+   * hitter; an engine Pokémon, or any Pokémon the list leaves out, comes last among those that Knock Out.
+   */
+  attackers?: { name: string; from?: number; to?: number }[];
   /** What the deck's players pick on winning the coin flip, where real games show a clear choice. */
   choose?: 'first' | 'second';
   /** Where the numbers come from. */
@@ -46,9 +57,15 @@ export const SETUP_PLANS: Record<string, SetupPlan> = {
   },
   // 216 sides. Going second, turn 1 is Ho-Oh, Latias, Kangaskhan and Talonflame (Cyrano); Talonflame ex and Mega
   // Rayquaza ex are the main attackers (312 and 223 attacks, Kangaskhan 74). Went second in 150.
+  // Attacks: Mega Kangaskhan ex is a draw engine first (74 Rapid-Fire Combos in 1,114 turns, against 312 Talon Hunts
+  // and 223 Storm Emeralds). The Energy from the hand skips an empty Kangaskhan while Talonflame ex or Mega Rayquaza ex
+  // still lacks Energy (96% of 431); Talon Hunt on 93% of turns 1 to 3 with Talonflame ready; Kangaskhan attacks only
+  // when its 200 Knocks Out or nothing else is ready (96% of its attacks). It pivots out for free (Latias ex).
   kangaskhanRayquaza: {
     match: ['Mega Rayquaza ex', 'Mega Kangaskhan ex'],
     board: { 'Mega Kangaskhan ex': 1, 'Latias ex': 1, "Ethan's Ho-Oh ex": 1, 'Talonflame ex': 1, 'Mega Rayquaza ex': 1 },
+    engine: ['Mega Kangaskhan ex'],
+    attackers: [{ name: 'Talonflame ex', to: 3 }, { name: 'Mega Rayquaza ex' }, { name: 'Talonflame ex' }, { name: "Ethan's Ho-Oh ex" }],
     choose: 'second',
     source: 'train window, 216 sides',
   },
@@ -74,6 +91,11 @@ export const SETUP_PLANS: Record<string, SetupPlan> = {
     match: ['Teal Mask Ogerpon ex', 'Mega Kangaskhan ex'],
     board: { 'Teal Mask Ogerpon ex': 1, 'Mega Kangaskhan ex': 1, 'Latias ex': 1 },
     vs: [{ oppHas: ['Dragapult ex', 'Drakloak', 'Dreepy'], board: { "Lillie's Clefairy ex": 1 } }],
+    // Kangaskhan is a real attacker here (84 Rapid-Fire Combos in 712 turns, the most used attack), so it isn't an
+    // engine: starving it of Energy for the others took the bots from 44% to 32% pooled. Real players still attack
+    // with it only when its 200 Knocks Out or nothing else is ready (92%), and Full Moon Rondo Knocked Out on 91% of
+    // the turns it could (21 of 21 against Dragapult).
+    attackers: [{ name: "Lillie's Clefairy ex" }, { name: 'Teal Mask Ogerpon ex' }, { name: 'Wellspring Mask Ogerpon ex' }, { name: 'Talonflame ex' }],
     source: 'train window, 145 sides',
   },
 };
@@ -115,6 +137,29 @@ function wanted(s: GameState, p: PlayerId): Record<string, number> {
   }
   return out;
 }
+
+/**
+ * How much `p`'s plan prefers attacking with `name` now: 0 for an engine Pokémon, higher for earlier attackers in the
+ * list (in their turns), 1 for any other; null when the plan has no attacker list.
+ */
+export function attackPref(s: GameState, p: PlayerId, name: string): number | null {
+  const plan = planOf(s, p);
+  if (!plan?.attackers) return null;
+  if (plan.engine?.includes(name)) return 0;
+  const t = ownTurn(s, p);
+  const i = plan.attackers.findIndex(a => a.name === name && (a.from ?? 1) <= t && t <= (a.to ?? Infinity));
+  return i < 0 ? 1 : 2 + plan.attackers.length - i;
+}
+/** Whether `name` leads `p`'s attacks in this turn by a turn window (Talonflame ex on turns 1 to 3), damage aside. */
+export function attackWindow(s: GameState, p: PlayerId, name: string): boolean {
+  const t = ownTurn(s, p);
+  return !!planOf(s, p)?.attackers?.some(a => a.name === name && (a.from !== undefined || a.to !== undefined) && (a.from ?? 1) <= t && t <= (a.to ?? Infinity));
+}
+
+/** Whether `name` is an engine Pokémon of `p`'s plan. */
+export const isEngine = (s: GameState, p: PlayerId, name: string) => !!planOf(s, p)?.engine?.includes(name);
+/** The attackers `p`'s plan names. */
+export const plannedAttackers = (s: GameState, p: PlayerId) => new Set((planOf(s, p)?.attackers ?? []).map(a => a.name));
 
 /** How early `name` comes in `p`'s plan: 1 for the first entry, less for later ones, 0 when the plan doesn't name it. */
 export function planRank(s: GameState, p: PlayerId, name: string): number {
