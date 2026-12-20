@@ -404,6 +404,40 @@ Kangaskhan/Ogerpon still plays too weakly against Dragapult: real players won 17
 (21 of 21 Knocked Out), and the real lists are broader than the simulator's (Passimian, Raging Bolt and Iron Leaves
 builds share the label).
 
+### Kangaskhan as the wall (2026-12-20)
+
+Real games (same window and sides) show Mega Kangaskhan ex as both decks' wall as well as their draw engine. It ends
+own turn 1 Active on 56% (Kangaskhan/Rayquaza) and 52% (Kangaskhan/Ogerpon) of sides, with no Energy 77% and 59% of the
+time, using Run Errand 96 to 100% of those turns and attacking 2 to 5%. Before another Pokémon's first attack it ends
+65% and 74% of the turns Active and takes 53% of the opponent's hits after turn 1. Players switch it out for a Pokémon
+that is ready to attack (83% and 71% of switches), mostly by a free retreat with Latias ex in play.
+
+The bots now follow this:
+
+- An `engine` Pokémon leads (`setupActive`).
+- It isn't retreated for a wall or a half-built attacker. It retreats only when a Benched attacker ranks higher
+  (`switchFirst`).
+- It waits for its first Energy only while that Energy would bring a planned attacker closer to its attack, so the
+  Energy no longer goes to Latias ex instead.
+- Kangaskhan/Ogerpon's plan now names Kangaskhan as its engine too.
+
+What the Kangaskhan/Rayquaza bots now do, against real games:
+
+| Measure | Bots | Real |
+|---|---|---|
+| Kangaskhan Active at the end of own turn 1 | 56% (was 43%) | 56% |
+| Kangaskhan attacks, of the turns it ends Active | 36% (was 39%) | 24% |
+| Kangaskhan's share of the damage taken | 28% | 26% |
+
+Kangaskhan/Ogerpon's bots still attack with Kangaskhan on 56% of the turns it ends Active (real 37%). Their first
+attack with another Pokémon comes on own turn 5 at the median, where real players' comes by turn 3 on 85% of sides.
+Real players power Teal Mask Ogerpon ex with Teal Dance (45% of the early Energy), but the simulator's list has 2 Teal
+Mask Ogerpon ex and 6 Grass Energy. That is a gap in the list, not in play.
+
+Calibration (300 games a pair): 3 of 16 pairs miss, and 2 of 7 decks miss pooled. Kangaskhan/Rayquaza is at 64%
+(real 48 ±13) and Kangaskhan/Ogerpon at 40% (real 68 ±13). Playing Kangaskhan/Rayquaza more like real players makes its
+bots stronger than real players' results.
+
 ## Deck comparison
 
 Added 2026-12-12 for Avin's two Teal Mask Ogerpon ex lists. `compareDecks` (`src/sim/compare.ts`) plays two or more
