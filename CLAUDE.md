@@ -109,10 +109,10 @@ decided these rules on 2026-12-20; the ops repo README has the full table.
   `<!-- xreview from=<itchy|scratchy> kind=request -->` and a short Cross-review block (the decisions it touches, what
   to look at). Its merge waits for the review or 12 hours, whichever comes first.
 - Each review comment starts with `<!-- xreview from=<side> kind=<review|reply|for-avin|decision> round=<n> -->` and a
-  `**Session: <side>, thread "<title>"** · [open thread](<thread URL>)` line. The thread URL is the same link this
-  thread puts in its PR attribution line (never the other side's, never a bare project link; leave it off if unknown).
-  Points are tagged `[blocker]`, `[ask]` or `[note]`. A reply answers
-  each with Done (and the commit), Disagree (and why) or Avin's call. Only comments by `AvinDesilva` count.
+  `**Session: <side>, thread "<title>"** · [open thread](<thread URL>)` line. The thread URL is the writing thread's own
+  link, the one it puts in its PR attribution line (never the other side's, never a bare project link; leave it off if
+  unknown). Points are tagged `[blocker]`, `[ask]` or `[note]`. A reply answers each with Done (and the commit),
+  Disagree (and why) or Avin's call. Only comments by `AvinDesilva` count.
 - Avin approves each review and reply comment before it is posted.
 - Two rounds at most. Then the author side posts one `for-avin` comment, and Avin decides in the project that owns the
   PR. That project records the decision; the other side treats it as information until it is in merged docs or the
