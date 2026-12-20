@@ -256,6 +256,51 @@ More pairs and narrower margins turn misses the old records hid into misses: wit
 pairs had 5 games, and Excadrill's pooled miss sat inside a ±28 margin. Zoroark over Festival sits on its edge (bots
 41, limit 40): it passed in the PR 72 thread's 1,000-game run and misses in this one.
 
+## Opening plans (2026-12-20)
+
+Real players spend their first turns putting their deck's engine and win-condition Pokémon into play; the heuristic bot
+searched and benched by raw attack strength, so it skipped Pokémon whose value is an Ability (Genesect ex's Metallic
+Signal) and fetched Buddy-Buddy Poffin where real Excadrill players fetch Precious Trolley. `SETUP_PLANS`
+(`src/sim/setup.ts`) gives each deck the board its real players build: the Pokémon, with copies, in play after their
+second turn, measured on train-window sides (games of 2026-10-14 to 12-13, train split, validation and engine-test games
+left out; 1,403 sides, read with `parseLog` and `replay`). A plan also says whether the deck goes first or second on
+winning the coin flip, where real players clearly choose (Excadrill second in 152 of 192, Kangaskhan/Rayquaza second in
+150 of 216, Festival and Alakazam first), and can add Pokémon against an opponent (Kangaskhan/Ogerpon wants Lillie's
+Clefairy ex against a deck with Dragapult ex).
+
+The bot (`heuristicAgent`) uses the plan through its third turn: a Pokémon the plan still wants is worth taking from any
+search (`cardValue`, in the plan's order, one pick at a time so a search stops at the planned copies), is benched whatever
+the Bench holds, and isn't a "spare" Basic; a Trainer that puts more of the missing Pokémon into play ranks higher
+(`planFill`: Precious Trolley over Poffin), and so does a Supporter that finds such a Trainer (Team Rocket's Petrel).
+After the third turn the plan is off, so a Basic it named that was Knocked Out isn't put down again for its own sake.
+Dragapult's plan names Budew, Dunsparce and Munkidori too; with the plan on for the whole game the bot kept re-benching
+them as free Prizes (Dragapult 40% pooled), which the three-turn limit fixed (45%).
+
+Openings against real ones (bots, 30 games a deck against each other deck, end of the player's turn; real from the
+train window):
+
+| Deck | Bots | Real |
+|---|---|---|
+| Excadrill, going second, turn 1 | 4.6 Pokémon in play, Beldum on 93%, Genesect ex on 45% | 5.2, Beldum 97%, Genesect ex 82% |
+| Excadrill v Dragapult, turn 3 | 1.2 Metang, 3.2 Energy on Mega Excadrill ex (was 0.5 and 1.3) | 2.35 Metang, 4.1 Energy |
+| N's Zoroark, turn 3 | N's Zekrom in play on 79 to 81% | 80 to 81% |
+| Alakazam, turn 2 | Kadabra on 70 to 79% | 79 to 81% |
+| Kangaskhan/Rayquaza, turn 2 | Talonflame ex on 71 to 74% | 61 to 74% |
+
+Calibration (`REAL_RECORDS`, heuristic bots on both sides, 300 games a pair, same seeds):
+
+| Bots | Pairs missing (of 16) | Decks missing pooled | Dragapult v Excadrill (real 18%) | Pooled Dragapult (45%) | Pooled Excadrill (65%) |
+|---|---|---|---|---|---|
+| heuristic, before | 5 | 4: Dragapult, Excadrill, Kangaskhan/Rayquaza, Kangaskhan/Ogerpon | 61% | 57% | 44% |
+| heuristic with opening plans | 3 | 2: Kangaskhan/Rayquaza (65%, real 48 ±13), Kangaskhan/Ogerpon (43%, real 68 ±13) | 29% | 45% | 64% |
+
+Still missing: Dragapult over Kangaskhan/Ogerpon (57%, real 23 ±18) and under Kangaskhan/Rayquaza (37%, real 69 ±23),
+and Festival v Kangaskhan/Ogerpon (6 real games). What is left is attacker choice, not set-up: both Kangaskhan decks'
+bots attack with Mega Kangaskhan ex about 2.2 times a game, where real Kangaskhan/Rayquaza players attack with
+Talonflame ex (1.44 a side) and Mega Rayquaza ex (1.03; Kangaskhan 0.34), and real Kangaskhan/Ogerpon players use
+Lillie's Clefairy ex's Full Moon Rondo against Dragapult (17 times in 21 games, 11 of the 14 Dragapult ex they Knocked
+Out). Genesect ex also still lands on the first turn less often than for real players.
+
 ## Deck comparison
 
 Added 2026-12-12 for Avin's two Teal Mask Ogerpon ex lists. `compareDecks` (`src/sim/compare.ts`) plays two or more

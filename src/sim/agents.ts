@@ -2,7 +2,7 @@
 // board, then attack with the hardest-hitting attack). They are opponents and baselines for self-play, not the policy.
 import { cardByKey, energyType, type Attack, type PokemonCard } from '../engine/cards';
 import { ATTACKS, abilityInPlay, card, canPayAttack, energyNames, hpOf, retreatCost, monAt, monCard, monName, nameOf, opp, ownerOf } from './engine';
-import { planFill, planGap, planOf } from './setup';
+import { planFill, planGap, planOf, planRank } from './setup';
 import type { Choice, GameState, Mon, Option, PlayerId } from './types';
 
 export type Agent = (s: GameState, c: Choice) => number[];
@@ -557,8 +557,8 @@ function cardValue(s: GameState, p: PlayerId, uid: number): number {
     && inPlayOf(pl).some(m => (monCard(s, m).ab ?? []).some(a => a.t.includes(`${c.n} is in play`)))) return 6;
   if (c.s === 'P') {
     const pc = c as PokemonCard;
-    // A Basic the opening plan still wants (setup.ts): ahead of everything but a card an Ability in play names.
-    if (pc.st === 0 && planGap(s, p, pc.n, picking) > 0) return 5.8;
+    // A Pokémon the opening plan still wants (setup.ts): ahead of everything but a card an Ability in play names.
+    if (planGap(s, p, pc.n, picking) > 0) return 5.7 + planRank(s, p, pc.n) / 10;
     if (pc.st === 0 && pc.n.startsWith("N's ") && !inPlayNames.has(pc.n) && copierIn(s, p)) return 5;
     if (pc.st > 0) return inPlayNames.has(pc.ef ?? '') ? 5 + linePotential(s, p, pc.n, Math.max(0, ...pc.at.map(printed))) / 1000 : 2;
     if (spareBasic(s, p, pc)) return 0.5;
