@@ -121,3 +121,8 @@ decided these rules on 2026-12-20; the ops repo README has the full table.
   merge card, and answers them as its next step, not mid-step. Each coordinator also runs a watch every 4 hours (8 AM
   to 10 PM Central) that wakes only the coordinator, never a busy thread. A review that lands after the merge becomes
   a `follow-up` issue in the ops repo.
+
+Changes:
+
+- 2026-12-20 (Avin): the Session line now ends with `· [open thread](<thread URL>)`. Before, it was only
+  `**Session: <side>, thread "<title>"**`.
