@@ -51,6 +51,31 @@ The value net learns from the engine's own features (`src/solver/encode.ts`), an
 different feature schemas. When an engine PR merges, rebuild the datasets before the
 next fit. Stages 2 and 3 depend on the simulator rather than the review engine, but record the version anyway.
 
+## Stage 2 gate: does stage 2 beat stage 1?
+Owner's design decisions from 2026-12-19. None of this is in code yet.
+
+- **One held-out list.** The value net and the win chart are scored on the same games: an ids file, `heldout.json`,
+  written by a new list-only script, `heldout.ts`, and passed to both. A routine checks it against the engine version
+  and the set of readable games. The list is rebuilt when an engine PR merges. `heldout.ts` takes a `maxGames`
+  option and has no 2,000-game cap; the app keeps `WINFIT.maxGames` at 2,000.
+- **The hash rule.** Every number carries the hash of the list it was measured on, and numbers from different lists
+  are never compared. If the hash or the game subset doesn't match, the gate refuses and queues a job to re-run the
+  baseline on the current list.
+- **Whole games only.** Stage 2 is scored on held-out games the simulator replays fully (no divergence in
+  `CheckResult`), not on single positions. Only about 6 such games replayed as of 2026-12-19. To get more, add
+  simulator decks to a replay-only registry kept apart from `DECKS`, so the bots' meta model (`SIM_META_LISTS`)
+  doesn't change.
+- **The rule (Q10): a paired 95% interval, checked once.** Score stage 1 and stage 2 on the same list and take the
+  per-game log loss gain (stage 1 minus stage 2). Stage 2 passes only if the 95% interval of the mean gain lies
+  above 0. The check runs once per list, with no peeking or stopping early, and nothing carries over to the next
+  list. With fewer than 30 games on the list, the gate reports "not enough games" rather than a fail.
+- **Why not the others.** Fixed minimums like `WINFIT.gate` don't account for noise. A sequential check with preset
+  bounds needs a running record, but the hash rule restarts that record at every list rebuild.
+- **What to expect.** On a train-window proxy (engine 36, 243 held-out games, 2026-12-09 to 12-13), per-game gains
+  over stage 1 had a standard deviation of about 0.11 nats, and the best alternative led stage 1 by about 0.02. A lead
+  that size needs about 120 whole games to clear the interval, so stage 2 can't pass until the replay-only decks grow
+  the list. The proxy doesn't cover stage 2's fuller encoding or simulator data, so the real lead may be larger.
+
 ## Order
 1. **Stage 1 now.** No new code, no window needed: build the dataset from the fullbench bundle and a library export,
    fit it, and compare it with the win chart (`winfit.ts`) on the same held-out games.
