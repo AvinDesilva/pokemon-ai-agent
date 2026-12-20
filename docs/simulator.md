@@ -404,40 +404,6 @@ Kangaskhan/Ogerpon still plays too weakly against Dragapult: real players won 17
 (21 of 21 Knocked Out), and the real lists are broader than the simulator's (Passimian, Raging Bolt and Iron Leaves
 builds share the label).
 
-### Kangaskhan as the wall (2026-12-20)
-
-Real games (same window and sides) show Mega Kangaskhan ex as both decks' wall as well as their draw engine. It ends
-own turn 1 Active on 56% (Kangaskhan/Rayquaza) and 52% (Kangaskhan/Ogerpon) of sides, with no Energy 77% and 59% of the
-time, using Run Errand 96 to 100% of those turns and attacking 2 to 5%. Before another Pokémon's first attack it ends
-65% and 74% of the turns Active and takes 53% of the opponent's hits after turn 1. Players switch it out for a Pokémon
-that is ready to attack (83% and 71% of switches), mostly by a free retreat with Latias ex in play.
-
-The bots now follow this:
-
-- An `engine` Pokémon leads (`setupActive`).
-- It isn't retreated for a wall or a half-built attacker. It retreats only when a Benched attacker ranks higher
-  (`switchFirst`).
-- It waits for its first Energy only while that Energy would bring a planned attacker closer to its attack, so the
-  Energy no longer goes to Latias ex instead.
-- Kangaskhan/Ogerpon's plan now names Kangaskhan as its engine too.
-
-What the Kangaskhan/Rayquaza bots now do, against real games:
-
-| Measure | Bots | Real |
-|---|---|---|
-| Kangaskhan Active at the end of own turn 1 | 56% (was 43%) | 56% |
-| Kangaskhan attacks, of the turns it ends Active | 36% (was 39%) | 24% |
-| Kangaskhan's share of the damage taken | 28% | 26% |
-
-Kangaskhan/Ogerpon's bots still attack with Kangaskhan on 56% of the turns it ends Active (real 37%). Their first
-attack with another Pokémon comes on own turn 5 at the median, where real players' comes by turn 3 on 85% of sides.
-Real players power Teal Mask Ogerpon ex with Teal Dance (45% of the early Energy), but the simulator's list has 2 Teal
-Mask Ogerpon ex and 6 Grass Energy. That is a gap in the list, not in play.
-
-Calibration (300 games a pair): 3 of 16 pairs miss, and 2 of 7 decks miss pooled. Kangaskhan/Rayquaza is at 64%
-(real 48 ±13) and Kangaskhan/Ogerpon at 40% (real 68 ±13). Playing Kangaskhan/Rayquaza more like real players makes its
-bots stronger than real players' results.
-
 ### Rebuilding the plans, and what they change for the search bot (2026-12-20)
 
 `npx tsx scripts/sim-openings.ts <prepared dir>` recounts the plans from a crawl. It gives the Pokémon in play at the end
@@ -457,15 +423,19 @@ The plans are read from the same train-window games the calibration checks again
 validation split (2026-12-14 to 12-15) has 26 games between two simulator decks, too few to check on.
 
 `searchAgent` plays out with `heuristicAgent`, so the plans change it too. Its calibration with Kangaskhan/Ogerpon and
-Excadrill searching (same command and seeds as above, 100 games a pair, 33 minutes on 4 cores):
+Excadrill searching (same command and seeds as above, 100 games a pair, about 33 minutes on 4 cores):
 
 | Bots | Pairs missing (of 16) | Decks missing pooled | Pooled K/O (68%) | Pooled Excadrill (65%) | Pooled K/Rayquaza (48%) |
 |---|---|---|---|---|---|
 | search, before the opening plans | 3 | 0 | 55% | 61% | 60% |
-| search, with plans, attacker choice and the Kangaskhan wall | 4 | 2 | 53% | 72% | 63% |
+| search, with the opening plans | 4 | 1 | 57% | 71% | 64% |
+| search, with plans and attacker choice | 4 | 0 | 56% | 74% | 56% |
 
-The pairs missing are Dragapult v Kangaskhan/Rayquaza, Dragapult v Kangaskhan/Ogerpon, Zoroark v Excadrill (15% v 45)
-and Festival v Kangaskhan/Rayquaza.
+With the plans and attacker choice, the pairs missing are Dragapult v Kangaskhan/Rayquaza (45%, limit 46), Dragapult v
+Kangaskhan/Ogerpon (41%, real 23 ±18), Zoroark v Excadrill (15%, limit 16) and Festival v Kangaskhan/Rayquaza (35%, limit
+29). The plans fixed two of PR 92's misses (Excadrill v Dragapult and Zoroark v Festival) and brought these in. Keeping
+Mega Kangaskhan ex Active as a wall, as real players do, made Kangaskhan/Rayquaza's bots stronger still (pooled 63%, 2
+of 7 decks missing), so that change is in a follow-up PR.
 
 ## Deck comparison
 

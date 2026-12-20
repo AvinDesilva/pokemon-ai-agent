@@ -334,9 +334,7 @@ export const heuristicAgent = (seed: number): Agent => {
       const pc = card(s, o.v[0]) as PokemonCard;
       const ab = (pc.ab ?? []).map(a => a.t).join(' ');
       return -10 * (pc.pv ?? 1) - pc.rc + (leads(s, p, pc) ? 5 : 0) + (/if this Pokémon is in the Active Spot/.test(ab) ? 15 : 0)
-        - (/when you play this Pokémon from your hand onto your Bench/.test(ab) ? 10 : 0)
-        // The deck's engine (Mega Kangaskhan ex) leads: real players start it Active to draw and take the first hits.
-        + (isEngine(s, p, pc.n) ? 30 : 0);
+        - (/when you play this Pokémon from your hand onto your Bench/.test(ab) ? 10 : 0);
     })];
     // A Tool goes on the Active Pokémon if it can attack, else on the hardest hitter.
     if (c.kind === 'tool') {
@@ -456,9 +454,6 @@ export const heuristicAgent = (seed: number): Agent => {
       }
       if (a === 5) { // retreat (after developing) for a Benched Pokémon that hits harder now
         if (switchFirst) return 49;
-        // The deck's engine (Mega Kangaskhan ex) stays Active, drawing and taking hits, until a Benched attacker is ready:
-        // real players switch it out for a ready attacker (71 to 83% of the time), not for a wall or a half-built one.
-        if (active && isEngine(s, p, monName(s, active))) return -1;
         // Or, when the Active can't attack, for one that one more Energy would let attack.
         const close = (m: Mon) => { const top = topOf(s, m); return missing(top.c, energyNames(s, m)) <= 1; };
         if (!canAttack && pl.bench.some(m => close(m) && potential(s, m) > (active ? potential(s, active) : 0))) return 40;
@@ -497,20 +492,11 @@ function energyScore(s: GameState, p: PlayerId, ref: number, uid: number, canAtt
   const after = missing(cost, energyNames(s, m));
   const now = ready(s, m, def);
   m.energy.pop();
-  // An engine Pokémon (Mega Kangaskhan ex, kept Active for Run Errand) gets its first Energy only once this Energy
-  // brings no planned attacker in play closer to its attack (setup.ts).
+  // An engine Pokémon (Mega Kangaskhan ex, kept Active for Run Errand) gets its first Energy only once no planned
+  // attacker in play still lacks Energy for its attack (setup.ts).
   if (!m.energy.length && isEngine(s, p, monName(s, m))) {
     const planned = plannedAttackers(s, p);
-    const helps = (x: Mon) => {
-      const t = topOf(s, x);
-      if (!t || ready(s, x, def) > 0) return false;
-      const c = fullCost(t), was = missing(c, energyNames(s, x));
-      x.energy.push(uid);
-      const is = missing(c, energyNames(s, x));
-      x.energy.pop();
-      return is < was;
-    };
-    if (inPlayOf(pl).some(x => x !== m && planned.has(monName(s, x)) && helps(x))) return 56;
+    if (inPlayOf(pl).some(x => x !== m && planned.has(monName(s, x)) && ready(s, x, def) === 0)) return 56;
   }
   if (ref < 0 && !canAttack && now > 0 && !pl.bench.some(b => ready(s, b, def) > 0)) return 79;
   // An Ability that works only with Energy of a type attached (Adrena-Brain): its first one.
