@@ -256,6 +256,76 @@ More pairs and narrower margins turn misses the old records hid into misses: wit
 pairs had 5 games, and Excadrill's pooled miss sat inside a ±28 margin. Zoroark over Festival sits on its edge (bots
 41, limit 40): it passed in the PR 72 thread's 1,000-game run and misses in this one.
 
+## Planner-guided bot (2026-12-19)
+
+An attempt to make the bots plan a turn like the review engine, so Basic Box (Kangaskhan/Ogerpon) and Excadrill play
+closer to their real records. Three pieces, all in this repo:
+
+- **The board as the engine sees it** (`src/sim/toEngine.ts`): `toSnapshot(state, player)` turns a sim `GameState` into
+  the engine's `Snapshot` from one player's seat, `simKnowledge` gives the engine's `Knowledge` pinned to the sim's
+  printings (`simCardIds`), and `ownCards` the player's hand and their unseen cards as counts. The opponent's hand is
+  named only as far as the player saw it (`shown`), their Prize cards and deck only as counts. Tests
+  (`src/sim/__tests__/toEngine.test.ts`) check the board against the sim's, against the log reader's board on real games
+  replayed through the simulator (`CheckInput.onBoard`), and that dealing the hidden cards again (`determinise`) leaves
+  the converted board unchanged.
+- **The planner on that board** (`planTurn`, `src/engine/policy.ts`): the review's own search (generate the turn's
+  lines, shortlist 12 by the one-turn score, re-rank with the look-ahead), without what only a log can feed. No label
+  uses it, so `ENGINE_VERSION` stays. `npx tsx scripts/planner-bench.ts` measures it on bot games: 15 to 60 ms a turn on
+  average (median 6 to 18 ms, worst about 2 s), against 0.5 to 1.2 s for a full review turn, which also parses and runs
+  the draw and order checks.
+- **The bot** (`plannerAgent`, `src/sim/plannerAgent.ts`): `heuristicAgent`, unchanged, steered by the planner's best
+  line, planned once a turn and again when the hand gains cards. It bends the heuristic choices toward the line: Energy
+  from the hand to the line's Pokémon, the line's Supporter, Energy Switch move, effect Energy targets (Crispin, Teal
+  Dance), gust target, attacker and attack, and before the turn ends what the line still has to do (bench, attach,
+  gust, retreat or switch). Everything else stays the heuristic bot's.
+
+**Result: it doesn't close the gaps.** `npx tsx scripts/planner-calibrate.ts --planner <decks>` (`REAL_RECORDS` from PR 91, the
+2026-12-19 crawl's train window; per pair with 5 or more real games; same seeds for both bots):
+
+| Bots | Pairs missing (of 16) | K/O v Dragapult (real 77%) | Excadrill v Dragapult (real 82%) | Pooled K/O (68%) | Pooled Excadrill (65%) | Pooled Dragapult (45%) |
+|---|---|---|---|---|---|---|
+| heuristic, 100 a pair | 5 | 42% | 39% | 44% | 44% | 56% |
+| planner for K/O and Excadrill, 100 a pair | 4 | 34% | 37% | 41% | 44% | 59% |
+| heuristic, 40 a pair | 5 | — | — | 47% | 47% | 53% |
+| planner for every deck, 40 a pair | 3 | — | — | 46% | 51% | 66% |
+
+Rows of 40 games a pair are rough (about ±15 points a pair). The one pair fewer at 100 is Festival v K/O moving inside its wide margin (6 real games), not the target pairs. Planned on
+every deck, Dragapult gains most (66%), so the planner suits Dragapult's plan better than Basic Box's, as the heuristic
+bot did. Why: the planner rates a turn by what the board can do with the cards in hand; it doesn't play draw and search
+cards (it can't see what they find), and its lines attack on fewer turns than the heuristic bot does (47% against 53%
+of K/O's turns; real players 70%). Basic Box's tempo comes from those draws and searches, so steering by the planner
+can't add it. The planner costs about 25 ms a planned turn (100 a pair: 4 minutes on 4 cores for the 11 planned
+pairs).
+
+What this leaves for calibration: the heuristic bot stays the default and the planner bot is an option, not a fix.
+The converter and `planTurn` are the pieces a search bot would reuse (one-turn rollouts on determinised copies, which
+the simulator can afford at about 1 ms a game), and the list drift in the diagnosis (real K/O lists play Passimian,
+Prism Energy, Tera Orb) is still unexplored.
+
+## Search bot (2026-12-19)
+
+After the planner-guided bot (above) didn't help, Avin picked search on the simulator itself. `searchAgent`
+(`src/sim/searchAgent.ts`) answers each main-menu decision by flat Monte Carlo: for each move (up to 12, the heuristic
+bot's own pick first) it plays the move on 8 copies of the game in which the cards it can't see are dealt again
+(`determinise`), the same 8 copies for every move, plays each copy out to the end with `heuristicAgent` on both sides,
+and takes the move that wins most often; the heuristic bot's move wins ties. Every other question stays the heuristic
+bot's, and `heuristicAgent` is unchanged. Its notion of good play comes from game outcomes under the heuristic bots, not
+from the review engine, so the calibration doesn't check the engine against itself.
+
+Cost: about 3.3 ms a playout, 137 ms a decision, 5 s a game for the searching side. `npx tsx
+scripts/planner-calibrate.ts --bot search` with K/O and Excadrill searching, 100 games a pair: 26 minutes on 4 cores.
+
+Calibration on `REAL_RECORDS` (the 2026-12-19 re-cut, PR 91), same seeds as the heuristic run (100 games a pair):
+
+| Bots | Pairs missing (of 16) | K/O v Dragapult (real 77%) | Excadrill v Dragapult (real 82%) | Pooled K/O (68%) | Pooled Excadrill (65%) | Pooled Dragapult (45%) | Pooled K/Rayquaza (48%) | Decks missing pooled |
+|---|---|---|---|---|---|---|---|---|
+| heuristic | 5 | 42% | 39% | 44% | 44% | 56% | 64% | 4 of 7 |
+| search for K/O and Excadrill | 3 | 52% | 60% | 55% | 61% | 50% | 60% | 0 of 7 |
+
+The two Dragapult pairs still miss (by 7 and 4 points past their ±18 margin) and Zoroark v Festival, which no change
+here touches, misses as before. Only the two decks under calibration searched; a searching pilot is a stronger pilot, so
+the open check is every deck searching (about 4 times the cost), to see whether Dragapult then pulls ahead again.
+
 ## Deck comparison
 
 Added 2026-12-12 for Avin's two Teal Mask Ogerpon ex lists. `compareDecks` (`src/sim/compare.ts`) plays two or more

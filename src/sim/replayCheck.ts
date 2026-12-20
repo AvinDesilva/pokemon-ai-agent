@@ -207,6 +207,8 @@ export interface CheckInput {
   seed?: number;
   /** Keep the simulator's own log of the replay (CheckResult.trace), for looking into a disagreement. */
   trace?: boolean;
+  /** Called with the simulator's state and the reader's board each time the two are checked and agree. */
+  onBoard?: (s: GameState, sn: Snapshot) => void;
 }
 
 export function checkGame(input: CheckInput): CheckResult {
@@ -232,6 +234,7 @@ export function checkGame(input: CheckInput): CheckResult {
     const r: CheckResult = { ...res, unsupported: [...res.unsupported] };
     const rp = new Replayer(parsed, snapAt, decks.map(d => d.keys) as [string[], string[]], input.seed ?? 1, r, trace);
     rp.overrides = overrides;
+    rp.onBoard = input.onBoard;
     try {
       rp.run();
     } catch (err) {
@@ -301,6 +304,7 @@ class Replayer {
 
   snaps: Map<number, Snapshot>;
   res: CheckResult;
+  onBoard?: (s: GameState, sn: Snapshot) => void;
 
   constructor(parsed: ParsedLog, snaps: Map<number, Snapshot>, decks: [string[], string[]], seed: number, res: CheckResult, trace = false) {
     this.snaps = snaps;
@@ -599,6 +603,7 @@ class Replayer {
     const st = this.s.stadium ? nameOf(this.s, this.s.stadium.uid) : undefined;
     if ((sn.stadium?.name ?? undefined) !== st) diffs.push(`Stadium: log ${sn.stadium?.name ?? 'none'} sim ${st ?? 'none'}`);
     if (diffs.length) this.stop('board', at ?? this.ev[this.lastEvent], diffs.join('; ') + (sn.unsure?.length ? ` (the reader is unsure of ${sn.unsure.join(', ')})` : ''));
+    this.onBoard?.(this.s, sn);
   }
 
   /** The events followRuleBreaks has looked at: those before this index. */
