@@ -69,6 +69,15 @@ Owner's design decisions from 2026-12-19. None of this is in code yet.
   per-game log loss gain (stage 1 minus stage 2). Stage 2 passes only if the 95% interval of the mean gain lies
   above 0. The check runs once per list, with no peeking or stopping early, and nothing carries over to the next
   list. With fewer than 30 games on the list, the gate reports "not enough games" rather than a fail.
+- **How it is built (owner's decisions, 2026-12-20).** The list is the val split alone; stage 2 tunes on a slice of
+  train games. The list hash covers the engine version, the sorted ids and the sorted ids of the games that replay
+  fully, so a crawl re-cut or a change in which games replay gives a new list, and a deck that replays nothing new
+  does not. One verdict per hash, and the record notes how many games were on the last checked list. Both models
+  score exactly stage 1's rows for each game (the turns `scripts/solver-dataset.ts` keeps), and the gate refuses if
+  the turns or the simulator commit differ. The gate script waits for the daytime runner, which reruns a stale
+  stage 1 baseline from a queue file. Approving the runner's pinned commit is the owner's standing go-ahead for
+  those stage 1 baseline refits only; stage 2 and stage 3 runs still need a go-ahead each time. Open: whether a list
+  that overlaps the last checked one needs a minimum share of new games.
 - **Why not the others.** Fixed minimums like `WINFIT.gate` don't account for noise. A sequential check with preset
   bounds needs a running record, but the hash rule restarts that record at every list rebuild.
 - **What to expect.** On a train-window proxy (engine 36, 243 held-out games, 2026-12-09 to 12-13), per-game gains
