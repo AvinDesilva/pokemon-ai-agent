@@ -52,38 +52,55 @@ different feature schemas. When an engine PR merges, rebuild the datasets before
 next fit. Stages 2 and 3 depend on the simulator rather than the review engine, but record the version anyway.
 
 ## Stage 2 gate: does stage 2 beat stage 1?
-Owner's design decisions from 2026-12-19. None of this is in code yet.
+The owner's (Avin's) design decisions, made 2026-12-19 and 2026-12-20. Tags such as P1-Q4 point at the questions
+in handoff Packet 1 (2026-12-19); "Changes" at the end of this section lists what moved since that packet. None of
+this is in code yet.
 
-- **One held-out list.** The value net and the win chart are scored on the same games: an ids file, `heldout.json`,
-  written by a new list-only script, `heldout.ts`, and passed to both. A routine checks it against the engine version
-  and the set of readable games. The list is rebuilt when an engine PR merges. `heldout.ts` takes a `maxGames`
-  option and has no 2,000-game cap; the app keeps `WINFIT.maxGames` at 2,000.
-- **The hash rule.** Every number carries the hash of the list it was measured on, and numbers from different lists
-  are never compared. If the hash or the game subset doesn't match, the gate refuses and queues a job to re-run the
-  baseline on the current list.
-- **Whole games only.** Stage 2 is scored on held-out games the simulator replays fully (no divergence in
-  `CheckResult`), not on single positions. Only about 6 such games replayed as of 2026-12-19. To get more, add
-  simulator decks to a replay-only registry kept apart from `DECKS`, so the bots' meta model (`SIM_META_LISTS`)
-  doesn't change.
-- **The rule (Q10): a paired 95% interval, checked once.** Score stage 1 and stage 2 on the same list and take the
-  per-game log loss gain (stage 1 minus stage 2). Stage 2 passes only if the 95% interval of the mean gain lies
-  above 0. The check runs once per list, with no peeking or stopping early, and nothing carries over to the next
-  list. With fewer than 30 games on the list, the gate reports "not enough games" rather than a fail.
-- **How it is built (owner's decisions, 2026-12-20).** The list is the val split alone; stage 2 tunes on a slice of
-  train games. The list hash covers the engine version, the sorted ids and the sorted ids of the games that replay
-  fully, so a crawl re-cut or a change in which games replay gives a new list, and a deck that replays nothing new
-  does not. One verdict per hash, and the record notes how many games were on the last checked list. Both models
-  score exactly stage 1's rows for each game (the turns `scripts/solver-dataset.ts` keeps), and the gate refuses if
-  the turns or the simulator commit differ. The gate script waits for the daytime runner, which reruns a stale
-  stage 1 baseline from a queue file. Approving the runner's pinned commit is the owner's standing go-ahead for
-  those stage 1 baseline refits only; stage 2 and stage 3 runs still need a go-ahead each time. Open: whether a list
-  that overlaps the last checked one needs a minimum share of new games.
+- **One held-out list (P1-Q1 to Q3, Q6).** The value net and the win chart are scored on the same games: an ids
+  file, `heldout.json`, written by a new list-only script, `heldout.ts`, and passed to both. The list is the val
+  split alone; stage 2 tunes and stops early on a slice of train games, never on the list. A routine checks the
+  list against the engine version and the set of readable games. `heldout.ts` takes a `maxGames` option and has no
+  2,000-game cap; the app keeps `WINFIT.maxGames` at 2,000.
+- **The hash rule (P1-Q4).** Every number carries the hash of the list it was measured on, and numbers from
+  different lists are never compared. The hash covers the engine version, the sorted ids and the sorted ids of the
+  games that replay fully. The replay deck registry digest and the simulator commit are recorded beside it but not
+  hashed, so a deck that replays no new game leaves the hash alone.
+- **When the list is rebuilt (P1-Q3).** When an engine PR merges, when a crawl re-cut moves the val dates, or when a
+  deck or simulator change alters which games replay fully. Each gives a new hash.
+- **Whole games, stage 1's turns (P1-Q9).** Stage 2 is scored on held-out games the simulator replays fully (no
+  divergence in `CheckResult`). Within each game, both models score exactly stage 1's rows: the turns
+  `scripts/solver-dataset.ts` keeps. Only about 6 such games replayed as of 2026-12-19. To get more, add simulator
+  decks to a replay-only registry kept apart from `DECKS`, so the bots' meta model (`SIM_META_LISTS`) doesn't
+  change (P1-Q7, Q8).
+- **The rule (P1-Q10): a paired 95% interval, checked once.** Score stage 1 and stage 2 on the same list and take
+  the per-game log loss gain (stage 1 minus stage 2). Stage 2 passes only if the 95% interval of the mean gain lies
+  above 0. One verdict per list hash, with no peeking or stopping early, and nothing carries over to the next list.
+  With fewer than 30 games on the list, the gate reports "not enough games" rather than a fail. The gate record
+  notes the share of its games that were on the last checked list. Open: whether a list that overlaps the last
+  checked one needs a minimum share of new games; the owner decides at the first such check.
+- **Refusals and baselines (P1-Q5).** The gate refuses if the hashes, the game subset, the per-game turns or the
+  simulator commits of the two scores differ. On a stale baseline it writes a queue file, and the daytime runner
+  refits stage 1 on the current list in its next window. The gate script waits until the runner exists.
+- **Standing go-ahead (2026-12-20).** The owner's approval of the runner's pinned commit is his go-ahead for queued
+  stage 1 baseline refits only, until that pinned commit changes. Stage 2 and stage 3 runs still need a go-ahead
+  each time. `CLAUDE.md` (Safety) carries the same exception.
 - **Why not the others.** Fixed minimums like `WINFIT.gate` don't account for noise. A sequential check with preset
   bounds needs a running record, but the hash rule restarts that record at every list rebuild.
 - **What to expect.** On a train-window proxy (engine 36, 243 held-out games, 2026-12-09 to 12-13), per-game gains
   over stage 1 had a standard deviation of about 0.11 nats, and the best alternative led stage 1 by about 0.02. A lead
   that size needs about 120 whole games to clear the interval, so stage 2 can't pass until the replay-only decks grow
   the list. The proxy doesn't cover stage 2's fuller encoding or simulator data, so the real lead may be larger.
+
+Changes since Packet 1 (2026-12-19):
+
+- 2026-12-19, P1-Q10: decided, the paired 95% interval with a 30-game floor (PR 95).
+- 2026-12-20, P1-Q2/Q3: the list source is the val split; rebuilt also on a crawl re-cut or a change in which games
+  replay fully. Was: rebuilt when an engine PR merges, source not set.
+- 2026-12-20, P1-Q4: the hash is defined (engine version, ids, full-replay ids). Was: "the list's hash", undefined.
+  This answers Packet 1's open question on comparing replayed games across rebuilds: they aren't compared.
+- 2026-12-20, P1-Q5: the daytime runner reruns stale baselines under a standing go-ahead. Was: the gate queues a job.
+- 2026-12-20, P1-Q9: within whole games, exactly stage 1's turns are scored.
+- 2026-12-20, P1-Q10: one verdict per list hash; the record notes the overlap share.
 
 ## Order
 1. **Stage 1 now.** No new code, no window needed: build the dataset from the fullbench bundle and a library export,
