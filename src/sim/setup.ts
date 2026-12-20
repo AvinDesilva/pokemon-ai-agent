@@ -169,13 +169,16 @@ export function planRank(s: GameState, p: PlayerId, name: string): number {
   return i < 0 ? 0 : 1 - i / names.length;
 }
 
-/** How many more of `name` `p`'s plan wants: in play (by the card at the bottom of each stack) and in the hand count. */
-export function planGap(s: GameState, p: PlayerId, name: string, extra: Record<string, number> = {}): number {
+/**
+ * How many more of `name` `p`'s plan wants: in play (by the card at the bottom of each stack) and, unless `hand` is false
+ * (benching from the hand, where the card itself is one of them), in the hand count.
+ */
+export function planGap(s: GameState, p: PlayerId, name: string, extra: Record<string, number> = {}, hand = true): number {
   const want = wanted(s, p)[name];
   if (!want) return 0;
   const pl = s.p[p];
   const have = [pl.active, ...pl.bench].filter((m): m is Mon => !!m).filter(m => card(s, m.stack[0]).n === name).length
-    + pl.hand.filter(u => card(s, u).n === name).length + (extra[name] ?? 0);
+    + (hand ? pl.hand.filter(u => card(s, u).n === name).length : 0) + (extra[name] ?? 0);
   return Math.max(0, want - have);
 }
 

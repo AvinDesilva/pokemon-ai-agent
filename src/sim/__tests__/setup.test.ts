@@ -78,5 +78,12 @@ describe('opening plans', () => {
     };
     expect(attacker(70)).toBe("Talonflame ex");
   });
+  it('benches a planned Basic from the hand even when the hand copy is the only one', () => {
+    // Excadrill's plan wants 1 Genesect ex; the copy in the hand mustn't count as already on the board.
+    const s = board({ deckA: DECKS.excadrill, a: ['sv05-113'], b: ['me05-46'], benchA: [['sv05-113'], ['sv05-113'], ['me05-46'], ['me05-46']], hand: ['sv10.5b-67'] });
+    const bot = heuristicAgent(1);
+    for (let k = 0; k < 30 && s.pending && s.turn === 3 && s.p[0].bench.length < 5; k++) step(s, bot(s, s.pending));
+    expect(s.p[0].bench.map(m => monName(s, m))).toContain('Genesect ex');
+  });
 });
 

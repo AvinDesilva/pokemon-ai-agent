@@ -54,7 +54,6 @@ for (const r of rows) {
   let snaps: Snapshot[];
   try { snaps = replay(parsed); } catch { failed++; continue; }
   const firstSeq = parsed.events.find(e => e.seq === 1);
-  const coin = parsed.events.find(e => e.kind === 'coin')?.player;
   const choice = parsed.events.find(e => e.kind === 'first');
   for (const [deck, opp, name] of [[r.playerSimDeck, r.opponentSimDeck, g.user], [r.opponentSimDeck, r.playerSimDeck, g.opponent]] as const) {
     if (!deck) continue;
@@ -63,7 +62,8 @@ for (const r of rows) {
     for (const s of snaps) if (s.turnPlayer === name && s.turn <= 2 && s.sides[name]) { end = s; turns = s.turn; }
     const board: Record<string, number> = {};
     for (const m of end ? [end.sides[name].active, ...end.sides[name].bench] : []) if (m) { const k = m.line[0] ?? m.name; board[k] = (board[k] ?? 0) + 1; }
-    const won = choice && coin === name ? (choice.card?.toLowerCase() as 'first' | 'second') : null;
+    // The player who decided ("B decided to go second"); a `coin` event can name the player who only called the flip.
+    const won = choice && choice.player === name ? (choice.card?.toLowerCase() as 'first' | 'second') : null;
     sides.push({ deck, opp, board, turns, wentFirst: firstSeq?.turnPlayer ? firstSeq.turnPlayer === name : null, chose: won });
   }
 }
