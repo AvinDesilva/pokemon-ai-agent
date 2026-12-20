@@ -78,5 +78,13 @@ describe('opening plans', () => {
     };
     expect(attacker(70)).toBe("Talonflame ex");
   });
+  it('keeps an empty Mega Kangaskhan ex Active with Latias ex in play until a Benched attacker is ready', () => {
+    // Real: Kangaskhan ends 65 to 74% of the turns before another Pokémon's first attack Active, and the Pokémon that
+    // replaces it is ready to attack 71 to 83% of the time. Latias ex makes the retreat free, but Talonflame ex has no Energy.
+    const s = kr([['me06-88'], ['sv08-76']]);
+    const bot = heuristicAgent(1);
+    for (let k = 0; k < 40 && s.pending && s.turn === 3; k++) step(s, bot(s, s.pending));
+    expect(monName(s, s.p[0].active!)).toBe('Mega Kangaskhan ex');
+  });
 });
 

@@ -91,10 +91,11 @@ export const SETUP_PLANS: Record<string, SetupPlan> = {
     match: ['Teal Mask Ogerpon ex', 'Mega Kangaskhan ex'],
     board: { 'Teal Mask Ogerpon ex': 1, 'Mega Kangaskhan ex': 1, 'Latias ex': 1 },
     vs: [{ oppHas: ['Dragapult ex', 'Drakloak', 'Dreepy'], board: { "Lillie's Clefairy ex": 1 } }],
-    // Kangaskhan is a real attacker here (84 Rapid-Fire Combos in 712 turns, the most used attack), so it isn't an
-    // engine: starving it of Energy for the others took the bots from 44% to 32% pooled. Real players still attack
-    // with it only when its 200 Knocks Out or nothing else is ready (92%), and Full Moon Rondo Knocked Out on 91% of
-    // the turns it could (21 of 21 against Dragapult).
+    // Kangaskhan leads and walls here too (Active at the end of 74% of the turns before another Pokémon's first
+    // attack, 29% of that early Energy), but it is also a real attacker (84 Rapid-Fire Combos in 712 turns, the most
+    // used attack). Real players attack with it only when its 200 Knocks Out or nothing else is ready (92%), and Full
+    // Moon Rondo Knocked Out on 91% of the turns it could (21 of 21 against Dragapult).
+    engine: ['Mega Kangaskhan ex'],
     attackers: [{ name: "Lillie's Clefairy ex" }, { name: 'Teal Mask Ogerpon ex' }, { name: 'Wellspring Mask Ogerpon ex' }, { name: 'Talonflame ex' }],
     source: 'train window, 145 sides',
   },
