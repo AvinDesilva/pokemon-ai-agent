@@ -438,6 +438,35 @@ Calibration (300 games a pair): 3 of 16 pairs miss, and 2 of 7 decks miss pooled
 (real 48 ±13) and Kangaskhan/Ogerpon at 40% (real 68 ±13). Playing Kangaskhan/Rayquaza more like real players makes its
 bots stronger than real players' results.
 
+### Rebuilding the plans, and what they change for the search bot (2026-12-20)
+
+`npx tsx scripts/sim-openings.ts <prepared dir>` recounts the plans from a crawl. It gives the Pokémon in play at the end
+of each side's second own turn, the coin-toss choices and the real records. On the 2026-12-19 re-cut's train window, it
+reproduces every side count above and every pair of `REAL_RECORDS`. Its board rule (in play on 50%+ of sides, at the
+median copies) differs from the hand-written plans in three places:
+
+- Dragapult's Dunsparce and Munkidori are just under 50%.
+- Excadrill's turn-2 median is 1 Drilbur. The plan's 2 comes from going-second turn-1 boards.
+- The coin-toss winners' own choices don't match the plan's `choose`. Zoroark winners chose first 84 to 30, but the plan
+  has no choice. Kangaskhan/Rayquaza winners chose second only 61 to 41, and Excadrill winners 57 to 37.
+
+Lillie's Clefairy ex against Dragapult rests on the attack evidence (Full Moon Rondo), not on board counts. The bot adds
+it only once the opponent has shown a Dragon Pokémon (`seenMax`), not from their deck or hand.
+
+The plans are read from the same train-window games the calibration checks against, so they may fit the gate. The
+validation split (2026-12-14 to 12-15) has 26 games between two simulator decks, too few to check on.
+
+`searchAgent` plays out with `heuristicAgent`, so the plans change it too. Its calibration with Kangaskhan/Ogerpon and
+Excadrill searching (same command and seeds as above, 100 games a pair, 33 minutes on 4 cores):
+
+| Bots | Pairs missing (of 16) | Decks missing pooled | Pooled K/O (68%) | Pooled Excadrill (65%) | Pooled K/Rayquaza (48%) |
+|---|---|---|---|---|---|
+| search, before the opening plans | 3 | 0 | 55% | 61% | 60% |
+| search, with plans, attacker choice and the Kangaskhan wall | 4 | 2 | 53% | 72% | 63% |
+
+The pairs missing are Dragapult v Kangaskhan/Rayquaza, Dragapult v Kangaskhan/Ogerpon, Zoroark v Excadrill (15% v 45)
+and Festival v Kangaskhan/Rayquaza.
+
 ## Deck comparison
 
 Added 2026-12-12 for Avin's two Teal Mask Ogerpon ex lists. `compareDecks` (`src/sim/compare.ts`) plays two or more

@@ -1,8 +1,8 @@
 // Opening plans for the simulator's bots: the board each deck's real players build in their first turns, so the bots
 // search and bench toward the same Pokémon (docs/simulator.md, "Opening plans"). A plan names Pokémon by the card they
 // come into play as, so a Beldum that has evolved into Metang still counts as one of the plan's Beldum.
-import type { PokemonCard } from '../engine/cards';
-import { benchMax, card } from './engine';
+import { benchMax, card, seenMax } from './engine';
+import { cardByKey, type PokemonCard } from '../engine/cards';
 import type { GameState, Mon, PlayerId } from './types';
 
 export interface SetupPlan {
@@ -133,7 +133,8 @@ function wanted(s: GameState, p: PlayerId): Record<string, number> {
   if (!plan || ownTurn(s, p) > PLAN_TURNS) return {};
   const out = { ...plan.board };
   if (plan.vs?.length) {
-    const theirs = ownNames(s, (1 - p) as PlayerId);
+    // Only what the opponent has shown (in play, discarded, revealed): a real player can't see their deck or hand.
+    const theirs = new Set(Object.keys(seenMax(s, (1 - p) as PlayerId)).map(k => cardByKey(k)?.n));
     for (const v of plan.vs) if (v.oppHas.some(n => theirs.has(n))) for (const [k, n] of Object.entries(v.board)) out[k] = Math.max(out[k] ?? 0, n);
   }
   return out;

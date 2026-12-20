@@ -38,14 +38,15 @@ describe('opening plans', () => {
     expect(choice('alakazam')).toBe('Go first');
   });
 
-  it("wants Lillie's Clefairy ex only against a deck with Dragon Pokémon, and nothing after the third turn", () => {
-    const vs = (opp: string) => newGame({ deckA: DECKS.kangaskhanOgerpon, deckB: DECKS[opp], seed: 1 });
-    const s = vs('dragapult');
-    s.turn = 3;
+  it("wants Lillie's Clefairy ex only once the opponent has shown a Dragon Pokémon, and nothing after the third turn", () => {
+    const vs = (b: string) => board({ deckA: DECKS.kangaskhanOgerpon, a: ['me01-104'], b: [b] });
+    const s = vs('sv06-128'); // Dreepy Active
     expect(planGap(s, 0, "Lillie's Clefairy ex")).toBeGreaterThan(0);
-    const z = vs('zoroark');
-    z.turn = 3;
-    expect(planGap(z, 0, "Lillie's Clefairy ex")).toBe(0);
+    expect(planGap(vs('sv09-97'), 0, "Lillie's Clefairy ex")).toBe(0); // N's Zorua
+    // A Dragapult deck that hasn't shown a Dragon yet: the bot can't see its deck or hand.
+    const hidden = newGame({ deckA: DECKS.kangaskhanOgerpon, deckB: DECKS.dragapult, seed: 1 });
+    hidden.turn = 3;
+    expect(planGap(hidden, 0, "Lillie's Clefairy ex")).toBe(0);
     s.turn = 9;
     expect(planGap(s, 0, 'Latias ex')).toBe(0);
   });
