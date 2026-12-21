@@ -6,8 +6,9 @@
 //
 // For each fullbench deck name the bots don't play (decks.jsonl simDeck null) with at least --min-games sides in the
 // train games: the Limitless list, legal on the deck's first train date, that holds the most of the cards those sides
-// showed. Below --min-coverage, a list from the games' own cards instead (logsList). Only train games are read
-// (splits/train.bundle.json ids): val games are scored against these lists and never pick them, and test is never read.
+// showed. Below --min-coverage, a list from the games' own cards instead (logsList). Only train games outside the engine
+// regression set are read (splits/train.bundle.json ids less engine-test.json): val games are scored against these lists
+// and never pick them, and test is never read.
 // The report ranks the cards the lists and the shown cards need that the simulator doesn't simulate yet, by train sides.
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -31,6 +32,8 @@ const minCoverage = +(arg('min-coverage') ?? 0.8);
 const out = arg('out') ?? join('src', 'sim', 'replay-decks.json');
 
 const train = new Set((JSON.parse(readFileSync(join(dir, 'splits', 'train.bundle.json'), 'utf8')) as { games: { id: string }[] }).games.map(g => g.id.replace(/^fullbench-/, '')));
+// The engine regression set (splits/engine-test.json) is for fullbench-eval reports only: its games don't pick lists.
+for (const id of JSON.parse(readFileSync(join(dir, 'splits', 'engine-test.json'), 'utf8')) as string[]) train.delete(id);
 interface DeckRow { game: string; date: string; side: string; deck: string; simDeck: string | null; floor: Record<string, number> }
 const rows = readFileSync(join(dir, 'decks.jsonl'), 'utf8').split('\n').filter(Boolean).map(l => JSON.parse(l) as DeckRow)
   .filter(r => train.has(r.game) && !r.simDeck && r.deck);

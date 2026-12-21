@@ -485,10 +485,10 @@ npx tsx scripts/sim-rules-check.ts <prepared dir> --replay-decks --md rules-chec
 `limitless-fetch.ts` saves Standard lists from Limitless's online tournaments (`play.limitlesstcg.com/api`, no key; no
 player names kept). `replay-decks.ts` takes each fullbench deck name the bots don't play with at least 5 train sides, and
 picks the Limitless list, legal on the deck's first train date, that holds the most of the cards those sides showed
-(`pickList`). Below 80% it builds the list from the games' own cards instead (`logsList`). Only train games are read,
-so val games never pick their own lists. Its report ranks the cards those decks need that the simulator doesn't
+(`pickList`). Below 80% it builds the list from the games' own cards instead (`logsList`). Only train games outside
+the engine regression set are read, so val games never pick their own lists. Its report ranks the cards those decks need that the simulator doesn't
 simulate yet, by train sides: the to-do list for `src/sim/cards*.ts`. `fullbench-split.ts` counts the games per set
-whose two decks are then known (`manifest.replayGames`).
+whose two decks are then known (`manifest.replayGames`). The rules check replays train and val games only.
 
 ## Tests
 
