@@ -471,6 +471,25 @@ note and is left out of training. One game in the 737 has it.
 `node scripts/audit-cards-ptcg.mjs` compares every printing's HP, types, attacks, Weakness and Resistance with
 pokemon-tcg-data.
 
+**Replay-only decks (2026-12-21).** Most real games have a side the bots don't play (32 of val's 314 had both decks in
+the simulator on 2026-12-21). `src/sim/replay-decks.json` holds lists for those decks, read by `src/sim/replayDecks.ts`
+and kept out of `DECKS`, so the bots' meta model and the calibration pairs don't change (P1-Q7, Q8). `deckFor` takes
+one as the fill under a game's shown cards, as it does a `DECKS` list. They are generated, never typed in:
+
+```
+npx tsx scripts/limitless-fetch.ts --out ~/solver-runs/limitless-<date>.json --from <date>   # on the Mac
+npx tsx scripts/replay-decks.ts <prepared dir> --limitless ~/solver-runs/limitless-<date>.json --md replay-decks.md
+npx tsx scripts/sim-rules-check.ts <prepared dir> --replay-decks --md rules-check.md
+```
+
+`limitless-fetch.ts` saves Standard lists from Limitless's online tournaments (`play.limitlesstcg.com/api`, no key; no
+player names kept). `replay-decks.ts` takes each fullbench deck name the bots don't play with at least 5 train sides, and
+picks the Limitless list, legal on the deck's first train date, that holds the most of the cards those sides showed
+(`pickList`). Below 80% it builds the list from the games' own cards instead (`logsList`). Only train games are read,
+so val games never pick their own lists. Its report ranks the cards those decks need that the simulator doesn't
+simulate yet, by train sides: the to-do list for `src/sim/cards*.ts`. `fullbench-split.ts` counts the games per set
+whose two decks are then known (`manifest.replayGames`).
+
 ## Tests
 
 `src/sim/__tests__/sampler.test.ts`: at hundreds of decisions in whole games, a sampled world shows the player exactly

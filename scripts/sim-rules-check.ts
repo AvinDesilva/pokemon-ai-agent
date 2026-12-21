@@ -2,13 +2,16 @@
 // decks the simulator plays is replayed through it move by move (src/sim/replayCheck.ts), and the first place the
 // simulator disagrees with the log is reported.
 //
-//   npx tsx scripts/sim-rules-check.ts <prepared dir> [--out report.json] [--game <id>] [--md report.md]
+//   npx tsx scripts/sim-rules-check.ts <prepared dir> [--out report.json] [--game <id>] [--md report.md] [--replay-decks]
 //
 // <prepared dir> is fullbench_battle_logs/prepared (splits/sim-games.jsonl, decks.jsonl, logs/). The fixed engine test
 // set (splits/engine-test.json) is left out: it stays untouched by everything but the engine's own regression check.
+// With --replay-decks, a side whose deck the bots don't play takes its replay-only deck (src/sim/replayDecks.ts), and the
+// games come from games.jsonl, since sim-games.jsonl holds only games with a DECKS side.
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { checkGame, type CheckResult } from '../src/sim/replayCheck';
+import { replayDeckFor } from '../src/sim/replayDecks';
 
 const dir = process.argv[2];
 if (!dir || !existsSync(join(dir, 'splits', 'sim-games.jsonl'))) throw new Error('Usage: npx tsx scripts/sim-rules-check.ts <prepared dir> [--out report.json] [--md report.md] [--game id]');
@@ -19,7 +22,9 @@ const held = new Set<string>(JSON.parse(readFileSync(join(dir, 'splits', 'engine
 const floors = new Map<string, Record<string, number>>();
 for (const r of jsonl(join(dir, 'decks.jsonl'))) floors.set(`${r.game}|${r.side}`, r.floor);
 const only = arg('game');
-const games = jsonl(join(dir, 'splits', 'sim-games.jsonl'))
+const withReplay = process.argv.includes('--replay-decks');
+const games = jsonl(join(dir, withReplay ? 'games.jsonl' : join('splits', 'sim-games.jsonl')))
+  .map(r => withReplay ? { ...r, playerSimDeck: r.playerSimDeck ?? replayDeckFor(r.playerDeck), opponentSimDeck: r.opponentSimDeck ?? replayDeckFor(r.opponentDeck) } : r)
   .filter(r => r.status === 'ok' && r.playerSimDeck && r.opponentSimDeck && !held.has(r.id) && (!only || r.id === only));
 
 const results: CheckResult[] = [];

@@ -18,6 +18,7 @@ import './cards2';
 import './aliases';
 import { unsupported } from './cards';
 import { DECKS } from './decks';
+import { REPLAY_DECKS } from './replayDecks';
 import { ABILITIES, card, conditionProof, hpOf, mainOptions, monName, nameOf, step } from './engine';
 import { newGame } from './engine';
 import type { Choice, GameState, Mon, PlayerId } from './types';
@@ -80,11 +81,14 @@ export interface CheckResult {
 // ---------- Decks ----------
 
 let keyByName: Map<string, string> | undefined;
-/** A TCGdex key for a card name: the printing in a simulator deck if any (those are the simulated ones), else the first. */
+/**
+ * A TCGdex key for a card name: the printing in a simulator deck if any (those are the simulated ones), then in a
+ * replay-only deck, else the first.
+ */
 export function keyFor(name: string): string | undefined {
   if (!keyByName) {
     keyByName = new Map();
-    for (const list of Object.values(DECKS)) for (const k of list) { const c = cardByKey(k); if (c && !keyByName.has(nameKey(c.n))) keyByName.set(nameKey(c.n), k); }
+    for (const list of [...Object.values(DECKS), ...Object.values(REPLAY_DECKS).map(d => d.list)]) for (const k of list) { const c = cardByKey(k); if (c && !keyByName.has(nameKey(c.n))) keyByName.set(nameKey(c.n), k); }
     for (const k of allKeys()) { const c = cardByKey(k); if (c && !keyByName.has(nameKey(c.n))) keyByName.set(nameKey(c.n), k); }
   }
   return keyByName.get(nameKey(name));
@@ -117,12 +121,12 @@ export function printingFor(name: string, moves: Iterable<string> = []): string 
 
 /**
  * A 60-card list for one side of a real game: every card the log showed (the floor, scripts/fullbench-prep.ts), filled
- * up with the simulator deck's list for the cards the log didn't show. Fill cards go first when the floor and the list
+ * up with the simulator deck's list (DECKS, else a replay-only deck, replayDecks.ts) for the cards the log didn't show. Fill cards go first when the floor and the list
  * together are over 60, the ones with the most fill copies first.
  */
 export function deckFor(simDeck: string, floor: Record<string, number>, pins: Record<string, string> = {}, used: Map<string, Set<string>> = new Map()): { keys: string[]; unknown: string[] } {
-  const base = DECKS[simDeck];
-  if (!base) throw new Error(`No simulator deck ${simDeck}`);
+  const base = DECKS[simDeck] ?? REPLAY_DECKS[simDeck]?.list;
+  if (!base) throw new Error(`No simulator or replay-only deck ${simDeck}`);
   const keys: string[] = [];
   const unknown: string[] = [];
   const have = new Map<string, number>();
@@ -200,7 +204,7 @@ const baseName = (label: string) => label.replace(/ \((Active|Bench \d+)[^()]*\)
 export interface CheckInput {
   id: string;
   log: string;
-  /** DECKS keys for the two sides (Player, Opponent). */
+  /** DECKS or REPLAY_DECKS keys for the two sides (Player, Opponent). */
   simDecks: [string, string];
   /** The cards each side's log showed (decks.jsonl floors). */
   floors: [Record<string, number>, Record<string, number>];
