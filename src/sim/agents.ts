@@ -109,16 +109,19 @@ function damageNow(s: GameState, p: PlayerId, m: Mon, atk: Attack): number {
   if (!base) return printedOf(atk);
   // "200+, flip a coin until tails": the bot can't see the coins, so it counts on the printed floor (as real players do:
   // Rapid-Fire Combo was used with the Defending Pokémon's HP at 200 or less on 64% of its real uses).
-  if (atk.d.endsWith('+') && /[Ff]lip a coin/.test(atk.t ?? '')) return parseInt(atk.d, 10) || 0;
+  const floor = atk.d.endsWith('+') && /[Ff]lip a coin/.test(atk.t ?? '');
   const pl = s.p[p];
   const was = pl.active;
   const i = pl.bench.indexOf(m);
   if (i >= 0) { if (was) pl.bench[i] = was; else pl.bench.splice(i, 1); pl.active = m; }
   const rng = s.rng, coins = s.coins?.slice(), short = s.coinsShort;
   try {
+    // The floor with the attack's other modifiers (Tools, effects, the Defending Pokémon's reductions): the first coin
+    // comes up tails.
+    if (floor) s.coins = [false];
     return base(s, p, atk);
   } finally {
-    s.rng = rng; if (coins) s.coins = coins; s.coinsShort = short;
+    s.rng = rng; s.coins = coins; s.coinsShort = short;
     if (i >= 0) { pl.active = was; if (was) pl.bench[i] = m; else pl.bench.splice(i, 0, m); }
   }
 }
@@ -421,8 +424,8 @@ export const heuristicAgent = (seed: number): Agent => {
       if (a === 6) return lowDeck && /Trade|Run Away Draw|Recon/.test(label) ? -1 : 90;
       if (a === 1) {
         // A Basic the deck's opening plan still wants (setup.ts) goes down whatever the Bench holds.
-        if (planGap(s, p, nameOf(s, o.v[1])) > 0) return 81;
-        if (pl.bench.length >= 2 && spareBasic(s, p, card(s, o.v[1]) as PokemonCard)) return -1;
+        if (planGap(s, p, nameOf(s, o.v[1]), {}, false) > 0) return 81;
+        if (pl.bench.length >= 2 && spareBasic(s, p, card(s, o.v[1]) as PokemonCard, true)) return -1;
         if (pl.bench.length < 4) return 80;
         // Attacks that count the Bench (Do the Wave) want it full.
         if (inPlayOf(pl).some(m => monCard(s, m).at.some(x => /for each of your Benched Pokémon/.test(x.t ?? '')))) return 77;
@@ -580,9 +583,9 @@ const fullCost = (atk: Attack) => atk.c + 'C'.repeat(+(/at least (\d+) extra Ene
  * A Basic that is only worth evolving, with as many copies in play as its evolutions left to find (deck and hand): one
  * more on the Bench is a Prize to give up (a gust target), so it stays in the hand.
  */
-function spareBasic(s: GameState, p: PlayerId, c: PokemonCard): boolean {
+function spareBasic(s: GameState, p: PlayerId, c: PokemonCard, fromHand = false): boolean {
   if (c.st !== 0 || /ex$/.test(c.n)) return false;
-  if (planGap(s, p, c.n, picking) > 0) return false;
+  if (planGap(s, p, c.n, picking, !fromHand) > 0) return false;
   const pl = s.p[p];
   const evos = [...pl.deck, ...pl.hand].filter(u => { const x = card(s, u); return x.s === 'P' && (x as PokemonCard).ef === c.n; }).length;
   if (!evos && !linePotential(s, p, c.n, 0)) return false;

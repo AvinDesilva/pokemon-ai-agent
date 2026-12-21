@@ -413,8 +413,8 @@ median copies) differs from the hand-written plans in three places:
 
 - Dragapult's Dunsparce and Munkidori are just under 50%.
 - Excadrill's turn-2 median is 1 Drilbur. The plan's 2 comes from going-second turn-1 boards.
-- The coin-toss winners' own choices don't match the plan's `choose`. Zoroark winners chose first 84 to 30, but the plan
-  has no choice. Kangaskhan/Rayquaza winners chose second only 61 to 41, and Excadrill winners 57 to 37.
+- The coin-toss choices may not match the plan's `choose` for Zoroark, Kangaskhan/Rayquaza and Excadrill. The first
+  count credited some choices to the player who only called the flip, so these need recounting with the fixed script.
 
 Lillie's Clefairy ex against Dragapult rests on the attack evidence (Full Moon Rondo), not on board counts. The bot adds
 it only once the opponent has shown a Dragon Pokémon (`seenMax`), not from their deck or hand.
@@ -430,8 +430,12 @@ Excadrill searching (same command and seeds as above, 100 games a pair, about 33
 | search, before the opening plans | 3 | 0 | 55% | 61% | 60% |
 | search, with the opening plans | 4 | 1 | 57% | 71% | 64% |
 | search, with plans and attacker choice | 4 | 0 | 56% | 74% | 56% |
+| search, after the review fixes (planned Basics from the hand) | 3 | 2 | 50% | 72% | 61% |
 
-With the plans and attacker choice, the pairs missing are Dragapult v Kangaskhan/Rayquaza (45%, limit 46), Dragapult v
+The review fixes (2026-12-20) let the bots bench a planned Basic from the hand even when that copy is the only one, and
+score flip-until-tails attacks through their damage rule with the coin on tails. With them, the heuristic calibration
+(300 games a pair) has 3 of 16 pairs and 2 of 7 decks missing (Kangaskhan/Rayquaza 62%, limit 61; Kangaskhan/Ogerpon
+45%). Before the fixes, with the plans and attacker choice, the search run's missing pairs were Dragapult v Kangaskhan/Rayquaza (45%, limit 46), Dragapult v
 Kangaskhan/Ogerpon (41%, real 23 ±18), Zoroark v Excadrill (15%, limit 16) and Festival v Kangaskhan/Rayquaza (35%, limit
 29). The plans fixed two of PR 92's misses (Excadrill v Dragapult and Zoroark v Festival) and brought these in. Keeping
 Mega Kangaskhan ex Active as a wall, as real players do, made Kangaskhan/Rayquaza's bots stronger still (pooled 63%, 2
