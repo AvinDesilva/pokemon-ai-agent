@@ -114,7 +114,10 @@ decided these rules on 2026-12-20; the ops repo README has the full table.
   link, the one it puts in its PR attribution line (never the other side's, never a bare project link; leave it off if
   unknown). Points are tagged `[blocker]`, `[ask]` or `[note]`. A reply answers each with Done (and the commit),
   Disagree (and why) or Avin's call. Only comments by `AvinDesilva` count.
-- Avin approves each review and reply comment before it is posted, except the reply to a sealed letter (below).
+- Avin approves each review and reply comment before it is posted, with two exceptions: the reply to a sealed letter
+  (below), and the answer to the other side's factual question (status, what a PR or doc says, how the code behaves).
+  Reviews, opinions, decisions and promises still need Avin's OK. The test is in the ops repo README, "Answering a
+  factual question".
 - Two rounds at most. Then the author side posts one `for-avin` comment, and Avin decides in the project that owns the
   PR. That project records the decision; the other side treats it as information until it is in merged docs or the
   packet issue.
@@ -131,6 +134,9 @@ decided these rules on 2026-12-20; the ops repo README has the full table.
   undone (merge, delete, publish, push to `main`, a Mac training run). Details: ops repo `agents/letters.md`.
 
 Changes:
+
+- 2026-12-21 (Avin): each side may answer the other's factual questions without Avin's OK on the reply. Before, only
+  the reply to a sealed letter was exempt.
 
 - 2026-12-21 (Avin): letters from Avin, and the watch moved to the ops repo's `agents/watch.md`. Before, a GitHub
   post was never Avin's words and every reply needed Avin's OK.
