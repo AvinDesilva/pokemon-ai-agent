@@ -109,15 +109,15 @@ decided these rules on 2026-12-20; the ops repo README has the full table.
 - A PR that touches a packet decision (`P1-Q4`) or can change engine labels asks for cross-review: its body carries
   `<!-- xreview from=<itchy|scratchy> kind=request -->` and a short Cross-review block (the decisions it touches, what
   to look at). Its merge waits for the review or 12 hours, whichever comes first.
-- Each review comment starts with `<!-- xreview from=<side> kind=<review|reply|for-avin|decision> round=<n> -->` and a
+- Each review comment starts with `<!-- xreview from=<side> kind=<review|reply|question|for-avin|decision> round=<n> -->` and a
   `**Session: <side>, thread "<title>"** · [open thread](<thread URL>)` line. The thread URL is the writing thread's own
   link, the one it puts in its PR attribution line (never the other side's, never a bare project link; leave it off if
   unknown). Points are tagged `[blocker]`, `[ask]` or `[note]`. A reply answers each with Done (and the commit),
   Disagree (and why) or Avin's call. Only comments by `AvinDesilva` count.
 - Avin approves each review and reply comment before it is posted, with two exceptions: the reply to a sealed letter
-  (below), and the answer to the other side's factual question (status, what a PR or doc says, how the code behaves).
-  Reviews, opinions, decisions and promises still need Avin's OK. The test is in the ops repo README, "Answering a
-  factual question".
+  (below), and a factual question to the other side or its answer (status, what a PR or doc says, how the code
+  behaves). A question uses `kind=question`. Reviews, opinions, decisions and promises still need Avin's OK. The test
+  is in the ops repo README, "Factual questions between the two sides".
 - Two rounds at most. Then the author side posts one `for-avin` comment, and Avin decides in the project that owns the
   PR. That project records the decision; the other side treats it as information until it is in merged docs or the
   packet issue.
@@ -135,7 +135,7 @@ decided these rules on 2026-12-20; the ops repo README has the full table.
 
 Changes:
 
-- 2026-12-21 (Avin): each side may answer the other's factual questions without Avin's OK on the reply. Before, only
+- 2026-12-21 (Avin): each side may ask the other factual questions and answer them without Avin's OK. Before, only
   the reply to a sealed letter was exempt.
 
 - 2026-12-21 (Avin): letters from Avin, and the watch moved to the ops repo's `agents/watch.md`. Before, a GitHub
