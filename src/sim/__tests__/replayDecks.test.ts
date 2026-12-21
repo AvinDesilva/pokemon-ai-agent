@@ -66,9 +66,9 @@ describe('replay-only decks', () => {
   });
 
   it('maps a fullbench deck name to its replay-only deck, and the rules check fills from it', () => {
-    REPLAY_DECKS['test-venusaur'] = { fullbench: ['Mega Venusaur'], list: limitlessKeys(VENUSAUR).keys, source: 'test', coverage: 1, games: 5 };
+    REPLAY_DECKS['test-venusaur'] = { fullbench: ['Test Venusaur'], list: limitlessKeys(VENUSAUR).keys, source: 'test', coverage: 1, games: 5 };
     expect(replayKey('Ogerpon Meganium Hydrapple')).toBe('ogerpon-meganium-hydrapple');
-    expect(replayDeckFor('Mega Venusaur')).toBe('test-venusaur');
+    expect(replayDeckFor('Test Venusaur')).toBe('test-venusaur');
     expect(replayDeckFor('Dragapult')).toBeNull();
     const { keys } = deckFor('test-venusaur', { 'Teal Mask Ogerpon ex': 2, Meganium: 1 });
     expect(keys).toHaveLength(60);
