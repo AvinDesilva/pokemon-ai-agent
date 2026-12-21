@@ -29,7 +29,8 @@ Start a step only when the one before it is done. Each step's "done when" is wha
 - **Never change a label on your own.** `W`, `LABEL_GAPS`, the win chart and anything the app shows stay as they are
   until a model beats the engine on the gold set and the owner approves the PR.
 - **Only in the window.** Nothing trains outside weekdays 09:00 to 15:00, and every run obeys the stop rules.
-- **Don't touch the dev checkout.** Runs use their own worktree at a pinned commit.
+- **Don't touch the dev checkout.** Runs use their own worktree. The owner's go-ahead is tied to the runner hash,
+  not a commit (`docs/training-loop-mac.md`, "Standing go-ahead").
 - **No TCG Live automation.** Its terms forbid bots. fullbench and the simulator are the data.
 - **No AWS spend** (Batch queues, uploading a model to S3, setting `VITE_SOLVER_URL`) unless the owner asks.
 - **Data stays out of the repo.** Raw fullbench logs, library exports, replays and checkpoints live in `~/solver-runs/`
