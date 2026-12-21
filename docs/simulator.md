@@ -427,10 +427,11 @@ Excadrill searching (same command and seeds as above, 100 games a pair, about 33
 
 | Bots | Pairs missing (of 16) | Decks missing pooled | Pooled K/O (68%) | Pooled Excadrill (65%) | Pooled K/Rayquaza (48%) |
 |---|---|---|---|---|---|
-| search, before the opening plans | 3 | 0 | 55% | 61% | 60% |
-| search, with the opening plans | 4 | 1 | 57% | 71% | 64% |
-| search, with plans and attacker choice | 4 | 0 | 56% | 74% | 56% |
-| search, after the review fixes (planned Basics from the hand) | 3 | 2 | 50% | 72% | 61% |
+| search, PR 92 (main before this PR) | 3 | 0 | 55% | 61% | 60% |
+| search, opening plans only (a step of this PR) | 4 | 1 | 57% | 71% | 64% |
+| search, this PR before 13d2b3e (plans and attacker choice) | 4 | 0 | 56% | 74% | 56% |
+| search, plans, attacker choice and the Kangaskhan wall (moved to PR 100) | 4 | 2 | 53% | 72% | 63% |
+| search, this PR after 13d2b3e (review fixes) | 3 | 2 | 50% | 72% | 61% |
 
 The review fixes (2026-12-20) let the bots bench a planned Basic from the hand even when that copy is the only one, and
 score flip-until-tails attacks through their damage rule with the coin on tails. With them, the heuristic calibration
