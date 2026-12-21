@@ -189,6 +189,78 @@ class FitTest(unittest.TestCase):
             lo = handler.predict(m, [-2.0] + [0.0] * (WIDTH - 1))
             self.assertGreater(hi, lo)
 
+    def test_heldout_list_is_never_fitted(self):
+        try:
+            import numpy  # noqa: F401
+        except ImportError:
+            self.skipTest("numpy not installed")
+        import fit_value
+
+        rows = [{"game": f"g{g}", "date": "2026-11-01", "x": [0.0], "won": 0} for g in range(6) for _ in range(3)]
+        train, test = fit_value.split_by_ids(rows, {"g1", "g4"})
+        self.assertEqual({r["game"] for r in test}, {"g1", "g4"})
+        self.assertEqual(len(test), 6)
+        self.assertFalse({r["game"] for r in train} & {"g1", "g4"})
+        # The dataset's "fullbench-<id>" and the split files' bare "<id>" are the same game.
+        crawl = [{"game": "fullbench-abc", "x": [0.0], "won": 0}, {"game": "xyz", "x": [0.0], "won": 0}]
+        self.assertEqual(fit_value.split_by_ids(crawl, {"abc"})[1], crawl[:1])
+        # A list for one engine version refuses rows from another, or rows that don't say.
+        fit_value.check_engine([{"engineVersion": 37}], 37)
+        fit_value.check_engine([{"engineVersion": 36}], None)
+        with self.assertRaises(SystemExit):
+            fit_value.check_engine([{"engineVersion": 37}, {"engineVersion": 36}], 37)
+        with self.assertRaises(SystemExit):
+            fit_value.check_engine([{}], 37)
+
+        with tempfile.TemporaryDirectory() as d:
+            listed, bare = Path(d) / "h.json", Path(d) / "b.json"
+            listed.write_text(json.dumps({"hash": "abc", "engineVersion": 37, "ids": ["g1", 4, "fullbench-g5"]}))
+            bare.write_text(json.dumps(["g2"]))
+            self.assertEqual(fit_value.load_heldout(str(listed)),
+                             {"ids": {"g1", "4", "g5"}, "hash": "abc", "engineVersion": 37, "simCommit": None})
+            self.assertEqual(fit_value.load_heldout(str(bare))["hash"], None)
+            empty = Path(d) / "e.json"
+            empty.write_text(json.dumps({"ids": []}))
+            with self.assertRaises(SystemExit):
+                fit_value.load_heldout(str(empty))
+
+    def test_heldout_flag_scores_the_listed_games(self):
+        try:
+            import numpy  # noqa: F401
+        except ImportError:
+            self.skipTest("numpy not installed")
+        import fit_value
+
+        rng = random.Random(1)
+        with tempfile.TemporaryDirectory() as d:
+            data, out, hl = Path(d) / "v.jsonl", Path(d) / "m.json", Path(d) / "heldout.json"
+            with open(data, "w") as f:
+                for g in range(80):
+                    lead = rng.choice([-2, -1, 0, 1, 2])
+                    won = int(rng.random() < 1 / (1 + 2.718 ** (-1.2 * lead)))
+                    x = [float(lead)] + [rng.gauss(0, 1) for _ in range(WIDTH - 1)]
+                    f.write(json.dumps({"game": f"fullbench-g{g}", "date": "2026-11-01", "engineVersion": 37, "schema": MODEL["schema"], "features": MODEL["features"], "x": x, "won": won}) + "\n")
+            # One date only: the date split would refuse, so the list alone decides the held-out games.
+            # 20 games from the dataset plus 2 it doesn't have, spelled without the prefix as the split files do.
+            hl.write_text(json.dumps({"hash": "h1", "engineVersion": 37, "simCommit": "c0ffee",
+                                      "ids": [f"g{g}" for g in range(0, 80, 4)] + ["gone1", "gone2"]}))
+            fit_value.main([str(data), "--out", str(out), "--steps", "400", "--heldout", str(hl), "--force"])
+            m = json.loads(out.read_text())
+            self.assertIn("held-out list h1", m["note"])
+            self.assertEqual(m["heldout"], {"hash": "h1", "engineVersion": 37, "simCommit": "c0ffee", "listed": 22, "scored": 20})
+            handler.check_model(m)
+            # A bare list records a null hash.
+            hl.write_text(json.dumps([f"g{g}" for g in range(0, 80, 4)]))
+            fit_value.main([str(data), "--out", str(out), "--steps", "50", "--heldout", str(hl), "--force"])
+            self.assertIsNone(json.loads(out.read_text())["heldout"]["hash"])
+            # A list for another engine version stops the fit.
+            hl.write_text(json.dumps({"hash": "h2", "engineVersion": 38, "ids": ["g0"]}))
+            with self.assertRaises(SystemExit):
+                fit_value.main([str(data), "--out", str(out), "--heldout", str(hl), "--force"])
+            hl.write_text(json.dumps(["nope"]))
+            with self.assertRaises(SystemExit):
+                fit_value.main([str(data), "--out", str(out), "--heldout", str(hl)])
+
 
 if __name__ == "__main__":
     unittest.main()
