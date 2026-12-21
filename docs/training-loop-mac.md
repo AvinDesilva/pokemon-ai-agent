@@ -118,8 +118,9 @@ Changes since Packet 1 (2026-12-19):
 - 2026-12-20, P1-Q9: within whole games, exactly stage 1's turns are scored.
 - 2026-12-20, P1-Q10: one verdict per list hash; the record notes the overlap share.
 - 2026-12-21, P1-Q4/Q5: the standing go-ahead is tied to the runner hash (the runner, `solver/train/`,
-  `scripts/solver-dataset.ts`, `package-lock.json`; stored by the owner; queue limited to stage 1 refits). Was: tied to the runner's pinned repo commit, so moving the pin after an engine merge
-  ended it (Itchy's post-merge review of PR 97, ops issue 4).
+  `scripts/solver-dataset.ts`, `package-lock.json`; stored by the owner; queue limited to stage 1 refits). Was: tied
+  to the runner's pinned repo commit, so moving the pin after an engine merge ended it (Itchy's post-merge review of
+  PR 97, ops issue 4).
 
 ## Order
 1. **Stage 1 now.** No new code, no window needed: build the dataset from the fullbench bundle and a library export,
