@@ -84,12 +84,22 @@ this is in code yet.
   simulator commits of the two scores differ. On a stale baseline it writes a queue file, and the daytime runner
   refits stage 1 on the current list in its next window. The gate script waits until the runner exists.
 - **Standing go-ahead (P1-Q4, Q5).** The owner's approval of the runner hash is a go-ahead for queued stage 1
-  baseline refits only, until that hash changes. The runner hash covers the runner's own files only: the runner
-  itself, `solver/train/` and `scripts/solver-dataset.ts`, not the whole repo commit. So an engine merge that moves
-  the runner's worktree to a newer commit keeps the go-ahead while those files are unchanged, and the refit runs on
-  the new engine's list. The runner writes the hash into each report and refits nothing when it differs from the
-  approved one. Stage 2 and stage 3 runs still need a go-ahead each time. `CLAUDE.md` (Safety) carries the same
-  exception.
+  baseline refits only, until that hash changes. The runner hash covers what decides what runs on the Mac and when,
+  not which features a refit learns:
+  - **Files:** the runner itself, `solver/train/` (with its `requirements.txt`), `scripts/solver-dataset.ts` and
+    `package-lock.json`. The listed paths only, not what they import: `src/` (the engine, `src/solver/encode.ts`,
+    `src/library.ts`) is left out on purpose, so a refit follows engine and feature changes. A dependency bump
+    changes the hash and ends the go-ahead.
+  - **Computed as** SHA-256 over the listed files sorted by path, each as its path and its contents, so either
+    side can recompute it from a commit and check a report.
+  - **The approved value** lives in a file in `~/solver-runs/` that only the owner writes, never the runner or a
+    session. The runner writes its current hash into each report and refits nothing when it differs.
+  - **What the runner accepts from the queue:** stage 1 baseline refit entries only. The gate script that writes the
+    queue isn't hashed, so the runner refuses any other job kind or path.
+
+  An engine merge that moves the runner's worktree to a newer commit keeps the go-ahead while those files are
+  unchanged, and the refit runs on the new engine's list. Stage 2 and stage 3 runs still need a go-ahead each time.
+  `CLAUDE.md` (Safety) carries the same exception.
 - **Why not the others.** Fixed minimums like `WINFIT.gate` don't account for noise. A sequential check with preset
   bounds needs a running record, but the hash rule restarts that record at every list rebuild.
 - **What to expect.** On a train-window proxy (engine 36, 243 held-out games, 2026-12-09 to 12-13), per-game gains
@@ -108,7 +118,7 @@ Changes since Packet 1 (2026-12-19):
 - 2026-12-20, P1-Q9: within whole games, exactly stage 1's turns are scored.
 - 2026-12-20, P1-Q10: one verdict per list hash; the record notes the overlap share.
 - 2026-12-21, P1-Q4/Q5: the standing go-ahead is tied to the runner hash (the runner, `solver/train/`,
-  `scripts/solver-dataset.ts`). Was: tied to the runner's pinned repo commit, so moving the pin after an engine merge
+  `scripts/solver-dataset.ts`, `package-lock.json`; stored by the owner; queue limited to stage 1 refits). Was: tied to the runner's pinned repo commit, so moving the pin after an engine merge
   ended it (Itchy's post-merge review of PR 97, ops issue 4).
 
 ## Order
