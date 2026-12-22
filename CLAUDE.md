@@ -117,8 +117,9 @@ decided these rules on 2026-12-20; the ops repo README has the full table.
 - Avin approves each review and reply comment before it is posted, with two exceptions: the reply to a sealed letter
   (below), and a factual question to the other side or its answer (status, what a PR or doc says, how the code
   behaves). A question uses `kind=question`. Reviews, opinions, decisions and promises still need Avin's OK, and so does
-  a review point worded as a question, which is held whole, facts included. An answer is never an approval. How to ask
-  and answer is in the ops repo README, "Factual questions between the two sides".
+  a review point worded as a question. A comment with a review point in it is never split: the whole reply waits for the
+  OK, facts included. An answer is never an approval. How to ask and answer is in the ops repo README, "Factual
+  questions between the two sides".
 - Two rounds at most. Then the author side posts one `for-avin` comment, and Avin decides in the project that owns the
   PR. That project records the decision; the other side treats it as information until it is in merged docs or the
   packet issue.
