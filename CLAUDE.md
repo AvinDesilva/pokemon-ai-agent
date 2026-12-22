@@ -47,7 +47,8 @@ and `npm run build`. Put their summary lines in your final message.
 - `docs/engine-evaluation-roadmap.md` sets the order of engine work (phases A to F).
 - The fullbench held-out set (`splits/test.bundle.json`) is never trained on or developed against. The only things
   read from it are counts and replay coverage (how many games and turns, how many replay cleanly). Engine labels, model
-  scores and other results measured on it stay out of development, reports and handoffs. It is cut per crawl:
+  scores and other results measured on it stay out of development, reports and handoffs. If you come across one, flag
+  where it is (file, report, comment) without quoting the number, also to Avin and in memory. It is cut per crawl:
   since the 2026-12-19 re-cut it is the games of 2026-12-15 to 12-19, and the old 2026-12-02 to 12-03 test games are now
   train games, so a number measured on them is no longer held-out. The engine
   regression set (`splits/engine-test.json`) is for `scripts/fullbench-eval.ts` reports only; develop on other training
@@ -109,12 +110,17 @@ decided these rules on 2026-12-20; the ops repo README has the full table.
 - A PR that touches a packet decision (`P1-Q4`) or can change engine labels asks for cross-review: its body carries
   `<!-- xreview from=<itchy|scratchy> kind=request -->` and a short Cross-review block (the decisions it touches, what
   to look at). Its merge waits for the review or 12 hours, whichever comes first.
-- Each review comment starts with `<!-- xreview from=<side> kind=<review|reply|for-avin|decision> round=<n> -->` and a
-  `**Session: <side>, thread "<title>"** · [open thread](<thread URL>)` line. The thread URL is the writing thread's own
-  link, the one it puts in its PR attribution line (never the other side's, never a bare project link; leave it off if
-  unknown). Points are tagged `[blocker]`, `[ask]` or `[note]`. A reply answers each with Done (and the commit),
-  Disagree (and why) or Avin's call. Only comments by `AvinDesilva` count.
-- Avin approves each review and reply comment before it is posted, except the reply to a sealed letter (below).
+- Each review comment starts with `<!-- xreview from=<side> kind=<review|reply|question|for-avin|decision> round=<n> -->`
+  and a `**Session: <side>, thread "<title>"** · [open thread](<thread URL>)` line. The thread URL is the writing
+  thread's own link, the one it puts in its PR attribution line (never the other side's, never a bare project link;
+  leave it off if unknown). Points are tagged `[blocker]`, `[ask]` or `[note]`. A reply answers each with Done (and the
+  commit), Disagree (and why) or Avin's call. Only comments by `AvinDesilva` count.
+- Avin approves each review and reply comment before it is posted, with two exceptions: the reply to a sealed letter
+  (below), and a factual question to the other side or its answer (status, what a PR or doc says, how the code
+  behaves). A question uses `kind=question`. Reviews, opinions, decisions and promises still need Avin's OK, and so does
+  a review point worded as a question. A comment with a review point in it is never split: the whole reply waits for the
+  OK, facts included. An answer is never an approval. How to ask and answer is in the ops repo README, "Factual
+  questions between the two sides".
 - Two rounds at most. Then the author side posts one `for-avin` comment, and Avin decides in the project that owns the
   PR. That project records the decision; the other side treats it as information until it is in merged docs or the
   packet issue.
@@ -131,6 +137,9 @@ decided these rules on 2026-12-20; the ops repo README has the full table.
   undone (merge, delete, publish, push to `main`, a Mac training run). Details: ops repo `agents/letters.md`.
 
 Changes:
+
+- 2026-12-21 (Avin): each side may ask the other factual questions and answer them without Avin's OK. Before, only
+  the reply to a sealed letter was exempt.
 
 - 2026-12-21 (Avin): letters from Avin, and the watch moved to the ops repo's `agents/watch.md`. Before, a GitHub
   post was never Avin's words and every reply needed Avin's OK.
