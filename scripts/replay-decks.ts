@@ -6,7 +6,8 @@
 //
 // For each fullbench deck name the bots don't play (decks.jsonl simDeck null) with at least --min-games sides in the
 // train games: the Limitless list, legal on the deck's first train date, that holds the most of the cards those sides
-// showed. Below --min-coverage, a list from the games' own cards instead (logsList). Only train games outside the engine
+// showed. Below --min-coverage, the better of that list and one from the games' own cards (logsList); printings come
+// from DECKS and the card data only, so a rebuild doesn't read its own last output. Only train games outside the engine
 // regression set are read (splits/train.bundle.json ids less engine-test.json): val games are scored against these lists
 // and never pick them, and test is never read.
 // The report ranks the cards the lists and the shown cards need that the simulator doesn't simulate yet, by train sides.
@@ -50,7 +51,7 @@ const candidates = fetched.lists.map(l => {
 
 const basicEnergy = (k: string) => { const c = cardByKey(k); return c?.s === 'E' && c.k === 'Basic'; };
 const decks: Record<string, ReplayDeck> = {};
-const table: string[] = ['| deck | train sides | source | coverage |', '|---|---:|---|---:|'];
+const table: string[] = ['| deck | train sides | source | tournament coverage | logs coverage |', '|---|---:|---|---:|---:|'];
 const need = new Map<string, number>();
 for (const [name, rs] of [...groups].sort((a, b) => b[1].length - a[1].length || a[0].localeCompare(b[0]))) {
   if (rs.length < minGames) continue;
@@ -58,20 +59,25 @@ for (const [name, rs] of [...groups].sort((a, b) => b[1].length - a[1].length ||
   const first = rs.map(r => r.date).sort()[0];
   const legal = candidates.filter(c => c.keys.every(k => basicEnergy(k) || isLegal(k, first)));
   const pick = pickList(legal, floors);
+  // The tournament list at or above --min-coverage; below it, the better of it and a list from the games' own cards
+  // (a logs list fills up with Basic Energy, so a near-miss tournament list usually still wins).
+  const logs = logsList(rs.map(r => r.floor), n => printingFor(n, [], false));
+  const logsCov = logs.length === 60 ? coverage(byName(logs), floors) : -1;
+  const tCov = pick ? pick.coverage : -1;
   let deck: ReplayDeck | undefined;
-  if (pick && pick.coverage >= minCoverage) {
+  if (pick && (tCov >= minCoverage || tCov >= logsCov)) {
     const c = legal[pick.index];
-    deck = { fullbench: [name], list: c.keys, source: `limitless ${c.tournament} #${c.placing ?? '?'} ${c.date}${c.deck ? ` (${c.deck.id})` : ''}`, coverage: +pick.coverage.toFixed(3), games: rs.length };
-  } else {
-    const list = logsList(rs.map(r => r.floor), n => printingFor(n));
-    if (list.length === 60) deck = { fullbench: [name], list, source: `logs ${rs.length} train sides`, coverage: +coverage(byName(list), floors).toFixed(3), games: rs.length };
+    deck = { fullbench: [name], list: c.keys, source: `limitless ${c.tournament} #${c.placing ?? '?'} ${c.date}${c.deck ? ` (${c.deck.id})` : ''}`, coverage: +tCov.toFixed(3), games: rs.length };
+  } else if (logsCov >= 0) {
+    deck = { fullbench: [name], list: logs, source: `logs ${rs.length} train sides`, coverage: +logsCov.toFixed(3), games: rs.length };
   }
-  if (!deck) { table.push(`| ${name} | ${rs.length} | none (no 60-card list) | ${pick ? pick.coverage.toFixed(2) : '-'} |`); continue; }
+  const both = `${tCov >= 0 ? tCov.toFixed(2) : '-'} | ${logsCov >= 0 ? logsCov.toFixed(2) : '-'}`;
+  if (!deck) { table.push(`| ${name} | ${rs.length} | none (no 60-card list) | ${both} |`); continue; }
   decks[replayKey(name)] = deck;
-  table.push(`| ${name} | ${rs.length} | ${deck.source} | ${deck.coverage.toFixed(2)} |`);
+  table.push(`| ${name} | ${rs.length} | ${deck.source} | ${both} |`);
   // What these games need simulated: the list's cards and every card the sides showed.
   const keys = new Set(deck.list);
-  for (const r of rs) for (const n of Object.keys(r.floor)) { const k = printingFor(n); if (k) keys.add(k); }
+  for (const r of rs) for (const n of Object.keys(r.floor)) { const k = printingFor(n, [], false); if (k) keys.add(k); }
   for (const u of unsupported([...keys])) need.set(u, (need.get(u) ?? 0) + rs.length);
 }
 
@@ -79,7 +85,7 @@ writeFileSync(out, JSON.stringify(decks, null, 1) + '\n');
 const md = `# Replay-only decks
 
 Train sides only (${rows.length} sides of decks the bots don't play). Limitless lists: ${candidates.length}, fetched ${fetched.fetchedAt.slice(0, 10)}.
-Minimum ${minGames} sides a deck, ${minCoverage} coverage for a Limitless list.
+Minimum ${minGames} sides a deck. A Limitless list at ${minCoverage} coverage or more is kept; below that, the better of it and the logs list.
 
 ${table.join('\n')}
 

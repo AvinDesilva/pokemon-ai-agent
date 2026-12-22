@@ -1,9 +1,9 @@
 // Replay-only decks (src/sim/replayDecks.ts, scripts/replay-decks.ts): reading Limitless lists, picking the list that
 // holds the most of what the games showed, the logs-only fallback, and the rules check taking a replay-only deck.
 import { afterEach, describe, expect, it } from 'vitest';
-import { cardByKey } from '../../engine/cards';
+import { allKeys, cardByKey } from '../../engine/cards';
 import { DECKS } from '../decks';
-import { deckFor, printingFor } from '../replayCheck';
+import { deckFor, keyFor, printingFor } from '../replayCheck';
 import { REPLAY_DECKS, byName, coverage, floorByName, limitlessKeys, logsList, pickList, replayDeckFor, replayKey, type LimitlessCard } from '../replayDecks';
 
 /** A Mega Venusaur list in the API's shape (set code, number, name), 60 cards. */
@@ -27,6 +27,20 @@ describe('replay-only decks', () => {
     expect(keys).toHaveLength(60);
     expect(keys.filter(k => k === 'sv06-25')).toHaveLength(4);
     expect(names(keys)).toContain('Mega Venusaur ex');
+  });
+
+  it("reads Limitless's 30C lines as the 30th Celebration set", () => {
+    const { keys, problems } = limitlessKeys([{ count: 1, set: '30C', number: '72', name: 'Unown' }, { count: 4, set: '30C', number: '120', name: 'Igglybuff' }]);
+    expect(problems).toEqual([]);
+    expect(keys).toEqual(['30th-72', '30th-120', '30th-120', '30th-120', '30th-120']);
+  });
+
+  it('builds without reading the replay-only decks it is rebuilding: printings from DECKS, then the card data', () => {
+    // Not in DECKS: the card data's first printing, whatever the replay-only decks hold.
+    const first = allKeys().find(k => cardByKey(k)!.n === 'Igglybuff');
+    expect(keyFor('Igglybuff', false)).toBe(first);
+    // In DECKS: the DECKS printing.
+    expect(keyFor('Dreepy', false)).toBe('sv06-128');
   });
 
   it('measures coverage as the share of shown copies a list holds', () => {

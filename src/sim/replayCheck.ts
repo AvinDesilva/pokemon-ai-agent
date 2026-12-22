@@ -80,18 +80,22 @@ export interface CheckResult {
 
 // ---------- Decks ----------
 
-let keyByName: Map<string, string> | undefined;
+const keyByName = new Map<boolean, Map<string, string>>();
 /**
  * A TCGdex key for a card name: the printing in a simulator deck if any (those are the simulated ones), then in a
- * replay-only deck, else the first.
+ * replay-only deck, else the first. With `replay` false, replay-only decks are passed over, so that building them
+ * (scripts/replay-decks.ts) doesn't read its own last output.
  */
-export function keyFor(name: string): string | undefined {
-  if (!keyByName) {
-    keyByName = new Map();
-    for (const list of [...Object.values(DECKS), ...Object.values(REPLAY_DECKS).map(d => d.list)]) for (const k of list) { const c = cardByKey(k); if (c && !keyByName.has(nameKey(c.n))) keyByName.set(nameKey(c.n), k); }
-    for (const k of allKeys()) { const c = cardByKey(k); if (c && !keyByName.has(nameKey(c.n))) keyByName.set(nameKey(c.n), k); }
+export function keyFor(name: string, replay = true): string | undefined {
+  let m = keyByName.get(replay);
+  if (!m) {
+    m = new Map();
+    const lists = [...Object.values(DECKS), ...(replay ? Object.values(REPLAY_DECKS).map(d => d.list) : [])];
+    for (const list of lists) for (const k of list) { const c = cardByKey(k); if (c && !m.has(nameKey(c.n))) m.set(nameKey(c.n), k); }
+    for (const k of allKeys()) { const c = cardByKey(k); if (c && !m.has(nameKey(c.n))) m.set(nameKey(c.n), k); }
+    keyByName.set(replay, m);
   }
-  return keyByName.get(nameKey(name));
+  return m.get(nameKey(name));
 }
 
 let keysByName: Map<string, string[]> | undefined;
@@ -99,9 +103,9 @@ let keysByName: Map<string, string[]> | undefined;
  * The printing whose attacks and Abilities include the ones the log used (Chi-Yu: Allure is on one printing, Whirling
  * Envy on another; the log names only "Chi-Yu"). The simulator deck's printing first, then the newest.
  */
-export function printingFor(name: string, moves: Iterable<string> = []): string | undefined {
+export function printingFor(name: string, moves: Iterable<string> = [], replay = true): string | undefined {
   const want = [...moves];
-  const first = keyFor(name);
+  const first = keyFor(name, replay);
   if (!want.length) return first;
   if (!keysByName) {
     keysByName = new Map();
