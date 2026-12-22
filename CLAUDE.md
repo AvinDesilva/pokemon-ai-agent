@@ -110,6 +110,11 @@ decided these rules on 2026-12-20; the ops repo README has the full table.
 - Each feature has one lead, who does all of it. By default Itchy leads App and Engine, and Scratchy leads Sim and
   Solver; other streams have no default. Avin's pick always wins: the side Avin asks is the lead, whatever the stream.
   Details: ops repo README, "Who leads a feature".
+- Every ticket and PR about the product carries one part label, by where the fix goes, not where it shows: `app` (what
+  players see and do), `engine` (reading a log and judging its turns), `sim` (how bots play games) or `solver` (the
+  learned model). Card data, Supabase, hosting, evals and these rules get none. If the part is unclear and Avin hasn't
+  picked a side, ask Avin before starting when the likely parts have different default leads. Details: ops repo README,
+  "Part labels".
 - A PR that touches a packet decision (`P1-Q4`) or can change engine labels, or for which Avin asked for the other
   side's review, asks for cross-review: its body carries `<!-- xreview from=<itchy|scratchy> kind=request -->` and a
   short Cross-review block (the decisions it touches, what to look at). Its merge waits for the review or 12 hours,
@@ -143,6 +148,9 @@ decided these rules on 2026-12-20; the ops repo README has the full table.
   run). Details: ops repo `agents/letters.md`.
 
 Changes:
+
+- 2026-12-22 (Avin): every product ticket and PR carries one part label. Before, PRs here had only the stream in the
+  title.
 
 - 2026-12-22 (Avin): one lead per feature with default leads per stream; no new work from a broadcast that names no
   lead; Avin can ask for the other side's review on any PR; measured results name their PR and commit,
