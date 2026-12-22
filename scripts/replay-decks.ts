@@ -2,7 +2,7 @@
 // Limitless fetch (scripts/limitless-fetch.ts):
 //
 //   npx tsx scripts/replay-decks.ts <prepared dir> --limitless <lists.json> [--min-games 5] [--min-coverage 0.8]
-//     [--out src/sim/replay-decks.json] [--md report.md]
+//     [--floor-coverage 0.5] [--out src/sim/replay-decks.json] [--md report.md]
 //
 // For each fullbench deck name the bots don't play (decks.jsonl simDeck null) with at least --min-games sides in the
 // train games: the Limitless list, legal on the deck's first train date, that holds the most of the cards those sides
@@ -25,11 +25,13 @@ const dir = process.argv[2];
 const arg = (name: string) => { const i = process.argv.indexOf(`--${name}`); return i > 0 ? process.argv[i + 1] : undefined; };
 const limitlessFile = arg('limitless');
 if (!dir || dir.startsWith('--') || !limitlessFile) {
-  console.error('Usage: npx tsx scripts/replay-decks.ts <prepared dir> --limitless <lists.json> [--min-games 5] [--min-coverage 0.8] [--out file] [--md file]');
+  console.error('Usage: npx tsx scripts/replay-decks.ts <prepared dir> --limitless <lists.json> [--min-games 5] [--min-coverage 0.8] [--floor-coverage 0.5] [--out file] [--md file]');
   process.exit(1);
 }
 const minGames = +(arg('min-games') ?? 5);
 const minCoverage = +(arg('min-coverage') ?? 0.8);
+// Below this, the best list is another deck's (Mew VMAX / Genesect V took an Archaludon list at 0.13): no list.
+const floorCoverage = +(arg('floor-coverage') ?? 0.5);
 const out = arg('out') ?? join('src', 'sim', 'replay-decks.json');
 
 const train = new Set((JSON.parse(readFileSync(join(dir, 'splits', 'train.bundle.json'), 'utf8')) as { games: { id: string }[] }).games.map(g => g.id.replace(/^fullbench-/, '')));
@@ -65,14 +67,16 @@ for (const [name, rs] of [...groups].sort((a, b) => b[1].length - a[1].length ||
   const logsCov = logs.length === 60 ? coverage(byName(logs), floors) : -1;
   const tCov = pick ? pick.coverage : -1;
   let deck: ReplayDeck | undefined;
-  if (pick && (tCov >= minCoverage || tCov >= logsCov)) {
+  if (Math.max(tCov, logsCov) < floorCoverage) {
+    // Neither list is this deck.
+  } else if (pick && (tCov >= minCoverage || tCov >= logsCov)) {
     const c = legal[pick.index];
     deck = { fullbench: [name], list: c.keys, source: `limitless ${c.tournament} #${c.placing ?? '?'} ${c.date}${c.deck ? ` (${c.deck.id})` : ''}`, coverage: +tCov.toFixed(3), games: rs.length };
   } else if (logsCov >= 0) {
     deck = { fullbench: [name], list: logs, source: `logs ${rs.length} train sides`, coverage: +logsCov.toFixed(3), games: rs.length };
   }
   const both = `${tCov >= 0 ? tCov.toFixed(2) : '-'} | ${logsCov >= 0 ? logsCov.toFixed(2) : '-'}`;
-  if (!deck) { table.push(`| ${name} | ${rs.length} | none (no 60-card list) | ${both} |`); continue; }
+  if (!deck) { table.push(`| ${name} | ${rs.length} | none (no 60-card list, or under the floor) | ${both} |`); continue; }
   decks[replayKey(name)] = deck;
   table.push(`| ${name} | ${rs.length} | ${deck.source} | ${both} |`);
   // What these games need simulated: the list's cards and every card the sides showed.
@@ -85,7 +89,7 @@ writeFileSync(out, JSON.stringify(decks, null, 1) + '\n');
 const md = `# Replay-only decks
 
 Train sides only (${rows.length} sides of decks the bots don't play). Limitless lists: ${candidates.length}, fetched ${fetched.fetchedAt.slice(0, 10)}.
-Minimum ${minGames} sides a deck. A Limitless list at ${minCoverage} coverage or more is kept; below that, the better of it and the logs list.
+Minimum ${minGames} sides a deck. A Limitless list at ${minCoverage} coverage or more is kept; below that, the better of it and the logs list; under ${floorCoverage}, none.
 
 ${table.join('\n')}
 
