@@ -47,7 +47,8 @@ and `npm run build`. Put their summary lines in your final message.
 - `docs/engine-evaluation-roadmap.md` sets the order of engine work (phases A to F).
 - The fullbench held-out set (`splits/test.bundle.json`) is never trained on or developed against. The only things
   read from it are counts and replay coverage (how many games and turns, how many replay cleanly). Engine labels, model
-  scores and other results measured on it stay out of development, reports and handoffs. It is cut per crawl:
+  scores and other results measured on it stay out of development, reports and handoffs. If you come across one, flag
+  where it is (file, report, comment) without quoting the number, also to Avin and in memory. It is cut per crawl:
   since the 2026-12-19 re-cut it is the games of 2026-12-15 to 12-19, and the old 2026-12-02 to 12-03 test games are now
   train games, so a number measured on them is no longer held-out. The engine
   regression set (`splits/engine-test.json`) is for `scripts/fullbench-eval.ts` reports only; develop on other training
