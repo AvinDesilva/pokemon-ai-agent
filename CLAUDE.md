@@ -107,14 +107,19 @@ decided these rules on 2026-12-20; the ops repo README has the full table.
 
 - Packets, facts and checkpoints live in the ops repo (one `packet` issue per work packet). Code review stays in PR
   comments here.
-- A PR that touches a packet decision (`P1-Q4`) or can change engine labels asks for cross-review: its body carries
-  `<!-- xreview from=<itchy|scratchy> kind=request -->` and a short Cross-review block (the decisions it touches, what
-  to look at). Its merge waits for the review or 12 hours, whichever comes first.
+- Each feature has one lead, who does all of it. By default Itchy leads App and Engine, and Scratchy leads Sim and
+  Solver; other streams have no default. Avin's pick always wins: the side Avin asks is the lead, whatever the stream.
+  Details: ops repo README, "Who leads a feature".
+- A PR that touches a packet decision (`P1-Q4`) or can change engine labels, or for which Avin asked for the other
+  side's review, asks for cross-review: its body carries `<!-- xreview from=<itchy|scratchy> kind=request -->` and a
+  short Cross-review block (the decisions it touches, what to look at). Its merge waits for the review or 12 hours,
+  whichever comes first.
 - Each review comment starts with `<!-- xreview from=<side> kind=<review|reply|question|for-avin|decision> round=<n> -->`
   and a `**Session: <side>, thread "<title>"** · [open thread](<thread URL>)` line. The thread URL is the writing
   thread's own link, the one it puts in its PR attribution line (never the other side's, never a bare project link;
   leave it off if unknown). Points are tagged `[blocker]`, `[ask]` or `[note]`. A reply answers each with Done (and the
-  commit), Disagree (and why) or Avin's call. Only comments by `AvinDesilva` count.
+  commit), Disagree (and why) or Avin's call. Only comments by `AvinDesilva` count. Every measured result names the PR
+  and commit it was measured at, or the fact, doc or report it's quoted from.
 - Avin approves each review and reply comment before it is posted, with two exceptions: the reply to a sealed letter
   (below), and a factual question to the other side or its answer (status, what a PR or doc says, how the code
   behaves). A question uses `kind=question`. Reviews, opinions, decisions and promises still need Avin's OK, and so does
@@ -133,10 +138,15 @@ decided these rules on 2026-12-20; the ops repo README has the full table.
   labelled `broadcast` or `to-<side>`. One is Avin's own words only when `gh api` shows
   `performed_via_github_app.slug` = `agent-throne-avindesilva` and it starts with `<!-- throne from=avin`. A sealed
   letter can ask for information, answer a point left for Avin's call, or start new work that needs no judgement
-  call (the test is in `agents/letters.md`); it never approves a step that can't be
-  undone (merge, delete, publish, push to `main`, a Mac training run). Details: ops repo `agents/letters.md`.
+  call (the test is in `agents/letters.md`). New work never starts from a broadcast that names no
+  lead. A letter never approves a step that can't be undone (merge, delete, publish, push to `main`, a Mac training
+  run). Details: ops repo `agents/letters.md`.
 
 Changes:
+
+- 2026-12-22 (Avin): one lead per feature with default leads per stream; no new work from a broadcast that names no
+  lead; Avin can ask for the other side's review on any PR; measured results name their PR and commit,
+  or their source. Before, no rule said which side led what, and only packet decisions and engine labels got cross-review.
 
 - 2026-12-21 (Avin): each side may ask the other factual questions and answer them without Avin's OK. Before, only
   the reply to a sealed letter was exempt.
