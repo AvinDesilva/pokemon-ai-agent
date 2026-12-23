@@ -1,5 +1,5 @@
 import { it, expect } from 'vitest';
-import { callRecord, callXp, expLevel, instinctGrade, instinctScore, levelXp, trainerClass, TRAINER_CLASSES } from '../agreement';
+import { callRecord, callXp, expLevel, gameCallXp, instinctGrade, instinctScore, levelXp, trainerClass, TRAINER_CLASSES } from '../agreement';
 import type { LabelRecord, HumanLabel } from '../../library';
 import type { Label } from '../policy';
 
@@ -81,4 +81,17 @@ it('gives each level a trainer class, from Youngster up', () => {
   expect(TRAINER_CLASSES[0][0]).toBe(1);
   expect(TRAINER_CLASSES.every(([from], i) => i === 0 || from > TRAINER_CLASSES[i - 1][0])).toBe(true);
   expect(TRAINER_CLASSES.map(c => c[1]).join(' ')).not.toMatch(/Pok[eé]|Gym|Kanto|Johto|Hoenn|Sinnoh|Unova|Kalos|Alola|Galar|Paldea|Team|Rocket|Lumiose/);
+});
+
+it('splits the experience by game, each call judged against all the calls before it', () => {
+  const inGame = (gameId: string, l: LabelRecord) => ({ ...l, gameId });
+  const ls = [
+    inGame('a', rec(1, 'Best', 'Best')), inGame('a', rec(2, 'Mistake', 'Best')),
+    // The average is 50 here, from game a's calls, so this match earns 50.
+    inGame('b', rec(3, 'Good', 'Good')), inGame('b', rec(4, 'Unsure', 'Best')),
+  ];
+  expect(gameCallXp(ls, 'a')).toBe(50);
+  expect(gameCallXp(ls, 'b')).toBe(50);
+  expect(gameCallXp(ls, 'a') + gameCallXp(ls, 'b')).toBe(callRecord(ls).xp);
+  expect(gameCallXp(ls, 'c')).toBe(0);
 });

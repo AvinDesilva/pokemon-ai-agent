@@ -14,7 +14,7 @@ import { AccountContext, type AccountState } from './components/accountContext';
 import { DeckPicker } from './components/Decks';
 import { upsertDeck, type SavedDeck } from './decks';
 import { tryAnalyze, type Analysis } from './engine/analyze';
-import { callRecord } from './engine/agreement';
+import { callRecord, gameCallXp } from './engine/agreement';
 import { parseDecklist } from './engine/prizes';
 import { ENGINE_VERSION, type TurnReview } from './engine/policy';
 import { AiLabels } from './components/AiLabels';
@@ -540,6 +540,7 @@ export default function App() {
 
   // The player's track record of calls against the engine, for Rotom to cheer runs of agreement.
   const record = useMemo(() => callRecord(labels.filter(l => l.labeler === labeler)), [labels, labeler]);
+  const gameXp = useMemo(() => gameCallXp(labels.filter(l => l.labeler === labeler), gameId), [labels, labeler, gameId]);
   // The player's EXP from games, as the profile last worked it out (kept per device), for the level shown after a call.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const skillXp = useMemo(() => loadSkillExp(store), [route.name, record]);
@@ -644,7 +645,7 @@ export default function App() {
               initial={startPage}
               onSwap={() => { setSwap(!swap); resync(log, deck, !swap); }}
               onEditDeck={() => { setOpenDeck(true); navigate(PATHS.home); }}
-              labelMode={labelMode} onRevealAll={() => setLabelMode(false)} record={record} skillXp={skillXp}
+              labelMode={labelMode} onRevealAll={() => setLabelMode(false)} record={record} gameXp={gameXp} skillXp={skillXp}
               peeked={new Set(peekedBy[peekKey] ?? [])} onPeek={seq => setPeekedBy(p => ({ ...p, [peekKey]: [...(p[peekKey] ?? []), seq] }))} labels={labelsBySeq} onSaveLabel={saveLabel}
               message={message} onDismiss={() => setMessage(undefined)} footer={footer}
               aiCard={

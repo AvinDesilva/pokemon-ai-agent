@@ -33,6 +33,9 @@ it('rates a turn in two picks, and keeps the label final where it must be', () =
   // Once labeled: change it, unless answers are final (calibration), and move on while labeling.
   expect(ids({ hasLabel: true, labelMode: true, canSkip: true })).toEqual(['line:e0', 'line:you', 'lines', 'why', 'relabel', 'next']);
   expect(ids({ hasLabel: true, final: true })).not.toContain('relabel');
+  // With every turn rated or skipped, the game's results are one pick away.
+  expect(ids({ hasLabel: true, labelMode: true, canFinish: true }).at(-1)).toBe('results');
+  expect(ids({ hasLabel: true, labelMode: true })).not.toContain('results');
   expect(ids({ hasLabel: true, labelMode: true, final: true })).not.toContain('relabel');
   // A final answer is asked once more before it's saved.
   expect(ids({ final: true }, { k: 'lock', label: 'Best', confidence: 3 })).toEqual(['lock', 'rate']);

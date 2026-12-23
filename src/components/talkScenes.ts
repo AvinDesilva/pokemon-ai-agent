@@ -18,6 +18,8 @@ export interface TalkCtx {
   rows: Row[]; hasLabel: boolean; labelMode: boolean; final: boolean; atTurnEnd: boolean; canSkip: boolean; editing: boolean;
   /** The reader can skip rating this turn and hear what Rotom found (their own games; never a gold game). */
   canPeek?: boolean;
+  /** Every turn is rated or skipped, so the game's results are ready on the last page (their own games). */
+  canFinish?: boolean;
 }
 
 /** One reply: what it says, its key on the keyboard, and a tag at its right end (a line's score, a label). */
@@ -79,6 +81,7 @@ export function talkReplies(s: Scene, c: TalkCtx): Reply[] {
       // Labels are only made in label mode, where they're given blind: outside it Rotom has already said what it thinks.
       if (c.labelMode && c.hasLabel && !c.final) out.push({ id: 'relabel', text: "I'd like to change my label." });
       if (c.labelMode && c.canSkip) out.push({ id: 'next', text: 'On to the next turn to label.' });
+      if (c.canFinish) out.push({ id: 'results', text: 'How did I do this game?' });
       break;
   }
   return out;
