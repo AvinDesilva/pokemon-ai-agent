@@ -8,6 +8,7 @@ import { ENGINE_VERSION } from '../src/engine/policy';
 import { halfTurns, playedEvents, type HalfTurn } from '../src/engine/summary';
 import { Mat } from '../src/components/Mat';
 import { HandView } from '../src/components/Panels';
+import { DeckPanels } from './DeckPanels';
 import { PixelIcon } from '../src/components/PixelIcon';
 import { playLine, playOwnLine, type PlayStep } from '../src/components/lineSteps';
 
@@ -116,6 +117,7 @@ function Board({ a, start, steps, startIdx, intro, auto }: { a: Analysis; start:
         <button className="icon-btn" onClick={() => to(step + 1)} disabled={step >= last} aria-label="Next step"><PixelIcon name="next" /></button>
       </div>
       {snap.sides[a.user] && <HandView side={snap.sides[a.user]} inferred={(hiddenAt === undefined ? [] : a.hidden[hiddenAt]) ?? []} a={a} />}
+      <DeckPanels a={a} snap={snap} />
     </div>
   );
 }
