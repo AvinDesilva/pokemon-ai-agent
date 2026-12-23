@@ -138,9 +138,67 @@ export async function withdrawPoolGame(c: SupabaseClient, id: string): Promise<s
   return error ? poolError(error, 'withdraw this game') : null;
 }
 
-// ---------- Calibration (docs/training-pool-plan.md, part 3) ----------
-
 const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
+
+// ---------- The hand-check (/handcheck) ----------
+
+/** A turn of the hand-check as the database keeps it. */
+export type HandcheckTurnRow = { id: string; set_name: string; n: number; game: string; seq: number; arch: string; log: string; active: boolean };
+/** A player's answer on one turn as the database keeps it. */
+export type HandcheckAnswerRow = { user_id: string; turn_id: string; blind: string; agree: string | null; note: string; engine: string; engine_version: number; ts: number; updated_at: string };
+export type HandcheckReviewerRow = { user_id: string; name: string; level: string };
+
+/** The active turns of every set (an admin also reads retired ones), with the player's own answers and name. */
+export async function loadHandcheck(c: SupabaseClient, userId: string): Promise<{ turns: HandcheckTurnRow[]; answers: HandcheckAnswerRow[]; me?: HandcheckReviewerRow } | { error: string }> {
+  try {
+    const [turns, answers, me] = await Promise.all([
+      all<HandcheckTurnRow>(c, 'handcheck_turns', ['set_name', 'n'], 'id,set_name,n,game,seq,arch,log,active'),
+      all<HandcheckAnswerRow>(c, 'handcheck_answers', ['turn_id'], '*', ['user_id', userId]),
+      all<HandcheckReviewerRow>(c, 'handcheck_reviewers', ['user_id'], 'user_id,name,level', ['user_id', userId]),
+    ]);
+    return { turns, answers, me: me[0] };
+  } catch (e) {
+    return { error: `Couldn't load the hand-check: ${errText(e)}` };
+  }
+}
+
+/** Saves the player's answer on a turn. The blind rating can't change once saved (the database refuses it). */
+export async function saveHandcheckAnswer(c: SupabaseClient, userId: string, r: Omit<HandcheckAnswerRow, 'user_id' | 'updated_at'>): Promise<void> {
+  const { error } = await c.from('handcheck_answers').upsert({ ...r, user_id: userId }, { onConflict: 'user_id,turn_id' });
+  if (error) throw new Error(error.message);
+}
+
+export async function saveHandcheckReviewer(c: SupabaseClient, userId: string, name: string, level: string): Promise<void> {
+  const { error } = await c.from('handcheck_reviewers').upsert({ user_id: userId, name, level, updated_at: new Date().toISOString() }, { onConflict: 'user_id' });
+  if (error) throw new Error(error.message);
+}
+
+/** Adds a set's turns (admins only). A turn already in the set (same game and turn) keeps its row and answers. Returns an error message, or null. */
+export async function addHandcheckTurns(c: SupabaseClient, rows: Omit<HandcheckTurnRow, 'id' | 'active'>[]): Promise<string | null> {
+  const { error } = await c.from('handcheck_turns').upsert(rows, { onConflict: 'set_name,game,seq', ignoreDuplicates: true });
+  return error ? error.message : null;
+}
+
+/** Retires a turn or brings it back (admins only). */
+export async function setHandcheckTurnActive(c: SupabaseClient, id: string, active: boolean): Promise<string | null> {
+  const { error } = await c.from('handcheck_turns').update({ active }).eq('id', id);
+  return error ? error.message : null;
+}
+
+/** Everyone's answers and names, for scoring them (admins only: row-level security returns only your own otherwise). */
+export async function loadHandcheckAll(c: SupabaseClient): Promise<{ answers: HandcheckAnswerRow[]; reviewers: HandcheckReviewerRow[] } | { error: string }> {
+  try {
+    const [answers, reviewers] = await Promise.all([
+      all<HandcheckAnswerRow>(c, 'handcheck_answers', ['user_id', 'turn_id']),
+      all<HandcheckReviewerRow>(c, 'handcheck_reviewers', ['user_id'], 'user_id,name,level'),
+    ]);
+    return { answers, reviewers };
+  } catch (e) {
+    return { error: `Couldn't load the answers: ${errText(e)}` };
+  }
+}
+
+// ---------- Calibration (docs/training-pool-plan.md, part 3) ----------
 
 /** Whether the signed-in player is one of the site's admins. Only decides what's shown: row-level security is the gate. */
 export async function isAdmin(c: SupabaseClient): Promise<boolean> {

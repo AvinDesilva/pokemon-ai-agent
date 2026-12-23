@@ -1,10 +1,10 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { tryAnalyze, type Analysis } from '../src/engine/analyze';
-import { placeCards } from './deck';
+import { tryAnalyze, type Analysis } from '../../engine/analyze';
+import { placeCards } from '../deck';
 
-const dir = join(__dirname, '../src/engine/__tests__/fixtures/fullbench');
+const dir = join(__dirname, '../../engine/__tests__/fixtures/fullbench');
 const file = readdirSync(dir).find(f => f.endsWith('.txt'))!;
 const a = tryAnalyze(readFileSync(join(dir, file), 'utf8'), '', false) as Analysis;
 

@@ -2,10 +2,10 @@
 // follow the board shown, step by step. Fullbench games carry no deck list, so the list is every card the log shows
 // for the player over the whole game, at the most copies seen at once: a floor for their 60.
 import { useState } from 'react';
-import type { Analysis } from '../src/engine/analyze';
-import type { Side, Snapshot } from '../src/engine/game';
+import type { Analysis } from '../engine/analyze';
+import type { Side, Snapshot } from '../engine/game';
 import { KINDS, count, kindOf, placeCards, type Kind } from './deck';
-import { energyColor } from '../src/components/energy';
+import { energyColor } from '../components/energy';
 
 function Pip({ name, kind }: { name: string; kind: Kind }) {
   return kind === 'Energy' ? <span className="pip" style={{ background: energyColor(name) }} /> : null;

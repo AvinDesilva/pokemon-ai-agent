@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { mergeAnswers, type Ans } from './saving';
+import { mergeAnswers, type Ans } from '../saving';
 
 const ans = (p: Partial<Ans>): Ans => ({ key: 'g#1', n: 1, kind: 'test', blind: 'Mistake', ...p });
 

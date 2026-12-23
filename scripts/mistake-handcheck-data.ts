@@ -3,7 +3,8 @@
 //   npx tsx scripts/mistake-handcheck-data.ts <handcheck-items.json> <prepared dir>
 //
 // The logs come from the fullbench dataset, which stays out of the repo (docs/fullbench-dataset.md), so turns.json is
-// not committed. Then build the page: npx vite build -c vite.mistake-handcheck.config.ts (one file, dist-mistake-handcheck/index.html).
+// not committed. Then either load it on the site (signed in as an admin, at /handcheck; docs/hosting-aws.md, "The hand-check"),
+// or build the single-file page: npx vite build -c vite.mistake-handcheck.config.ts (dist-mistake-handcheck/index.html).
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 

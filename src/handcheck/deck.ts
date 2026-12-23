@@ -1,8 +1,8 @@
 // Where the player's cards are on a board, for the deck list beside the mat (DeckPanels.tsx). Pure, so it is tested in
 // node (deck.test.ts).
-import type { Analysis } from '../src/engine/analyze';
-import type { Side, Snapshot } from '../src/engine/game';
-import { lookup } from '../src/engine/cards';
+import type { Analysis } from '../engine/analyze';
+import type { Side, Snapshot } from '../engine/game';
+import { lookup } from '../engine/cards';
 
 export type Kind = 'Pokémon' | 'Trainer' | 'Energy';
 export const KINDS: Kind[] = ['Pokémon', 'Trainer', 'Energy'];

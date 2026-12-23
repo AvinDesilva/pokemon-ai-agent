@@ -43,3 +43,31 @@ it('reads the calibration and admin pages, and their gold games', async () => {
   expect(sectionOf(parseRoute('/calibrate/x'))).toBe('calibrate');
   expect(sectionOf(parseRoute('/admin/gold/x'))).toBe('admin');
 });
+
+it('reads the hand-check and its sets, and the link to share', async () => {
+  const { handcheckPath } = await import('../../router');
+  expect(parseRoute('/handcheck/')).toEqual({ name: 'handcheck' });
+  expect(parseRoute('/handcheck/mistake-2026-12')).toEqual({ name: 'handcheck', id: 'mistake-2026-12' });
+  expect(pathOf({ name: 'handcheck', id: 'mistake-2026-12' })).toBe(handcheckPath('mistake-2026-12'));
+  expect(pathOf({ name: 'handcheck' })).toBe('/handcheck');
+  expect(sectionOf({ name: 'handcheck' })).toBe('calibrate');
+});
+
+it('goes back to the page that asked for a sign-in, once and only within the hour', async () => {
+  const { returnAfterSignIn, takeReturnAfterSignIn } = await import('../../router');
+  const kept = new Map<string, string>();
+  const ls = { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v), removeItem: (k: string) => void kept.delete(k) };
+  const was = (globalThis as { localStorage?: unknown }).localStorage;
+  (globalThis as { localStorage?: unknown }).localStorage = ls;
+  try {
+    returnAfterSignIn('/handcheck/mistake-2026-12');
+    expect(takeReturnAfterSignIn()).toBe('/handcheck/mistake-2026-12');
+    expect(takeReturnAfterSignIn()).toBeUndefined();
+    returnAfterSignIn('//elsewhere.example');
+    expect(takeReturnAfterSignIn()).toBeUndefined();
+    kept.set('tcgr:after-signin', JSON.stringify({ path: '/handcheck', at: Date.now() - 2 * 3600_000 }));
+    expect(takeReturnAfterSignIn()).toBeUndefined();
+  } finally {
+    (globalThis as { localStorage?: unknown }).localStorage = was;
+  }
+});

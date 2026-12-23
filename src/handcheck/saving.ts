@@ -2,7 +2,7 @@
 // in node (saving.test.ts).
 
 /** One reviewer's answer on one turn, as the page saves it on the device and on the server. */
-export type Ans = { key: string; n: number; kind: string; blind?: string; agree?: string; note?: string; engine?: string; engineVersion?: number; at?: string; ts?: number };
+export type Ans = { key: string; n: number; kind?: string; blind?: string; agree?: string; note?: string; engine?: string; engineVersion?: number; at?: string; ts?: number };
 
 /** When an answer was last changed: ts, or for answers saved before it was kept, the date text in at. */
 export const when = (x: Ans | undefined) => (x ? x.ts ?? (Date.parse(x.at ?? '') || 0) : -1);
@@ -20,3 +20,8 @@ export function mergeAnswers(local: Record<string, Ans>, server: Record<string, 
   return { merged, toWrite };
 }
 
+
+/** A turn's id in the answers: its game and turn. */
+export const docId = (t: { game: string; seq: number }) => `${t.game}_${t.seq}`;
+/** The levels a player can give for themselves, so their answers can be weighed. The database checks the same list. */
+export const LEVELS = ['', 'Casual', 'Ladder (Great Ball or below)', 'Ladder (Ultra Ball or Master Ball)', 'League Cups / Challenges', 'Regionals or above'];

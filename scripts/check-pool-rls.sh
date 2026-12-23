@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Checks the access rules in supabase/tests/*.sql (the training pool, saved decks) against the local Supabase database, with
+# Checks the access rules in supabase/tests/*.sql (the training pool, saved decks, the hand-check) against the local Supabase database, with
 # every migration applied. Needs Docker and the Supabase CLI. Only the database container is needed:
 #   supabase db start          # the first time, or after `supabase stop`
 #   scripts/check-pool-rls.sh
