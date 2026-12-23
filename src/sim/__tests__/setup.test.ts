@@ -113,5 +113,36 @@ describe('opening plans', () => {
     for (let k = 0; k < 30 && s.pending && s.turn === 3 && !attached().length; k++) step(s, bot(s, s.pending));
     expect(attached()).toEqual(['Mega Kangaskhan ex']);
   });
-});
+  it('retreats a badly damaged Mega Kangaskhan ex when Latias ex makes it free', () => {
+    const s = kr([['me06-88'], ['sv08-76']]);
+    s.p[0].active!.dmg = 200; // 100 HP left
+    const bot = heuristicAgent(1);
+    for (let k = 0; k < 40 && s.pending && s.turn === 3; k++) step(s, bot(s, s.pending));
+    expect(monName(s, s.p[0].active!)).not.toBe('Mega Kangaskhan ex');
+  });
+  // Dragapult (real: Fire and Psychic go to the Dreepy line, and Drakloak is down by turn 2 on 82% of sides).
+  const DREEPY = 'sv06-128';
 
+  it('loads the Dreepy line before readying another Active', () => {
+    // Fezandipiti ex needs one more Energy to attack; without the plan's `load` line it takes the Fire.
+    const s = board({ deckA: DECKS.dragapult, a: ['me02.5-142'], b: ['me05-46'], benchA: [[DREEPY]], energyA: ['mee-15', 'mee-15'], hand: ['mee-10'] });
+    const bot = heuristicAgent(1);
+    for (let k = 0; k < 30 && s.pending && s.turn === 3 && !s.p[0].bench[0].energy.length && s.p[0].active!.energy.length === 2; k++) step(s, bot(s, s.pending));
+    expect(s.p[0].bench[0].energy.length).toBe(1);
+  });
+
+  it('searches for Drakloak once two Dreepy are down, over the other Basics the plan still wants', () => {
+    const s = board({ deckA: DECKS.dragapult, a: [DREEPY], b: ['me05-46'], benchA: [[DREEPY]], hand: ['me03-81'] });
+    pick(s, 'Play Poké Pad');
+    const [i] = heuristicAgent(1)(s, s.pending!);
+    expect(s.pending!.options[i].label).toBe('Drakloak');
+  });
+
+  it('puts Phantom Dive counters toward the Mega attacker, not the Pokémon with the least HP', () => {
+    const s = board({ deckA: DECKS.dragapult, a: [DREEPY], b: ['me05-46'], benchB: [['sv08-76'], ['me06-84']] });
+    const options = s.p[1].bench.map((m, i) => ({ label: monName(s, m), v: [i] }));
+    s.pending = { player: 0, kind: 'counter', prompt: 'Phantom Dive: put a damage counter on which Benched Pokémon? (6 left)', options, min: 1, max: 1, cont: { fn: 'x', d: 0 } };
+    const [i] = heuristicAgent(1)(s, s.pending);
+    expect(options[i].label).toBe('Mega Rayquaza ex');
+  });
+});

@@ -27,6 +27,10 @@ export interface SetupPlan {
    * hitter; an engine Pokémon, or any Pokémon the list leaves out, comes last among those that Knock Out.
    */
   attackers?: { name: string; from?: number; to?: number }[];
+  /** Lines, by the Basic's name, that take an Energy their last Stage's attack still needs before any other Pokémon does. */
+  load?: string[];
+  /** Evolutions searched for ahead of the board's other Basics once two of what they evolve from, or the last, is down. */
+  evolve?: string[];
   /** What the deck's players pick on winning the coin flip, where real games show a clear choice. */
   choose?: 'first' | 'second';
   /** Where the numbers come from. */
@@ -37,9 +41,13 @@ export const SETUP_PLANS: Record<string, SetupPlan> = {
   // Numbers: train-window sides of each deck (games 2026-10-14 to 12-13, train split, validation and engine-test games
   // left out), the board at the end of the player's second turn counted by line (a Drakloak counts as its Dreepy).
   // 434 sides. Turn 1: 2 to 3 Dreepy and Budew; turn 2: Drakloak on 82%, Dunsparce and Munkidori on about half.
+  // All real Dragapult sides (676): Drakloak in play by turn 2 on 82% and Dragapult ex by turn 3 on 45%; of the
+  // Energy put on the Dreepy line or Munkidori, Fire and Psychic go to the line (Munkidori mostly takes Darkness).
   dragapult: {
     match: ['Dragapult ex', 'Dreepy'],
     board: { Dreepy: 3, Budew: 1, Dunsparce: 1, Munkidori: 1 },
+    load: ['Dreepy'],
+    evolve: ['Drakloak', 'Dragapult ex'],
     source: 'train window, 434 sides',
   },
   // 228 sides. 2+ N's Zorua on turn 1, N's Zekrom (the attack Night Joker copies 463 of 520 times) on the Bench by turn
