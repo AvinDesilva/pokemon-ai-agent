@@ -140,7 +140,7 @@ function TurnCard({ t, a, ans, save }: { t: Turn; a: Analysis; ans: Ans | undefi
   const sameAsYours = review.plan.length === 1 && review.plan[0].text === 'Your line';
   const engine = useMemo(() => (sameAsYours ? [] : playLine(a.snaps[engineAt], review.plan, a.user, a.opponent, review.highlight, a.k)), [a, review, engineAt, sameAsYours]);
   const blind = ans?.blind;
-  const raw = a.parsed.events.slice(ht.start + 1, ht.end + 1).map(e => e.raw.replaceAll(a.user, 'You').replaceAll(a.opponent, 'Opponent'));
+  const raw = a.parsed.events.slice(ht.start + 1, ht.end + 1).map(e => e.raw.replaceAll(`${a.user}'s`, 'Your').replaceAll(a.user, 'You').replaceAll(a.opponent, 'Opponent'));
   const tabs: [typeof view, string, boolean][] = [['theirs', "Their last turn", !!theirs], ['yours', 'The turn to rate', true], ['engine', "Engine's line", !!blind]];
   return (
     <article className="hc-card hc-turn">
