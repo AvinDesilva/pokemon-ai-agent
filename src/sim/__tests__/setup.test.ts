@@ -1,0 +1,89 @@
+// Opening plans (src/sim/setup.ts): the heuristic bot searches and benches toward the board each deck's real players
+// build in their first turns (docs/simulator.md, "Opening plans").
+import { describe, expect, it } from 'vitest';
+import { DECKS, heuristicAgent, newGame, step } from '../index';
+import { monName } from '../engine';
+import { planGap, planOf } from '../setup';
+import { board, pick } from './board';
+
+describe('opening plans', () => {
+  it('fits each simulator deck to its own plan', () => {
+    for (const name of Object.keys(DECKS)) {
+      const s = newGame({ deckA: DECKS[name], deckB: DECKS.dragapult, seed: 1 });
+      expect(planOf(s, 0)?.source, name).toBeTruthy();
+    }
+  });
+
+  it('takes Precious Trolley with Team Rocket\'s Petrel, then benches 3 Beldum, 2 Drilbur and Genesect ex', () => {
+    const s = board({ deckA: DECKS.excadrill, a: ['me05-46'], b: ['me01-54'], hand: ["sv10-176"] });
+    pick(s, "Play Team Rocket's Petrel");
+    const bot = heuristicAgent(1);
+    const found = s.pending!.options[bot(s, s.pending!)[0]].label;
+    expect(found).toBe('Precious Trolley');
+    step(s, bot(s, s.pending!));
+    pick(s, 'Play Precious Trolley');
+    step(s, bot(s, s.pending!));
+    const names = s.p[0].bench.map(m => monName(s, m)).sort();
+    expect(names).toEqual(['Beldum', 'Beldum', 'Beldum', 'Drilbur', 'Genesect ex']);
+  });
+
+  it('goes second with Excadrill (a Supporter on its first turn), first with Alakazam', () => {
+    const choice = (deck: string) => {
+      const s = newGame({ deckA: DECKS[deck], deckB: DECKS[deck], seed: 7 });
+      const bots = [heuristicAgent(1), heuristicAgent(2)];
+      while (s.pending && s.pending.kind !== 'first') step(s, bots[s.pending.player](s, s.pending));
+      return s.pending!.options[bots[s.pending!.player](s, s.pending!)[0]].label;
+    };
+    expect(choice('excadrill')).toBe('Go second');
+    expect(choice('alakazam')).toBe('Go first');
+  });
+
+  it("wants Lillie's Clefairy ex only once the opponent has shown a Dragon Pokémon, and nothing after the third turn", () => {
+    const vs = (b: string) => board({ deckA: DECKS.kangaskhanOgerpon, a: ['me01-104'], b: [b] });
+    const s = vs('sv06-128'); // Dreepy Active
+    expect(planGap(s, 0, "Lillie's Clefairy ex")).toBeGreaterThan(0);
+    expect(planGap(vs('sv09-97'), 0, "Lillie's Clefairy ex")).toBe(0); // N's Zorua
+    // A Dragapult deck that hasn't shown a Dragon yet: the bot can't see its deck or hand.
+    const hidden = newGame({ deckA: DECKS.kangaskhanOgerpon, deckB: DECKS.dragapult, seed: 1 });
+    hidden.turn = 3;
+    expect(planGap(hidden, 0, "Lillie's Clefairy ex")).toBe(0);
+    s.turn = 9;
+    expect(planGap(s, 0, 'Latias ex')).toBe(0);
+  });
+
+  // Kangaskhan/Rayquaza (real: the Energy skips an empty Kangaskhan while Talonflame ex or Mega Rayquaza ex lacks it).
+  const kr = (benchA: string[][], energyA: string[] = [], hand: string[] = []) =>
+    board({ deckA: DECKS.kangaskhanRayquaza, a: ['me01-104'], b: ['me05-46'], benchA, energyA, hand });
+
+  it("puts the Energy from the hand on Talonflame ex, not on an empty Mega Kangaskhan ex kept Active for Run Errand", () => {
+    const s = kr([['me06-88']], [], ['mee-10']);
+    const bot = heuristicAgent(1);
+    for (let k = 0; k < 30 && s.pending && s.turn === 3 && !s.p[0].bench[0].energy.length && !s.p[0].active!.energy.length; k++) step(s, bot(s, s.pending));
+    expect(s.p[0].bench[0].energy.length).toBe(1);
+    expect(s.p[0].active!.energy.length).toBe(0);
+  });
+
+  it('attacks with Talonflame ex over Mega Kangaskhan ex on the first turns when both Knock Out', () => {
+    const attacker = (hp: number) => {
+      const s = kr([['me06-88'], ['sv08-76']], ['mee-10', 'mee-10', 'mee-10']);
+      s.p[0].bench[0].energy.push(s.keys.push('mee-10') - 1, s.keys.push('mee-10') - 1);
+      s.p[1].active!.dmg = 70 - hp; // Drilbur (70 HP) with `hp` left
+      const bot = heuristicAgent(1);
+      for (let k = 0; k < 40 && s.pending && s.turn === 3; k++) {
+        const o = s.pending.options[bot(s, s.pending)[0]];
+        if (s.pending.kind === 'main' && o.v[0] === 7) return monName(s, s.p[0].active!);
+        step(s, [s.pending.options.indexOf(o)]);
+      }
+      return 'none';
+    };
+    expect(attacker(70)).toBe("Talonflame ex");
+  });
+  it('benches a planned Basic from the hand even when the hand copy is the only one', () => {
+    // Excadrill's plan wants 1 Genesect ex; the copy in the hand mustn't count as already on the board.
+    const s = board({ deckA: DECKS.excadrill, a: ['sv05-113'], b: ['me05-46'], benchA: [['sv05-113'], ['sv05-113'], ['me05-46'], ['me05-46']], hand: ['sv10.5b-67'] });
+    const bot = heuristicAgent(1);
+    for (let k = 0; k < 30 && s.pending && s.turn === 3 && s.p[0].bench.length < 5; k++) step(s, bot(s, s.pending));
+    expect(s.p[0].bench.map(m => monName(s, m))).toContain('Genesect ex');
+  });
+});
+

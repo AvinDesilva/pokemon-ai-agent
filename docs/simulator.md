@@ -326,6 +326,122 @@ The two Dragapult pairs still miss (by 7 and 4 points past their ±18 margin) an
 here touches, misses as before. Only the two decks under calibration searched; a searching pilot is a stronger pilot, so
 the open check is every deck searching (about 4 times the cost), to see whether Dragapult then pulls ahead again.
 
+## Opening plans (2026-12-20)
+
+Real players spend their first turns putting their deck's engine and win-condition Pokémon into play; the heuristic bot
+searched and benched by raw attack strength, so it skipped Pokémon whose value is an Ability (Genesect ex's Metallic
+Signal) and fetched Buddy-Buddy Poffin where real Excadrill players fetch Precious Trolley. `SETUP_PLANS`
+(`src/sim/setup.ts`) gives each deck the board its real players build: the Pokémon, with copies, in play after their
+second turn, measured on train-window sides (games of 2026-10-14 to 12-13, train split, validation and engine-test games
+left out; 1,403 sides, read with `parseLog` and `replay`). A plan also says whether the deck goes first or second on
+winning the coin flip, where real players clearly choose (Excadrill second in 152 of 192, Kangaskhan/Rayquaza second in
+150 of 216, Festival and Alakazam first), and can add Pokémon against an opponent (Kangaskhan/Ogerpon wants Lillie's
+Clefairy ex against a deck with Dragapult ex).
+
+The bot (`heuristicAgent`) uses the plan through its third turn: a Pokémon the plan still wants is worth taking from any
+search (`cardValue`, in the plan's order, one pick at a time so a search stops at the planned copies), is benched whatever
+the Bench holds, and isn't a "spare" Basic; a Trainer that puts more of the missing Pokémon into play ranks higher
+(`planFill`: Precious Trolley over Poffin), and so does a Supporter that finds such a Trainer (Team Rocket's Petrel).
+After the third turn the plan is off, so a Basic it named that was Knocked Out isn't put down again for its own sake.
+Dragapult's plan names Budew, Dunsparce and Munkidori too; with the plan on for the whole game the bot kept re-benching
+them as free Prizes (Dragapult 40% pooled), which the three-turn limit fixed (45%).
+
+Openings against real ones (bots, 30 games a deck against each other deck, end of the player's turn; real from the
+train window):
+
+| Deck | Bots | Real |
+|---|---|---|
+| Excadrill, going second, turn 1 | 4.6 Pokémon in play, Beldum on 93%, Genesect ex on 45% | 5.2, Beldum 97%, Genesect ex 82% |
+| Excadrill v Dragapult, turn 3 | 1.2 Metang, 3.2 Energy on Mega Excadrill ex (was 0.5 and 1.3) | 2.35 Metang, 4.1 Energy |
+| N's Zoroark, turn 3 | N's Zekrom in play on 79 to 81% | 80 to 81% |
+| Alakazam, turn 2 | Kadabra on 70 to 79% | 79 to 81% |
+| Kangaskhan/Rayquaza, turn 2 | Talonflame ex on 71 to 74% | 61 to 74% |
+
+Calibration (`REAL_RECORDS`, heuristic bots on both sides, 300 games a pair, same seeds):
+
+| Bots | Pairs missing (of 16) | Decks missing pooled | Dragapult v Excadrill (real 18%) | Pooled Dragapult (45%) | Pooled Excadrill (65%) |
+|---|---|---|---|---|---|
+| heuristic, before | 5 | 4: Dragapult, Excadrill, Kangaskhan/Rayquaza, Kangaskhan/Ogerpon | 61% | 57% | 44% |
+| heuristic with opening plans | 3 | 2: Kangaskhan/Rayquaza (65%, real 48 ±13), Kangaskhan/Ogerpon (43%, real 68 ±13) | 29% | 45% | 64% |
+
+Still missing: Dragapult over Kangaskhan/Ogerpon (57%, real 23 ±18) and under Kangaskhan/Rayquaza (37%, real 69 ±23),
+and Festival v Kangaskhan/Ogerpon (6 real games). What is left is attacker choice, not set-up: both Kangaskhan decks'
+bots attack with Mega Kangaskhan ex about 2.2 times a game, where real Kangaskhan/Rayquaza players attack with
+Talonflame ex (1.44 a side) and Mega Rayquaza ex (1.03; Kangaskhan 0.34), and real Kangaskhan/Ogerpon players use
+Lillie's Clefairy ex's Full Moon Rondo against Dragapult (17 times in 21 games, 11 of the 14 Dragapult ex they Knocked
+Out). Genesect ex also still lands on the first turn less often than for real players.
+
+## Attacker choice for the Kangaskhan decks (2026-12-20)
+
+With the opening plans in, both Kangaskhan bots still attacked with Mega Kangaskhan ex about 2.2 times a game. Real
+games (train window; 216 Kangaskhan/Rayquaza and 145 Kangaskhan/Ogerpon sides, 1,826 own turns) show Kangaskhan/Rayquaza
+treating Kangaskhan as a draw engine: it starts the turn Active for Run Errand and pivots out for free (Latias ex), the
+Energy from the hand skips an empty Kangaskhan while Talonflame ex or Mega Rayquaza ex still lacks Energy (96% of 431),
+Talonflame ex attacks on turns 1 to 3 (Talon Hunt on 93% of those turns when it is ready), Mega Rayquaza ex after, and
+Kangaskhan attacks only when its 200 Knocks Out or nothing else is ready (96% of its 74 attacks).
+
+A plan can now name `engine` Pokémon and an ordered `attackers` list (`src/sim/setup.ts`). The bot gives an engine
+Pokémon its first Energy only once no listed attacker in play lacks Energy (`energyScore`), and ranks attackers
+(`attackRank`, used for retreating and promoting): a Knock Out first, by the list's order with the engine last; without
+one, an attacker inside its turn window (Talonflame ex on turns 1 to 3), then damage. The bot also no longer peeks at
+coin flips: "200+, flip until tails" counts at its printed 200 (`damageNow`), as real players do.
+
+Kangaskhan/Rayquaza's bots now attack like the real ones (per game: Talon Hunt 1.5, Storm Emerald 1.3, Rapid-Fire Combo
+0.65; real per side 1.44, 1.03, 0.34). Kangaskhan/Ogerpon is different: Kangaskhan is its most used real attacker, and
+starving it for the others took the bots from 44% to 32% pooled, so that plan orders the attackers (Lillie's Clefairy ex
+first) without an engine.
+
+Calibration (300 games a pair, same seeds as above):
+
+| Bots | Pairs missing (of 16) | Decks missing pooled | Pooled Kangaskhan/Rayquaza (real 48 ±13) | Pooled Kangaskhan/Ogerpon (68 ±13) |
+|---|---|---|---|---|
+| opening plans | 3 | 2 | 65% | 43% |
+| opening plans and attacker choice | 4 | 1 | 58% | 42% |
+
+The pairs missing: Dragapult under Kangaskhan/Rayquaza (46%, limit 46), Dragapult over Kangaskhan/Ogerpon (58%, real 23
+±18), Festival under Kangaskhan/Rayquaza (32%, limit 29) and over Kangaskhan/Ogerpon (47%, limit 47; 6 real games).
+Kangaskhan/Ogerpon still plays too weakly against Dragapult: real players won 17 of 22, closing with Full Moon Rondo
+(21 of 21 Knocked Out), and the real lists are broader than the simulator's (Passimian, Raging Bolt and Iron Leaves
+builds share the label).
+
+### Rebuilding the plans, and what they change for the search bot (2026-12-20)
+
+`npx tsx scripts/sim-openings.ts <prepared dir>` recounts the plans from a crawl. It gives the Pokémon in play at the end
+of each side's second own turn, the coin-toss choices and the real records. On the 2026-12-19 re-cut's train window, it
+reproduces every side count above and every pair of `REAL_RECORDS`. Its board rule (in play on 50%+ of sides, at the
+median copies) differs from the hand-written plans in three places:
+
+- Dragapult's Dunsparce and Munkidori are just under 50%.
+- Excadrill's turn-2 median is 1 Drilbur. The plan's 2 comes from going-second turn-1 boards.
+- The coin-toss choices may not match the plan's `choose` for Zoroark, Kangaskhan/Rayquaza and Excadrill. The first
+  count credited some choices to the player who only called the flip, so these need recounting with the fixed script.
+
+Lillie's Clefairy ex against Dragapult rests on the attack evidence (Full Moon Rondo), not on board counts. The bot adds
+it only once the opponent has shown a Dragon Pokémon (`seenMax`), not from their deck or hand.
+
+The plans are read from the same train-window games the calibration checks against, so they may fit the gate. The
+validation split (2026-12-14 to 12-15) has 26 games between two simulator decks, too few to check on.
+
+`searchAgent` plays out with `heuristicAgent`, so the plans change it too. Its calibration with Kangaskhan/Ogerpon and
+Excadrill searching (same command and seeds as above, 100 games a pair, about 33 minutes on 4 cores):
+
+| Bots | Pairs missing (of 16) | Decks missing pooled | Pooled K/O (68%) | Pooled Excadrill (65%) | Pooled K/Rayquaza (48%) |
+|---|---|---|---|---|---|
+| search, PR 92 (main before this PR) | 3 | 0 | 55% | 61% | 60% |
+| search, opening plans only (a step of this PR) | 4 | 1 | 57% | 71% | 64% |
+| search, this PR before 13d2b3e (plans and attacker choice) | 4 | 0 | 56% | 74% | 56% |
+| search, plans, attacker choice and the Kangaskhan wall (moved to PR 100) | 4 | 2 | 53% | 72% | 63% |
+| search, this PR after 13d2b3e (review fixes) | 3 | 2 | 50% | 72% | 61% |
+
+The review fixes (2026-12-20) let the bots bench a planned Basic from the hand even when that copy is the only one, and
+score flip-until-tails attacks through their damage rule with the coin on tails. With them, the heuristic calibration
+(300 games a pair) has 3 of 16 pairs and 2 of 7 decks missing (Kangaskhan/Rayquaza 62%, limit 61; Kangaskhan/Ogerpon
+45%). Before the fixes, with the plans and attacker choice, the search run's missing pairs were Dragapult v Kangaskhan/Rayquaza (45%, limit 46), Dragapult v
+Kangaskhan/Ogerpon (41%, real 23 ±18), Zoroark v Excadrill (15%, limit 16) and Festival v Kangaskhan/Rayquaza (35%, limit
+29). The plans fixed two of PR 92's misses (Excadrill v Dragapult and Zoroark v Festival) and brought these in. Keeping
+Mega Kangaskhan ex Active as a wall, as real players do, made Kangaskhan/Rayquaza's bots stronger still (pooled 63%, 2
+of 7 decks missing), so that change is in a follow-up PR.
+
 ## Deck comparison
 
 Added 2026-12-12 for Avin's two Teal Mask Ogerpon ex lists. `compareDecks` (`src/sim/compare.ts`) plays two or more
