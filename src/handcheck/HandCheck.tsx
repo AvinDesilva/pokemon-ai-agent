@@ -62,7 +62,8 @@ function useSaved(storeP: Promise<Store | null>, LS: string) {
         // Answers given on this device while the server was being read count too: the merge reads the latest.
         const { merged, toWrite } = mergeAnswers(ansRef.current, server.answers);
         setAns(merged);
-        for (const id of toWrite) await store.put(id, merged[id]);
+        // One refused write (a turn retired since) doesn't stop the rest.
+        for (const id of toWrite) await store.put(id, merged[id]).catch(() => {});
         storeRef.current = store;
         setSync(store.where);
       } catch { setSync('Saving on this device only'); }
@@ -75,7 +76,8 @@ function useSaved(storeP: Promise<Store | null>, LS: string) {
     setAns({ ...ansRef.current, [id]: next });
     const store = storeRef.current;
     if (!store || !next.blind) return;
-    try { await store.put(id, next); setSync('Saved'); } catch { storeRef.current = null; setSync('Saved on this device; use Copy my answers at the end'); }
+    // A refused write is for this turn only (say, it was retired since the page opened): the rest still save.
+    try { await store.put(id, next); setSync('Saved'); } catch { setSync(`Turn ${t.n} saved on this device only`); }
   };
   // A change to one field: two fields changed together (a name, then the level) each keep the other's change.
   const saveMe = (patch: Partial<Me>) => {
@@ -132,11 +134,18 @@ function ownSteps(a: Analysis, t: HalfTurn, me: string, op: string) {
 }
 
 // --- One turn -----------------------------------------------------------------------------------------------------
-function TurnCard({ t, a, ans, save }: { t: Turn; a: Analysis; ans: Ans | undefined; save: (t: Turn, p: Partial<Ans>) => void }) {
+type CardProps = { t: Turn; a: Analysis; ans: Ans | undefined; save: (t: Turn, p: Partial<Ans>) => void };
+/** A turn the game doesn't have (a file made from other logs, or turns numbered by another engine) says so. */
+function TurnCard(p: CardProps) {
+  const hts = useMemo(() => halfTurns(p.a), [p.a]);
+  const ht = hts.find(h => h.seq === p.t.seq);
+  const review = p.a.reviews.find(r => r.seq === p.t.seq);
+  if (!ht || !review) return <div className="hc-card hc-loading">Turn {p.t.n} can't be shown: its game has no rated turn {p.t.seq}.</div>;
+  return <ShownTurn {...p} hts={hts} ht={ht} review={review} />;
+}
+
+function ShownTurn({ t, a, ans, save, hts, ht, review }: CardProps & { hts: HalfTurn[]; ht: HalfTurn; review: Analysis['reviews'][number] }) {
   const total = useContext(TurnsCtx).length;
-  const hts = useMemo(() => halfTurns(a), [a]);
-  const ht = hts.find(h => h.seq === t.seq)!;
-  const review = a.reviews.find(r => r.seq === t.seq)!;
   const prev = [...hts].reverse().find(h => h.seq < t.seq && !h.mine);
   const [view, setView] = useState<'theirs' | 'yours' | 'engine'>('yours');
   const yours = useMemo(() => ownSteps(a, ht, a.user, a.opponent), [a, ht]);

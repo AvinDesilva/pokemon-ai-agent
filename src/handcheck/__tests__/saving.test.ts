@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { mergeAnswers, type Ans } from '../saving';
+import { cutBytes, mergeAnswers, type Ans } from '../saving';
 
 const ans = (p: Partial<Ans>): Ans => ({ key: 'g#1', n: 1, kind: 'test', blind: 'Mistake', ...p });
 
@@ -29,5 +29,22 @@ describe('mergeAnswers', () => {
     const { merged, toWrite } = mergeAnswers({ g_1: ans({ ts: 1 }), g_2: ans({ key: 'g#2', blind: undefined, ts: 1 }) }, {});
     expect(Object.keys(merged)).toEqual(['g_1', 'g_2']);
     expect(toWrite).toEqual(['g_1']);
+  });
+
+  it("keeps the server's blind rating when the device's newer copy has a different one", () => {
+    const server = { g_1: ans({ ts: 100, blind: 'Mistake', engine: 'Mistake', engineVersion: 36 }) };
+    const local = { g_1: ans({ ts: 200, blind: 'Good', engine: 'Best', engineVersion: 35, agree: 'Disagree' }) };
+    const { merged, toWrite } = mergeAnswers(local, server);
+    expect(merged.g_1).toMatchObject({ blind: 'Mistake', engine: 'Mistake', engineVersion: 36, agree: 'Disagree' });
+    expect(toWrite).toEqual(['g_1']);
+  });
+});
+
+describe('cutBytes', () => {
+  it('cuts by UTF-8 bytes, never mid-character', () => {
+    expect(cutBytes('abc', 2)).toBe('ab');
+    expect(cutBytes('ああ', 4)).toBe('あ');
+    expect(cutBytes('😀x', 3)).toBe('');
+    expect(cutBytes('short', 2000)).toBe('short');
   });
 });

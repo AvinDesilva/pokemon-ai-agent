@@ -8,7 +8,7 @@ import {
   type HandcheckAnswerRow, type HandcheckReviewerRow, type HandcheckTurnRow,
 } from '../cloud';
 import { HandCheck, Intro, type Store, type Turn } from '../handcheck/HandCheck';
-import { docId, type Ans } from '../handcheck/saving';
+import { cutBytes, docId, type Ans } from '../handcheck/saving';
 import { readTurnsFile, scoreReviewers } from '../handcheck/admin';
 import { PATHS, handcheckPath, linkProps, pathOf, returnAfterSignIn } from '../router';
 import { RotomSays } from './Rotom';
@@ -39,7 +39,7 @@ function accountStore(c: SupabaseClient, uid: string, turns: HandcheckTurnRow[],
       const t = byDoc.get(id);
       if (!t || !a.blind || !a.engine) return;
       await saveHandcheckAnswer(c, uid, {
-        turn_id: t.id, blind: a.blind, agree: a.agree ?? null, note: (a.note ?? '').slice(0, 2000),
+        turn_id: t.id, blind: a.blind, agree: a.agree ?? null, note: cutBytes(a.note ?? '', 2000),
         engine: a.engine, engine_version: a.engineVersion ?? 0, ts: a.ts ?? Date.now(),
       });
     },

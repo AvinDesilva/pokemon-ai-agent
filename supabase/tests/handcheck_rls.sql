@@ -50,7 +50,7 @@ grant execute on all functions in schema rls_test to anon, authenticated;
 insert into auth.users (id, email) values
   ('00000000-0000-0000-0000-00000000000a', 'alice@example.test'),
   ('00000000-0000-0000-0000-00000000000b', 'bob@example.test'),
-  ('00000000-0000-0000-0000-0000000000ad', 'admin@example.test');
+  ('00000000-0000-0000-0000-0000000000ad', 'handcheck-admin@example.test');
 insert into public.admins (user_id) values ('00000000-0000-0000-0000-0000000000ad');
 
 -- ---------- anon ----------

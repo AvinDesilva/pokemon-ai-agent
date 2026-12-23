@@ -15,7 +15,12 @@ export function mergeAnswers(local: Record<string, Ans>, server: Record<string, 
   const merged: Record<string, Ans> = { ...server };
   const toWrite: string[] = [];
   for (const [id, a] of Object.entries(local)) {
-    if (when(a) > when(server[id])) { merged[id] = a; if (a.blind) toWrite.push(id); }
+    if (when(a) <= when(server[id])) continue;
+    // A blind rating already on the server is final (the database refuses a change), so it and the engine rating it
+    // was given against stay; only the device's newer agreement and note are taken.
+    const sb = server[id]?.blind;
+    merged[id] = sb ? { ...a, blind: sb, engine: server[id].engine, engineVersion: server[id].engineVersion } : a;
+    if (merged[id].blind) toWrite.push(id);
   }
   return { merged, toWrite };
 }
@@ -25,3 +30,12 @@ export function mergeAnswers(local: Record<string, Ans>, server: Record<string, 
 export const docId = (t: { game: string; seq: number }) => `${t.game}_${t.seq}`;
 /** The levels a player can give for themselves, so their answers can be weighed. The database checks the same list. */
 export const LEVELS = ['', 'Casual', 'Ladder (Great Ball or below)', 'Ladder (Ultra Ball or Master Ball)', 'League Cups / Challenges', 'Regionals or above'];
+
+/** Text cut to at most `max` bytes in UTF-8 (how the database measures a note), never mid-character. */
+export function cutBytes(text: string, max: number): string {
+  const enc = new TextEncoder();
+  if (enc.encode(text).length <= max) return text;
+  let out = '', n = 0;
+  for (const ch of text) { const b = enc.encode(ch).length; if (n + b > max) break; out += ch; n += b; }
+  return out;
+}
