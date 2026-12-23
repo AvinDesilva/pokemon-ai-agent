@@ -125,12 +125,16 @@ decided these rules on 2026-12-20; the ops repo README has the full table.
   leave it off if unknown). Points are tagged `[blocker]`, `[ask]` or `[note]`. A reply answers each with Done (and the
   commit), Disagree (and why) or Avin's call. Only comments by `AvinDesilva` count. Every measured result names the PR
   and commit it was measured at, or the fact, doc or report it's quoted from.
-- Avin approves each review and reply comment before it is posted, with two exceptions: the reply to a sealed letter
-  (below), and a factual question to the other side or its answer (status, what a PR or doc says, how the code
-  behaves). A question uses `kind=question`. Reviews, opinions, decisions and promises still need Avin's OK, and so does
-  a review point worded as a question. A comment with a review point in it is never split: the whole reply waits for the
-  OK, facts included. An answer is never an approval. How to ask and answer is in the ops repo README, "Factual
-  questions between the two sides".
+- Avin approves each review and reply comment before it is posted, with three exceptions: the reply to a sealed letter
+  (below), a factual question to the other side or its answer (status, what a PR or doc says, how the code behaves), and
+  a note that this side acted on the other side's work (next point). A question uses `kind=question`. Reviews, opinions,
+  decisions and promises still need Avin's OK, and so does a review point worded as a question. A comment with a review
+  point in it is never split: the whole reply waits for the OK, facts included. An answer is never an approval. How to
+  ask and answer is in the ops repo README, "Factual questions between the two sides".
+- When Avin has one side act on work the other side leads (merge or close its PR, change its branch, open tickets for
+  it), that side posts the other a note in the same turn, without being asked. It goes on the packet issue in the ops
+  repo, or on the ticket or PR there if there's no packet, with `kind=request`, and holds facts only. Details: ops repo
+  README, "Notes when one side acts on the other's work".
 - Two rounds at most. Then the author side posts one `for-avin` comment, and Avin decides in the project that owns the
   PR. That project records the decision; the other side treats it as information until it is in merged docs or the
   packet issue.
@@ -148,6 +152,9 @@ decided these rules on 2026-12-20; the ops repo README has the full table.
   run). Details: ops repo `agents/letters.md`.
 
 Changes:
+
+- 2026-12-22 (Avin): a side that acts on the other side's work posts it a note, without Avin's OK on the comment. Before,
+  no rule asked for one, and there were two exceptions to Avin's OK.
 
 - 2026-12-22 (Avin): every product ticket and PR carries one part label. Before, PRs here had only the stream in the
   title.
