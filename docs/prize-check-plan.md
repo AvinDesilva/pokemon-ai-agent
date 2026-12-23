@@ -1,6 +1,6 @@
 # Prize check: plan and impact
 
-Written 2026-12-23, with `main` at engine 36. Status: **in review**. Avin asked for the change behind PR 117 to be
+Written 2026-12-23, with `main` at engine 36. Status: **in review** (Scratchy's round 1 is answered in "Changes"). Avin asked for the change behind PR 117 to be
 written up as a plan and reviewed by Scratchy, because it sits next to the engine and the solver. Part 1 is built in
 PR 117. Part 2 is a proposal and isn't built.
 
@@ -16,12 +16,15 @@ A card in the replay's Prizes tab and on the Mistake hand-check page. For the mo
 | Group | Rule |
 | --- | --- |
 | Definitely prized | The player takes the card as a Prize later, and the log names it. |
-| Definitely not prized | The copy turns up any other way, before or after this moment. |
+| Definitely not prized | The copy turns up any other way, before or after this moment. After a Prize is taken unnamed, later copies prove nothing: one may be that Prize. |
 | Not known | Every other Prize. With a saved deck list, the copies that could be there, with odds: each open copy is equally likely. |
 
 - **It reads later turns, on purpose.** What a deck search would have shown can only be recovered from what happens
   later. So it opens on request, and only once the player has searched their whole deck. The replay also has "Show
-  anyway"; the hand-check doesn't, so a blind rating uses only what the player could have known.
+  anyway".
+- **On the hand-check it waits for the blind rating.** It names Prizes by when they are taken later, so it also gives away
+  that the player goes on to take them. A real search doesn't. The cost: a reviewer rates without the Prize knowledge the
+  player had.
 - **What counts as a search:** `wholeDeckSearches` in `src/engine/prizeCheck.ts` reads the card's text ("Search your
   deck") and checks that the log shows it happened.
 - **A new set of Prizes** (Redeemable Ticket, Team Rocket's Bother-Bot, a card put into the Prizes, Sudden Death) cuts
@@ -38,7 +41,7 @@ log names 61% of the Prizes left (PR 117 at `1c4d359`).
 | Solver | None. `src/solver/encode.ts` and `scripts/solver-dataset.ts` don't read it, and no feature is added. |
 | Sim | None. Bots know their own Prizes from the simulator's state (`prizesSeen` in `src/sim/toEngine.ts`). |
 | Existing Prize odds and + / - marks | Unchanged (`prizeCandidates`). Hidden while the check is open. |
-| Hand-check answers | Reviewers can now use Prize knowledge the player could have had. Answers given before it was added didn't have it. |
+| Hand-check answers | Blind ratings don't change: the check opens after the rating is locked. It can inform the agree or disagree answer. |
 
 **A rule to keep:** `prizeFacts` must not become an engine score term, a solver feature or a bot input as it stands. It
 reads the rest of the log, and it doesn't stop itself before the first search: the view does that.
@@ -69,19 +72,27 @@ and draw-Supporter checks, which also read `knownPrizes`.
 
 Proposal: a separate Engine PR, with its own change file, label diff and cross-review. It would use one search rule for
 the ratings, the replay's search dots and the Prize check. It stays out of PR 117 because it can move labels and it
-changes solver inputs. Its timing against solver training is the main thing to settle: rows built before and after it
-would differ on those inputs, though each row records its `engineVersion`.
+changes solver inputs. It needs no
+timing around solver training: like any engine change it gets a new version, so datasets are rebuilt and stage 1 baselines
+refit (`docs/training-loop-mac.md`). Rows from before and after it shouldn't be mixed in one fit.
 
-## Questions for the review
+That PR should also:
 
-1. Part 1: is there any path into the solver or the simulator that the impact table misses?
-2. Part 1: are the three groups and the "only after a whole-deck search" rule right?
-3. Part 2: do the changed solver inputs matter enough to time the fix around a training run or a dataset rebuild?
-4. Part 2: should it be measured on anything else first, beyond the two gaps named above?
+- compare `scripts/solver-dataset.ts` output before and after: rows kept, turns left out as uncertain or Unrated, and
+  feature values;
+- give `knownPrizes` the cut-off at a new set of Prizes that `prizeFacts` has;
+- read a sample of the moved search points by hand, in both directions;
+- cover the two gaps named above.
 
 ## Order of work
 
-1. Scratchy reviews this plan and PR 117.
+1. Scratchy reviews this plan and PR 117. (Round 1: 2026-12-23.)
 2. PR 116 merges, then PR 117 takes `main` in (both change the hand-check page).
 3. PR 117 merges on Avin's word.
 4. If Avin agrees to Part 2, it starts as its own PR.
+
+## Changes
+
+- 2026-12-23, after Scratchy's round 1 review: on the hand-check, the check opens only after the blind rating is locked
+  (before: after the first deck search). Copies seen after an unnamed Prize take no longer count as "definitely not
+  prized" (before: they did). Part 2 gained three checks and no longer waits on training timing (before: open questions).

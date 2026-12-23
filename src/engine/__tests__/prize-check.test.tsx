@@ -82,6 +82,19 @@ it('says so when the log does not name the Prize taken', () => {
   expect(prizeFacts(a, startOf(a, 2))).toMatchObject({ sure: {}, unnamed: 6, takenUnnamed: 1 });
 });
 
+it('does not call a card unprized when an unnamed Prize taken before it showed up may be it', () => {
+  // The only Boss's Orders the log shows after turn 2 may be the Prize taken unnamed (Judge shuffled another one away).
+  const log = LOG.replace("- Boss's Orders was added to Me's hand.", '- A card was added to Me\'s hand.').replace("Judge, Boss's Orders,", 'Judge, Switch,').replace("Ultra Ball, Boss's Orders, Basic", 'Ultra Ball, Switch, Basic')
+    + "\nTurn # 2 - Opp's Turn\nOpp drew a card.\nOpp ended their turn.\n\nTurn # 3 - Me's Turn\nMe drew Switch.\nMe played Boss's Orders.\nMe ended their turn.\n";
+  const a = game(log);
+  const f = prizeFacts(a, startOf(a, 2));
+  expect(f.takenUnnamed).toBe(1);
+  expect(f.notPrized["Boss's Orders"]).toBeUndefined();
+  // Cards seen before the take stay proven, and once the Prize is out, so does the card.
+  expect(f.notPrized['Mega Lucario ex']).toBe(1);
+  expect(prizeFacts(a, a.snaps.length - 1).notPrized["Boss's Orders"]).toBe(1);
+});
+
 it('does not carry facts across a new set of Prizes', () => {
   const a = game();
   const end = a.snaps.length - 1, at = startOf(a, 2);
@@ -96,7 +109,7 @@ it('never proves more Prizes than are left, on real games', () => {
     // Read and replayed only: the check needs no ratings.
     const parsed = parseLog(realLog(n));
     const a = { parsed, snaps: replay(parsed), user: detectUser(parsed).user };
-    for (let i = 0; i < a.snaps.length; i += 7) {
+    for (let i = 0; i < a.snaps.length; i++) {
       const f = prizeFacts(a, i);
       expect(sum(f.sure) + f.unnamed).toBe(f.prizesLeft);
     }

@@ -80,14 +80,21 @@ export function prizeFacts(a: Pick<Analysis, 'parsed' | 'snaps' | 'user'>, at: n
   while (to < snaps.length - 1 && !changes(to + 1)) to++;
 
   const takenBy = (i: number) => countOf(side(i).prizeCardsSeen);
-  const now = takenBy(at), end = takenBy(to);
+  // The log counts a take first and names its cards on later lines of the same turn, so the Prizes taken by now are read
+  // at the last moment of the turn before another take.
+  let read = at;
+  while (read < to && parsed.events[read].kind !== 'turn' && side(read + 1).prizesLeft === side(at).prizesLeft) read++;
+  const now = takenBy(read), end = takenBy(to);
   const sure: Record<string, number> = {};
   for (const [c, n] of Object.entries(end)) if (n > (now[c] ?? 0)) sure[c] = n - (now[c] ?? 0);
   // The copies out of the deck at any one time, less those taken as Prizes by then, were never prized; those taken
   // before this moment no longer are.
+  // From an unnamed take on, a copy that shows up may be the Prize it took, so those moments prove nothing. (A take whose
+  // card is named a few lines later is unnamed only until then.)
   const never: Record<string, number> = {};
   for (let i = from; i <= to; i++) {
     const taken = takenBy(i);
+    if (i > read && side(at).prizesLeft - side(i).prizesLeft > total(taken) - total(now)) continue;
     for (const [c, n] of Object.entries(visibleCounts(side(i), snaps[i].stadium))) never[c] = Math.max(never[c] ?? 0, n - (taken[c] ?? 0));
   }
   const notPrized: Record<string, number> = {};
