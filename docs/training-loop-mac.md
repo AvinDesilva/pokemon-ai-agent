@@ -143,10 +143,7 @@ Changes since Packet 1 (2026-12-19):
   to the runner's pinned repo commit, so moving the pin after an engine merge ended it (Itchy's post-merge review of
   PR 97, ops issue 4).
 - 2026-12-21, P1-Q3/Q4 (follows Q9): the hash and the rebuild trigger use the scored games. Was: the games that
-  replay fully.
-- 2026-12-23, P1-Q4 (Avin, Itchy's late review of PR 105, ops issue 36): the hash also covers each scored game's
-  number of clean stage 1 turns, and the rebuild trigger says "games or turns". Was: ids only, so a simulator fix
-  that moved a divergence left the hash unchanged. Also P1-Q7/Q8: replay-only decks start with Ogerpon Meganium Hydrapple, Mega Venusaur and Slowking.
+  replay fully. Also P1-Q7/Q8: replay-only decks start with Ogerpon Meganium Hydrapple, Mega Venusaur and Slowking.
 - 2026-12-21, P1-Q10: one verdict per val cut; a new cut needs at least half new scored games against every judged
   list; one checkpoint per cut; owner-only voids. Was: one verdict per list hash, with the overlap share left open,
   so each engine merge allowed a fresh check on nearly the same games (Itchy's review of PR 97, ops issue 4).
@@ -156,6 +153,9 @@ Changes since Packet 1 (2026-12-19):
 - 2026-12-21, P1-Q9 (and Q2's floor): each game's clean prefix before its first divergence is scored, per game,
   with conceded games counted in both stage 1's fit and the gate. Was: only games that replay fully, without
   conceded games, which left about 8 of val's 314 games against the 30-game floor.
+- 2026-12-23, P1-Q4 (Avin, Itchy's late review of PR 105, ops issue 36): the hash also covers each scored game's
+  number of clean stage 1 turns, and the rebuild trigger says "games or turns". Was: ids only, so a simulator fix
+  that moved a divergence left the hash unchanged.
 
 ## Order
 1. **Stage 1 now.** No new code, no window needed: build the dataset from the fullbench bundle and a library export,
