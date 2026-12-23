@@ -55,6 +55,8 @@ export function HandCheckPage({ c, userId, admin, set, footer }: {
 }) {
   const [data, setData] = useState<Loaded>();
   const [reload, setReload] = useState(0);
+  // The admin card's last message. Kept here: adding the first set changes the page's layout, which makes a new card.
+  const [adminMsg, setAdminMsg] = useState<string>();
   const mine = data && data.uid === userId ? data : undefined;
   useEffect(() => {
     if (!c || !userId) return;
@@ -98,7 +100,7 @@ export function HandCheckPage({ c, userId, admin, set, footer }: {
   if (!mine) return shell(<RotomSays title={<h1 className="page-title">Loading…</h1>}><p>Fetching the turns. One moment!</p></RotomSays>);
   if ('error' in mine) return shell(<RotomSays mood="dizzy" title={title}><p className="error-text">{mine.error}</p></RotomSays>);
 
-  const adminCard = admin ? <AdminCard c={c} turns={mine.turns} set={name} onChanged={() => setReload(r => r + 1)} /> : null;
+  const adminCard = admin ? <AdminCard c={c} turns={mine.turns} set={name} msg={adminMsg} setMsg={setAdminMsg} onChanged={() => setReload(r => r + 1)} /> : null;
 
   if (!name || !turns.length) {
     return shell(
@@ -125,9 +127,10 @@ export function HandCheckPage({ c, userId, admin, set, footer }: {
 }
 
 // --- Admins: load turns, see everyone's answers ------------------------------------------------------------------------
-function AdminCard({ c, turns, set, onChanged }: { c: SupabaseClient; turns: HandcheckTurnRow[]; set?: string; onChanged: () => void }) {
+function AdminCard({ c, turns, set, msg, setMsg, onChanged }: {
+  c: SupabaseClient; turns: HandcheckTurnRow[]; set?: string; msg?: string; setMsg: (m: string) => void; onChanged: () => void;
+}) {
   const [setName, setSetName] = useState(set ?? 'mistake-2026-12');
-  const [msg, setMsg] = useState<string>();
   const [all, setAll] = useState<{ answers: HandcheckAnswerRow[]; reviewers: HandcheckReviewerRow[] } | { error: string }>();
   useEffect(() => { let live = true; loadHandcheckAll(c).then(r => { if (live) setAll(r); }); return () => { live = false; }; }, [c, turns]);
   const inSet = turns.filter(t => t.set_name === (set ?? setName));
