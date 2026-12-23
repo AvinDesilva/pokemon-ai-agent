@@ -12,6 +12,8 @@ export const SET_CODES: Record<string, string> = {
   SVI: 'sv01', PAL: 'sv02', OBF: 'sv03', MEW: 'sv03.5', PAR: 'sv04', PAF: 'sv04.5', TEF: 'sv05', TWM: 'sv06', SFA: 'sv06.5',
   SCR: 'sv07', SSP: 'sv08', PRE: 'sv08.5', JTG: 'sv09', DRI: 'sv10', BLK: 'sv10.5b', WHT: 'sv10.5w', MEG: 'me01', PFL: 'me02',
   ASC: 'me02.5', POR: 'me03', CRI: 'me04', PBL: 'me05', DLR: 'me06', SVE: 'sve', MEE: 'mee', SVP: 'svp', 'PR-SV': 'svp', MEP: 'mep',
+  // Pokémon 30th Celebration (2026-09-16): Limitless writes 30C. Its set code starts with a digit, which the line pattern allows.
+  '30C': '30th',
 };
 
 const db = data as unknown as { cards: Card[]; ids: Record<string, number> };
@@ -39,7 +41,7 @@ export function deckKeys(text: string): ParsedDeck {
   for (const raw of text.split(/\r?\n/)) {
     const line = raw.replace(/[’]/g, "'").trim();
     if (!line || /^(pok[eé]mon|trainer|energy|total)\b/i.test(line)) continue;
-    const m = line.match(/^\*?\s*(\d+)\s*x?\s+(.+?)(?:\s+([A-Z][A-Za-z0-9-]{1,5})\s+([A-Z]*\d+[a-z]?))?$/);
+    const m = line.match(/^\*?\s*(\d+)\s*x?\s+(.+?)(?:\s+([A-Z0-9][A-Za-z0-9-]{1,5})\s+([A-Z]*\d+[a-z]?))?$/);
     if (!m) { problems.push(`Not a card line: "${line}"`); continue; }
     const n = +m[1];
     const name = canonicalName(m[2].trim().replace(/\s+(PH|\{.\})$/, ''));
