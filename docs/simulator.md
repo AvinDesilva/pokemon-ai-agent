@@ -600,7 +600,7 @@ npx tsx scripts/sim-rules-check.ts <prepared dir> --replay-decks --md rules-chec
 
 `limitless-fetch.ts` saves Standard lists from Limitless's online tournaments (`play.limitlesstcg.com/api`, no key; no
 player names kept). `replay-decks.ts` takes each fullbench deck name the bots don't play with at least 5 train sides, and
-picks the Limitless list, legal on the deck's first train date, that holds the most of the cards those sides showed
+picks the Limitless list, legal on the deck's median train date, that holds the most of the cards those sides showed
 (`pickList`). Below 80% it keeps the better of that list and one built from the games' own cards (`logsList`),
 which fills up with Basic Energy; the report shows both coverages. Under 50% neither is that deck, so it gets none. Printings come from `DECKS` and the card data, not
 from the file being rebuilt, so a rebuild on the same inputs gives the same lists. Only train games outside

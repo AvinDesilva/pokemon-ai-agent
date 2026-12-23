@@ -76,6 +76,14 @@ export function coverage(list: Map<string, number>, floors: Map<string, number>[
   return shown ? held / shown : 0;
 }
 
+/**
+ * The median day of a deck's train sides (the earlier of the middle two): the day its tournament list must be legal on.
+ * The first day would let one early game rule out every list with a later set's cards (Mew Box, me06).
+ */
+export function medianDate(dates: string[]): string {
+  return [...dates].sort()[Math.floor((dates.length - 1) / 2)];
+}
+
 export interface Pick { index: number; coverage: number }
 
 /**

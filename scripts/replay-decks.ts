@@ -5,7 +5,7 @@
 //     [--floor-coverage 0.5] [--out src/sim/replay-decks.json] [--md report.md]
 //
 // For each fullbench deck name the bots don't play (decks.jsonl simDeck null) with at least --min-games sides in the
-// train games: the Limitless list, legal on the deck's first train date, that holds the most of the cards those sides
+// train games: the Limitless list, legal on the deck's median train date, that holds the most of the cards those sides
 // showed. Below --min-coverage, the better of that list and one from the games' own cards (logsList); printings come
 // from DECKS and the card data only, so a rebuild doesn't read its own last output. Only train games outside the engine
 // regression set are read (splits/train.bundle.json ids less engine-test.json): val games are scored against these lists
@@ -19,7 +19,7 @@ import { unsupported } from '../src/sim/cards';
 import '../src/sim/cards2';
 import '../src/sim/aliases';
 import { printingFor } from '../src/sim/replayCheck';
-import { byName, coverage, floorByName, limitlessKeys, logsList, pickList, replayKey, type LimitlessList, type ReplayDeck } from '../src/sim/replayDecks';
+import { byName, coverage, floorByName, limitlessKeys, logsList, medianDate, pickList, replayKey, type LimitlessList, type ReplayDeck } from '../src/sim/replayDecks';
 
 const dir = process.argv[2];
 const arg = (name: string) => { const i = process.argv.indexOf(`--${name}`); return i > 0 ? process.argv[i + 1] : undefined; };
@@ -58,8 +58,8 @@ const need = new Map<string, number>();
 for (const [name, rs] of [...groups].sort((a, b) => b[1].length - a[1].length || a[0].localeCompare(b[0]))) {
   if (rs.length < minGames) continue;
   const floors = rs.map(r => floorByName(r.floor));
-  const first = rs.map(r => r.date).sort()[0];
-  const legal = candidates.filter(c => c.keys.every(k => basicEnergy(k) || isLegal(k, first)));
+  const day = medianDate(rs.map(r => r.date));
+  const legal = candidates.filter(c => c.keys.every(k => basicEnergy(k) || isLegal(k, day)));
   const pick = pickList(legal, floors);
   // The tournament list at or above --min-coverage; below it, the better of it and a list from the games' own cards
   // (a logs list fills up with Basic Energy, so a near-miss tournament list usually still wins).

@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { allKeys, cardByKey } from '../../engine/cards';
 import { DECKS } from '../decks';
 import { deckFor, keyFor, printingFor } from '../replayCheck';
-import { REPLAY_DECKS, byName, coverage, floorByName, limitlessKeys, logsList, pickList, replayDeckFor, replayKey, type LimitlessCard } from '../replayDecks';
+import { REPLAY_DECKS, byName, coverage, floorByName, limitlessKeys, logsList, medianDate, pickList, replayDeckFor, replayKey, type LimitlessCard } from '../replayDecks';
 
 /** A Mega Venusaur list in the API's shape (set code, number, name), 60 cards. */
 const VENUSAUR: LimitlessCard[] = [
@@ -61,6 +61,12 @@ describe('replay-only decks', () => {
       { keys: v.slice(0, 59), placing: 1, players: 100, date: '2026-12-20' },
     ];
     expect(pickList(cands, floors)).toEqual({ index: 2, coverage: 1 });
+  });
+
+  it("takes a deck's median day, so one early game doesn't set which cards are legal", () => {
+    expect(medianDate(['2026-12-01', '2026-11-02', '2026-11-20'])).toBe('2026-11-20');
+    expect(medianDate(['2026-12-01', '2026-11-20', '2026-11-02', '2026-11-10'])).toBe('2026-11-10');
+    expect(medianDate(['2026-11-02'])).toBe('2026-11-02');
   });
 
   it('builds a 60-card list from the games alone when no tournament list fits', () => {
