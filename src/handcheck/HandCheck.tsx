@@ -48,6 +48,8 @@ function useSaved(storeP: Promise<Store | null>, LS: string) {
   const meRef = useRef(me);
   const [sync, setSync] = useState('Connecting…');
   const storeRef = useRef<Store | null>(null);
+  // Answers given here that haven't reached the store.
+  const unsent = useRef(new Set<string>());
   useEffect(() => {
     let off = false;
     const timer = setTimeout(() => setSync('Saving on this device only'), 10000);
@@ -76,8 +78,13 @@ function useSaved(storeP: Promise<Store | null>, LS: string) {
     setAns({ ...ansRef.current, [id]: next });
     const store = storeRef.current;
     if (!store || !next.blind) return;
-    // A refused write is for this turn only (say, it was retired since the page opened): the rest still save.
-    try { await store.put(id, next); setSync('Saved'); } catch { setSync(`Turn ${t.n} saved on this device only`); }
+    // A write that fails (no connection, or the turn was retired since the page opened) is tried again with the next one.
+    unsent.current.add(id);
+    for (const x of [...unsent.current]) {
+      try { const sent = ansRef.current[x]; await store.put(x, sent); if (ansRef.current[x] === sent) unsent.current.delete(x); } catch { /* still unsent */ }
+    }
+    const left = [...unsent.current].map(x => ansRef.current[x].n).sort((p, q) => p - q);
+    setSync(left.length ? `Turn${left.length > 1 ? 's' : ''} ${left.join(', ')} saved on this device only` : 'Saved');
   };
   // A change to one field: two fields changed together (a name, then the level) each keep the other's change.
   const saveMe = (patch: Partial<Me>) => {
@@ -223,11 +230,17 @@ export function HandCheck({ turns, store, localKey, intro }: { turns: Turn[]; st
   }, [t]);
   // The next turn's game is read while this one is looked at.
   useEffect(() => { if (a && cur + 1 < turns.length) { const id = setTimeout(() => read(turns[cur + 1]), 1500); return () => clearTimeout(id); } }, [a, cur, turns]);
-  const go = (d: number) => { setCur(c => Math.max(0, Math.min(turns.length - 1, c + d))); window.scrollTo({ top: 0 }); };
+  const show = (i: number) => { setCur(Math.max(0, Math.min(turns.length - 1, i))); window.scrollTo({ top: 0 }); };
+  const go = (d: number) => show(cur + d);
+  const state = (x: Turn) => { const y = ans[docId(x)]; return y?.agree ? ' (done)' : y?.blind ? ' (rated, no verdict yet)' : ''; };
   return (
     <TurnsCtx.Provider value={turns}>
       <div className="hc-page">
-      <header className="hc-top"><b>{done} of {turns.length} done</b><div className="hc-bar"><i style={{ width: `${(100 * done) / turns.length}%` }} /></div><span className="muted small">{sync}</span></header>
+      <header className="hc-top"><b>{done} of {turns.length} done</b>
+        <select className="hc-input hc-turns" aria-label="Turn to check" value={cur} onChange={e => show(Number(e.target.value))}>
+          {turns.map((x, i) => <option key={docId(x)} value={i}>{x.n}. {x.arch || 'Turn'}{state(x)}</option>)}
+        </select>
+        <div className="hc-bar"><i style={{ width: `${(100 * done) / turns.length}%` }} /></div><span className="muted small">{sync}</span></header>
       <div className="hc-wrap">
         {cur === 0 && !ans[docId(t)]?.blind && <section className="hc-intro">{intro}</section>}
         {!a ? <div className="hc-card hc-loading">Reading game {t.n}…</div>

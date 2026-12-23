@@ -378,13 +378,15 @@ Use a private browser window, so you start with no saved sign-in:
 
   **The hand-check** (`/handcheck`): players rate chosen turns blind, then say whether they agree with the engine.
   Its tables are in `20261223120000_handcheck.sql`. To start a set:
-  1. Make its turns.json: `npx tsx scripts/mistake-handcheck-data.ts <handcheck-items.json> <prepared dir>` (the
+  1. Make its turns.json: `npx tsx scripts/mistake-handcheck-data.ts <handcheck-items.json> <prepared dir> [set name]` (the
      fullbench logs stay out of the repo; the file is written to `mistake-handcheck/turns.json`, which git ignores).
-  2. Signed in as an admin, open `/handcheck`, give the set a name (lower-case letters, digits and dashes) and pick
-     the file. The turns and their logs go to the database.
-  3. Share `https://rotomreview.app/handcheck/<set name>`. A player who isn't signed in is sent to sign in and comes
-     back to the set. The same page shows admins each player's answers and a download of them all. Retire a turn
-     there to take it out; players can't change their blind rating once given, and can't see each other's answers.
+  2. Signed in as an admin, open `/handcheck` and choose the file. It's added at once, turns and logs, to the
+     database, and the page shows the link to send to players. The set takes its name from the file (the script's third
+     argument) or the day; choosing the same file again keeps the set and its answers.
+  3. Send the link. A player signs in, comes back to the set, and picks a turn from the list or goes through them in
+     order. Each rating is saved as it's given. The same page shows admins each player's answers and a download of
+     them all. Retire a turn there to take it out; players can't change their blind rating once given, and can't see
+     each other's answers.
 
   **Backups:** save the players' data now and then:
 
