@@ -11,6 +11,7 @@ import { Mat } from '../components/Mat';
 import { HandView } from '../components/Panels';
 import { DeckPanels } from './DeckPanels';
 import { PixelIcon } from '../components/PixelIcon';
+import { PrizeCheck } from '../components/PrizeCheck';
 import { playLine, playOwnLine, type PlayStep } from '../components/lineSteps';
 
 /** One turn to check: its place in the set, the game (its anonymised log) and the turn in it, and the player's deck. */
@@ -92,7 +93,7 @@ function useSaved(storeP: Promise<Store | null>, LS: string) {
 // --- One line played on the mat -----------------------------------------------------------------------------------
 function reducedMotion() { return window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false; }
 
-function Board({ a, start, steps, startIdx, intro, auto }: { a: Analysis; start: number; steps: PlayStep[]; startIdx: number; intro: string; auto: boolean }) {
+function Board({ a, start, steps, startIdx, intro, auto, rated }: { a: Analysis; start: number; steps: PlayStep[]; startIdx: number; intro: string; auto: boolean; rated: boolean }) {
   const [step, setStep] = useState(-1);
   const [playing, setPlaying] = useState(auto && !reducedMotion());
   const last = steps.length - 1;
@@ -124,6 +125,8 @@ function Board({ a, start, steps, startIdx, intro, auto }: { a: Analysis; start:
       </div>
       {snap.sides[a.user] && <HandView side={snap.sides[a.user]} inferred={(hiddenAt === undefined ? [] : a.hidden[hiddenAt]) ?? []} a={a} />}
       <DeckPanels a={a} snap={snap} />
+      {/* It shows Prizes by when they are taken later, so a blind rating comes first. */}
+      {rated ? <PrizeCheck a={a} at={hiddenAt ?? start} /> : <p className="muted small">The Prize check opens once you've rated the turn: it gives away Prizes taken later.</p>}
     </div>
   );
 }
@@ -167,11 +170,11 @@ function ShownTurn({ t, a, ans, save, hts, ht, review }: CardProps & { hts: Half
       <div className="hc-tabs" role="tablist">
         {tabs.filter(x => x[2]).map(([k, label]) => <button key={k} role="tab" aria-selected={view === k} className={view === k ? 'on' : ''} onClick={() => setView(k)}>{label}</button>)}
       </div>
-      {view === 'theirs' && theirs && <Board key={`t${t.n}`} a={a} start={theirs.start} startIdx={theirs.start} steps={theirs.steps} intro="What the opponent did on their turn before this one" auto />}
-      {view === 'yours' && <Board key={`y${t.n}`} a={a} start={yours.start} startIdx={yours.start} steps={yours.steps} intro="What the player did this turn, after their draw" auto />}
+      {view === 'theirs' && theirs && <Board rated={!!blind} key={`t${t.n}`} a={a} start={theirs.start} startIdx={theirs.start} steps={theirs.steps} intro="What the opponent did on their turn before this one" auto />}
+      {view === 'yours' && <Board rated={!!blind} key={`y${t.n}`} a={a} start={yours.start} startIdx={yours.start} steps={yours.steps} intro="What the player did this turn, after their draw" auto />}
       {view === 'engine' && (sameAsYours
-        ? <><p className="hc-note">The engine's best line is the same as what the player did.</p><Board key={`s${t.n}`} a={a} start={yours.start} startIdx={yours.start} steps={yours.steps} intro="What the player did this turn, after their draw" auto={false} /></>
-        : <Board key={`e${t.n}`} a={a} start={engineAt} startIdx={engineAt} steps={engine} intro="The engine's line from the start of the turn, after the draw" auto />)}
+        ? <><p className="hc-note">The engine's best line is the same as what the player did.</p><Board rated={!!blind} key={`s${t.n}`} a={a} start={yours.start} startIdx={yours.start} steps={yours.steps} intro="What the player did this turn, after their draw" auto={false} /></>
+        : <Board rated={!!blind} key={`e${t.n}`} a={a} start={engineAt} startIdx={engineAt} steps={engine} intro="The engine's line from the start of the turn, after the draw" auto />)}
       {view === 'yours' && <details className="hc-log"><summary>Full log for this turn</summary><ol>{raw.map((l, i) => <li key={i}>{l}</li>)}</ol></details>}
       </div>
       <div className="hc-right">
