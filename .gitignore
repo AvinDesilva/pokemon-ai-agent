@@ -30,3 +30,7 @@ scripts/.cache
 # Python
 __pycache__/
 *.pyc
+
+# Hand-check page: its data (fullbench logs) and its build
+mistake-handcheck/turns.json
+dist-mistake-handcheck/
