@@ -16,8 +16,9 @@ export interface SetupPlan {
   /** Extra Pokémon wanted against an opponent whose cards include one of `oppHas` (by name). */
   vs?: { oppHas: string[]; board: Record<string, number> }[];
   /**
-   * Pokémon kept in the Active Spot for an Ability (Mega Kangaskhan ex's Run Errand) and loaded only once no planned
-   * attacker still lacks Energy.
+   * Pokémon kept in the Active Spot for an Ability (Mega Kangaskhan ex's Run Errand): it leads, isn't retreated until a
+   * Benched attacker ranks higher, and takes its first Energy only when that Energy brings no planned attacker in play
+   * closer to its attack.
    */
   engine?: string[];
   /**
@@ -94,7 +95,9 @@ export const SETUP_PLANS: Record<string, SetupPlan> = {
     // Kangaskhan leads and walls here too (Active at the end of 74% of the turns before another Pokémon's first
     // attack, 29% of that early Energy), but it is also a real attacker (84 Rapid-Fire Combos in 712 turns, the most
     // used attack). Real players attack with it only when its 200 Knocks Out or nothing else is ready (92%), and Full
-    // Moon Rondo Knocked Out on 91% of the turns it could (21 of 21 against Dragapult).
+    // Moon Rondo Knocked Out on 91% of the turns it could (21 of 21 against Dragapult). An earlier engine rule (no Energy
+    // while any planned attacker lacked some) took the bots from 44% to 32% pooled. Under the current rule, naming it
+    // costs about a point (43% against 44% without, heuristic bots, 300 games a pair, PR 100).
     engine: ['Mega Kangaskhan ex'],
     attackers: [{ name: "Lillie's Clefairy ex" }, { name: 'Teal Mask Ogerpon ex' }, { name: 'Wellspring Mask Ogerpon ex' }, { name: 'Talonflame ex' }],
     source: 'train window, 145 sides',

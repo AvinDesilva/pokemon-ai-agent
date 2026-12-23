@@ -388,8 +388,8 @@ coin flips: "200+, flip until tails" counts at its printed 200 (`damageNow`), as
 
 Kangaskhan/Rayquaza's bots now attack like the real ones (per game: Talon Hunt 1.5, Storm Emerald 1.3, Rapid-Fire Combo
 0.65; real per side 1.44, 1.03, 0.34). Kangaskhan/Ogerpon is different: Kangaskhan is its most used real attacker, and
-starving it for the others took the bots from 44% to 32% pooled, so that plan orders the attackers (Lillie's Clefairy ex
-first) without an engine.
+starving it for the others took the bots from 44% to 32% pooled, so at that step the plan ordered the attackers (Lillie's
+Clefairy ex first) without an engine. It names one now, under a milder Energy rule ("Kangaskhan as the wall", below).
 
 Calibration (300 games a pair, same seeds as above):
 
@@ -432,6 +432,7 @@ Excadrill searching (same command and seeds as above, 100 games a pair, about 33
 | search, this PR before 13d2b3e (plans and attacker choice) | 4 | 0 | 56% | 74% | 56% |
 | search, plans, attacker choice and the Kangaskhan wall (moved to PR 100) | 4 | 2 | 53% | 72% | 63% |
 | search, this PR after 13d2b3e (review fixes) | 3 | 2 | 50% | 72% | 61% |
+| search, plus the Kangaskhan wall (PR 100 at 036d55b) | 2 | 1 | 56% | 70% | 67% |
 
 The review fixes (2026-12-20) let the bots bench a planned Basic from the hand even when that copy is the only one, and
 score flip-until-tails attacks through their damage rule with the coin on tails. With them, the heuristic calibration
@@ -457,7 +458,9 @@ The bots now follow this:
   (`switchFirst`).
 - It waits for its first Energy only while that Energy would bring a planned attacker closer to its attack, so the
   Energy no longer goes to Latias ex instead.
-- Kangaskhan/Ogerpon's plan now names Kangaskhan as its engine too.
+- Kangaskhan/Ogerpon's plan now names Kangaskhan as its engine too. The earlier rule, no Energy for the engine while any
+  planned attacker lacked some, took these bots from 44% to 32% pooled; at PR 100 it gives 37%, the current rule 43%, and
+  no engine 44%.
 
 What the Kangaskhan/Rayquaza bots now do, against real games:
 
@@ -472,12 +475,14 @@ attack with another Pokémon comes on own turn 5 at the median, where real playe
 Real players power Teal Mask Ogerpon ex with Teal Dance (45% of the early Energy), but the simulator's list has 2 Teal
 Mask Ogerpon ex and 6 Grass Energy. That is a gap in the list, not in play.
 
-Calibration (300 games a pair, heuristic bots): 3 of 16 pairs miss, and 2 of 7 decks miss pooled. Kangaskhan/Rayquaza
-is at 64% (real 48 ±13) and Kangaskhan/Ogerpon at 40% (real 68 ±13). With Kangaskhan/Ogerpon and Excadrill searching
-(100 games a pair): 4 of 16 pairs, 2 of 7 decks; Kangaskhan/Rayquaza 63%, Kangaskhan/Ogerpon 53%. Playing
-Kangaskhan/Rayquaza more like real players makes its bots stronger than real players' results. A likely reason is
-that the opponents' bots don't punish an empty wall and a Bench still being built the way real players do. Real
-Dragapult beat Kangaskhan/Rayquaza 11 of 16, and the bots' Dragapult wins 37 to 45%.
+Calibration (300 games a pair, heuristic bots, PR 100 at 036d55b): 2 of 16 pairs miss, and 2 of 7 decks miss pooled.
+Kangaskhan/Rayquaza is at 68% (real 48 ±13) and Kangaskhan/Ogerpon at 43% (real 68 ±13). On `main` at 2c827a1 (PR 98)
+the same run gives 3 pairs, 2 decks, 62% and 45%. With Kangaskhan/Ogerpon and Excadrill searching (100 games a pair, at 036d55b), 2 of 16 pairs miss and
+1 of 7 decks: Kangaskhan/Rayquaza is at 67% and Kangaskhan/Ogerpon at 56% (PR 98 at 13d2b3e: 3 pairs, 2 decks, 61% and
+50%). Playing Kangaskhan/Rayquaza more like real players
+makes its bots stronger than real players' results. A likely reason is that the opponents' bots don't punish an empty
+wall and a Bench still being built the way real players do. Real Dragapult beat Kangaskhan/Rayquaza 11 of 16, and the
+heuristic bots' Dragapult wins 33%.
 
 ## Deck comparison
 

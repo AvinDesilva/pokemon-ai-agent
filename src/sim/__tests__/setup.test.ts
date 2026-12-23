@@ -94,5 +94,24 @@ describe('opening plans', () => {
     for (let k = 0; k < 30 && s.pending && s.turn === 3 && s.p[0].bench.length < 5; k++) step(s, bot(s, s.pending));
     expect(s.p[0].bench.map(m => monName(s, m))).toContain('Genesect ex');
   });
+  it('starts Mega Kangaskhan ex Active in Kangaskhan/Ogerpon over a one-Prize Basic', () => {
+    // Fails without the engine's opening bonus (agents.ts, setupActive) or this plan's `engine` line: Chien-Pao, one Prize
+    // and a cheap retreat, would lead.
+    const s = board({ deckA: DECKS.kangaskhanOgerpon, a: ['sv08-56'], b: ['me05-46'], hand: ['me01-104', 'sv08-56'] });
+    const options = s.p[0].hand.map((u, i) => ({ label: String(i), v: [u] }));
+    s.pending = { player: 0, kind: 'setupActive', prompt: 'Choose your Active Pokémon', options, min: 1, max: 1, cont: { fn: 'setupActive', d: 0 } };
+    const [i] = heuristicAgent(1)(s, s.pending);
+    expect(s.keys[options[i].v[0]]).toBe('me01-104');
+  });
+
+  it('gives the empty Mega Kangaskhan ex an Energy that helps no planned attacker', () => {
+    // Teal Mask Ogerpon ex needs Grass, so a Fighting Energy brings no planned attacker closer. It goes to Kangaskhan,
+    // not to Latias ex: with "any planned attacker still unready" as the rule, Latias ex took it.
+    const s = board({ deckA: DECKS.kangaskhanOgerpon, a: ['me01-104'], b: ['me05-46'], benchA: [['sv06-25'], ['sv08-76']], hand: ['mee-14'] });
+    const bot = heuristicAgent(1);
+    const attached = () => [s.p[0].active!, ...s.p[0].bench].filter(m => m.energy.length).map(m => monName(s, m));
+    for (let k = 0; k < 30 && s.pending && s.turn === 3 && !attached().length; k++) step(s, bot(s, s.pending));
+    expect(attached()).toEqual(['Mega Kangaskhan ex']);
+  });
 });
 
