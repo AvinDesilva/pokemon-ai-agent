@@ -400,6 +400,22 @@ select, .text-input { font-size: 13.5px; padding: 6px 10px; border-radius: 0; bo
 .luck-tag.up { color: var(--best); }
 .luck-tag.down { color: var(--mistake); }
 
+/* A game's results, on its last page: what it earned, where to go next, and each turn's two ratings side by side. */
+.results-exp { margin: 0; }
+.results-exp b { color: var(--cyan); font-weight: 400; }
+.results-next { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.results-next .btn { padding: 11px 6px; text-align: center; }
+.results-turns { list-style: none; margin: 0; padding: 0; border-top: 2px solid var(--line); }
+.results-turns li { border-bottom: 2px solid var(--line); }
+.results-turns button { width: 100%; min-height: 48px; display: grid; grid-template-columns: 4.5em auto auto 1fr; align-items: center; gap: 6px 14px; padding: 8px 4px; border: none; background: none; color: var(--text); text-align: left; font-size: 13.5px; }
+.results-turns button:hover, .results-turns button:focus-visible { background: var(--accent-soft); }
+.results-turn { color: var(--yellow); }
+.results-pair { display: inline-flex; align-items: center; gap: 6px; }
+.results-pair small { color: var(--muted); font-size: 12px; }
+.results-gap { text-align: right; color: var(--muted); }
+.results-gap.match { color: var(--best); }
+.results-gap.far { color: var(--mistake); }
+
 .key-table { width: 100%; border-collapse: collapse; border-top: 4px solid var(--b1); }
 .key-table th { text-align: left; font-size: 13.5px; font-weight: 400; text-transform: uppercase; color: var(--cyan); padding: 12px 8px 8px; border-bottom: 2px solid var(--line); }
 .key-table td { padding: 14px 8px; border-bottom: 2px solid var(--line); font-size: 13.5px; }

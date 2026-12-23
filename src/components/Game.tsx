@@ -7,9 +7,10 @@ import { Mat } from './Mat';
 import { ReviewCard, MoveList, RevealedCards, PrizePanel, LabelBadge, HumanBadge, LabelCard, CompareCard, HandView, type LabelInput, type LabelOpts } from './Panels';
 import { RotomSays } from './Rotom';
 import { useBarHeight } from '../useBarHeight';
-import { distance, type CallRecord } from '../engine/agreement';
+import { callDistance, type CallRecord } from '../engine/agreement';
 import { MenuButton } from './SiteNav';
 import { PixelIcon } from './PixelIcon';
+import { GameResults } from './GameResults';
 import { SummaryPage, KeyTurnsPage, TurnPage, PagerBar, type PageRef } from './Summary';
 import { winCurve, luck, halfTurns, keyTurnList } from '../engine/summary';
 import { logHealth } from '../engine/health';
@@ -25,7 +26,7 @@ export interface Start { page: 'summary' | 'turn' | 'label'; seq?: number }
  * The guided review: Summary, Key turns, one page per half-turn, then the full replay. A fixed bar at the bottom moves
  * between them. `initial` picks the first page: the summary, the replay, or a turn (by its half-turn number).
  */
-export function GameScreen({ a: base, orderJob, deck, initial, onSwap, onEditDeck, labelMode, onRevealAll, labels, record, skillXp, peeked: peekedProp, onPeek, onSaveLabel, message, onDismiss, footer, aiCard, shareCard, labelOpts, topNote }: {
+export function GameScreen({ a: base, orderJob, deck, initial, onSwap, onEditDeck, labelMode, onRevealAll, labels, record, gameXp, skillXp, peeked: peekedProp, onPeek, onSaveLabel, message, onDismiss, footer, aiCard, shareCard, labelOpts, topNote }: {
   a: Analysis; deck: string; initial: Start;
   /** The game's log, deck list and swap, for the background order check (useOrderCheck; off until ORDER.ship). */
   orderJob?: OrderJob;
@@ -42,6 +43,8 @@ export function GameScreen({ a: base, orderJob, deck, initial, onSwap, onEditDec
   labelMode: boolean; onRevealAll?: () => void; labels: Map<number, LabelRecord>;
   /** The user's track record of calls against the engine, across their games (agreement.ts callRecord). */
   record?: CallRecord;
+  /** The EXP this game's calls earned (agreement.ts gameCallXp), for the results on the last page. */
+  gameXp?: number;
   /** The user's EXP from the skill chart's other axes (profile.ts playerExp), for the level shown after a call. */
   skillXp?: number;
   /**
@@ -85,15 +88,18 @@ export function GameScreen({ a: base, orderJob, deck, initial, onSwap, onEditDec
   // The user's calls on this game against the engine's labels now (Unsure and unrated turns aren't calls).
   const calls = useMemo(() => {
     // Against the engine's label when each call was made, as the track record does (a later engine version doesn't change it).
-    const ds = a.reviews.flatMap(r => { const l = labels.get(r.seq); const d = l ? distance({ human: l.engine.call ?? l.label, engine: l.engine.label }) : null; return d === null ? [] : [d]; });
+    const ds = a.reviews.flatMap(r => { const l = labels.get(r.seq); const d = l ? callDistance(l) : null; return d === null ? [] : [d]; });
     return { agreed: ds.filter(d => d === 0).length, total: ds.length };
   }, [a, labels]);
+  // The last page opens with how the user did once every turn is rated or skipped: their own games only (the ones with a
+  // track record), and not when they skipped rating the whole game.
+  const results = !!record && !hidden && a.reviews.some(r => labels.has(r.seq));
   const keySeqs = new Set(hidden ? [] : keys.map(k => k.review.seq));
 
   const pages: PageRef[] = [
     { id: 'summary', title: 'Summary' }, { id: 'keys', title: 'Key turns' },
     ...turns.map(t => ({ id: `t${t.seq}`, title: `${t.mine ? 'You' : 'Them'} · T${t.turn}`, sub: t.move, key: keySeqs.has(t.seq), mine: t.mine })),
-    { id: 'replay', title: 'Replay' },
+    { id: 'replay', title: results ? 'Results & replay' : 'Replay' },
   ];
   const pageOfSeq = (seq: number) => pages.findIndex(p => p.id === `t${seq}`);
   const [at, setAt] = useState(() => {
@@ -108,6 +114,8 @@ export function GameScreen({ a: base, orderJob, deck, initial, onSwap, onEditDec
 
   const page = pages[at];
   const turn = turns.find(t => page.id === `t${t.seq}`);
+  /** Opens the last page with its replay at the start of the turn on screen, if there is one. */
+  const openReplay = (i: number) => { setReplayIdx(v => ({ idx: turn ? turn.start : v.idx, n: v.n + 1 })); go(i); };
   const nextKey = keys.find(k => pageOfSeq(k.review.seq) > at);
   /** The next of the user's turns not labeled yet, after this page (wrapping round), excluding this turn. */
   const nextUnlabeled = (() => {
@@ -162,11 +170,13 @@ export function GameScreen({ a: base, orderJob, deck, initial, onSwap, onEditDec
       {turn && (
         <TurnPage key={turn.seq} a={a} t={turn} review={turn.mine ? a.reviews.find(r => r.seq === turn.seq) : undefined}
           labelMode={labelMode && !peeked.has(turn.seq)} mine={labels.get(turn.seq)} onSaveLabel={onSaveLabel} onNextUnlabeled={nextUnlabeled} labelOpts={labelOpts}
+          onResults={results ? () => openReplay(pages.length - 1) : undefined}
           onPeek={onRevealAll ? () => peek(turn.seq) : undefined} record={record} skillXp={skillXp} />
       )}
       {page.id === 'replay' && (
         <section className="page">
-          <RotomSays title={<h1 className="page-title">Replay</h1>}><p>Step through the whole game, move by move, with <PixelIcon name="prev" inline /> <PixelIcon name="next" inline /> or your arrow keys. Tap a red or green marker to jump to a Knock Out.</p></RotomSays>
+          {results && record && <GameResults a={a} labels={labels} xp={record.xp + (skillXp ?? 0)} gained={gameXp ?? 0} onOpen={seq => go(pageOfSeq(seq))} />}
+          <RotomSays title={results ? <h2 className="page-title">Replay</h2> : <h1 className="page-title">Replay</h1>}><p>Step through the whole game, move by move, with <PixelIcon name="prev" inline /> <PixelIcon name="next" inline /> or your arrow keys. Tap a red or green marker to jump to a Knock Out.</p></RotomSays>
           <ReviewScreen key={replayIdx.n} a={a} onEditDeck={onEditDeck} labelMode={labelMode} labels={labels} peeked={peeked} onSaveLabel={onSaveLabel} initialIdx={replayIdx.idx} labelOpts={labelOpts} />
         </section>
       )}
@@ -177,7 +187,7 @@ export function GameScreen({ a: base, orderJob, deck, initial, onSwap, onEditDec
         {unknownCards.length > 0 && ` Not in the card data: ${unknownCards.map(c => c.name).join(', ')}.`}
       </>)}
       <PagerBar
-        pages={pages} at={at} onGo={i => { if (pages[i]?.id === 'replay') setReplayIdx(v => ({ idx: turn ? turn.start : v.idx, n: v.n + 1 })); go(i); }}
+        pages={pages} at={at} onGo={i => (pages[i]?.id === 'replay' ? openReplay(i) : go(i))}
         backLabel="Back" onBack={at > 0 ? () => go(at - 1) : undefined} nextLabel={nextLabel}
         onNext={onNext && (() => { if (pages[at + 1]?.id === 'replay' && nextLabel === 'Next') setReplayIdx(v => ({ idx: turn?.start, n: v.n + 1 })); onNext!(); })}
       />
