@@ -164,22 +164,33 @@ export const instinctScore = (r: CallRecord) => (r.calls >= INSTINCT_MIN_CALLS ?
 export const instinctGrade = (x: number | null) => (x === null ? '–' : x >= 90 ? 'S' : x >= 80 ? 'A' : x >= 70 ? 'B' : x >= 60 ? 'C' : 'D');
 /** How many calls each point of the track record's trend covers. */
 export const TREND_WINDOW = 10;
+/**
+ * How far a label was from the engine's when it was made, or null when it isn't a call (Unsure, or a turn the engine
+ * couldn't rate). A label changed after the engine's view was shown counts as the call first made (engine.call).
+ */
+export const callDistance = (l: LabelRecord) => distance({ human: l.engine.call ?? l.label, engine: l.engine.label });
+/** A labeler's calls in the order they were made, each with the experience it earned (callXp). */
+function callsInOrder(labels: LabelRecord[]): { gameId: string; at: string; d: number; xp: number }[] {
+  let sum = 0;
+  return labels
+    .map(l => ({ gameId: l.gameId, at: l.at, d: callDistance(l) }))
+    .filter((x): x is { gameId: string; at: string; d: number } => x.d !== null)
+    .sort((a, b) => Date.parse(a.at) - Date.parse(b.at))
+    .map((c, i) => { const xp = callXp(c.d, i ? sum / i : 50); sum += callValue(c.d); return { ...c, xp }; });
+}
+/** The experience one game's calls earned, out of all the labeler's calls (callRecord's xp is the sum over every game). */
+export const gameCallXp = (labels: LabelRecord[], gameId: string) =>
+  callsInOrder(labels).reduce((s, c) => s + (c.gameId === gameId ? c.xp : 0), 0);
 export function callRecord(labels: LabelRecord[], recentN = 20): CallRecord {
-  const calls = labels
-    // A label changed after the engine's view was shown counts as the call first made (engine.call), not the change.
-    .map(l => ({ at: l.at, d: distance({ human: l.engine.call ?? l.label, engine: l.engine.label }) }))
-    .filter((x): x is { at: string; d: number } => x.d !== null)
-    .sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
+  const calls = callsInOrder(labels);
   let run = 0, best = 0;
   for (const c of calls) { run = c.d === 0 ? run + 1 : 0; best = Math.max(best, run); }
   const recent = calls.slice(-recentN);
   const rolling: number[] = [];
   for (let i = TREND_WINDOW; i <= calls.length; i++) rolling.push(calls.slice(i - TREND_WINDOW, i).filter(c => c.d === 0).length / TREND_WINDOW);
   const trend = rolling.length > TREND_WINDOW ? rolling[rolling.length - 1] - rolling[rolling.length - 1 - TREND_WINDOW] : null;
-  let xp = 0, gain = 0, sum = 0;
-  calls.forEach((c, i) => { gain = callXp(c.d, i ? sum / i : 50); xp += gain; sum += callValue(c.d); });
   return {
-    rolling, trend, xp, gain,
+    rolling, trend, xp: calls.reduce((s, c) => s + c.xp, 0), gain: calls.at(-1)?.xp ?? 0,
     calls: calls.length, agreed: calls.filter(c => c.d === 0).length, close: calls.filter(c => c.d <= 1).length,
     streak: run, best, recent: { calls: recent.length, agreed: recent.filter(c => c.d === 0).length }, lastAt: calls.at(-1)?.at,
   };

@@ -27,7 +27,8 @@ Nothing here changes a label. The hand-tuned engine stays the judge until a lear
 The Mac's owner has a day job, so it trains while they're away and never while they work on it.
 
 - **Start:** a launchd job at 09:00, Monday to Friday. It runs the job under `caffeinate`, with `ProcessType`
-  Background, from its own git worktree at a pinned commit (never the dev checkout).
+  Background, from its own git worktree (never the dev checkout). The worktree may move to a newer commit, for
+  example after an engine merge; what the owner approves is the runner hash (Stage 2 gate, "Standing go-ahead").
 - **Stop at a breakpoint:** a run stops cleanly when any of these happens:
   - it is 15:00;
   - the keyboard or mouse was used in the last 5 minutes (`ioreg` HIDIdleTime, checked every minute);
@@ -44,7 +45,8 @@ The Mac's owner has a day job, so it trains while they're away and never while t
 
 ## Files outside the repo
 `~/solver-runs/` holds `datasets/`, `checkpoints/`, `replays/`, `logs/` and one folder per run. Raw fullbench logs and
-library exports never go in the repo. Each run records the commit, `ENGINE_VERSION` and the dataset's fingerprint.
+library exports never go in the repo. Each run records the commit, the runner hash, `ENGINE_VERSION` and the dataset's
+fingerprint.
 
 ## Engine versions
 The value net learns from the engine's own features (`src/solver/encode.ts`), and `fit_value.py` refuses rows from
@@ -63,33 +65,63 @@ this is in code yet.
   2,000-game cap; the app keeps `WINFIT.maxGames` at 2,000.
 - **The hash rule (P1-Q4).** Every number carries the hash of the list it was measured on, and numbers from
   different lists are never compared. The hash covers the engine version, the sorted ids and the sorted ids of the
-  games that replay fully. The replay deck registry digest and the simulator commit are recorded beside it but not
-  hashed, so a deck that replays no new game leaves the hash alone.
+  scored games (those with at least one clean stage 1 turn; before 2026-12-21, the games that replay fully). The
+  replay deck registry digest and the simulator commit are recorded beside it but not hashed, so a deck that makes
+  no new game scorable leaves the hash alone.
 - **When the list is rebuilt (P1-Q3).** When an engine PR merges, when a crawl re-cut moves the val dates, or when a
-  deck or simulator change alters which games replay fully. Each gives a new hash.
-- **Whole games, stage 1's turns (P1-Q9).** Stage 2 is scored on held-out games the simulator replays fully (no
-  divergence in `CheckResult`). Within each game, both models score exactly stage 1's rows: the turns
-  `scripts/solver-dataset.ts` keeps. Only about 6 such games replayed as of 2026-12-19. To get more, add simulator
-  decks to a replay-only registry kept apart from `DECKS`, so the bots' meta model (`SIM_META_LISTS`) doesn't
-  change (P1-Q7, Q8).
-- **The rule (P1-Q10): a paired 95% interval, checked once.** Score stage 1 and stage 2 on the same list and take
-  the per-game log loss gain (stage 1 minus stage 2). Stage 2 passes only if the 95% interval of the mean gain lies
-  above 0. One verdict per list hash, with no peeking or stopping early, and nothing carries over to the next list.
-  With fewer than 30 games on the list, the gate reports "not enough games" rather than a fail. The gate record
-  notes the share of its games that were on the last checked list. Open: whether a list that overlaps the last
-  checked one needs a minimum share of new games; the owner decides at the first such check.
+  deck or simulator change alters which games are scored. Each gives a new hash.
+- **Clean prefixes, stage 1's turns, per game (P1-Q9).** Stage 2 is scored on each held-out game's turns before
+  its first divergence in the simulator (`checkGame` in `src/sim/replayCheck.ts`), so a game no longer has to
+  replay fully. Within those turns, both models score exactly stage 1's rows: the turns `scripts/solver-dataset.ts`
+  keeps, with `--conceded`, so conceded games count, and stage 1 is fit with `--conceded` too. Each game counts once,
+  as the mean gain over its clean turns, because its turns share one outcome. The record also gives clean turns per
+  game and the gain by turn bucket (early turns crowd the sample); the verdict stays on the whole set.
+- **Deck coverage (P1-Q7, Q8).** The limit is decks, not divergence: as of 2026-12-21 only 32 of val's 314 games
+  have both decks in the simulator; 13 of them replay fully and 31 have at least one clean stage 1 turn (counting
+  conceded games). Add simulator decks to a replay-only registry kept apart from `DECKS`, so the bots' meta model
+  (`SIM_META_LISTS`) doesn't change, starting with val's most-missed uploader decks: Ogerpon Meganium Hydrapple,
+  Mega Venusaur and Slowking (about 55 val games with both sides covered).
+- **The rule (P1-Q10): a paired 95% interval, one verdict per val cut.** Score stage 1 and stage 2 on the same
+  list and take the per-game log loss gain (stage 1 minus stage 2). Stage 2 passes only if the 95% interval of the
+  mean gain lies above 0. No peeking or stopping early, and nothing carries over to the next cut.
+  - **One verdict per val cut,** pass or fail. A pass promotes stage 2 with no re-check on that cut; a fail waits
+    for the next cut. Only one stage 2 checkpoint is checked per cut, since picking the best of several on the list
+    is the same peeking.
+  - **What counts as a new cut:** a crawl re-cut after which at least half of the scored games (games with at least
+    one scored turn) are new, measured against every list that already had a verdict, not only the last one. Only
+    new game ids count. An engine merge, or a deck that makes more of the same val games scorable, gives a new hash
+    but not a new cut.
+  - **Void:** a verdict found wrong because of a bug can be voided by the owner only, and is recorded as voided.
+  - With fewer than 30 games (each with at least one clean turn), the gate reports "not enough games" rather than a
+    fail, and stage 2 isn't promoted.
 - **Refusals and baselines (P1-Q5).** The gate refuses if the hashes, the game subset, the per-game turns or the
   simulator commits of the two scores differ. On a stale baseline it writes a queue file, and the daytime runner
   refits stage 1 on the current list in its next window. The gate script waits until the runner exists.
-- **Standing go-ahead (2026-12-20).** The owner's approval of the runner's pinned commit is his go-ahead for queued
-  stage 1 baseline refits only, until that pinned commit changes. Stage 2 and stage 3 runs still need a go-ahead
-  each time. `CLAUDE.md` (Safety) carries the same exception.
+- **Standing go-ahead (P1-Q4, Q5).** The owner's approval of the runner hash is a go-ahead for queued stage 1
+  baseline refits only, until that hash changes. The runner hash covers what decides what runs on the Mac and when,
+  not which features a refit learns:
+  - **Files:** the runner itself, `solver/train/` (with its `requirements.txt`), `scripts/solver-dataset.ts` and
+    `package-lock.json`. The listed paths only, not what they import: `src/` (the engine, `src/solver/encode.ts`,
+    `src/library.ts`) is left out on purpose, so a refit follows engine and feature changes. A dependency bump
+    changes the hash and ends the go-ahead.
+  - **Computed as** SHA-256 over the listed files sorted by path, each as its path and its contents, so either
+    side can recompute it from a commit and check a report.
+  - **The approved value** lives in a file in `~/solver-runs/` that only the owner writes, never the runner or a
+    session. The runner writes its current hash into each report and refits nothing when it differs.
+  - **What the runner accepts from the queue:** stage 1 baseline refit entries only. The gate script that writes the
+    queue isn't hashed, so the runner refuses any other job kind or path.
+
+  An engine merge that moves the runner's worktree to a newer commit keeps the go-ahead while those files are
+  unchanged, and the refit runs on the new engine's list. Stage 2 and stage 3 runs still need a go-ahead each time.
+  `CLAUDE.md` (Safety) carries the same exception.
 - **Why not the others.** Fixed minimums like `WINFIT.gate` don't account for noise. A sequential check with preset
   bounds needs a running record, but the hash rule restarts that record at every list rebuild.
 - **What to expect.** On a train-window proxy (engine 36, 243 held-out games, 2026-12-09 to 12-13), per-game gains
   over stage 1 had a standard deviation of about 0.11 nats, and the best alternative led stage 1 by about 0.02. A lead
-  that size needs about 120 whole games to clear the interval, so stage 2 can't pass until the replay-only decks grow
-  the list. The proxy doesn't cover stage 2's fuller encoding or simulator data, so the real lead may be larger.
+  that size needs about 120 games to clear the interval. With one verdict per cut and about 30 to 60 scorable games a
+  cut, the 95% half-width is about 0.03 to 0.04, so stage 2 needs a lead about twice the proxy's to pass on one cut.
+  The proxy doesn't cover stage 2's fuller encoding or simulator data, so the real lead may be larger. If it isn't,
+  a pre-registered rule that pools disjoint cuts is the next question for the owner (not decided).
 
 Changes since Packet 1 (2026-12-19):
 
@@ -101,6 +133,16 @@ Changes since Packet 1 (2026-12-19):
 - 2026-12-20, P1-Q5: the daytime runner reruns stale baselines under a standing go-ahead. Was: the gate queues a job.
 - 2026-12-20, P1-Q9: within whole games, exactly stage 1's turns are scored.
 - 2026-12-20, P1-Q10: one verdict per list hash; the record notes the overlap share.
+- 2026-12-21, P1-Q4/Q5: the standing go-ahead is tied to the runner hash (the runner, `solver/train/`,
+  `scripts/solver-dataset.ts`, `package-lock.json`; stored by the owner; queue limited to stage 1 refits). Was: tied
+  to the runner's pinned repo commit, so moving the pin after an engine merge ended it (Itchy's post-merge review of
+  PR 97, ops issue 4).
+- 2026-12-21, P1-Q10: one verdict per val cut; a new cut needs at least half new scored games against every judged
+  list; one checkpoint per cut; owner-only voids. Was: one verdict per list hash, with the overlap share left open,
+  so each engine merge allowed a fresh check on nearly the same games (Itchy's review of PR 97, ops issue 4).
+- 2026-12-21, P1-Q9 (and Q2's floor): each game's clean prefix before its first divergence is scored, per game,
+  with conceded games counted in both stage 1's fit and the gate. Was: only games that replay fully, without
+  conceded games, which left about 8 of val's 314 games against the 30-game floor.
 
 ## Order
 1. **Stage 1 now.** No new code, no window needed: build the dataset from the fullbench bundle and a library export,

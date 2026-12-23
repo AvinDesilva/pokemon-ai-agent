@@ -152,7 +152,11 @@ Keep the monthly budget alarm (`budgetEmail`, `monthlyBudgetUsd` in `infra/`) on
   returns win chances. `solver/serve/model.json` is the **stub** model: a logistic of the engine's own score, so it
   agrees with the engine by construction. It exists to prove the plumbing, not to judge anything.
 - `solver/train/fit_value.py`: stage 1. Fits a one-hidden-layer MLP (numpy) to the JSONL dataset, checks it on
-  held-out games against the flat guess, and writes `model.json`.
+  held-out games against the flat guess, and writes `model.json`. By default the latest games are held out by date;
+  `--heldout heldout.json` holds out the shared list's games instead (`docs/training-loop-mac.md`, "Stage 2 gate"),
+  leaves every row of them out of the fit, and records the list in the model's `heldout` field (hash, engine version,
+  simulator commit, games listed and games found; a bare list records a null hash). It refuses rows from another
+  engine version than the list's, and treats `fullbench-<id>` and `<id>` as the same game.
 - `solver/train/league.py`: stage 3's league bookkeeping: players, PFSP opponent choice, exploiter resets, Elo-style
   win-rate tracking. Pure Python, tested.
 - `solver/train/env.py`: the environment interface self-play needs. No engine is vendored.
