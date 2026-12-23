@@ -1,6 +1,4 @@
 /* Laid out for a large desktop screen shared on a call: the mat big on the left, the rating beside it. Stacks on narrow screens. */
-#root { max-width: none; }
-body { font-family: var(--font); color: var(--text); }
 .hc-top { position: sticky; top: 0; z-index: 20; display: flex; gap: 16px; align-items: center; padding: 10px max(2vw, 14px); background: var(--bg); border-bottom: 2px solid var(--line); }
 .hc-bar { flex: 1; max-width: 480px; height: 10px; background: var(--well); box-shadow: inset 0 0 0 2px var(--line); }
 .hc-bar i { display: block; height: 100%; background: var(--yellow); transition: width .3s; }
@@ -17,7 +15,7 @@ body { font-family: var(--font); color: var(--text); }
 .hc-tabs button.on, .hc-btns button.on { background: var(--accent); box-shadow: inset 0 0 0 2px var(--b2); }
 .hc-btns button:disabled { opacity: .45; cursor: default; } .hc-btns button.on:disabled { opacity: 1; }
 .hc-nav button.go { background: var(--accent); }
-button:focus-visible, textarea:focus-visible, input:focus-visible, select:focus-visible { outline: 3px solid var(--yellow); outline-offset: 2px; }
+.hc-page button:focus-visible, .hc-page textarea:focus-visible, .hc-page input:focus-visible, .hc-page select:focus-visible { outline: 3px solid var(--yellow); outline-offset: 2px; }
 .hc-btns { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 8px; }
 .hc-sec { padding: 12px 0 4px; border-top: 2px solid var(--line); margin-top: 8px; }
 .hc-q { display: block; margin: 6px 0 8px; color: var(--cyan); }
@@ -34,3 +32,16 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, select:focus-
 .hc-left .mat { margin: 0; }
 @media (max-width: 900px) { .hc-turn { grid-template-columns: minmax(0, 1fr); } .hc-right { position: static; } }
 @media (prefers-reduced-motion: reduce) { .hc-bar i { transition: none; } }
+.hc-cards { margin-top: 12px; padding: 12px; background: var(--well); box-shadow: inset 0 0 0 2px var(--line); }
+.hc-cards .hc-tabs { margin-top: 0; }
+.hc-deck { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+.hc-deck th, .hc-deck td { padding: 3px 6px; text-align: right; white-space: nowrap; }
+.hc-deck th:first-child, .hc-deck td:first-child { text-align: left; white-space: normal; }
+.hc-deck thead th { color: var(--muted); font-weight: normal; border-bottom: 2px solid var(--line); }
+.hc-deck-kind th { text-align: left; color: var(--cyan); padding-top: 10px; }
+.hc-deck tr.hc-gone td { color: var(--muted); }
+/* On the site (/handcheck): the page takes the whole width like the artifact, and the progress bar sits under the
+   site's own sticky top bar. */
+#root:has(.hc-site) { max-width: none; }
+.hc-site .hc-top { top: var(--topbar-h, 64px); z-index: 4; }
+.hc-site .hc-right { top: calc(var(--topbar-h, 64px) + 56px); }

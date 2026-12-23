@@ -376,6 +376,16 @@ Use a private browser window, so you start with no saved sign-in:
      signed-in user, so there set both yourself: `update public.pool_games set status = 'approved', reason = '…',
      decided_by = 'admin' where id = '…';` (or `status = 'pending', decided_by = 'job'` to hand it back).
 
+  **The hand-check** (`/handcheck`): players rate chosen turns blind, then say whether they agree with the engine.
+  Its tables are in `20261223120000_handcheck.sql`. To start a set:
+  1. Make its turns.json: `npx tsx scripts/mistake-handcheck-data.ts <handcheck-items.json> <prepared dir>` (the
+     fullbench logs stay out of the repo; the file is written to `mistake-handcheck/turns.json`, which git ignores).
+  2. Signed in as an admin, open `/handcheck`, give the set a name (lower-case letters, digits and dashes) and pick
+     the file. The turns and their logs go to the database.
+  3. Share `https://rotomreview.app/handcheck/<set name>`. A player who isn't signed in is sent to sign in and comes
+     back to the set. The same page shows admins each player's answers and a download of them all. Retire a turn
+     there to take it out; players can't change their blind rating once given, and can't see each other's answers.
+
   **Backups:** save the players' data now and then:
 
   ```sh
@@ -388,7 +398,7 @@ Use a private browser window, so you start with no saved sign-in:
 ## Page addresses
 
 The site is one page that shows a different screen for each address: `/home`, `/battlelogs`, `/battlelogs/stats`,
-`/reviewer`, `/reviewer/<game id>`, `/about`, `/signin`, `/calibrate`, `/admin` and `/admin/pool` (and the pages under the last three; see `PATHS` in `src/router.ts`). Amplify has to answer every one of them
+`/reviewer`, `/reviewer/<game id>`, `/about`, `/signin`, `/calibrate`, `/handcheck`, `/admin` and `/admin/pool` (and the pages under the last four; see `PATHS` in `src/router.ts`). Amplify has to answer every one of them
 with `index.html` and status 200. A `404-200` rule alone answers with status **404**, so browsers show the page while link
 previews and search engines treat it as missing.
 
