@@ -8,6 +8,7 @@ for each of your turns.
 npm install
 npm run dev          # local dev server
 npm test             # parser, replay and policy tests
+scripts/e2e.sh       # the site in a browser against a local Supabase (see the top of the file for its setup)
 npm run build        # normal build to dist/
 npm run build:single # one self-contained HTML file in dist-single/
 ```

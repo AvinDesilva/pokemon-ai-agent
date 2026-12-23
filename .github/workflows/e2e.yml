@@ -1,0 +1,63 @@
+# Runs the browser test in e2e/ (scripts/e2e.sh): the site, built from the pull request, against a local Supabase with
+# every migration applied. It catches the site and the database disagreeing, which the unit tests and the access rules
+# check (pool-rls.yml) each miss. Everything runs in the runner: it needs no secrets and never touches the live project.
+name: Site and database
+
+on:
+  pull_request:
+    # Engine and simulator changes are covered by the Tests workflow.
+    paths: &paths
+      - 'src/**'
+      - '!src/engine/**'
+      - '!src/sim/**'
+      - 'supabase/**'
+      - 'e2e/**'
+      - 'scripts/e2e.sh'
+      - 'playwright.config.ts'
+      - 'vite.config.ts'
+      - 'index.html'
+      - 'package-lock.json'
+      - '.github/workflows/e2e.yml'
+  push:
+    branches: [main]
+    paths: *paths
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A newer push to the same PR replaces a run still going.
+concurrency:
+  group: e2e-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      # The same CLI version as pool-rls.yml, which supabase/config.toml is written for.
+      - uses: supabase/setup-cli@v1
+        with:
+          version: 2.84.2
+      - run: npm ci --no-audit --no-fund
+      - name: Install the browser
+        run: npx playwright install --with-deps --only-shell chromium
+      # Only the services the site uses: the database, sign-in and the API.
+      - name: Start the local Supabase
+        run: supabase start -x studio,imgproxy,edge-runtime,logflare,vector,supavisor,mailpit,postgres-meta,storage-api,realtime > /dev/null
+      - name: Test the site against it
+        run: scripts/e2e.sh
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: e2e-screenshots
+          path: node_modules/.tmp/e2e-results
+          if-no-files-found: ignore
