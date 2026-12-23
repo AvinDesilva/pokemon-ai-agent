@@ -32,7 +32,7 @@ function gaps(r: TurnReview) {
 }
 
 export function TurnTalk({ review, head, rows, say, mood, labelMode, mine, onSave, opts = {}, view, onView, onReplay, step, onStep,
-  onJumpEnd, atTurnEnd, onNextUnlabeled, onPeek, record, skillXp = 0 }: {
+  onJumpEnd, atTurnEnd, onNextUnlabeled, onResults, onPeek, record, skillXp = 0 }: {
   review: TurnReview; head: ReactNode; rows: Row[];
   /** Rotom's verdict on the turn, and how it looks saying it. */
   say: string; mood: Mood;
@@ -42,6 +42,8 @@ export function TurnTalk({ review, head, rows, say, mood, labelMode, mine, onSav
   /** While the open line plays on the board: the step shown (-1 before the first), and a way to jump to a step. */
   step?: number; onStep: (i: number) => void;
   onJumpEnd: () => void; atTurnEnd: boolean; onNextUnlabeled?: () => void;
+  /** Opens the game's results, once every turn is rated or skipped. */
+  onResults?: () => void;
   /** Skips rating this turn, to hear Rotom's verdict straight away (the turn stays unlabeled). */
   onPeek?: () => void;
   /** The labeler's track record of calls (agreement.ts callRecord): Rotom cheers a run of agreement on the latest call. */
@@ -59,7 +61,7 @@ export function TurnTalk({ review, head, rows, say, mood, labelMode, mine, onSav
   // tells of a run, once the saved label comes back as the latest call.
   const [saved, setSaved] = useState(0);
   const withBetter = opts.betterLine ?? true;
-  const ctx: TalkCtx = { rows, hasLabel: !!mine, labelMode, final: !!opts.final, atTurnEnd, canSkip: !!onNextUnlabeled, editing, canPeek: !!onPeek && !opts.final };
+  const ctx: TalkCtx = { rows, hasLabel: !!mine, labelMode, final: !!opts.final, atTurnEnd, canSkip: !!onNextUnlabeled, editing, canPeek: !!onPeek && !opts.final, canFinish: !!onResults };
   // Labeling blind keeps Rotom to the rating scenes: nothing the engine thinks shows until the label is saved.
   const shown: Scene = blind && scene.k !== 'sure' && scene.k !== 'lock' ? { k: 'rate' } : scene;
   // Turning labeling on or off starts the talk afresh: what the reader said last belongs to the talk before.
@@ -72,6 +74,7 @@ export function TurnTalk({ review, head, rows, say, mood, labelMode, mine, onSav
     if (id === 'end') { onJumpEnd(); return; }
     if (id === 'replay') { onReplay(); return; }
     if (id === 'skip' || id === 'next') { onNextUnlabeled?.(); return; }
+    if (id === 'results') { onResults?.(); return; }
     setSaid(r.text);
     // Skipping the rating: the parent stops asking for this turn, and the talk goes on to Rotom's verdict.
     if (id === 'peek') { onPeek?.(); return; }

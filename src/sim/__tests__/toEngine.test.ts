@@ -156,7 +156,7 @@ describe('plannerAgent', () => {
       expect(stats.plans).toBeGreaterThan(3);
       expect(stats.errors).toBe(0);
     }
-  });
+  }, 30_000); // two whole planned games: ~2.5 s here, 6.4 s on the CI runner (2026-12-21), past the 5 s default
 
   it("follows the planner's line: its Energy target, its attacker and its attack", () => {
     // Dragapult ex one Energy short of Phantom Dive on the Bench, an Abra Active, one Psychic Energy in hand.

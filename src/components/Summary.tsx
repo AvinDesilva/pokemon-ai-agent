@@ -355,11 +355,13 @@ function lineName(plan: { text: string }[]): { name: string; rest: string } {
   return { name: m ? m[1] : key.text, rest: steps.filter(p => p !== key).map(p => p.text).join(' · ') };
 }
 
-export function TurnPage({ a, t, review, labelMode, mine, onSaveLabel, onNextUnlabeled, labelOpts, onPeek, record, skillXp }: {
+export function TurnPage({ a, t, review, labelMode, mine, onSaveLabel, onNextUnlabeled, onResults, labelOpts, onPeek, record, skillXp }: {
   a: Analysis; t: HalfTurn; review?: TurnReview;
   labelMode: boolean; mine?: LabelRecord; onSaveLabel: (r: TurnReview, l: LabelInput) => void;
   /** Opens the next of the user's turns not labeled yet, if any. */
   onNextUnlabeled?: () => void;
+  /** Opens the game's results on the last page, once every turn is rated or skipped (the player's own games). */
+  onResults?: () => void;
   labelOpts?: LabelOpts;
   /** Skips rating this turn, to hear what Rotom found (the player's own games). */
   onPeek?: () => void;
@@ -497,7 +499,7 @@ export function TurnPage({ a, t, review, labelMode, mine, onSaveLabel, onNextUnl
               setToBoard(n => n + 1);
             }}
             onReplay={() => { setStep(-1); setPlaying(true); setToBoard(n => n + 1); }}
-            onJumpEnd={() => go(t.end)} atTurnEnd={idx >= t.end} onNextUnlabeled={onNextUnlabeled} onPeek={onPeek} record={record} skillXp={skillXp} />
+            onJumpEnd={() => go(t.end)} atTurnEnd={idx >= t.end} onNextUnlabeled={onNextUnlabeled} onResults={onResults} onPeek={onPeek} record={record} skillXp={skillXp} />
         ) : !t.mine ? (
           <RotomSays title={head}><p>Your opponent's hand is hidden, so the engine doesn't rate their turns. Step through it with <PixelIcon name="prev" inline /> <PixelIcon name="next" inline /> under the board to see what they did.</p></RotomSays>
         ) : head}

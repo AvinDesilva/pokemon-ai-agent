@@ -2,6 +2,7 @@
 // board, then attack with the hardest-hitting attack). They are opponents and baselines for self-play, not the policy.
 import { cardByKey, energyType, type Attack, type PokemonCard } from '../engine/cards';
 import { ATTACKS, abilityInPlay, card, canPayAttack, energyNames, hpOf, retreatCost, monAt, monCard, monName, nameOf, opp, ownerOf } from './engine';
+import { attackPref, attackWindow, isEngine, planFill, planGap, planOf, plannedAttackers, planRank } from './setup';
 import type { Choice, GameState, Mon, Option, PlayerId } from './types';
 
 export type Agent = (s: GameState, c: Choice) => number[];
@@ -106,15 +107,21 @@ function damageNow(s: GameState, p: PlayerId, m: Mon, atk: Attack): number {
   if (per) return +per[1] * 10 * s.p[p].hand.length;
   const base = ATTACKS[atk.n]?.base;
   if (!base) return printedOf(atk);
+  // "200+, flip a coin until tails": the bot can't see the coins, so it counts on the printed floor (as real players do:
+  // Rapid-Fire Combo was used with the Defending Pokémon's HP at 200 or less on 64% of its real uses).
+  const floor = atk.d.endsWith('+') && /[Ff]lip a coin/.test(atk.t ?? '');
   const pl = s.p[p];
   const was = pl.active;
   const i = pl.bench.indexOf(m);
   if (i >= 0) { if (was) pl.bench[i] = was; else pl.bench.splice(i, 1); pl.active = m; }
   const rng = s.rng, coins = s.coins?.slice(), short = s.coinsShort;
   try {
+    // The floor with the attack's other modifiers (Tools, effects, the Defending Pokémon's reductions): the first coin
+    // comes up tails.
+    if (floor) s.coins = [false];
     return base(s, p, atk);
   } finally {
-    s.rng = rng; if (coins) s.coins = coins; s.coinsShort = short;
+    s.rng = rng; s.coins = coins; s.coinsShort = short;
     if (i >= 0) { pl.active = was; if (was) pl.bench[i] = m; else pl.bench.splice(i, 0, m); }
   }
 }
@@ -232,12 +239,30 @@ const leads = (s: GameState, p: PlayerId, c: PokemonCard) => {
 };
 const asActive = (s: GameState, m: Mon, def: Mon | null | undefined) => {
   const now = ready(s, m, def) + (leads(s, ownerOf(s, m), monCard(s, m)) ? 10 : 0);
+  const rank = now > 0 ? attackRank(s, m, def) : null;
+  if (rank) return 1_000_000 + rank;
   if (now > 0) return now * 10 + potential(s, m) + hpLeft(s, m) / 100;
   // Not ready: worth its best attack only as far as the Energy it still lacks allows, less what it costs to get out.
   const top = topOf(s, m);
   const short = top ? missing(top.c, energyNames(s, m)) : 4;
   // A Pokémon worth more Prizes is a worse wall while it can't hit back (Mega Skarmory ex, 3).
   return potential(s, m) / (1 + short) - 30 * Math.max(0, retreatCost(s, m) - m.energy.length) - 20 * prizeOf(s, m) + hpLeft(s, m) / 100;
+};
+/**
+ * How good `m` is to attack with now, for a deck whose plan orders its attackers (setup.ts): a Knock Out first, by the
+ * plan's preference (an engine Pokémon like Mega Kangaskhan ex last); without one, an attacker in its turn window, then
+ * damage; 0 when it can't attack. Null when the
+ * plan has no attacker list (the bot then goes by damage alone).
+ */
+const attackRank = (s: GameState, m: Mon, def: Mon | null | undefined): number | null => {
+  const p = ownerOf(s, m);
+  const pref = attackPref(s, p, monName(s, m));
+  if (pref === null) return null;
+  const d = ready(s, m, def);
+  if (d <= 0) return 0;
+  if (def && d >= hpLeft(s, def)) return 100_000 + 100 * pref + d / 1000;
+  // No Knock Out: an attacker in its turn window (Talon Hunt on turns 1 to 3), else the hardest hitter.
+  return (attackWindow(s, p, monName(s, m)) ? 10_000 : 0) + d + pref / 100;
 };
 const GUSTS = /Boss's Orders|Prime Catcher|Counter Catcher|Pokémon Catcher/;
 
@@ -249,6 +274,8 @@ export const heuristicAgent = (seed: number): Agent => {
     const pl = s.p[p];
     const def = s.p[opp(p)].active;
     ctx = { s, p };
+    // Go first or second: as the deck's real players choose (setup.ts), else as the scripted bot does.
+    if (c.kind === 'first' && planOf(s, p)?.choose) return [c.options.findIndex(o => o.v[0] === (planOf(s, p)!.choose === 'first' ? 1 : 0))];
     // Night Joker: the attack that Knocks Out without a drawback, else the hardest hitter (halved if it locks next turn
     // and no other attacker on the Bench could take over).
     if (c.kind === 'copy') return [best(c.options, o => {
@@ -329,7 +356,19 @@ export const heuristicAgent = (seed: number): Agent => {
     // Searches and recoveries: take as much as allowed, the most useful cards first.
     if ((c.kind === 'search' || c.kind === 'recover') && c.options.length && typeof c.options[0].v[0] === 'number' && c.options.every(o => o.v.length === 1)) {
       const want = c.kind === 'recover' ? c.max : Math.max(c.min, c.max);
-      return c.options.map((o, i) => ({ i, k: cardValue(s, p, o.v[0]) })).sort((x, y) => y.k - x.k).slice(0, want).map(x => x.i);
+      // One at a time, so a plan's Basic is worth less once enough copies are picked (3 Beldum, then Genesect ex).
+      const out: number[] = [];
+      picking = {};
+      while (out.length < want) {
+        let bi = -1, bk = -Infinity;
+        c.options.forEach((o, i) => { if (out.includes(i)) return; const k = cardValue(s, p, o.v[0]); if (k > bk) { bk = k; bi = i; } });
+        if (bi < 0) break;
+        out.push(bi);
+        const n = nameOf(s, c.options[bi].v[0]);
+        picking[n] = (picking[n] ?? 0) + 1;
+      }
+      picking = {};
+      return out;
     }
     // Who goes into the Active Spot: the strongest Pokémon ready to attack.
     if (c.kind === 'promote' || c.kind === 'retreatTo' || (c.kind === 'target' && c.owner === p && /Switch|switch|Active/.test(c.prompt))) {
@@ -349,7 +388,10 @@ export const heuristicAgent = (seed: number): Agent => {
     const lowDeck = pl.deck.length < 12;
     const active = pl.active;
     const canAttack = c.options.some(o => o.v[0] === 7);
-    const switchFirst = c.options.some(o => o.v[0] === 5) && Math.max(0, ...pl.bench.map(m => ready(s, m, def))) > (active ? ready(s, active, def) : 0);
+    // Retreat first when a Benched Pokémon would attack better: harder, or for a deck that orders its attackers, ranked
+    // higher (Talonflame ex over Mega Kangaskhan ex unless Kangaskhan's 200 Knocks Out).
+    const rankOf = (m: Mon) => attackRank(s, m, def) ?? ready(s, m, def);
+    const switchFirst = c.options.some(o => o.v[0] === 5) && Math.max(0, ...pl.bench.map(rankOf)) > (active ? rankOf(active) : 0);
     const koable = (m: Mon) => !!active && ready(s, active, m) >= hpLeft(s, m);
     const score = (o: Option): number => {
       const [a] = o.v;
@@ -379,7 +421,9 @@ export const heuristicAgent = (seed: number): Agent => {
       }
       if (a === 6) return lowDeck && /Trade|Run Away Draw|Recon/.test(label) ? -1 : 90;
       if (a === 1) {
-        if (pl.bench.length >= 2 && spareBasic(s, p, card(s, o.v[1]) as PokemonCard)) return -1;
+        // A Basic the deck's opening plan still wants (setup.ts) goes down whatever the Bench holds.
+        if (planGap(s, p, nameOf(s, o.v[1]), {}, false) > 0) return 81;
+        if (pl.bench.length >= 2 && spareBasic(s, p, card(s, o.v[1]) as PokemonCard, true)) return -1;
         if (pl.bench.length < 4) return 80;
         // Attacks that count the Bench (Do the Wave) want it full.
         if (inPlayOf(pl).some(m => monCard(s, m).at.some(x => /for each of your Benched Pokémon/.test(x.t ?? '')))) return 77;
@@ -404,6 +448,11 @@ export const heuristicAgent = (seed: number): Agent => {
         if (/^Play Energy Switch/.test(label)) return switchPlan(s, p, def)?.score ?? -1;
         // Crispin attaches a Basic Energy from the deck: ahead of other Supporters (Cyrano) when that readies an attacker.
         if (label === 'Play Crispin' && crispinReadies(s, p, def)) return 63;
+        // Cards that put the opening plan's missing Basics into play (Precious Trolley), or find the card that does
+        // (Team Rocket's Petrel for Precious Trolley), go first.
+        const tx = (card(s, o.v[1]) as { t?: string }).t ?? '';
+        if (planFill(s, p, tx) > 0) return 62 + planFill(s, p, tx) / 10;
+        if (/Search your deck for a Trainer card/.test(tx) && trainerFill(s, p) > 0) return 61;
         return 60;
       }
       if (a === 5) { // retreat (after developing) for a Benched Pokémon that hits harder now
@@ -446,6 +495,12 @@ function energyScore(s: GameState, p: PlayerId, ref: number, uid: number, canAtt
   const after = missing(cost, energyNames(s, m));
   const now = ready(s, m, def);
   m.energy.pop();
+  // An engine Pokémon (Mega Kangaskhan ex, kept Active for Run Errand) gets its first Energy only once no planned
+  // attacker in play still lacks Energy for its attack (setup.ts).
+  if (!m.energy.length && isEngine(s, p, monName(s, m))) {
+    const planned = plannedAttackers(s, p);
+    if (inPlayOf(pl).some(x => x !== m && planned.has(monName(s, x)) && ready(s, x, def) === 0)) return 56;
+  }
   if (ref < 0 && !canAttack && now > 0 && !pl.bench.some(b => ready(s, b, def) > 0)) return 79;
   // An Ability that works only with Energy of a type attached (Adrena-Brain): its first one.
   const needs = (monCard(s, m).ab ?? []).map(x => /has any (\w+) Energy attached/.exec(x.t)?.[1]).find(Boolean);
@@ -514,8 +569,9 @@ const fullCost = (atk: Attack) => atk.c + 'C'.repeat(+(/at least (\d+) extra Ene
  * A Basic that is only worth evolving, with as many copies in play as its evolutions left to find (deck and hand): one
  * more on the Bench is a Prize to give up (a gust target), so it stays in the hand.
  */
-function spareBasic(s: GameState, p: PlayerId, c: PokemonCard): boolean {
+function spareBasic(s: GameState, p: PlayerId, c: PokemonCard, fromHand = false): boolean {
   if (c.st !== 0 || /ex$/.test(c.n)) return false;
+  if (planGap(s, p, c.n, picking, !fromHand) > 0) return false;
   const pl = s.p[p];
   const evos = [...pl.deck, ...pl.hand].filter(u => { const x = card(s, u); return x.s === 'P' && (x as PokemonCard).ef === c.n; }).length;
   if (!evos && !linePotential(s, p, c.n, 0)) return false;
@@ -534,17 +590,38 @@ function cardValue(s: GameState, p: PlayerId, uid: number): number {
     && inPlayOf(pl).some(m => (monCard(s, m).ab ?? []).some(a => a.t.includes(`${c.n} is in play`)))) return 6;
   if (c.s === 'P') {
     const pc = c as PokemonCard;
+    // A Pokémon the opening plan still wants (setup.ts): ahead of everything but a card an Ability in play names.
+    if (planGap(s, p, pc.n, picking) > 0) return 5.7 + planRank(s, p, pc.n) / 10;
     if (pc.st === 0 && pc.n.startsWith("N's ") && !inPlayNames.has(pc.n) && copierIn(s, p)) return 5;
     if (pc.st > 0) return inPlayNames.has(pc.ef ?? '') ? 5 + linePotential(s, p, pc.n, Math.max(0, ...pc.at.map(printed))) / 1000 : 2;
     if (spareBasic(s, p, pc)) return 0.5;
     return pl.bench.length < 5 ? 3 + linePotential(s, p, pc.n, Math.max(0, ...pc.at.map(printed))) / 1000 : 0.5;
   }
   if (c.s === 'E') return inHand(x => x.s === 'E') ? 1.5 : pl.active && ready(s, pl.active) === 0 ? 5 : 4;
-  // Items that fill the Bench while it is short (Precious Trolley, Buddy-Buddy Poffin).
+  // Trainers that put the opening plan's missing Basics into play (Precious Trolley over Buddy-Buddy Poffin when it
+  // finds more of them), else Items that fill the Bench while it is short.
+  const fill = c.s === 'T' ? planFill(s, p, c.t ?? '') : 0;
+  if (fill > 0) return 4.6 + fill / 10;
   if (c.s === 'T' && c.k === 'Item' && /onto your Bench/.test(c.t ?? '') && pl.bench.length < 3) return 4;
   // A Supporter found after this turn's Supporter (Team Rocket's Petrel) waits a turn: an Item or Stadium comes first.
   if (c.s === 'T' && c.k === 'Supporter') return (inHand(x => x.s === 'T' && x.k === 'Supporter') ? 3.2 : 4.5) - (s.flags.supporterPlayed ? 2 : 0);
   return 2.5;
+}
+
+/** Copies of each card already chosen in the search being answered (cardValue counts them toward the plan). */
+let picking: Record<string, number> = {};
+
+/** The most opening-plan Basics one Trainer left in `p`'s deck could put into play (for a search that finds a Trainer). */
+function trainerFill(s: GameState, p: PlayerId): number {
+  const seen = new Set<string>();
+  let most = 0;
+  for (const u of s.p[p].deck) {
+    const c = card(s, u);
+    if (c.s !== 'T' || seen.has(c.n)) continue;
+    seen.add(c.n);
+    most = Math.max(most, planFill(s, p, c.t ?? ''));
+  }
+  return most;
 }
 
 /** How many symbols of `cost` the Energy `names` leave unpaid (typed symbols first, then Colorless). */
