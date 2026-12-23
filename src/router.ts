@@ -3,7 +3,7 @@
 //   /home                 paste a log (the landing page; / goes here)
 //   /battlelogs           saved games          /battlelogs/stats   label agreement stats
 //   /reviewer             pick a game          /reviewer/<id>      one game's review (id = hashLog of its log)
-//   /about                how the reviewer decides       /about#legal  its privacy and licences section
+//   /about                how the reviewer works         /about#legal  its privacy and licences section
 //   /signin               sign in
 //   /calibrate            label gold games blind (signed in)   /calibrate/<id>     one gold game
 //   /admin                the gold set (admins)                /admin/gold/<id>    label one gold game

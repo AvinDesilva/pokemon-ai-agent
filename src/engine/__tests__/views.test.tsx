@@ -121,6 +121,9 @@ it('gives the About page a contents that links to every section, and says the si
   const html = renderToString(<AboutPage footer={null} sampleHref="/reviewer/sample" />);
   const links = [...html.matchAll(/class="toc"[\s\S]*?<\/nav>/g)][0][0].match(/href="\/about#([\w-]+)"/g)!.map(m => m.slice(13, -1));
   expect(links.length).toBeGreaterThan(10);
+  // The sections that explain each part of the review, and the Prize odds worked out from the sample game.
+  for (const id of ['parts', 'rebuilding', 'hidden-cards', 'second-look', 'your-calls', 'profile', 'getting-better']) expect(links).toContain(id);
+  expect(html).toContain('>Prized</th>');
   for (const id of links) expect(html).toContain(`id="${id}"`);
   expect(html).toContain('endorsed, sponsored or approved by Nintendo, The Pokémon Company, Creatures or GAME FREAK');
   expect(renderToString(<App />)).toContain('Unofficial fan tool. Not affiliated with');
