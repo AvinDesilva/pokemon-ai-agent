@@ -18,6 +18,7 @@ import './cards2';
 import './aliases';
 import { unsupported } from './cards';
 import { DECKS } from './decks';
+import { REPLAY_DECKS } from './replayDecks';
 import { ABILITIES, card, conditionProof, hpOf, mainOptions, monName, nameOf, step } from './engine';
 import { newGame } from './engine';
 import type { Choice, GameState, Mon, PlayerId } from './types';
@@ -79,15 +80,22 @@ export interface CheckResult {
 
 // ---------- Decks ----------
 
-let keyByName: Map<string, string> | undefined;
-/** A TCGdex key for a card name: the printing in a simulator deck if any (those are the simulated ones), else the first. */
-export function keyFor(name: string): string | undefined {
-  if (!keyByName) {
-    keyByName = new Map();
-    for (const list of Object.values(DECKS)) for (const k of list) { const c = cardByKey(k); if (c && !keyByName.has(nameKey(c.n))) keyByName.set(nameKey(c.n), k); }
-    for (const k of allKeys()) { const c = cardByKey(k); if (c && !keyByName.has(nameKey(c.n))) keyByName.set(nameKey(c.n), k); }
+const keyByName = new Map<boolean, Map<string, string>>();
+/**
+ * A TCGdex key for a card name: the printing in a simulator deck if any (those are the simulated ones), then in a
+ * replay-only deck, else the first. With `replay` false, replay-only decks are passed over, so that building them
+ * (scripts/replay-decks.ts) doesn't read its own last output.
+ */
+export function keyFor(name: string, replay = true): string | undefined {
+  let m = keyByName.get(replay);
+  if (!m) {
+    m = new Map();
+    const lists = [...Object.values(DECKS), ...(replay ? Object.values(REPLAY_DECKS).map(d => d.list) : [])];
+    for (const list of lists) for (const k of list) { const c = cardByKey(k); if (c && !m.has(nameKey(c.n))) m.set(nameKey(c.n), k); }
+    for (const k of allKeys()) { const c = cardByKey(k); if (c && !m.has(nameKey(c.n))) m.set(nameKey(c.n), k); }
+    keyByName.set(replay, m);
   }
-  return keyByName.get(nameKey(name));
+  return m.get(nameKey(name));
 }
 
 let keysByName: Map<string, string[]> | undefined;
@@ -95,9 +103,9 @@ let keysByName: Map<string, string[]> | undefined;
  * The printing whose attacks and Abilities include the ones the log used (Chi-Yu: Allure is on one printing, Whirling
  * Envy on another; the log names only "Chi-Yu"). The simulator deck's printing first, then the newest.
  */
-export function printingFor(name: string, moves: Iterable<string> = []): string | undefined {
+export function printingFor(name: string, moves: Iterable<string> = [], replay = true): string | undefined {
   const want = [...moves];
-  const first = keyFor(name);
+  const first = keyFor(name, replay);
   if (!want.length) return first;
   if (!keysByName) {
     keysByName = new Map();
@@ -117,12 +125,12 @@ export function printingFor(name: string, moves: Iterable<string> = []): string 
 
 /**
  * A 60-card list for one side of a real game: every card the log showed (the floor, scripts/fullbench-prep.ts), filled
- * up with the simulator deck's list for the cards the log didn't show. Fill cards go first when the floor and the list
+ * up with the simulator deck's list (DECKS, else a replay-only deck, replayDecks.ts) for the cards the log didn't show. Fill cards go first when the floor and the list
  * together are over 60, the ones with the most fill copies first.
  */
 export function deckFor(simDeck: string, floor: Record<string, number>, pins: Record<string, string> = {}, used: Map<string, Set<string>> = new Map()): { keys: string[]; unknown: string[] } {
-  const base = DECKS[simDeck];
-  if (!base) throw new Error(`No simulator deck ${simDeck}`);
+  const base = DECKS[simDeck] ?? REPLAY_DECKS[simDeck]?.list;
+  if (!base) throw new Error(`No simulator or replay-only deck ${simDeck}`);
   const keys: string[] = [];
   const unknown: string[] = [];
   const have = new Map<string, number>();
@@ -200,7 +208,7 @@ const baseName = (label: string) => label.replace(/ \((Active|Bench \d+)[^()]*\)
 export interface CheckInput {
   id: string;
   log: string;
-  /** DECKS keys for the two sides (Player, Opponent). */
+  /** DECKS or REPLAY_DECKS keys for the two sides (Player, Opponent). */
   simDecks: [string, string];
   /** The cards each side's log showed (decks.jsonl floors). */
   floors: [Record<string, number>, Record<string, number>];
