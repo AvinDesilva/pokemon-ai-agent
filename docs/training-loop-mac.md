@@ -64,12 +64,14 @@ this is in code yet.
   list against the engine version and the set of readable games. `heldout.ts` takes a `maxGames` option and has no
   2,000-game cap; the app keeps `WINFIT.maxGames` at 2,000.
 - **The hash rule (P1-Q4).** Every number carries the hash of the list it was measured on, and numbers from
-  different lists are never compared. The hash covers the engine version, the sorted ids and the sorted ids of the
-  scored games (see P1-Q9; before 2026-12-21, the games that replay fully). The
-  replay deck registry digest and the simulator commit are recorded beside it but not hashed, so a deck that makes
-  no new game scorable leaves the hash alone.
+  different lists are never compared. The hash covers the engine version, the sorted ids, and each scored game's id
+  with its number of clean stage 1 turns (see P1-Q9; before 2026-12-21, the sorted ids of the games that replay
+  fully). The turn counts pin what was measured: a simulator fix that moves a game's first divergence changes which
+  turns are scored, so it changes the hash and queues a fresh baseline. The replay deck registry digest and the
+  simulator commit are recorded beside it but not hashed, so a deck or simulator change that leaves every game's
+  scored turns the same leaves the hash alone.
 - **When the list is rebuilt (P1-Q3).** When an engine PR merges, when a crawl re-cut moves the val dates, or when a
-  deck or simulator change alters which games are scored. Each gives a new hash.
+  deck or simulator change alters which games or turns are scored. Each gives a new hash.
 - **Clean prefixes, stage 1's turns, per game (P1-Q9).** Stage 2 is scored on each held-out game's turns before
   its first divergence in the simulator (`checkGame` in `src/sim/replayCheck.ts`), so a game no longer has to
   replay fully. Within those turns, both models score exactly stage 1's rows: the turns `scripts/solver-dataset.ts`
@@ -141,7 +143,10 @@ Changes since Packet 1 (2026-12-19):
   to the runner's pinned repo commit, so moving the pin after an engine merge ended it (Itchy's post-merge review of
   PR 97, ops issue 4).
 - 2026-12-21, P1-Q3/Q4 (follows Q9): the hash and the rebuild trigger use the scored games. Was: the games that
-  replay fully. Also P1-Q7/Q8: replay-only decks start with Ogerpon Meganium Hydrapple, Mega Venusaur and Slowking.
+  replay fully.
+- 2026-12-23, P1-Q4 (Avin, Itchy's late review of PR 105, ops issue 36): the hash also covers each scored game's
+  number of clean stage 1 turns, and the rebuild trigger says "games or turns". Was: ids only, so a simulator fix
+  that moved a divergence left the hash unchanged. Also P1-Q7/Q8: replay-only decks start with Ogerpon Meganium Hydrapple, Mega Venusaur and Slowking.
 - 2026-12-21, P1-Q10: one verdict per val cut; a new cut needs at least half new scored games against every judged
   list; one checkpoint per cut; owner-only voids. Was: one verdict per list hash, with the overlap share left open,
   so each engine merge allowed a fresh check on nearly the same games (Itchy's review of PR 97, ops issue 4).
