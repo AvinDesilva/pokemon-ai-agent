@@ -73,6 +73,34 @@ it("does not hand the user's Last-Ditch Catch to a Meowth ex already in play", (
     .toEqual(['Bench Meowth ex', "Meowth ex: Last-Ditch Catch; you get Boss's Orders", "Boss's Orders on Dragapult ex"]);
 });
 
+describe('a card found to hold, then a draw that takes the hand (heldAfterShuffle)', () => {
+  const step = "Meowth ex: Last-Ditch Catch; you get Boss's Orders";
+  const lillie = "Lillie's Determination; you get Judge, Meowth ex (your hand went into your deck first)";
+  const line = (texts: string[]) => ({
+    plan: steps(texts), uses: [], deckOut: ["Boss's Orders"], handBack: ["Boss's Orders"], endHand: ['Judge'],
+    benchFind: { by: 'Meowth ex', card: "Boss's Orders", step },
+  }) as unknown as Parameters<typeof __test.heldAfterShuffle>[0];
+
+  it('makes no search, and holds nothing, when the hand goes after it', () => {
+    const c = __test.heldAfterShuffle(line(['Bench Meowth ex', step, lillie, 'Bench Ralts']));
+    expect(c.plan.map(p => p.text)).toEqual(['Bench Meowth ex', lillie, 'Bench Ralts']);
+    expect(c).toMatchObject({ deckOut: [], handBack: [], endHand: ['Judge'] });
+  });
+
+  it('searches with a Meowth ex benched after the draw instead, and holds the card', () => {
+    const c = __test.heldAfterShuffle(line(['Bench Meowth ex', step, lillie, 'Bench Meowth ex', 'Bench Ralts']));
+    expect(c.plan.map(p => p.text)).toEqual(['Bench Meowth ex', lillie, 'Bench Meowth ex', step, 'Bench Ralts']);
+    expect(c).toMatchObject({ deckOut: ["Boss's Orders"], handBack: ["Boss's Orders"], endHand: ['Judge', "Boss's Orders"] });
+  });
+
+  it('leaves a line alone when the search comes after the draw, or no draw takes the hand', () => {
+    for (const texts of [[lillie, 'Bench Meowth ex', step], ['Bench Meowth ex', step, 'Ultra Ball; you get Ralts (Judge, Iono went to the discard pile)']]) {
+      const c = line(texts);
+      expect(__test.heldAfterShuffle(c)).toBe(c);
+    }
+  });
+});
+
 describe('real games', () => {
   it('a line that benches Meowth ex uses Last-Ditch Catch (realLog3 turn 7)', () => {
     // The user had Meowth ex in hand; every engine line that benches it searches with it, here for Boss's Orders to hold.
