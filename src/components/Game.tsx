@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState, useCallback } from 'react';
 import { gameAccuracy, type Analysis } from '../engine/analyze';
 import type { TurnReview } from '../engine/policy';
 import { Mat } from './Mat';
-import { ReviewCard, MoveList, RevealedCards, PrizePanel, LabelBadge, HumanBadge, LabelCard, CompareCard, HandView, type LabelInput, type LabelOpts } from './Panels';
+import { ReviewCard, MoveList, RevealedCards, PrizesTab, LabelBadge, HumanBadge, LabelCard, CompareCard, HandView, type LabelInput, type LabelOpts } from './Panels';
 import { RotomSays } from './Rotom';
 import { useBarHeight } from '../useBarHeight';
 import { callDistance, type CallRecord } from '../engine/agreement';
@@ -319,7 +319,7 @@ function ReviewScreen({ a, onEditDeck, labelMode, labels, peeked, onSaveLabel, i
       </nav>
       {tab === 'moves' && <MoveList a={a} idx={idx} onJump={go} showLabel={seq => !blind(seq)} />}
       {tab === 'opponent' && <RevealedCards side={snap.sides[a.opponent]} a={a} title={`${a.opponent} has shown`} />}
-      {tab === 'prizes' && <PrizePanel a={a} side={snap.sides[a.user]} stadium={snap.stadium} marked={marked} setMarked={setMarked} atSearch={a.searches.includes(idx)} onNeedDeck={onEditDeck} />}
+      {tab === 'prizes' && <PrizesTab a={a} at={idx + 1} side={snap.sides[a.user]} stadium={snap.stadium} marked={marked} setMarked={setMarked} atSearch={a.searches.includes(idx)} onNeedDeck={onEditDeck} />}
     </>
   );
 }

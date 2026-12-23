@@ -21,6 +21,7 @@ setting it up, along with the domain, Supabase, Google and email.
 - `src/engine/knowledge.ts`: HP bounds, attack damage and costs learned from the log; deck archetype naming.
 - `src/engine/policy.ts`: the move policy (whole-turn evaluator + attack planner + gust-probability threat).
 - `src/engine/prizes.ts`: deck list parsing, prize odds, deck-search moments.
+- `src/engine/prizeCheck.ts`: the Prize check: which cards the whole log proves were (or were not) in your Prizes at a moment.
 - `docs/`: design notes and plans: the agent debate on the policy (`debate-brief.md`, `debate-round1.md`), the engine roadmap and weight fit, the simulator, the solver, the training pool, the fullbench dataset, hosting and the test-suite plan.
 - `src/sim/`, `docs/simulator.md`: the game simulator for self-play (rules core, two decks; `npx tsx scripts/sim-bench.ts`).
 - `docs/solver-aws.md`, `solver/`, `infra/`, `src/solver/`: the learned solver (AlphaStar-style plan, training on a Mac, the inference Lambda and its AWS CDK stack). Off unless `VITE_SOLVER_URL` is set.

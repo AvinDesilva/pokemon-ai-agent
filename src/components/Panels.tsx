@@ -7,6 +7,7 @@ import { HUMAN_LABELS, type HumanLabel, type LabelInput, type LabelRecord } from
 import type { Side, Snapshot } from '../engine/game';
 import { prizeCandidates } from '../engine/prizes';
 import { energyColor } from './energy';
+import { PrizeCheck } from './PrizeCheck';
 import { lookup } from '../engine/cards';
 
 const LABEL_ICON: Record<Label, string> = { Best: '★', Good: '✓', Inaccuracy: '?!', Mistake: '?', Unrated: '–' };
@@ -266,6 +267,11 @@ export function RevealedCards({ side, a, title }: { side: Side; a: Analysis; tit
       <p className="muted small">Each count is the most copies seen at once so far, so it's a minimum for their deck list.</p>
     </div>
   );
+}
+
+/** The Prizes tab: the Prize check, and while it is closed, the odds from what had shown up by this moment. */
+export function PrizesTab({ at, ...panel }: Parameters<typeof PrizePanel>[0] & { at: number }) {
+  return <PrizeCheck a={panel.a} at={at} canPeek closed={<PrizePanel {...panel} />} />;
 }
 
 export function PrizePanel({ a, side, stadium, marked, setMarked, atSearch, onNeedDeck }: {
