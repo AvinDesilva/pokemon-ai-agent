@@ -69,7 +69,8 @@ a new set of Prizes were reviewed both ways (106 games, 550 turns).
 | Dev games, guessed deck list, with the order and draw-Supporter checks | 3 labels change, all down: Best to Good, Best to Inaccuracy, Inaccuracy to Mistake |
 | Engine regression set (976 turns) | 2 labels change, both in one game: Best to Inaccuracy, Good to Inaccuracy |
 | Mistake hand-check (30 turns) | 1 label changes: turn 13, Best to Inaccuracy (one of the two above) |
-| `scripts/solver-dataset.ts`, the 106 games | 251 rows both times, the same turns left out; 8 rows change, in `term.followUp`, `look.followPrizes`, `term.pressure` and `look.followWin` |
+| `scripts/solver-dataset.ts`, the 106 games, without conceded games | 251 rows both times, the same turns left out; 8 rows change, in `term.followUp`, `look.followPrizes`, `term.pressure` and `look.followWin` |
+| The same with `--conceded`, as stage 1's fit and the gate use it (P1-Q9) | 495 rows both times, the same turns left out; 14 rows change, in `term.followUp`, `look.followPrizes`, `term.pressure`, `look.followWin` |
 | Moved searches read by hand | All 15 cards behind the 103 moves, against their text and a log of each: every one is on the right side |
 
 **Known side effect.** The engine may now search for a card that was really in the Prizes, because the player couldn't
