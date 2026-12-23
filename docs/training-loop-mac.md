@@ -80,6 +80,8 @@ this is in code yet.
   stage 1 row (with `--conceded`) whose turn ends before the game's first divergence; the turn the divergence
   happens in doesn't count. Every other bullet here means this by "scored game". The record also gives clean turns
   per game and the gain by turn bucket (early turns crowd the sample); the verdict stays on the whole set.
+  Beside the verdict, the record also gives the paired gain and its interval on the scored games that replay fully,
+  for information only: it is not part of the verdict.
 - **Deck coverage (P1-Q7, Q8).** The limit is decks, not divergence: as of 2026-12-21 only 32 of val's 314 games
   have both decks in the simulator; 13 of them replay fully and 31 are scored games (counting conceded games). Add
   simulator decks to a replay-only registry kept apart from `DECKS`, so the bots' meta model
@@ -156,6 +158,9 @@ Changes since Packet 1 (2026-12-19):
 - 2026-12-23, P1-Q9/Q10 wording (Itchy's late review of PR 105, ops issue 36; no decision changed): "scored game"
   defined once; "at least half new" is against the union of earlier judged lists' val ids; below 30 scored games the
   gate stops before scoring stage 2 and gives no verdict.
+- 2026-12-23, P1-Q9 (Avin, ops issue 36 point 6): the gate record also gives the result on the scored games that
+  replay fully, for information only. Was: the gain by turn bucket only, since PR 105 had left the full-replay result
+  out.
 
 ## Order
 1. **Stage 1 now.** No new code, no window needed: build the dataset from the fullbench bundle and a library export,
