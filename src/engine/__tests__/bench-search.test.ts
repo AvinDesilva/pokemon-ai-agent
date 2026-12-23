@@ -84,7 +84,7 @@ describe('a card found to hold, then a draw that takes the hand (heldAfterShuffl
   it('makes no search, and holds nothing, when the hand goes after it', () => {
     const c = __test.heldAfterShuffle(line(['Bench Meowth ex', step, lillie, 'Bench Ralts']));
     expect(c.plan.map(p => p.text)).toEqual(['Bench Meowth ex', lillie, 'Bench Ralts']);
-    expect(c).toMatchObject({ deckOut: [], handBack: [], endHand: ['Judge'] });
+    expect(c).toMatchObject({ deckOut: [], handBack: [], endHand: ['Judge'], lostFind: true });
   });
 
   it('searches with a Meowth ex benched after the draw instead, and holds the card', () => {

@@ -1167,7 +1167,9 @@ interface Candidate { board: SimBoard; plan: PlanStep[]; hl: Highlight; koP: num
    *  once ordered (absent when it needed no reordering). */
   implicit?: string[]; endHand?: string[];
   /** The card a benched Pokémon's Ability searched out to hold for next turn, and its step (see heldAfterShuffle). */
-  benchFind?: { by: string; card: string; step: string } }
+  benchFind?: { by: string; card: string; step: string };
+  /** That search was dropped, since the hand it went to was shuffled away. */
+  lostFind?: true }
 
 interface GenArgs {
   start: Snapshot; user: string; opp: string; res: string[]; k: Knowledge; seq: number; ownTurn: number;
@@ -2371,7 +2373,7 @@ function heldAfterShuffle(c: Candidate): Candidate {
   const plan = [...c.plan.slice(0, at), ...c.plan.slice(at + 1)];
   const again = plan.findIndex((p, i) => i >= wipe && p.text === `Bench ${f.by}`);
   if (again >= 0) return { ...c, plan: [...plan.slice(0, again + 1), c.plan[at], ...plan.slice(again + 1)], ...(c.endHand ? { endHand: [...c.endHand, f.card] } : {}) };
-  return { ...c, plan, deckOut: without(c.deckOut ?? [], [f.card]), handBack: without(c.handBack ?? [], [f.card]), benchFind: undefined };
+  return { ...c, plan, deckOut: without(c.deckOut ?? [], [f.card]), handBack: without(c.handBack ?? [], [f.card]), benchFind: undefined, lostFind: true };
 }
 
 /** A line that starts by searching the deck (Team Rocket's Transceiver, then Team Rocket's Petrel) for `target`.
@@ -2900,8 +2902,9 @@ export function reviewGame(parsed: ParsedLog, snaps: Snapshot[], k0: Knowledge, 
     const disruptors = [...new Set(res)].map(handDisruption).filter((d): d is Disruption => !!d)
       .filter(d => (d.maxOppPrizes === undefined || oppStart.prizesLeft <= d.maxOppPrizes) && (!d.needKoLastTurn || koLastTurn));
     // One line per plan, Bench steps aside (the best-scoring Bench for it), so near-copies don't crowd out a line only
-    // the look-ahead tells apart.
-    const planKey = (c: Candidate) => c.plan.filter(p => !/^Bench /.test(p.text)).map(p => plainStep(p.text)).join('|');
+    // the look-ahead tells apart. A line that benched a Pokémon for a search it lost keeps its own place, as it had with the
+    // search: the same line without that Pokémon is often the better one.
+    const planKey = (c: Candidate) => c.plan.filter(p => !/^Bench /.test(p.text)).map(p => plainStep(p.text)).join('|') + (c.lostFind ? '|lost' : '');
     const keys = new Set<string>();
     const shortlist = cands.map(c => ({ c, one: evalBoard(c.board, ctx0).total })).sort((x, y) => y.one - x.one)
       .filter(x => !keys.has(planKey(x.c)) && !!keys.add(planKey(x.c))).slice(0, opts.top ?? LOOK.top);
