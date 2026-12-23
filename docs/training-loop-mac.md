@@ -147,15 +147,15 @@ Changes since Packet 1 (2026-12-19):
 - 2026-12-21, P1-Q10: one verdict per val cut; a new cut needs at least half new scored games against every judged
   list; one checkpoint per cut; owner-only voids. Was: one verdict per list hash, with the overlap share left open,
   so each engine merge allowed a fresh check on nearly the same games (Itchy's review of PR 97, ops issue 4).
-- 2026-12-23, P1-Q9/Q10 wording (Itchy's late review of PR 105, ops issue 36; no decision changed): "scored game"
-  defined once; "at least half new" is against the union of earlier judged lists' val ids; below 30 scored games the
-  gate stops before scoring stage 2 and gives no verdict.
 - 2026-12-21, P1-Q9 (and Q2's floor): each game's clean prefix before its first divergence is scored, per game,
   with conceded games counted in both stage 1's fit and the gate. Was: only games that replay fully, without
   conceded games, which left about 8 of val's 314 games against the 30-game floor.
 - 2026-12-23, P1-Q4 (Avin, Itchy's late review of PR 105, ops issue 36): the hash also covers each scored game's
   number of clean stage 1 turns, and the rebuild trigger says "games or turns". Was: ids only, so a simulator fix
   that moved a divergence left the hash unchanged.
+- 2026-12-23, P1-Q9/Q10 wording (Itchy's late review of PR 105, ops issue 36; no decision changed): "scored game"
+  defined once; "at least half new" is against the union of earlier judged lists' val ids; below 30 scored games the
+  gate stops before scoring stage 2 and gives no verdict.
 
 ## Order
 1. **Stage 1 now.** No new code, no window needed: build the dataset from the fullbench bundle and a library export,
