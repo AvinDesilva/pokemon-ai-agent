@@ -81,7 +81,8 @@ this is in code yet.
   happens in doesn't count. Every other bullet here means this by "scored game". The record also gives clean turns
   per game and the gain by turn bucket (early turns crowd the sample); the verdict stays on the whole set.
   Beside the verdict, the record also gives the paired gain and its interval on the scored games that replay fully,
-  for information only: it is not part of the verdict.
+  for information only: it is not part of the verdict. It uses the same per-game gains as the verdict, restricted to
+  those games, and gives their number `n`. No floor applies to it, since it never feeds the verdict.
 - **Deck coverage (P1-Q7, Q8).** The limit is decks, not divergence: as of 2026-12-21 only 32 of val's 314 games
   have both decks in the simulator; 13 of them replay fully and 31 are scored games (counting conceded games). Add
   simulator decks to a replay-only registry kept apart from `DECKS`, so the bots' meta model
