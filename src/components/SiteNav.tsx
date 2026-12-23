@@ -73,7 +73,7 @@ const ITEMS: { section: Section; path: string; label: string; hint: string; who?
   { section: 'reviewer', path: PATHS.reviewer, label: 'Reviewer', hint: 'Go through a game' },
   { section: 'calibrate', path: PATHS.calibrate, label: 'Calibrate', hint: 'Rate gold games blind', who: 'signedIn' },
   { section: 'admin', path: PATHS.admin, label: 'Admin', hint: 'The gold set and shared games', who: 'admin' },
-  { section: 'about', path: PATHS.about, label: 'About', hint: 'How the reviewer decides' },
+  { section: 'about', path: PATHS.about, label: 'About', hint: 'How the reviewer works' },
 ];
 
 /**
