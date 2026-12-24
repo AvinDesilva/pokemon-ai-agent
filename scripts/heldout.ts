@@ -45,8 +45,10 @@ for (const g of picked) {
   const rowEndLines = gameRows(g, { includeConceded: true }).rows.map(r => r.endLine);
   const m = meta.get(id);
   const decks = m && [m.playerSimDeck ?? replayDeckFor(m.playerDeck), m.opponentSimDeck ?? replayDeckFor(m.opponentDeck)];
-  if (!decks || !decks[0] || !decks[1] || !rowEndLines.length) { checks.push({ id, rowEndLines, simulated: false }); continue; }
+  if (!decks || !decks[0] || !decks[1]) { checks.push({ id, rowEndLines, simulated: false }); continue; }
   simulated++;
+  // A game with no stage 1 rows can't be scored, so its replay is skipped (it isn't on the list's turns either way).
+  if (!rowEndLines.length) { checks.push({ id, rowEndLines, simulated: true }); continue; }
   const r = checkGame({
     id, log: g.log, simDecks: [decks[0], decks[1]],
     floors: [floors.get(`${id}|player`) ?? {}, floors.get(`${id}|opponent`) ?? {}],
