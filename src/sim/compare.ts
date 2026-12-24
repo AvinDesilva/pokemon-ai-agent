@@ -226,23 +226,44 @@ export function compareDecks(o: CompareOptions): CompareReport {
 /** How far from 50% an opponent's win rate against the other meta decks may be before its matchups are flagged. */
 export const MISPLAY_GAP = 0.15;
 
+/** Basic Energy types the Crispin build of Kangaskhan/Ogerpon splits its Energy over, besides Grass. */
+const CRISPIN_ENERGY = ['Fighting', 'Lightning', 'Psychic', 'Water'].map(t => `Basic ${t} Energy`);
+/**
+ * Whether a real deck, by the cards a game showed (names, as in decks.jsonl `floor`), plays the build the simulator has.
+ * Only Kangaskhan/Ogerpon has two: the simulator's Crispin build, and one with Tera Orb, Bug Catching Set and Prism
+ * Energy that wins far more. A game that showed neither Crispin nor Tera Orb counts as Crispin when it showed two or
+ * more of that build's Energy types and no Bug Catching Set.
+ */
+export function sameList(deck: string, cards: Record<string, number>): boolean {
+  if (deck !== 'kangaskhanOgerpon') return true;
+  if (cards['Tera Orb']) return false;
+  return !!cards['Crispin'] || (!cards['Bug Catching Set'] && CRISPIN_ENERGY.filter(e => cards[e]).length >= 2);
+}
+
+/**
+ * Kangaskhan/Ogerpon's Crispin games on fullbench from 2026-12-20 to 12-24, after the crawl REAL_RECORDS comes from:
+ * part of REAL_RECORDS. They have been used here, so they can't be held-out test games in a later crawl's split.
+ */
+export const LATER_RECORDS: Record<string, [number, number]> = { alakazam: [0, 1], dragapult: [2, 5], excadrill: [0, 4], festival: [3, 5], kangaskhanRayquaza: [2, 4], zoroark: [1, 4] };
+
 /**
  * Real records of the simulator's meta decks against each other: fullbench replays (docs/fullbench-dataset.md) in the
  * train window of the 2026-12-19 crawl's split (played 2026-10-14 to 2026-12-13, Standard only), both sides of each
  * game, by the archetype the prepared data maps to each DECKS list (games.jsonl playerSimDeck/opponentSimDeck; mirrors
  * left out). The validation (2026-12-14 to 12-15) and held-out test games (2026-12-15 to 12-19) are left out.
- * `[wins, games]` for the first deck against the second; 190 games. Made by scripts/fullbench-split.ts
- * (splits/sim-records.json `vs`). Few games a pair, so the check uses a deck's whole record against the decks in the
+ * `[wins, games]` for the first deck against the second; 196 games. Made by scripts/fullbench-split.ts
+ * (splits/sim-records.json `vs`), plus LATER_RECORDS. Kangaskhan/Ogerpon counts only games with the list the simulator
+ * plays (`sameList`; Avin, 2026-12-24). Few games a pair, so the check uses a deck's whole record against the decks in the
  * comparison, with its margin.
  */
 export const REAL_RECORDS: Record<string, Record<string, [number, number]>> = {
-  dragapult: { alakazam: [7, 11], excadrill: [3, 17], festival: [6, 8], kangaskhanOgerpon: [5, 22], kangaskhanRayquaza: [11, 16], zoroark: [10, 20] },
-  zoroark: { alakazam: [3, 8], dragapult: [10, 20], excadrill: [5, 11], festival: [1, 7], kangaskhanOgerpon: [3, 4], kangaskhanRayquaza: [5, 8] },
-  festival: { alakazam: [2, 3], dragapult: [2, 8], excadrill: [2, 3], kangaskhanOgerpon: [1, 6], kangaskhanRayquaza: [1, 10], zoroark: [6, 7] },
-  kangaskhanRayquaza: { alakazam: [3, 5], dragapult: [5, 16], excadrill: [4, 10], festival: [9, 10], kangaskhanOgerpon: [3, 7], zoroark: [3, 8] },
-  alakazam: { dragapult: [4, 11], excadrill: [2, 6], festival: [1, 3], kangaskhanOgerpon: [1, 4], kangaskhanRayquaza: [2, 5], zoroark: [5, 8] },
-  excadrill: { alakazam: [4, 6], dragapult: [14, 17], festival: [1, 3], kangaskhanOgerpon: [2, 4], kangaskhanRayquaza: [6, 10], zoroark: [6, 11] },
-  kangaskhanOgerpon: { alakazam: [3, 4], dragapult: [17, 22], excadrill: [2, 4], festival: [5, 6], kangaskhanRayquaza: [4, 7], zoroark: [1, 4] },
+  dragapult: { alakazam: [7, 11], excadrill: [3, 17], festival: [6, 8], kangaskhanOgerpon: [8, 19], kangaskhanRayquaza: [11, 16], zoroark: [10, 20] },
+  zoroark: { alakazam: [3, 8], dragapult: [10, 20], excadrill: [5, 11], festival: [1, 7], kangaskhanOgerpon: [5, 7], kangaskhanRayquaza: [5, 8] },
+  festival: { alakazam: [2, 3], dragapult: [2, 8], excadrill: [2, 3], kangaskhanOgerpon: [3, 9], kangaskhanRayquaza: [1, 10], zoroark: [6, 7] },
+  kangaskhanRayquaza: { alakazam: [3, 5], dragapult: [5, 16], excadrill: [4, 10], festival: [9, 10], kangaskhanOgerpon: [4, 8], zoroark: [3, 8] },
+  alakazam: { dragapult: [4, 11], excadrill: [2, 6], festival: [1, 3], kangaskhanOgerpon: [1, 3], kangaskhanRayquaza: [2, 5], zoroark: [5, 8] },
+  excadrill: { alakazam: [4, 6], dragapult: [14, 17], festival: [1, 3], kangaskhanOgerpon: [6, 7], kangaskhanRayquaza: [6, 10], zoroark: [6, 11] },
+  kangaskhanOgerpon: { alakazam: [2, 3], dragapult: [11, 19], excadrill: [1, 7], festival: [6, 9], kangaskhanRayquaza: [4, 8], zoroark: [2, 7] },
 };
 /**
  * Win rates against the whole field (the same window, every opponent, mirrors left out; sim-records.json `field`): for

@@ -525,8 +525,8 @@ Phantom Dives onto a Bench:
 - Boss's Orders took no Knock Out on 169 of 383 plays; the bots play it only for one. Not changed here.
 
 The heuristic bot now picks the split of the counters that is worth most by `counterScore`: Knock Outs now, then the
-Pokémon left in one of those two ranges, by Prizes, then the one nearest a Knock Out. On the 325 boards it puts 57% of the counters where the real player
-did (38% before); these are the boards the weights were chosen on. `searchAgent` also looks ahead: when the attack it
+Pokémon left in one of those two ranges, by Prizes, then the one nearest a Knock Out. On the 325 boards it puts 57% of
+the counters where the real player did (38% before); these are the boards the weights were chosen on. `searchAgent` also looks ahead: when the attack it
 chose places counters, it plays out the 12 best splits on its re-dealt copies and takes the one that wins most.
 
 It doesn't change who wins. Dragapult's win rate, 300 games a pair, the other deck on the heuristic bot:
@@ -548,7 +548,39 @@ look-ahead; the heuristic bot wins 34% of the same 100. These runs used an earli
 
 Calibration with the new rule (heuristic bots, 300 games a pair): 2 of 16 pairs and 3 of 7 decks miss pooled, as before.
 Dragapult is at 58% (56% before; real 45 ±10), Kangaskhan/Rayquaza 64% and Kangaskhan/Ogerpon 39%, both unchanged. The
-gate's run, with Kangaskhan/Ogerpon and Excadrill searching, hasn't been repeated.
+search run is in the next section, against the new Kangaskhan/Ogerpon record.
+
+### Kangaskhan/Ogerpon's real record: the same list only (2026-12-24)
+
+`REAL_RECORDS` had counted two builds of Kangaskhan/Ogerpon as one deck. The simulator plays the Crispin build. The other
+(Tera Orb, Bug Catching Set, Prism Energy) won 13 of 15 against the simulator's decks, nearly all of its games from the
+uploader's side and from four days. The record now holds only games with the Crispin build (`sameList`), and adds the ones
+played on fullbench from 2026-12-20 to 12-24 (`LATER_RECORDS`):
+
+| Crispin games against the simulator's decks | Won |
+|---|---|
+| Train window, Crispin shown | 16 of 26 |
+| Train window, neither card shown but Energy types that fit | 2 of 4 |
+| 2026-12-20 to 12-24 | 8 of 23 |
+| Together | 26 of 53 (49 ±13) |
+
+The other six decks' real lists match the simulator's closely (87 to 100% of the cards a side showed, at the median), so
+their games all still count. About 90 games would bring the margin to ±10.
+
+Calibration against this record (PR 122):
+
+| Bots | Pairs missing | Decks missing pooled | K/Ogerpon (real 49 ±13) | K/Rayquaza (49 ±13) | Dragapult (49 ±10) | Zoroark (48 ±13) |
+|---|---|---|---|---|---|---|
+| heuristic, 300 games a pair | 1 of 18 | 1 of 7 | 40% | 64% | 57% | 37% |
+| K/Ogerpon and Excadrill searching, 100 games a pair | 1 of 18 | 2 of 7 | 52% | 64% | 50% | 35% |
+
+Kangaskhan/Ogerpon passes. Kangaskhan/Rayquaza still misses, and in the search run N's Zoroark misses by under a point,
+so the gate still fails. Two more pairs now have 5 real games, so 18 pairs are checked, and P2-Q5's rule allows 3 misses.
+
+Changes:
+
+- 2026-12-24 (Avin): Kangaskhan/Ogerpon's real record counts only games with the simulator's build, and includes the games
+  of 2026-12-20 to 12-24. Before, it counted every Kangaskhan/Ogerpon game of the train window (32 of 47, 68%).
 
 ## Deck comparison
 
@@ -576,14 +608,15 @@ as real ones, medium. Each matchup also splits wins and losses that came from a 
 same bots, and each deck's bot win rate is checked against its real record against the other decks in the comparison
 (`REAL_RECORDS`, `realTarget`: since 2026-12-19 the train window of the 2026-12-19 crawl's split, games played
 2026-10-14 to 2026-12-13, both sides, mirrors, the validation games and the held-out test games left out; made by
-`scripts/fullbench-split.ts` as `splits/sim-records.json`). The bots' rate is weighted like the real record, by real games a pair (`botRate`), so both face
+`scripts/fullbench-split.ts` as `splits/sim-records.json`; since 2026-12-24 Kangaskhan/Ogerpon counts only its Crispin
+build and adds later games, see "Kangaskhan/Ogerpon's real record"). The bots' rate is weighted like the real record, by real games a pair (`botRate`), so both face
 the same mix of opponents. A deck more than 10 points off, or more than its real record's 95% margin when that is wider,
 is one the bots play badly (or too well): its matchups are flagged and a second meta-weighted line leaves it out. A
 deck with no real games against the others is checked, over an even mix, against 50% ± 15 (`MISPLAY_GAP`). Until
 2026-12-12 the target was each deck's rate against the whole field (`REAL_WIN_RATES`, kept for context); Avin chose
 the head-to-head records after Dragapult turned out to be 46% against everyone but 16–16 against the sim's decks (its
-losses were to Mew Box, Slowking and Ogerpon/Hydrapple, which the sim doesn't have). The records are small (37 to 94
-games a deck since the re-cut, 8 to 32 before), so the margins are wide.
+losses were to Mew Box, Slowking and Ogerpon/Hydrapple, which the sim doesn't have). The records are small (36 to 91
+games a deck since 2026-12-24, 8 to 32 before the re-cut), so the margins are wide.
 
 First run, 2026-12-12, 2,000 games a matchup. With the scripted beginner on both sides: Venusaur/Meganium 67.4%,
 Venusaur/Tera Orb/Regigigas 69.4% over the seven decks (−2.1 points), trust low (31% deck-outs). With the first heuristic
