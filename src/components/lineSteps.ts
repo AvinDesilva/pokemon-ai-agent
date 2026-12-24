@@ -192,6 +192,11 @@ export function applyStep(board: Snapshot, text: string, me: string, op: string,
     const dmg = Number(rest.match(/ for ~?(\d+) on /)?.[1] ?? 0) || 10 * Number(rest.match(/: (\d+) damage counters/)?.[1] ?? 0);
     const ko = /Knocks Out|Knocking it Out/.test(rest);
     if (target && dmg) target.damage += dmg;
+    // "..., putting Basic Water Energy back into your hand" (Ninja Spinner): it comes off the attacker.
+    for (const e of rest.match(/, putting (.+) back into your (?:hand|deck)$/)?.[1].split(' and ') ?? []) {
+      const i = attacker?.energy.indexOf(e) ?? -1;
+      if (i >= 0) attacker!.energy.splice(i, 1);
+    }
     return { board: b, fx: { kind: 'attack', from: attacker?.uid, to: target?.uid, label: ko ? 'KO' : 'Attack', damage: dmg || undefined, ko } };
   }
 

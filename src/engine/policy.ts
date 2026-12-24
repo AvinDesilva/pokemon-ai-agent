@@ -1501,7 +1501,7 @@ function prizeChains(cv: CounterVariant, prizeCards: string[], k: Knowledge, sta
 }
 
 /** One attack in a line: the best attack the Active can pay for, with this turn's boosts. Mutates `op`. */
-interface Strike { koP: number; taken: number; claw: boolean; text: string; target: string; atkText?: string; atkName?: string }
+interface Strike { koP: number; taken: number; claw: boolean; text: string; target: string; atkText?: string; atkName?: string; back?: PlannedAttack['back'] }
 function strike(k: Knowledge, me: SimSide, op: SimSide, stadium: Stadium, turn: DamageBoost[], takenSoFar: number, seq?: number, copied?: AttackCtx['copied']): Strike | null {
   if (!me.active || !op.active) return null;
   const myB = boostedTypes(mons(me), stadium); const opB = boostedTypes(mons(op), stadium);
@@ -1530,6 +1530,7 @@ function strike(k: Knowledge, me: SimSide, op: SimSide, stadium: Stadium, turn: 
     : atk.ko === 'effect' ? `${atk.name}: Knocks Out ${tgt.name} (it has a Special Condition)`
     : atk.counters ? `${atk.name}: ${atk.damage / 10} damage counters on ${tgt.name}${koP >= 0.9 ? ', Knocking it Out' : koP >= 0.5 ? ', likely a KO' : ''}`
     : `${atk.name} for ${atk.fromDb ? '' : '~'}${atk.damage} on ${tgt.name}${where}${koP >= 0.9 ? ', Knocking it Out' : koP >= 0.5 ? ', likely a KO' : ''}`;
+  const paid = atk.back ? `, putting ${atk.back.cards.join(' and ')} back into your ${atk.back.to}` : '';
   tgt.damage += atk.ko ? 0 : atk.damage;
   let taken = 0;
   if (koP >= 0.5) {
@@ -1537,6 +1538,8 @@ function strike(k: Knowledge, me: SimSide, op: SimSide, stadium: Stadium, turn: 
     if (onBench) op.bench = op.bench.filter(x => x.uid !== tgt.uid); else op.active = null;
   }
   // What the attack does to its user afterwards: Jungle Dump heals 30, Wood Hammer does 30 to itself.
+  // Ninja Spinner's bonus takes a Water Energy off it.
+  for (const e of atk.back?.cards ?? []) me.active.energy.splice(me.active.energy.indexOf(e), 1);
   const own = attackSelf(atk.text);
   if (own.heal || own.recoil) me.active.damage = Math.max(0, me.active.damage - own.heal) + own.recoil;
   // On a Defending Pokemon still standing: Growl, Bind Down for their next turn; Push Down sends it to the Bench (they
@@ -1560,7 +1563,7 @@ function strike(k: Knowledge, me: SimSide, op: SimSide, stadium: Stadium, turn: 
   if (lock) me.active.lock = { ...lock, pending: true };
   const shield = attackShield(atk.text);
   if (shield && seq !== undefined) me.active.shield = { seq, ...shield };
-  return { koP, taken, claw: attackDiscardsFromHand(atk.text), text: `${me.active.name} uses ${what}`, target: tgt.name, atkText: atk.text, atkName: atk.name };
+  return { koP, taken, claw: attackDiscardsFromHand(atk.text), text: `${me.active.name} uses ${what}${paid}`, target: tgt.name, atkText: atk.text, atkName: atk.name, ...(atk.back ? { back: atk.back } : {}) };
 }
 
 /** Most spreads tried for one attack (after removing ones that leave the same board). */
@@ -2074,7 +2077,7 @@ function generate({ start, user, opp, res, k, seq, ownTurn, canAttack, canSuppor
               koP = first.koP; taken += first.taken; claw = first.claw; ret = returnsToHand(first.atkText);
               noKo *= 1 - first.koP;
               hl4.attacker = me4.active!.name; hl4.target = first.target;
-              plan4.push({ text: first.text });
+              plan4.push({ text: first.text, ...(first.back ? { returns: first.back } : {}) });
               // Festival Lead: attack again, on a new Active the opponent picks if the first attack Knocked Out theirs.
               if (ret !== 'must' && attacksTwice(me4.active!.name, stadium) && me4.prizesLeft - taken > 0.01) {
                 oppPromote(k, me4, op4, stadium, turn);

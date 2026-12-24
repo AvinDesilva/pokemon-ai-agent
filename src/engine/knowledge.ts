@@ -3,7 +3,7 @@
 import type { ParsedLog } from './parser';
 import type { Snapshot, Mon } from './game';
 import { pokemon, canPay, energyType, type CardIds, type PokemonCard, type Attack, type TypeLetter } from './cards';
-import { energyUnits, exactCounterKO, hpBonus, retreatTools, attachedBoosts, boostDamage, snipeAttack, effectAttack, copiesAttack, isTera, teraBonus, copiesTopDeckAttack, knocksOutBoth, attackDefence, type DamageBoost, type Snipe, type Stadium } from './effects';
+import { energyUnits, exactCounterKO, hpBonus, retreatTools, attachedBoosts, boostDamage, snipeAttack, effectAttack, copiesAttack, isTera, teraBonus, benchBonus, energyBackBonus, energyBackCost, copiesTopDeckAttack, knocksOutBoth, attackDefence, type DamageBoost, type Snipe, type Stadium } from './effects';
 
 export interface AttackInfo { name: string; damages: number[]; energyAtUse: number[] }
 
@@ -113,7 +113,8 @@ export interface AttackCtx {
   myHand?: number;
   /** What a copying attack (Seek Inspiration) did when the user used it this turn: engine lines get the same damage. */
   copied?: { attack: string; damage: number };
-  /** The attacker's side's Benched Pokemon, whose attacks an Ability may lend it (Mew ex's Memory Helix). */
+  /** The attacker's side's Benched Pokemon: an Ability may lend it their attacks (Mew ex's Memory Helix), and their damage
+   *  counters can raise its damage (Dusk Raid). */
   lenders?: Mon[];
   /** What the top card of the attacker's deck may be: each Pokemon without a Rule Box, with its odds (Seek Inspiration). */
   topDeck?: { name: string; p: number }[];
@@ -182,15 +183,19 @@ function defended(k: Knowledge, mon: Mon, ctx: AttackCtx, d: number, hits = 1): 
 /** Damage used for an attack whose effect is a Knock Out (Terminal Period): large enough that koChance is 1. */
 export const KO_DAMAGE = 9999;
 
-/** Damage of a database attack, handling the common "+N for each ..." patterns. Null if we can't tell. */
-function dbDamage(card: PokemonCard, a: Attack, me: Mon, ctx: AttackCtx): number | null {
+/**
+ * Damage of a database attack, handling the common "+N for each ..." patterns. Null if we can't tell. `extra`: a flat bonus
+ * the attacker chose to pay for (Ninja Spinner).
+ */
+function dbDamage(card: PokemonCard, a: Attack, me: Mon, ctx: AttackCtx, extra = 0): number | null {
   const base = parseInt(a.d, 10);
   if (!a.d) return 0;
   if (Number.isNaN(base)) return null;
   let dmg = base;
   const t = (a.t ?? '').toLowerCase();
   const per = t.match(/(\d+) (?:more )?damage for each/);
-  if (a.d.endsWith('+') || a.d.endsWith('×') || a.d.endsWith('x')) {
+  // A "+" attack without "for each" has a flat bonus, not one to count up (benchBonus, energyBackBonus, teraBonus).
+  if ((a.d.endsWith('+') && per) || a.d.endsWith('×') || a.d.endsWith('x')) {
     const n = per ? +per[1] : base;
     const defE = energyUnits(ctx.defender?.energy ?? [], ctx.oppBoost);
     const myE = energyUnits(me.energy, ctx.myBoost);
@@ -216,6 +221,7 @@ function dbDamage(card: PokemonCard, a: Attack, me: Mon, ctx: AttackCtx): number
   }
   // "If your opponent's Active Pokémon is a Tera Pokémon, this attack does 230 more damage" (Jewel Breaker).
   if (!ctx.benched && isTera(ctx.defender?.name)) dmg += teraBonus(a.t);
+  dmg += benchBonus(a.t, ctx.lenders ?? []) + extra;
   // Boosts from Tools, Special Energy and this turn's Trainer cards, before Weakness (rulebook p. 20: none if the damage is 0).
   if (dmg > 0) {
     const behind = (ctx.attackerTaken ?? 0) < (ctx.defenderTaken ?? 0);
@@ -238,6 +244,8 @@ function dbDamage(card: PokemonCard, a: Attack, me: Mon, ctx: AttackCtx): number
 export interface PlannedAttack {
   name: string; damage: number; cost: number; fromDb: boolean; ko?: 'exact' | 'effect'; text?: string; snipe?: boolean; counters?: boolean;
   mix?: { p: number; damage: number; by: string; attack: string; both?: boolean }[];
+  /** Energy the attacker takes off itself for the damage above (Ninja Spinner), and where it goes. */
+  back?: { to: 'hand' | 'deck'; cards: string[] };
 }
 
 /** Chance `atk` Knocks Out `t`: by the odds of each outcome for an attack drawn from the deck. */
@@ -329,7 +337,17 @@ export function bestAttack(k: Knowledge, mon: Mon, ctx: AttackCtx = {}): Planned
       if (d === null || d <= 0) continue;
       d = defended(k, mon, ctx, d, ctx.twice ? 2 : 1);
       if (d <= 0) continue;
-      if (!best || d > best.damage) best = { name: a.n, damage: d, cost: a.c.length, fromDb: true, text: a.t };
+      // An optional bonus paid with its own Energy (Ninja Spinner): not when the Knock Out is there without it, and all of
+      // its Energy (Chrono Burst) only for a better chance of one.
+      let back: PlannedAttack['back'];
+      const eb = energyBackBonus(a.t);
+      const cards = eb && energyBackCost(eb, mon);
+      if (eb && cards) {
+        const more = defended(k, mon, ctx, dbDamage(c, a, mon, ctx, eb.n) ?? 0, ctx.twice ? 2 : 1);
+        const ko = (x: number) => (ctx.defender ? koChance(k, ctx.defender, x) : 0);
+        if (more > d && (ko(more) > ko(d) || (!eb.all && ko(d) < 0.9))) { d = more; back = { to: eb.to, cards }; }
+      }
+      if (!best || d > best.damage) best = { name: a.n, damage: d, cost: a.c.length, fromDb: true, text: a.t, ...(back ? { back } : {}) };
     }
     return best;
   }
