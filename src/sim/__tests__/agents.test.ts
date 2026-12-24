@@ -2,6 +2,7 @@
 // scripted beginner; the deck-specific plays the calibration against real win rates turned up (docs/simulator.md).
 import { describe, expect, it } from 'vitest';
 import { DECKS, heuristicAgent, newGame, scriptedAgent, step } from '../index';
+import { hpOf } from '../engine';
 import { board, pick } from './board';
 
 const deckOuts = (make: typeof scriptedAgent, names: string[]) => {
@@ -158,5 +159,58 @@ describe('heuristicAgent', () => {
     const [meowth, kang] = s.p[0].hand;
     s.pending = { player: 0, kind: 'setupActive', prompt: 'Choose your Active Pokémon', options: [{ label: 'Meowth ex', v: [meowth] }, { label: 'Mega Kangaskhan ex', v: [kang] }], min: 1, max: 1, cont: { fn: 'noop' } } as never;
     expect(heuristicAgent(1)(s, s.pending!)).toEqual([1]);
+  });
+});
+
+describe('Knock Outs that need another card', () => {
+  const ZOROARK = ['sv09-97', 'sv09-98'], ZEKROM = ['me02.5-155'];
+  const label = (s: ReturnType<typeof board>) => s.pending!.options[heuristicAgent(1)(s, s.pending!)[0]].label;
+  /** N's Zoroark ex (Night Joker paid) with N's Zekrom to copy (250) against a Pokémon with `left` HP to go. */
+  const joker = (b: string[], left: number, hand: string[], bench: string[][] = [ZEKROM]) => {
+    const s = board({ deckA: DECKS.zoroark, a: ZOROARK, b, benchA: bench, energyA: ['mee-15', 'mee-15'], hand });
+    const def = s.p[1].active!;
+    def.dmg = hpOf(s, def) - left;
+    return s;
+  };
+
+  it("plays Black Belt's Training when its 40 makes the Knock Out, and keeps it otherwise", () => {
+    expect(label(joker(['me01-104'], 290, ['sv09-143']))).toBe("Play Black Belt's Training");
+    expect(label(joker(['me01-104'], 300, ['sv09-143']))).not.toMatch(/Black Belt/);
+    expect(label(joker(['me01-104'], 250, ['sv09-143']))).not.toMatch(/Black Belt/);
+  });
+
+  it('switches in a Benched attacker with Subjugating Chains when Binding Mochi then makes the Knock Out', () => {
+    const chained = (left: number) => {
+      const s = joker(['me01-104'], left, [], [ZEKROM, ZOROARK, ['sv06.5-39']]);
+      const b = s.p[0].bench[1];
+      b.energy.push(s.keys.push('mee-15') - 1, s.keys.push('mee-15') - 1);
+      b.tool = s.keys.push('sv08.5-95') - 1;
+      return s;
+    };
+    const s = chained(290);
+    expect(s.pending!.options.some(o => /Subjugating Chains/.test(o.label))).toBe(true);
+    const bot = heuristicAgent(1);
+    for (let k = 0; k < 12 && !s.p[0].active!.cond.poisoned; k++) step(s, bot(s, s.pending!));
+    expect(s.p[0].active!.cond.poisoned).toBe(true);
+    expect(s.p[0].active!.tool).not.toBeNull();
+  });
+});
+
+describe('getting a ready attacker into play', () => {
+  it('pays a stuck Active Pokémon’s retreat when a Benched one can attack', () => {
+    // Munkidori (Retreat Cost 1, no Energy) Active; N's Zoroark ex ready on the Bench, N's Zorua still wanting Energy.
+    const s = board({ deckA: DECKS.zoroark, a: ['sv06-95'], b: ['me01-54'], benchA: [['sv09-97', 'sv09-98'], ['me02.5-155'], ['sv09-97']], hand: ['mee-15'] });
+    s.p[0].bench[0].energy.push(s.keys.push('mee-15') - 1, s.keys.push('mee-15') - 1);
+    const bot = heuristicAgent(1);
+    const seen: string[] = [];
+    for (let k = 0; k < 12 && s.cur === 0 && s.pending; k++) { const i = bot(s, s.pending)[0]; seen.push(s.pending.options[i]?.label ?? ''); step(s, bot(s, s.pending)); }
+    expect(seen.some(l => /to Munkidori \(Active\)/.test(l))).toBe(true);
+    expect(seen).toContain('Attack: Night Joker');
+  });
+
+  it('replaces a Stadium that turns off its own Abilities before using them', () => {
+    // Legendary Pyroduct (Evolution Pokémon have no Abilities) stops Trade; N's Castle goes down first.
+    const s = board({ deckA: DECKS.zoroark, a: ['sv09-97', 'sv09-98'], b: ['me01-104'], benchA: [['me02.5-155']], stadium: 'me06-95', hand: ['sv09-152', 'me01-119'] });
+    expect(s.pending!.options[heuristicAgent(1)(s, s.pending!)[0]].label).toBe("Play N's Castle");
   });
 });

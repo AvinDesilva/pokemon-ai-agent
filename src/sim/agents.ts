@@ -1,7 +1,7 @@
 // Simple agents for the simulator: a uniform random one, and a scripted one that plays like a beginner (develop the
 // board, then attack with the hardest-hitting attack). They are opponents and baselines for self-play, not the policy.
 import { cardByKey, energyType, type Attack, type PokemonCard, type TypeLetter } from '../engine/cards';
-import { ATTACKS, abilityInPlay, card, canPayAttack, energyNames, hpOf, retreatCost, monAt, monCard, monName, nameOf, opp, ownerOf } from './engine';
+import { ATTACKS, abilityInPlay, card, canPayAttack, energyNames, hpOf, isEx, retreatCost, monAt, monCard, monName, nameOf, opp, ownerOf } from './engine';
 import { attackPref, attackWindow, isEngine, ownTurn, planFill, planGap, planOf, plannedAttackers, planRank } from './setup';
 import type { Choice, GameState, Mon, Option, PlayerId } from './types';
 
@@ -190,11 +190,43 @@ const weakTo = (s: GameState, by: Mon, m: Mon | null | undefined) => {
   const weak = t.ty === 'N' && abilityInPlay(s, ownerOf(s, by), 'Fairy Zone') ? 'P' : t.w;
   return weak === monCard(s, by).ty ? 2 : 1;
 };
-/** The most damage `m` can do with the Energy it has now (to `def`, with Weakness). */
-const ready = (s: GameState, m: Mon, def?: Mon | null) => {
+/** Damage a card still to be played would add this turn (`koPlan`). */
+interface Extra { ex?: number; plain?: number; mochi?: boolean; poisoned?: boolean }
+/**
+ * What `dmg` from `by`'s attack comes to on `def` (Active): the rules of `hit` in engine.ts, in the same order. Tools and
+ * Supporters that add damage, then Weakness, Resistance and effects that take some off.
+ */
+function dealt(s: GameState, by: Mon, def: Mon | null | undefined, dmg: number, extra: Extra = {}): number {
+  if (!def || dmg <= 0) return dmg;
+  const plain = !isEx(s, by), ex = isEx(s, def);
+  const tool = by.tool !== null && !(s.stadium && nameOf(s, s.stadium.uid) === 'Jamming Tower') ? nameOf(s, by.tool) : '';
+  if ((tool === 'Binding Mochi' || extra.mochi) && (by.cond.poisoned || extra.poisoned)) dmg += 40;
+  if (tool === 'Brave Bangle' && plain && ex) dmg += 30;
+  if (tool === 'Maximum Belt' && ex) dmg += 50;
+  if (ex) dmg += s.flags.exBoost + (extra.ex ?? 0);
+  if (plain) dmg += s.flags.plainBoost + (extra.plain ?? 0);
+  dmg *= weakTo(s, by, def);
+  const res = monCard(s, def).r;
+  if (res && res[0] === monCard(s, by).ty) dmg += res[1];
+  if (def.guardTurn === s.turn) dmg -= def.guardBy ?? 30;
+  return Math.max(0, dmg);
+}
+/**
+ * What an attack of `m`'s is worth on `def`: its damage there, except that a copied attack that locks next turn's counts
+ * for less (`lockShare`) unless it Knocks Out.
+ */
+function worthOn(s: GameState, p: PlayerId, m: Mon, atk: Attack, def: Mon | null | undefined, extra: Extra = {}): number {
+  if (atk.n !== 'Night Joker') return dealt(s, m, def, damageNow(s, p, m, atk), extra);
+  return Math.max(0, ...s.p[p].bench.filter(b => b !== m && monName(s, b).startsWith("N's ")).flatMap(b => monCard(s, b).at).filter(a => a.n !== 'Night Joker').map(a => {
+    const d = dealt(s, m, def, damageNow(s, p, m, a), extra);
+    return def && d >= hpLeft(s, def) ? d : d * (locksNext(a) ? lockShare(s, p) : 1);
+  }));
+}
+/** The most damage `m` can do with the Energy it has now (to `def`, with Weakness and the other modifiers). */
+const ready = (s: GameState, m: Mon, def?: Mon | null, extra: Extra = {}) => {
   const p = ownerOf(s, m);
   if (m.noAttackTurn === s.turn) return 0;
-  return twice(s, m) * Math.max(0, ...monCard(s, m).at.filter(a => canPayAttack(s, m, a) && (ATTACKS[a.n]?.canUse?.(s, p) ?? true)).map(a => damageNow(s, p, m, a) * weakTo(s, m, def)));
+  return twice(s, m) * Math.max(0, ...monCard(s, m).at.filter(a => canPayAttack(s, m, a) && (ATTACKS[a.n]?.canUse?.(s, p) ?? true)).map(a => worthOn(s, p, m, a, def, extra)));
 };
 /** Festival Lead with Festival Grounds in play (or in the hand): the attack goes twice. */
 const twice = (s: GameState, m: Mon) => {
@@ -318,10 +350,15 @@ export const heuristicAgent = (seed: number): Agent => {
     if (c.kind === 'copy') return [best(c.options, o => {
       const atk = monCard(s, pl.bench[o.v[0]]).at[o.v[1]];
       const raw = pl.active ? damageNow(s, p, pl.active, atk) : printedOf(atk);
-      const dmg = raw * (pl.active ? weakTo(s, pl.active, def) : 1);
+      const dmg = pl.active ? dealt(s, pl.active, def, raw) : raw;
       const share = locksNext(atk) ? lockShare(s, p) : 1;
       return def && dmg >= hpLeft(s, def) ? 10_000 - (share < 1 ? 1000 : 0) - dmg / 1000 : raw * share;
     })];
+    // Kieran: the damage when it's played for a Knock Out, else the switch.
+    if (c.prompt === 'Kieran: choose 1') {
+      const boost = c.options.findIndex(o => o.v[0] === 1), swap = c.options.findIndex(o => o.v[0] === 0);
+      return [swap < 0 || (pl.active && def && ready(s, pl.active, def, { ex: 30 }) >= hpLeft(s, def)) ? boost : swap];
+    }
     // Torrential Pump: give up the 3 Energy only for a Knock Out on the Bench.
     if (c.kind === 'yesno' && c.prompt.startsWith('Torrential Pump:')) return [benchKO(s, p, 120) ? 0 : 1];
     // Energy Switch: the move switchPlan found (which Energy, then where to).
@@ -416,7 +453,13 @@ export const heuristicAgent = (seed: number): Agent => {
     }
     // Who goes into the Active Spot: the strongest Pokémon ready to attack.
     if (c.kind === 'promote' || c.kind === 'retreatTo' || (c.kind === 'target' && c.owner === p && /Switch|switch|Active/.test(c.prompt))) {
-      return [best(c.options, o => asActive(s, pl.bench[o.v[0]] ?? monAt(pl, o.v[0])!, def))];
+      const extra: Extra = /Darkness Pokémon into the Active Spot/.test(c.prompt) ? { poisoned: true, mochi: false } : {};
+      const mochi = extra.poisoned && pl.hand.some(u => nameOf(s, u) === 'Binding Mochi');
+      return [best(c.options, o => {
+        const m = pl.bench[o.v[0]] ?? monAt(pl, o.v[0])!;
+        const ko = extra.poisoned && def && ready(s, m, def, { ...extra, mochi: mochi && m.tool === null }) >= hpLeft(s, def);
+        return (ko ? 3_000_000 : 0) + asActive(s, m, def);
+      })];
     }
     // Their Pokémon to gust or to damage: one this attack (or the Active's best attack) Knocks Out, most Prizes first.
     if (c.kind === 'target' && c.owner === opp(p) && c.options.length) {
@@ -438,14 +481,16 @@ export const heuristicAgent = (seed: number): Agent => {
     const held = holder(s, p);
     const switchFirst = !held && c.options.some(o => o.v[0] === 5) && Math.max(0, ...pl.bench.map(rankOf)) > (active ? rankOf(active) : 0);
     const koable = (m: Mon) => !!active && ready(s, active, m) >= hpLeft(s, m);
+    const ko = canAttack && !switchFirst ? koPlan(s, c, def) : null;
     const score = (o: Option): number => {
       const [a] = o.v;
       const label = o.label;
       if (a === 0) return 0;
+      if (ko?.has(o)) return 91; // ahead of Trade, which could discard the card
       if (a === 7 || a === 9) {
         if (switchFirst) return 10; // retreat first, then attack with the stronger Pokémon
         const atk = a === 7 ? monCard(s, active!).at[o.v[1]] : monCard(s, pl.bench[o.v[1]]).at[o.v[2]];
-        const dmg = (a === 7 && active ? damageNow(s, p, active, atk) : printed(atk)) * (active ? weakTo(s, active, def) : 1);
+        const dmg = a === 7 && active ? worthOn(s, p, active, atk, def) : printed(atk) * (active ? weakTo(s, active, def) : 1);
         const ko = !!def && dmg >= hpLeft(s, def);
         // Attacking ends the turn, so it scores below every useful move (Energy toward an attack 72+, gusts 65,
         // Trainers 60) and above idle ones: 56 to 60 by the share of the Defending Pokémon's HP it takes.
@@ -481,15 +526,25 @@ export const heuristicAgent = (seed: number): Agent => {
         const c1 = card(s, o.v[1]) as PokemonCard;
         return pl.bench.length === 4 && copierIn(s, p) && c1.n.startsWith("N's ") && !pl.bench.some(m => monName(s, m) === c1.n) ? 78 : -1;
       }
-      if (a === 3) return energyScore(s, p, o.v[2], o.v[1], canAttack, def);
+      if (a === 3) {
+        const k = energyScore(s, p, o.v[2], o.v[1], canAttack, def);
+        // With none of the plan's main line in play yet, the Energy waits for the card in the hand that finds its Basic.
+        const load = planOf(s, p)?.load;
+        if (k < 80 && k > 61.5 && load && !inPlayOf(pl).some(m => load.includes(card(s, m.stack[0]).n))
+          && c.options.some(x => x.v[0] === 4 && planFill(s, p, (card(s, x.v[1]) as { t?: string }).t ?? '') > 0)) return 61.5;
+        return k;
+      }
       if (a === 4) {
         if (/Lillie|Judge|Unfair Stamp/.test(label) && (lowDeck || pl.hand.length >= 6)) {
           // These shuffle the hand back first, so a hand of 6 or more doesn't thin the deck. A full hand that can't
           // attack and has no Energy to attach still draws for a new one.
           return pl.hand.length >= 6 && !canAttack && !c.options.some(x => x.v[0] === 3) ? 58 : -1;
         }
-        // "During this turn, your Pokémon's attacks do more damage": only in a turn it attacks.
-        if (/During this turn, (attacks used by )?your Pokémon/.test((card(s, o.v[1]) as { t?: string }).t ?? '') && !canAttack) return -1;
+        // "During this turn, your Pokémon's attacks do more damage": only for a Knock Out it makes (`koPlan`).
+        // Kieran also switches a stuck Active out.
+        if (BOOSTS[nameOf(s, o.v[1])]) return nameOf(s, o.v[1]) === 'Kieran' && (switchFirst || !canAttack) && pl.bench.some(m => ready(s, m, def) > 0) ? 51 : -1;
+        const stad = card(s, o.v[1]);
+        if (stad.s === 'T' && stad.k === 'Stadium') return stadiumScore(s, p, stad.n);
         // Cards that switch your own Active (Switch, Escape Rope): only when a Benched Pokémon would do better.
         if (/Switch your Active Pokémon with 1 of your Benched|switches? their Active Pokémon/.test((card(s, o.v[1]) as { t?: string }).t ?? '') && !GUSTS.test(label)) {
           return (switchFirst || !canAttack) && pl.bench.some(m => ready(s, m, def) > 0) ? 51 : -1;
@@ -519,7 +574,7 @@ export const heuristicAgent = (seed: number): Agent => {
         if (active && isEngine(s, p, monName(s, active))) return hpLeft(s, active) <= 120 && retreatCost(s, active) === 0 ? 39 : -1;
         // Or, when the Active can't attack, for one that one more Energy would let attack.
         const close = (m: Mon) => { const top = topOf(s, m); return missing(top.c, energyNames(s, m)) <= 1; };
-        if (!canAttack && pl.bench.some(m => close(m) && potential(s, m) > (active ? potential(s, active) : 0))) return 40;
+        if (!canAttack && (!active || retreatCost(s, active) === 0 || topOf(s, active) === undefined || potential(s, active) < 60) && pl.bench.some(m => close(m) && potential(s, m) > (active ? potential(s, active) : 0))) return 40;
         // A free retreat when the Active can't attack: for a better Pokémon to have up front (a cheaper wall).
         return !canAttack && active && retreatCost(s, active) === 0 && pl.bench.some(m => asActive(s, m, def) > asActive(s, active, def)) ? 39 : -1;
       }
@@ -533,6 +588,52 @@ export const heuristicAgent = (seed: number): Agent => {
 };
 
 const TYPE_OF: Record<string, string> = { Grass: 'G', Fire: 'R', Water: 'W', Lightning: 'L', Psychic: 'P', Fighting: 'F', Darkness: 'D', Metal: 'M' };
+/** Supporters that add damage to this turn's attacks. */
+const BOOSTS: Record<string, Extra> = { "Black Belt's Training": { ex: 40 }, Kieran: { ex: 30 }, "Gladion's Final Battle": { plain: 80 } };
+/**
+ * The plays that turn this turn's attack into a Knock Out it wouldn't make: a Supporter that adds damage, Binding Mochi
+ * for a Poisoned attacker, Subjugating Chains (switches in a Benched attacker, Poisoned) for one that holds or can be
+ * given a Binding Mochi, or two of these. Null when the attack Knocks Out anyway or none is enough.
+ */
+function koPlan(s: GameState, c: Choice, def: Mon | null | undefined): Set<Option> | null {
+  const p = c.player, pl = s.p[p], active = pl.active;
+  if (!active || !def || ready(s, active, def) >= hpLeft(s, def)) return null;
+  const need = hpLeft(s, def);
+  const boosts: [Option | null, Extra][] = [[null, {}], ...c.options.filter(o => o.v[0] === 4 && BOOSTS[nameOf(s, o.v[1])]).map(o => [o, BOOSTS[nameOf(s, o.v[1])]] as [Option, Extra])];
+  const mochi = c.options.find(o => o.v[0] === 4 && nameOf(s, o.v[1]) === 'Binding Mochi') ?? null;
+  const chains = c.options.find(o => o.v[0] === 6 && /Subjugating Chains/.test(o.label)) ?? null;
+  for (const [sup, x] of boosts) {
+    const plays = (...os: (Option | null)[]) => new Set(os.filter((o): o is Option => !!o));
+    if (sup && ready(s, active, def, x) >= need) return plays(sup);
+    if (mochi && active.tool === null && active.cond.poisoned && ready(s, active, def, { ...x, mochi: true }) >= need) return plays(sup, mochi);
+    if (!chains) continue;
+    for (const b of pl.bench) {
+      if (monCard(s, b).ty !== 'D' || monName(s, b) === 'Pecharunt ex') continue;
+      if (ready(s, b, def, { ...x, poisoned: true }) >= need) return plays(sup, chains);
+      if (mochi && b.tool === null && ready(s, b, def, { ...x, poisoned: true, mochi: true }) >= need) return plays(sup, chains);
+    }
+  }
+  return null;
+}
+/** The Abilities of `mons` a Stadium turns off, counted only for those with one. */
+const silenced = (s: GameState, mons: Mon[], stadium: string | null) => mons.filter(m => {
+  const c = monCard(s, m);
+  return (c.ab ?? []).length > 0 && (stadium === 'Legendary Pyroduct' ? c.st > 0 : stadium === "Team Rocket's Watchtower" ? c.ty === 'C' : false);
+}).length;
+/**
+ * When to play a Stadium: before the turn's Abilities when the one in play turns off more of the player's own Abilities
+ * than the new one, never when the new one turns off more of theirs than of the opponent's, and not over a Stadium of the
+ * player's own that does as much.
+ */
+function stadiumScore(s: GameState, p: PlayerId, name: string): number {
+  const now = s.stadium ? nameOf(s, s.stadium.uid) : null;
+  const mine = inPlayOf(s.p[p]), theirs = inPlayOf(s.p[opp(p)]);
+  const net = (n: string | null) => silenced(s, theirs, n) - silenced(s, mine, n);
+  if (silenced(s, mine, now) > silenced(s, mine, name)) return 95;
+  if (net(name) < Math.min(0, net(now))) return -1;
+  if (s.stadium?.owner === p && net(name) <= net(now) && !inPlayOf(s.p[p]).some(m => (monCard(s, m).ab ?? []).some(a => a.t.includes(`${name} is in play`)))) return -1;
+  return 60;
+}
 const inPlayOf = (pl: GameState['p'][0]) => [pl.active, ...pl.bench].filter((m): m is Mon => !!m);
 /** Whether `p` has a Pokémon with Night Joker (copies Benched N's Pokémon's attacks) in play or still to come. */
 const copierIn = (s: GameState, p: PlayerId) => {
@@ -570,6 +671,10 @@ function energyScore(s: GameState, p: PlayerId, ref: number, uid: number, canAtt
     };
     if (inPlayOf(pl).some(x => x !== m && planned.has(monName(s, x)) && helps(x))) return 56;
   }
+  // An Active that can't attack, one Energy short of retreating for a Benched Pokémon that can: that Energy is an attack
+  // this turn.
+  if (ref < 0 && !canAttack && now === 0 && !s.flags.retreated && !m.cond.asleep && !m.cond.paralyzed && m.energy.length + 1 === retreatCost(s, m)
+    && pl.bench.some(b => ready(s, b, def) > 0)) return 84;
   // The deck's main line comes first (setup.ts): Real Dragapult has its attacker ready by turn 3 in half its games.
   const plan = planOf(s, p);
   if (plan?.load?.includes(card(s, m.stack[0]).n)) {
@@ -695,6 +800,9 @@ function cardValue(s: GameState, p: PlayerId, uid: number): number {
   if (fill > 0) return 4.6 + fill / 10;
   if (c.s === 'T' && c.k === 'Item' && /onto your Bench/.test(c.t ?? '') && pl.bench.length < 3) return 4;
   // A Supporter found after this turn's Supporter (Team Rocket's Petrel) waits a turn: an Item or Stadium comes first.
+  // One that adds damage is only for a Knock Out it makes; one that draws a hand is the one to keep.
+  if (c.s === 'T' && BOOSTS[c.n]) return 2;
+  if (c.s === 'T' && c.n === "Lillie's Determination" && !inHand(x => x.n === c.n) && !picking[c.n]) return 4.6 - (s.flags.supporterPlayed ? 0.5 : 0);
   if (c.s === 'T' && c.k === 'Supporter') return (inHand(x => x.s === 'T' && x.k === 'Supporter') ? 3.2 : 4.5) - (s.flags.supporterPlayed ? 2 : 0);
   return 2.5;
 }
