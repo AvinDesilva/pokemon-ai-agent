@@ -455,6 +455,11 @@ export const heuristicAgent = (seed: number): Agent => {
     if (c.kind === 'promote' || c.kind === 'retreatTo' || (c.kind === 'target' && c.owner === p && /Switch|switch|Active/.test(c.prompt))) {
       const extra: Extra = /Darkness Pokémon into the Active Spot/.test(c.prompt) ? { poisoned: true, mochi: false } : {};
       const mochi = extra.poisoned && pl.hand.some(u => nameOf(s, u) === 'Binding Mochi');
+      // A free retreat with nothing ready worth attacking with: the engine Pokémon goes in to draw.
+      if (c.kind === 'retreatTo' && pl.bench.every(m => ready(s, m, def) < 60 && !(def && ready(s, m, def) >= hpLeft(s, def)))) {
+        const i = c.options.findIndex(o => isEngine(s, p, monName(s, pl.bench[o.v[0]] ?? monAt(pl, o.v[0])!)));
+        if (i >= 0) return [i];
+      }
       return [best(c.options, o => {
         const m = pl.bench[o.v[0]] ?? monAt(pl, o.v[0])!;
         const ko = extra.poisoned && def && ready(s, m, def, { ...extra, mochi: mochi && m.tool === null }) >= hpLeft(s, def);
@@ -471,6 +476,25 @@ export const heuristicAgent = (seed: number): Agent => {
         return (dmg >= hpLeft(s, m) ? 1000 * prizeOf(s, m) : 0) - hpLeft(s, m) / 10;
       })];
     }
+    // An Ability offered when a card is played or evolved (Psychic Draw, Last-Ditch Catch): use it, unless it draws from a
+    // deck about to run out.
+    if (c.kind === 'yesno' && c.prompt.startsWith('Use ')) return [/Draw/.test(c.prompt) && pl.deck.length < 8 ? 1 : 0];
+    // Crispin's two Energy cards: the one that helps more when attached goes on a Pokémon, the other to the hand.
+    if (c.kind === 'crispinHand' && c.options.length > 1) {
+      const canAttack = !!pl.active && ready(s, pl.active, def) > 0;
+      const use = (u: number) => Math.max(...[-1, ...pl.bench.map((_, i) => i)].filter(x => monAt(pl, x)).map(x => energyScore(s, p, x, u, canAttack, def)));
+      return [best(c.options, o => -use(o.v[0]))];
+    }
+    // The opening Bench: a Pokémon whose Ability works when it's played from the hand (Last-Ditch Catch) waits for a turn.
+    if (c.kind === 'setupBench') return c.options.flatMap((o, i) => ((card(s, o.v[0]) as PokemonCard).ab ?? []).some(a => /when you play this Pokémon from your hand onto your Bench/.test(a.t)) ? [] : [i]).slice(0, c.max);
+    // An Item or Ability that attaches a Basic Energy (Wondrous Patch, Golden Flame, Rosa's Encouragement).
+    if (c.kind === 'target' && c.owner === p && /: attach to which/.test(c.prompt)) return [best(c.options, o => {
+      const m = monAt(pl, o.v[0])!, top = topOf(s, m);
+      const short = top ? missing(fullCost(top), energyNames(s, m)) : 0;
+      return short > 0 ? 1000 - 100 * short + potential(s, m) / 10 : 0;
+    })];
+    // Rare Candy: the Pokémon with the most Energy, the Active on a tie.
+    if (c.kind === 'evolve' && c.options.every(o => monAt(pl, o.v[1] ?? NaN))) return [best(c.options, o => monAt(pl, o.v[1])!.energy.length + (o.v[1] < 0 ? 0.5 : 0))];
     if (c.kind !== 'main') return fallback(s, c);
     const lowDeck = pl.deck.length < 12;
     const active = pl.active;
@@ -479,7 +503,14 @@ export const heuristicAgent = (seed: number): Agent => {
     // higher (Talonflame ex over Mega Kangaskhan ex unless Kangaskhan's 200 Knocks Out).
     const rankOf = (m: Mon) => attackRank(s, m, def) ?? ready(s, m, def);
     const held = holder(s, p);
-    const switchFirst = !held && c.options.some(o => o.v[0] === 5) && Math.max(0, ...pl.bench.map(rankOf)) > (active ? rankOf(active) : 0);
+    // The deck's engine (Mega Kangaskhan ex) doesn't give up its two cards a turn for a token attack (Sob's 20).
+    const token = (m: Mon) => { const d = ready(s, m, def); return d < 60 && !(def && d >= hpLeft(s, def)); };
+    const drawing = !!active && isEngine(s, p, monName(s, active)) && pl.bench.every(token);
+    // And comes back in when the Active has only such an attack and the retreat is free.
+    const back = !!active && !isEngine(s, p, monName(s, active)) && token(active) && retreatCost(s, active) === 0
+      && pl.bench.some(m => isEngine(s, p, monName(s, m))) && pl.bench.every(token);
+    // Nor does an Active with an attack of its own (Budew's Itchy Pollen) make way for one.
+    const switchFirst = !held && !drawing && !(canAttack && pl.bench.every(token)) && c.options.some(o => o.v[0] === 5) && Math.max(0, ...pl.bench.map(rankOf)) > (active ? rankOf(active) : 0);
     const koable = (m: Mon) => !!active && ready(s, active, m) >= hpLeft(s, m);
     const ko = canAttack && !switchFirst ? koPlan(s, c, def) : null;
     const score = (o: Option): number => {
@@ -518,6 +549,11 @@ export const heuristicAgent = (seed: number): Agent => {
       if (a === 1) {
         // A Basic the deck's opening plan still wants (setup.ts) goes down whatever the Bench holds.
         if (planGap(s, p, nameOf(s, o.v[1]), {}, false) > 0) return 81;
+        // Latias ex (Skyliner: Basics retreat for free) while the engine Pokémon Active can't get out without it; the
+        // last Bench spot waits for it.
+        const frees = (n: string) => n === 'Latias ex' && wantsLatias(s, p);
+        if (frees(nameOf(s, o.v[1]))) return 82;
+        if (pl.bench.length === 4 && wantsLatias(s, p) && [...pl.deck, ...pl.hand].some(u => frees(nameOf(s, u))) && isEngine(s, p, nameOf(s, o.v[1]))) return -1;
         if (pl.bench.length >= 2 && spareBasic(s, p, card(s, o.v[1]) as PokemonCard, true)) return -1;
         if (pl.bench.length < 4) return 80;
         // Attacks that count the Bench (Do the Wave) want it full.
@@ -550,6 +586,14 @@ export const heuristicAgent = (seed: number): Agent => {
           return (switchFirst || !canAttack) && pl.bench.some(m => ready(s, m, def) > 0) ? 51 : -1;
         }
         if (GUSTS.test(label)) return canAttack && s.p[opp(p)].bench.some(koable) ? 65 : -1;
+        // Ultra Ball costs two cards: only for a Pokémon worth more than them.
+        // Not while it would discard the Lillie's Determination this turn could still play.
+        if (label === 'Play Ultra Ball' && !s.flags.supporterPlayed && pl.hand.length <= 5 && pl.hand.some(u => nameOf(s, u) === "Lillie's Determination")
+          && pl.hand.filter(u => !['Ultra Ball', "Lillie's Determination"].includes(nameOf(s, u))).length < 2) return 59.95;
+        // A full new hand before a Supporter that finds less (Judge draws 4), unless one readies an attacker.
+        if (/^Play Lillie/.test(label) && pl.hand.length <= 4) return 60.3;
+        if (label === 'Play Judge' && s.p[opp(p)].hand.length < 6 && pl.hand.length > 2) return 59.9;
+        if (label === 'Play Ultra Ball' && Math.max(0, ...pl.deck.filter(u => card(s, u).s === 'P').map(u => cardValue(s, p, u))) < 3) return -1;
         if (/^Play Energy Switch/.test(label)) return switchPlan(s, p, def)?.score ?? -1;
         // Crispin attaches a Basic Energy from the deck: ahead of other Supporters (Cyrano) when that readies an attacker.
         if (label === 'Play Crispin' && crispinReadies(s, p, def)) return 63;
@@ -567,6 +611,7 @@ export const heuristicAgent = (seed: number): Agent => {
           return held === active || (line && active.energy.length) ? -1 : 70.5;
         }
         if (switchFirst) return 49;
+        if (back) return 91;
         // The deck's engine (Mega Kangaskhan ex) stays Active, drawing and taking hits, until a Benched attacker is ready:
         // real players switch it out for a ready attacker (71 to 83% of the time), not for a wall or a half-built one.
         // A badly damaged one (120 HP or less, 3 Prizes if Knocked Out) does come out when the retreat is free: real
@@ -634,6 +679,11 @@ function stadiumScore(s: GameState, p: PlayerId, name: string): number {
   if (s.stadium?.owner === p && net(name) <= net(now) && !inPlayOf(s.p[p]).some(m => (monCard(s, m).ab ?? []).some(a => a.t.includes(`${name} is in play`)))) return -1;
   return 60;
 }
+/** Whether `p`'s Active is its engine Pokémon (Mega Kangaskhan ex) with a Retreat Cost Latias ex would remove. */
+const wantsLatias = (s: GameState, p: PlayerId) => {
+  const a = s.p[p].active;
+  return !!a && isEngine(s, p, monName(s, a)) && monCard(s, a).st === 0 && !inPlayOf(s.p[p]).some(m => monName(s, m) === 'Latias ex');
+};
 const inPlayOf = (pl: GameState['p'][0]) => [pl.active, ...pl.bench].filter((m): m is Mon => !!m);
 /** Whether `p` has a Pokémon with Night Joker (copies Benched N's Pokémon's attacks) in play or still to come. */
 const copierIn = (s: GameState, p: PlayerId) => {
@@ -692,6 +742,9 @@ function energyScore(s: GameState, p: PlayerId, ref: number, uid: number, canAtt
   const worth = damageNow(s, p, m, top) * weakTo(s, m, def) >= 0.5 * Math.max(0, ...inPlayOf(pl).map(x => potential(s, x)));
   const first = worth && !inPlayOf(pl).some(x => ready(s, x, def) > 0);
   const close = first ? (after === 0 ? 0.6 : 0.3 / after) : 0.01 / Math.max(1, after);
+  // A Pokémon there for its Ability (Meowth ex) takes Energy only when no better attacker can use it.
+  const strongest = Math.max(0, ...inPlayOf(pl).map(x => potential(s, x)));
+  if (after < before && !worth && potential(s, m) < 0.4 * strongest) return 57;
   if (after < before) return 72 + close + potential(s, m) / 1000 + (ref < 0 ? 0.0001 : 0);
   // A stuck Active (can't attack, can't pay to retreat) takes Energy to get out.
   if (ref < 0 && !canAttack && pl.active && pl.active.energy.length < retreatCost(s, pl.active)) return 71;
@@ -781,7 +834,10 @@ function cardValue(s: GameState, p: PlayerId, uid: number): number {
     if (planGap(s, p, pc.n, picking) > 0) return 5.7 + planRank(s, p, pc.n) / 10;
     if (pc.st === 0 && pc.n.startsWith("N's ") && !inPlayNames.has(pc.n) && copierIn(s, p)) return 5;
     if (pc.st > 0) return inPlayNames.has(pc.ef ?? '') ? 5 + linePotential(s, p, pc.n, Math.max(0, ...pc.at.map(printed))) / 1000 : 2;
+    if (pc.n === 'Latias ex' && !inHand(x => x.n === pc.n) && !picking[pc.n] && wantsLatias(s, p)) return 5.65;
     if (spareBasic(s, p, pc)) return 0.5;
+    // Another copy of a Pokémon ex already in play adds a Prize target more than an attacker.
+    if (/ ex$/.test(pc.n) && !/for each .*Energy/.test(pc.at.map(a => a.t).join(' ')) && (inPlayNames.has(pc.n) || inHand(x => x.n === pc.n) || picking[pc.n])) return 2.2;
     return pl.bench.length < 5 ? 3 + linePotential(s, p, pc.n, Math.max(0, ...pc.at.map(printed))) / 1000 : 0.5;
   }
   // N's Zoroark ex's discards (Trade): real players keep N's Zoroark ex and N's PP Up, and discard an Energy for N's PP Up
