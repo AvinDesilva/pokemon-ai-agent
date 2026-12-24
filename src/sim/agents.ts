@@ -1,7 +1,7 @@
 // Simple agents for the simulator: a uniform random one, and a scripted one that plays like a beginner (develop the
 // board, then attack with the hardest-hitting attack). They are opponents and baselines for self-play, not the policy.
 import { cardByKey, energyType, type Attack, type PokemonCard, type TypeLetter } from '../engine/cards';
-import { ATTACKS, abilityInPlay, card, canPayAttack, energyNames, hpOf, isEx, retreatCost, monAt, monCard, monName, nameOf, opp, ownerOf } from './engine';
+import { ATTACKS, abilityInPlay, benchMax, card, canPayAttack, energyNames, hpOf, isEx, retreatCost, monAt, monCard, monName, nameOf, opp, ownerOf } from './engine';
 import { attackPref, attackWindow, isEngine, ownTurn, planFill, planGap, planOf, plannedAttackers, planRank } from './setup';
 import type { Choice, GameState, Mon, Option, PlayerId } from './types';
 
@@ -94,6 +94,9 @@ export const scriptedAgent = (seed: number): Agent => {
  * (×3 and +60): their real damage depends on the board, which `damageNow` works out for Pokémon in play.
  */
 const printedOf = (atk: Attack) => {
+  // Powerful Hand counts the hand: 7 cards, the average of its 250 uses in the training games.
+  const hand = /Place (\d+) damage counters on your opponent's Active Pokémon for each card in your hand/.exec(atk.t ?? '');
+  if (hand) return +hand[1] * 10 * 7;
   const n = parseInt(atk.d, 10) || parseInt(/does (\d+) damage/.exec(atk.t ?? '')?.[1] ?? '', 10) || 0;
   return atk.d.endsWith('×') ? n * 3 : atk.d.endsWith('+') ? n + 60 : n;
 };
@@ -553,14 +556,14 @@ export const heuristicAgent = (seed: number): Agent => {
         // last Bench spot waits for it.
         const frees = (n: string) => n === 'Latias ex' && wantsLatias(s, p);
         if (frees(nameOf(s, o.v[1]))) return 82;
-        if (pl.bench.length === 4 && wantsLatias(s, p) && [...pl.deck, ...pl.hand].some(u => frees(nameOf(s, u))) && isEngine(s, p, nameOf(s, o.v[1]))) return -1;
+        if (pl.bench.length === benchMax(s, p) - 1 && wantsLatias(s, p) && [...pl.deck, ...pl.hand].some(u => frees(nameOf(s, u))) && isEngine(s, p, nameOf(s, o.v[1]))) return -1;
         if (pl.bench.length >= 2 && spareBasic(s, p, card(s, o.v[1]) as PokemonCard, true)) return -1;
-        if (pl.bench.length < 4) return 80;
+        if (pl.bench.length < benchMax(s, p) - 1) return 80;
         // Attacks that count the Bench (Do the Wave) want it full.
         if (inPlayOf(pl).some(m => monCard(s, m).at.some(x => /for each of your Benched Pokémon/.test(x.t ?? '')))) return 77;
         // The last Bench spot: for an attack Night Joker could copy that no Benched Pokémon has yet.
         const c1 = card(s, o.v[1]) as PokemonCard;
-        return pl.bench.length === 4 && copierIn(s, p) && c1.n.startsWith("N's ") && !pl.bench.some(m => monName(s, m) === c1.n) ? 78 : -1;
+        return pl.bench.length === benchMax(s, p) - 1 && copierIn(s, p) && c1.n.startsWith("N's ") && !pl.bench.some(m => monName(s, m) === c1.n) ? 78 : -1;
       }
       if (a === 3) {
         const k = energyScore(s, p, o.v[2], o.v[1], canAttack, def);
@@ -568,6 +571,15 @@ export const heuristicAgent = (seed: number): Agent => {
         const load = planOf(s, p)?.load;
         if (k < 80 && k > 61.5 && load && !inPlayOf(pl).some(m => load.includes(card(s, m.stack[0]).n))
           && c.options.some(x => x.v[0] === 4 && planFill(s, p, (card(s, x.v[1]) as { t?: string }).t ?? '') > 0)) return 61.5;
+        // An Energy that readies no attack now waits for the Trainers, which may find a better Pokémon for it. Not in an
+        // engine deck (Mega Kangaskhan ex): its Ultra Balls would discard the Energy (36% against 45% attacking on turn 2).
+        if (k < 80 && k > 59.95 && !isEnginePlan(s, p)) {
+          const m = monAt(pl, o.v[2])!, was = ready(s, m, def);
+          m.energy.push(o.v[1]);
+          const now = ready(s, m, def);
+          m.energy.pop();
+          if (now <= was || now < 60) return 59.95;
+        }
         return k;
       }
       if (a === 4) {
@@ -611,7 +623,7 @@ export const heuristicAgent = (seed: number): Agent => {
           return held === active || (line && active.energy.length) ? -1 : 70.5;
         }
         if (switchFirst) return 49;
-        if (back) return 91;
+        if (back) return 60.35; // once the Trainers and Energy have readied nothing: a turn has one retreat
         // The deck's engine (Mega Kangaskhan ex) stays Active, drawing and taking hits, until a Benched attacker is ready:
         // real players switch it out for a ready attacker (71 to 83% of the time), not for a wall or a half-built one.
         // A badly damaged one (120 HP or less, 3 Prizes if Knocked Out) does come out when the retreat is free: real
@@ -777,7 +789,9 @@ function switchPlan(s: GameState, p: PlayerId, def: Mon | null | undefined): { r
         m.energy.pop();
         if (after >= before) continue;
         const free = fromAfter <= fromBefore;
-        if (!free && !(after === 0 && !fromReady && potential(s, m) >= potential(s, from))) continue;
+        // Teal Mask Ogerpon ex loads itself again next turn (Teal Dance), so it can give up its Energy to ready another.
+        const reloads = (monCard(s, from).ab ?? []).some(a => a.n === 'Teal Dance') && after === 0 && !fromReady;
+        if (!free && !reloads && !(after === 0 && !fromReady && potential(s, m) >= potential(s, from))) continue;
         const score = after === 0 && nowReady && to < 0 ? 74 : after === 0 ? 63 : free ? 61 : -1;
         if (score > (out?.score ?? 0)) out = { r, u, to, score };
       }
@@ -792,9 +806,13 @@ function crispinReadies(s: GameState, p: PlayerId, def: Mon | null | undefined):
   const kinds = [...new Map(pl.deck.filter(u => /^Basic .+ Energy$/.test(nameOf(s, u))).map(u => [nameOf(s, u), u])).values()];
   return inPlayOf(pl).some(m => {
     if (ready(s, m, def) > 0) return false;
-    return kinds.some(u => { m.energy.push(u); const r = ready(s, m, def) > 0; m.energy.pop(); return r; });
+    const works = (us: number[]) => { m.energy.push(...us); const r = ready(s, m, def) >= 60; m.energy.splice(-us.length); return r; };
+    // The other Energy goes to the hand, so with this turn's attachment still to make Crispin can bring two.
+    return kinds.some(u => works([u]) || (!s.flags.energyAttached && kinds.some(v => v !== u && works([u, v]))));
   });
 }
+/** Whether `p`'s deck is built round an engine Pokémon (Mega Kangaskhan ex), so its attackers wait on Energy. */
+const isEnginePlan = (s: GameState, p: PlayerId) => !!planOf(s, p)?.engine?.length;
 /** An attack's cost with the extra Energy its text asks for ("at least 2 extra Energy attached") as Colorless. */
 const fullCost = (atk: Attack) => atk.c + 'C'.repeat(+(/at least (\d+) extra Energy/.exec(atk.t ?? '')?.[1] ?? 0));
 
@@ -838,7 +856,7 @@ function cardValue(s: GameState, p: PlayerId, uid: number): number {
     if (spareBasic(s, p, pc)) return 0.5;
     // Another copy of a Pokémon ex already in play adds a Prize target more than an attacker.
     if (/ ex$/.test(pc.n) && !/for each .*Energy/.test(pc.at.map(a => a.t).join(' ')) && (inPlayNames.has(pc.n) || inHand(x => x.n === pc.n) || picking[pc.n])) return 2.2;
-    return pl.bench.length < 5 ? 3 + linePotential(s, p, pc.n, Math.max(0, ...pc.at.map(printed))) / 1000 : 0.5;
+    return pl.bench.length < benchMax(s, p) ? 3 + linePotential(s, p, pc.n, Math.max(0, ...pc.at.map(printed))) / 1000 : 0.5;
   }
   // N's Zoroark ex's discards (Trade): real players keep N's Zoroark ex and N's PP Up, and discard an Energy for N's PP Up
   // to attach (18% of discards in turns 1 to 3) or a Buddy-Buddy Poffin the Bench has no room for (17%).
@@ -849,11 +867,18 @@ function cardValue(s: GameState, p: PlayerId, uid: number): number {
     if (c.n === 'Buddy-Buddy Poffin' && pl.bench.length >= 3) return 1.2;
   }
   if (c.s === 'E' && !inHand(x => x.n === c.n) && !picking[c.n] && loadNeeds(s, p).includes(energyType(c.n))) return 5.85;
+  // Teal Dance attaches a Grass Energy from the hand and draws, over this turn's attachment: keep one for each.
+  if (c.n === 'Basic Grass Energy' && inPlayNames.has('Teal Mask Ogerpon ex')
+    && pl.hand.filter(u => u !== uid && nameOf(s, u) === c.n).length + (picking[c.n] ?? 0) < inPlayOf(pl).filter(m => monName(s, m) === 'Teal Mask Ogerpon ex').length) return 4.4;
+  // Cards for a late or rare moment go before the hand's second Energy while the side can't attack yet.
+  if (c.s === 'T' && (c.n === 'Special Red Card' || c.n === 'Judge')) return 2;
+  if (c.s === 'E' && inHand(x => x.s === 'E') && isEnginePlan(s, p) && !inPlayOf(pl).some(m => ready(s, m) >= 100)) return 2.6;
   if (c.s === 'E') return inHand(x => x.s === 'E') ? 1.5 : pl.active && ready(s, pl.active) === 0 ? 5 : 4;
   // Trainers that put the opening plan's missing Basics into play (Precious Trolley over Buddy-Buddy Poffin when it
   // finds more of them), else Items that fill the Bench while it is short.
   const fill = c.s === 'T' ? planFill(s, p, c.t ?? '') : 0;
-  if (fill > 0) return 4.6 + fill / 10;
+  // (Not a Supporter once this turn's is played: Team Rocket's Petrel finding Brock's Scouting.)
+  if (fill > 0 && !(c.s === 'T' && c.k === 'Supporter' && s.flags.supporterPlayed)) return 4.6 + fill / 10;
   if (c.s === 'T' && c.k === 'Item' && /onto your Bench/.test(c.t ?? '') && pl.bench.length < 3) return 4;
   // A Supporter found after this turn's Supporter (Team Rocket's Petrel) waits a turn: an Item or Stadium comes first.
   // One that adds damage is only for a Knock Out it makes; one that draws a hand is the one to keep.

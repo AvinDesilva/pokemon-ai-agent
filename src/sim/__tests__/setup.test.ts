@@ -218,3 +218,24 @@ describe('opening plans', () => {
     expect(placeCounters([{ hp: 210, prizes: 3 }, { hp: 40, prizes: 1 }], 6)).toEqual([2, 4]);
   });
 });
+
+describe("Excadrill's second turn", () => {
+  it("puts the hand's Energy on the Drilbur line, not on Beldum", () => {
+    const s = board({ deckA: DECKS.excadrill, a: ['me04-61'], b: ['me01-104'], benchA: [['sv05-113'], ['me05-46', 'me05-65'], ['sv10.5b-67']], hand: ['mee-16'] });
+    const bot = heuristicAgent(1);
+    for (let k = 0; k < 30 && s.pending && s.turn === 3 && !s.flags.energyAttached; k++) step(s, bot(s, s.pending));
+    expect(s.p[0].bench[1].energy.length).toBeGreaterThan(0);
+  });
+
+  it("finds a card it can still play this turn with Team Rocket's Petrel, not a second Supporter", () => {
+    const s = board({ deckA: DECKS.excadrill, a: ['me05-46'], b: ['me01-104'], hand: ['sv10-176'] });
+    const bot = heuristicAgent(1);
+    let found = '';
+    for (let k = 0; k < 30 && s.pending && s.turn === 3 && !found; k++) {
+      const picks = bot(s, s.pending);
+      if (s.pending.kind === 'search' && s.flags.supporterPlayed) found = s.pending.options[picks[0]].label;
+      step(s, picks);
+    }
+    expect(['Precious Trolley', 'Buddy-Buddy Poffin']).toContain(found);
+  });
+});

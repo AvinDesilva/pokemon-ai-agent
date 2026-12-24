@@ -109,6 +109,11 @@ export const SETUP_PLANS: Record<string, SetupPlan> = {
   excadrill: {
     match: ['Mega Excadrill ex', 'Genesect ex'],
     board: { Beldum: 3, Drilbur: 2, 'Genesect ex': 1 },
+    // By the end of turn 2 the hand's Energy went on the Drilbur line 0.90 times a side, on Beldum or Metang 0.36 (nearly
+    // all Active, to retreat); two Metal pay for Undermine, used on 30% of second turns. Metang came down 1.94 times.
+    load: ['Drilbur'],
+    loadCost: ['M', 'M'],
+    evolve: ['Mega Excadrill ex', 'Metang'],
     choose: 'second',
     source: 'train window, 192 sides',
   },
@@ -117,7 +122,9 @@ export const SETUP_PLANS: Record<string, SetupPlan> = {
   // Dragapult ex lost, so it is wanted against a deck with Dragon Pokémon.
   kangaskhanOgerpon: {
     match: ['Teal Mask Ogerpon ex', 'Mega Kangaskhan ex'],
-    board: { 'Teal Mask Ogerpon ex': 1, 'Mega Kangaskhan ex': 1, 'Latias ex': 1 },
+    // Teal Mask Ogerpon ex: 0.80 a side played on turn 1 and 1.09 by turn 2, besides any in the opening hand. Each one is an
+    // Energy and a card a turn (Teal Dance).
+    board: { 'Teal Mask Ogerpon ex': 2, 'Mega Kangaskhan ex': 1, 'Latias ex': 1 },
     vs: [{ oppHas: ['Dragapult ex', 'Drakloak', 'Dreepy'], board: { "Lillie's Clefairy ex": 1 } }],
     // Kangaskhan leads and walls here too (Active at the end of 74% of the turns before another Pokémon's first
     // attack, 29% of that early Energy), but it is also a real attacker (84 Rapid-Fire Combos in 712 turns, the most
