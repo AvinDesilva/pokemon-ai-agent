@@ -308,6 +308,7 @@ class FitTest(unittest.TestCase):
             s = json.loads(sc.read_text())
             self.assertEqual({g: v["turns"] for g, v in s["games"].items()}, {"g3": [1], "g4": [1, 2, 3]})
             self.assertTrue(s["cleanTurns"])
+            self.assertEqual(s["n"], 2)  # g9 is listed and found, but has no clean turns
             self.assertEqual(s["heldout"], json.loads(out.read_text())["heldout"])
             self.assertAlmostEqual(s["logLoss"], (s["games"]["g3"]["mean"] + s["games"]["g4"]["mean"]) / 2, places=5)
             # A list with no clean turn counts scores every turn, and says so.
@@ -317,10 +318,12 @@ class FitTest(unittest.TestCase):
             self.assertFalse(s["cleanTurns"])
             self.assertEqual(s["games"]["g9"]["turns"], [1, 2, 3, 4, 5])
             # Counts that aren't whole numbers from 1 up, and scores with no list, are refused.
-            for turns in ({"g3": 0}, {"g3": True}, ["g3"], {}):
+            # So are a game that isn't listed, and one game under both spellings.
+            for turns in ({"g3": 0}, {"g3": True}, ["g3"], {}, {"g3": 1, "g5": 1}, {"g3": 1, "fullbench-g3": 2}):
                 hl.write_text(json.dumps({**listed, "turns": turns}))
                 with self.assertRaises(SystemExit):
                     fit_value.main([*args, "--heldout", str(hl)])
+                self.assertFalse(sc.exists())  # the last good run's scores don't survive a refused one
             with self.assertRaises(SystemExit):
                 fit_value.main(args)
 
