@@ -2,6 +2,7 @@
 // scripted beginner; the deck-specific plays the calibration against real win rates turned up (docs/simulator.md).
 import { describe, expect, it } from 'vitest';
 import { DECKS, heuristicAgent, newGame, scriptedAgent, step } from '../index';
+import { hpOf } from '../engine';
 import { board, pick } from './board';
 
 const deckOuts = (make: typeof scriptedAgent, names: string[]) => {
@@ -158,5 +159,179 @@ describe('heuristicAgent', () => {
     const [meowth, kang] = s.p[0].hand;
     s.pending = { player: 0, kind: 'setupActive', prompt: 'Choose your Active Pokémon', options: [{ label: 'Meowth ex', v: [meowth] }, { label: 'Mega Kangaskhan ex', v: [kang] }], min: 1, max: 1, cont: { fn: 'noop' } } as never;
     expect(heuristicAgent(1)(s, s.pending!)).toEqual([1]);
+  });
+});
+
+describe('Knock Outs that need another card', () => {
+  const ZOROARK = ['sv09-97', 'sv09-98'], ZEKROM = ['me02.5-155'];
+  const label = (s: ReturnType<typeof board>) => s.pending!.options[heuristicAgent(1)(s, s.pending!)[0]].label;
+  /** N's Zoroark ex (Night Joker paid) with N's Zekrom to copy (250) against a Pokémon with `left` HP to go. */
+  const joker = (b: string[], left: number, hand: string[], bench: string[][] = [ZEKROM]) => {
+    const s = board({ deckA: DECKS.zoroark, a: ZOROARK, b, benchA: bench, energyA: ['mee-15', 'mee-15'], hand });
+    const def = s.p[1].active!;
+    def.dmg = hpOf(s, def) - left;
+    return s;
+  };
+
+  it("plays Black Belt's Training when its 40 makes the Knock Out, and keeps it otherwise", () => {
+    expect(label(joker(['me01-104'], 290, ['sv09-143']))).toBe("Play Black Belt's Training");
+    expect(label(joker(['me01-104'], 300, ['sv09-143']))).not.toMatch(/Black Belt/);
+    expect(label(joker(['me01-104'], 250, ['sv09-143']))).not.toMatch(/Black Belt/);
+  });
+
+  it('switches in a Benched attacker with Subjugating Chains when Binding Mochi then makes the Knock Out', () => {
+    const chained = (left: number) => {
+      const s = joker(['me01-104'], left, [], [ZEKROM, ZOROARK, ['sv06.5-39']]);
+      const b = s.p[0].bench[1];
+      b.energy.push(s.keys.push('mee-15') - 1, s.keys.push('mee-15') - 1);
+      b.tool = s.keys.push('sv08.5-95') - 1;
+      return s;
+    };
+    const s = chained(290);
+    expect(s.pending!.options.some(o => /Subjugating Chains/.test(o.label))).toBe(true);
+    const bot = heuristicAgent(1);
+    for (let k = 0; k < 12 && !s.p[0].active!.cond.poisoned; k++) step(s, bot(s, s.pending!));
+    expect(s.p[0].active!.cond.poisoned).toBe(true);
+    expect(s.p[0].active!.tool).not.toBeNull();
+  });
+});
+
+describe('what a Knock Out counts', () => {
+  it("plays Black Belt's Training before Subjugating Chains, so the Pokémon it switches in is the one that Knocks Out", () => {
+    // 320 HP: N's Zoroark ex's 250 needs both the 40 and, on the Benched copy holding it, Binding Mochi's 40.
+    const s = board({ deckA: DECKS.zoroark, a: ['sv09-97', 'sv09-98'], b: ['sv06-128', 'sv06-129', 'sv06-130'], benchA: [['me02.5-155'], ['sv09-97', 'sv09-98'], ['sv06.5-39']], energyA: ['mee-15', 'mee-15'], hand: ['sv09-143'] });
+    const b = s.p[0].bench[1];
+    b.energy.push(s.keys.push('mee-15') - 1, s.keys.push('mee-15') - 1);
+    b.tool = s.keys.push('sv08.5-95') - 1;
+    for (let seed = 1; seed <= 12; seed++) {
+      const i = heuristicAgent(seed)(s, s.pending!)[0];
+      expect(s.pending!.options[i].label).toBe("Play Black Belt's Training");
+    }
+  });
+
+  it('counts Powerful Hand as damage counters, without Weakness', () => {
+    // 6 cards in hand: 120 on a Benched Koraidon ex with 200 HP left. Its Weakness (Psychic) would make that 240, but
+    // counters ignore it, so Boss's Orders stays in the hand; at 100 HP left it is played.
+    const gusts = (left: number) => {
+      const s = board({ deckA: DECKS.alakazam, a: ['me01-54', 'me01-55', 'me01-56'], b: ['me01-104'], benchB: [['me02.5-121']], energyA: ['mee-13'], hand: ['me01-114', ...Array<string>(5).fill('me01-56')] });
+      const m = s.p[1].bench[0];
+      m.dmg = hpOf(s, m) - left;
+      expect(s.pending!.options.some(o => o.label === "Play Boss's Orders")).toBe(true);
+      return s.pending!.options[heuristicAgent(1)(s, s.pending!)[0]].label === "Play Boss's Orders";
+    };
+    expect(gusts(100)).toBe(true);
+    expect(gusts(200)).toBe(false);
+  });
+});
+
+describe('getting a ready attacker into play', () => {
+  it('pays a stuck Active Pokémon’s retreat when a Benched one can attack', () => {
+    // Munkidori (Retreat Cost 1, no Energy) Active; N's Zoroark ex ready on the Bench, N's Zorua still wanting Energy.
+    const s = board({ deckA: DECKS.zoroark, a: ['sv06-95'], b: ['me01-54'], benchA: [['sv09-97', 'sv09-98'], ['me02.5-155'], ['sv09-97']], hand: ['mee-15'] });
+    s.p[0].bench[0].energy.push(s.keys.push('mee-15') - 1, s.keys.push('mee-15') - 1);
+    const bot = heuristicAgent(1);
+    const seen: string[] = [];
+    for (let k = 0; k < 12 && s.cur === 0 && s.pending; k++) { const i = bot(s, s.pending)[0]; seen.push(s.pending.options[i]?.label ?? ''); step(s, bot(s, s.pending)); }
+    expect(seen.some(l => /to Munkidori \(Active\)/.test(l))).toBe(true);
+    expect(seen).toContain('Attack: Night Joker');
+  });
+
+  it('replaces a Stadium that turns off its own Abilities before using them', () => {
+    // Legendary Pyroduct (Evolution Pokémon have no Abilities) stops Trade; N's Castle goes down first.
+    const s = board({ deckA: DECKS.zoroark, a: ['sv09-97', 'sv09-98'], b: ['me01-104'], benchA: [['me02.5-155']], stadium: 'me06-95', hand: ['sv09-152', 'me01-119'] });
+    expect(s.pending!.options[heuristicAgent(1)(s, s.pending!)[0]].label).toBe("Play N's Castle");
+  });
+});
+
+describe('choices the bots used to answer at random', () => {
+  const ask = (s: ReturnType<typeof board>, kind: string, prompt: string, options: { label: string; v: number[] }[], min: number, max: number) => {
+    s.pending = { player: 0, kind, owner: 0, prompt, options, min, max, cont: { fn: 'noop' } } as never;
+    return heuristicAgent(1)(s, s.pending!).map(i => options[i].label);
+  };
+  const yesNo = [{ label: 'Yes', v: [1] }, { label: 'No', v: [0] }];
+
+  it('uses Psychic Draw and Last-Ditch Catch, but draws no more from a deck about to run out', () => {
+    const s = board({ deckA: DECKS.alakazam, a: ['me01-54'], b: ['me01-104'] });
+    for (let turn = 1; turn < 8; turn++) {
+      s.turn = turn;
+      expect(ask(s, 'yesno', 'Use Psychic Draw?', yesNo, 1, 1)).toEqual(['Yes']);
+      expect(ask(s, 'yesno', 'Use Last-Ditch Catch?', yesNo, 1, 1)).toEqual(['Yes']);
+    }
+    s.p[0].deck.splice(5);
+    expect(ask(s, 'yesno', 'Use Psychic Draw?', yesNo, 1, 1)).toEqual(['No']);
+  });
+
+  it('keeps Meowth ex off the opening Bench, for Last-Ditch Catch later', () => {
+    const s = board({ deckA: DECKS.kangaskhanOgerpon, a: ['me01-104'], b: ['me01-54'], hand: ['me03-62', 'sv06-25'] });
+    const options = s.p[0].hand.map(u => ({ label: s.keys[u], v: [u] }));
+    expect(ask(s, 'setupBench', 'Put up to 5 Basic Pokémon onto your Bench', options, 0, 2)).toEqual(['sv06-25']);
+  });
+});
+
+describe('cards the bots used to waste', () => {
+  const top = (s: ReturnType<typeof board>) => s.pending!.options[heuristicAgent(1)(s, s.pending!)[0]].label;
+
+  it("plays Lillie's Determination before an Ultra Ball that would discard it", () => {
+    const s = board({ deckA: DECKS.zoroark, a: ['me02.5-16'], b: ['me01-104'], benchA: [['sv09-97'], ['me02.5-155']], hand: ['me01-131', 'me02.5-196', 'me01-119'] });
+    expect(top(s)).toBe("Play Lillie's Determination");
+  });
+
+  it('keeps Mega Kangaskhan ex Active for Run Errand over an attack for 20', () => {
+    // Wellspring Mask Ogerpon ex can use Sob (20); Latias ex makes the retreat free.
+    const s = board({ deckA: DECKS.kangaskhanOgerpon, a: ['me01-104'], b: ['me05-65'], benchA: [['sv06-64'], ['sv08-76']] });
+    s.p[0].bench[0].energy.push(s.keys.push('mee-11') - 1);
+    const bot = heuristicAgent(1);
+    const seen: string[] = [];
+    for (let k = 0; k < 40 && s.pending && s.turn === 3; k++) { const picks = bot(s, s.pending); if (s.pending.kind === 'main') seen.push(s.pending.options[picks[0]].label); step(s, picks); }
+    expect(seen).not.toContain('Attack: Sob');
+  });
+});
+
+describe('openings closer to real players', () => {
+  type S = ReturnType<typeof board>;
+  const energy = (s: S, bench: number, ...keys: string[]) => s.p[0].bench[bench].energy.push(...keys.map(k => s.keys.push(k) - 1));
+  /** The main-menu moves the bot makes in the rest of this turn. */
+  const moves = (s: S) => {
+    const bot = heuristicAgent(1), out: string[] = [], turn = s.turn;
+    for (let k = 0; k < 60 && s.pending && s.turn === turn; k++) { const p = bot(s, s.pending); if (s.pending.kind === 'main') out.push(s.pending.options[p[0]].label); step(s, p); }
+    return out;
+  };
+
+  it("puts Festival's Energy on its attackers' lines, not on Rellor", () => {
+    const s = board({ deckA: DECKS.festival, a: ['sv06-44'], b: ['me01-104'], benchA: [['sv05-23'], ['sv06-17'], ['sv06-14']], hand: ['me03-86'] });
+    expect(moves(s).find(l => l.startsWith('Attach '))).toMatch(/ to (Goldeen|Applin) /);
+  });
+
+  it('pays two Energy to retreat for a ready Mega Excadrill ex when Metal Maker can bring the second', () => {
+    const s = board({ deckA: DECKS.excadrill, a: ['sv05-113', 'sv05-114'], b: ['me01-104'], benchA: [['me05-46', 'me05-65'], ['me05-46']], hand: ['mee-16'], deckTop: ['mee-16', 'mee-16', 'me01-114', 'me01-114'] });
+    energy(s, 0, 'mee-16', 'mee-16');
+    const seen = moves(s);
+    expect(seen).toContain('Retreat');
+    expect(seen.at(-1)).toMatch(/^Attack: /);
+  });
+
+  it('keeps Energy off Latias ex, which is there to free the retreat', () => {
+    const s = board({ deckA: DECKS.kangaskhanOgerpon, a: ['me01-104'], b: ['me01-54'], benchA: [['sv06-64'], ['sv08-76']], hand: ['mee-13'] });
+    expect(moves(s).filter(l => /^Attach .+ to Latias ex/.test(l))).toEqual([]);
+  });
+
+  it('plays Legendary Pyroduct more often against Kadabra, but not before turn 3, and mostly holds it against Drakloak', () => {
+    const plays = (theirs: string[], turn: number) => Array.from({ length: 40 }, (_, i) => {
+      const s = board({ deckA: DECKS.kangaskhanRayquaza, a: ['me01-104'], b: theirs, hand: ['me06-95'] });
+      s.turn = turn; // the player goes first: turn 5 is their third
+      return playsIt(s, i + 1);
+    }).filter(Boolean).length;
+    const playsIt = (s: S, seed: number) => {
+      const bot = heuristicAgent(seed), turn = s.turn;
+      for (let k = 0; k < 40 && s.pending && s.turn === turn; k++) { const p = bot(s, s.pending); if (/Pyroduct/.test(s.pending.options[p[0]]?.label ?? '')) return true; step(s, p); }
+      return false;
+    };
+    expect(plays(['me01-54', 'me01-55'], 3)).toBe(0);
+    const held = plays(['sv06-128', 'sv06-129'], 5), into = plays(['me01-54', 'me01-55'], 5);
+    expect(into).toBeGreaterThan(held);
+    expect(into).toBeLessThan(35);
+    expect(held).toBeGreaterThan(5);
+    expect(held).toBeLessThan(28);
+    expect(plays(['sv06-128', 'sv06-129'], 13)).toBeLessThan(held);
   });
 });

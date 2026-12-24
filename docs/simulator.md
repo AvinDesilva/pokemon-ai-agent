@@ -707,6 +707,105 @@ The bots' rates differ a little from the gate's because each target weighs oppon
 Dragapult v N's Zoroark (bots 71%, Regionals 46%), Festival v Kangaskhan/Rayquaza (24% v 50%), Kangaskhan/Rayquaza v
 Alakazam (76% v 51%).
 
+### Playing closer to Regionals (2026-12-24)
+
+Avin chose Regionals as what the bots must match before ops issue 40 closes. This round fixed how the heuristic bots
+play, not any deck list:
+
+- **Damage boosts count.** Black Belt's Training, Kieran, Gladion's and Binding Mochi with Subjugating Chains are played
+  when they make a Knock Out.
+- **No more random answers** to yes/no questions (Psychic Draw, Last-Ditch Catch), attach targets, Crispin and Rare Candy.
+- **Less waste.** Energy stays off weak support Pokémon, a stuck Active gets Energy to retreat, a Stadium that switches off
+  the bot's own Abilities is replaced, and Bench size follows the real limit.
+- **Opening plans** for Excadrill and Kangaskhan/Ogerpon were tightened (`SETUP_PLANS`).
+
+Heuristic bots for every deck, against the Regionals rates; limit 10 points:
+
+| Deck | Regionals | Before (200 a pair) | Now (600 a pair, fresh seeds) | Check |
+|---|---|---|---|---|
+| Dragapult | 51% | 64% | 60% | ok, just |
+| N's Zoroark | 53% | 44% | 46% | ok |
+| Festival | 45% | 39% | 37% | ok |
+| Kangaskhan/Rayquaza | 43% | 54% | 62% | **miss** |
+| Alakazam | 46% | 42% | 53% | ok |
+| Excadrill | 53% | 62% | 53% | ok |
+| Kangaskhan/Ogerpon | 51% | 30% | 32% | **miss** |
+
+Pairs off by more than their limit: 13 of 21.
+
+With the look-ahead (search) bot for Kangaskhan/Ogerpon only, 100 games a pair, seed 700001, and the table's rates for the
+other pairs, Kangaskhan/Ogerpon wins 41%, 10.3 points under Regionals, so a narrow miss. Kangaskhan/Rayquaza still misses
+(60%), and beating Kangaskhan/Ogerpon less often puts N's Zoroark (42%) and Festival (34%) 1 to 2 points outside too.
+Again 13 of 21 pairs miss. At 100 games a pair a pair's rate is good to about ±10 points.
+
+**What is left.** Kangaskhan/Rayquaza is as fast as in real games, and its card effects check out. Its opponents are the
+gap: on their turns 2 to 4 they do about 30, 95 and 125 damage a turn to it, against 81, 141 and 181 in our real
+train-window games (every opponent there, also decks the simulator lacks).
+Kangaskhan/Ogerpon attacks on its second turn in 47% of games; real players do in 77%, though that count includes the
+Tera Orb build.
+
+### Kangaskhan/Rayquaza's opponents (2026-12-24)
+
+Kangaskhan/Rayquaza won too much because its opponents hit too softly on their turns 2 to 4. Two causes, both checked
+against the train-window games (engine-test games left out):
+
+- **Legendary Pyroduct** (Evolution Pokémon have no Abilities) was played on about 40% of the turns it would turn
+  something off; real players do on 18%. They play it most against Festival and Alakazam, from turn 3. The deck's
+  plan now says so (`stadium` in `SETUP_PLANS`); "Checked again" below has the rates with the card in hand.
+- **Slow second turns.** Festival spread its Energy over Pokémon that don't attack; Alakazam's plan didn't name its line;
+  Excadrill left a ready Mega Excadrill ex behind an Active it couldn't retreat; Kangaskhan/Ogerpon never looked for
+  Talonflame ex and put Energy on Latias ex. Special Energy (Growing Grass, Telepathic Psychic) now counts toward a line
+  too.
+
+| Attack on the second turn | Real | Before | Now |
+|---|---|---|---|
+| Festival | 61% | 33% | 49% |
+| Excadrill | 62% | 45% | 59% |
+| Kangaskhan/Ogerpon | 77% | 47% | 50% |
+
+Heuristic bots for every deck against Regionals, 600 games a pair, on seeds not used while tuning:
+
+| Deck | Regionals | Before | Now | Check |
+|---|---|---|---|---|
+| Dragapult | 51% | 60% | 61% | on the limit (10.04 points; 9.1 and 9.4 in two other runs) |
+| N's Zoroark | 53% | 46% | 44% | ok |
+| Festival | 45% | 37% | 44% | ok |
+| Kangaskhan/Rayquaza | 43% | 62% | 54% | **miss**, by 1.6 points |
+| Alakazam | 46% | 53% | 51% | ok |
+| Excadrill | 53% | 53% | 55% | ok |
+| Kangaskhan/Ogerpon | 51% | 32% | 35% | **miss** |
+| Pairs that miss | | 13 of 21 | 10 of 21 | |
+
+**Checked again the same day** (the four places PR 133's cross-review block names):
+
+- **Do real players hold Legendary Pyroduct, or just not have it?** They hold it. A log shows the hand of the player who
+  exported it, so on 95 of those sides (train window, engine-test games left out) the card is known to be in the hand:
+
+  | With the card in hand and something to turn off | Real | Bots before | Bots now |
+  |---|---|---|---|
+  | Festival, Alakazam and Dudunsparce, turns 1 and 2 | 0 of 7 | 46% | 0% |
+  | The same, later | 13 of 21 | 90% | 58% |
+  | Other Pokémon, turns 1 and 2 | 4 of 17 | 42% | 42% |
+  | Other Pokémon, turns 3 and 4 | 21 of 56 | 34% | 34% |
+  | Other Pokémon, later | 8 of 36 | 12% | 12% |
+
+  The first two rows were off, so the plan now waits for turn 3 against those Pokémon and then plays it 60% of the time
+  (`intoShare`). It is a copy of what average players do, not the strongest play: bots that never hold it win 4 to 5 points
+  more with the deck (400 games a pair).
+- **`koPlan`** picked Subjugating Chains or the Supporter first at random when it needed both; with Chains first, the
+  Pokémon switched in was chosen without the Supporter's damage. The Supporter now goes first. Its Supporters made the
+  Knock Out 86 times in 86 (3,150 games).
+- **Powerful Hand** was rated with Weakness and Resistance, which damage counters ignore. Fixed; it is rare.
+- **`energyScore` and `energyToCome`**: no bug found. On 230 turns Excadrill counted on more Energy to retreat a stuck
+  Active, and attacked on 98% of them.
+
+On the same fresh seeds (61000000, 600 games a pair) Kangaskhan/Rayquaza goes from 55.3% to 54.4% (Regionals 43%), its
+Alakazam matchup from 69% to 60% (51%) and its Festival one from 69% to 65% (50%). The mean gap over the 21 pairs goes from
+11.0 to 10.4 points; 9 pairs miss before and after. The table above is from before this check.
+
+The search bots have not been run on this version. The largest gaps left are Kangaskhan/Ogerpon's: it attacks on its second
+turn far less than real players do.
+
 ## Deck comparison
 
 Added 2026-12-12 for Avin's two Teal Mask Ogerpon ex lists. `compareDecks` (`src/sim/compare.ts`) plays two or more
@@ -893,7 +992,8 @@ Shred through Dig's shield, Checkup, Adrena-Brain).
 Joker's copy when Rampaging Thunder locks, Energy only toward payable attacks, Festival Lead's second attack, and Phantom
 Dive's counters aimed at Knock Outs, Energy before the attack, an Ability's Energy put where it pays, Fairy Zone's
 Weakness in the bot's damage, Energy Switch finishing the Active's attack, a spare Drilbur kept off the Bench, Torrential Pump only for a Bench
-Knock Out, Crispin ahead of Cyrano when it readies an attacker, and Mega Kangaskhan ex opening over Meowth ex.
+Knock Out, Crispin ahead of Cyrano when it readies an attacker, Mega Kangaskhan ex opening over Meowth ex, damage
+boosts played for a Knock Out, and the choices that used to be random.
 `src/sim/__tests__/compare.test.ts`: deck exports, the comparison's intervals and weights, and lists it won't rate.
 
 `src/sim/__tests__/replayCheck.test.ts`: two real games from the simulator split (`fixtures/rules-check/`) replay to
