@@ -1,7 +1,7 @@
 // Deck comparison (src/sim/compare.ts) and reading TCG Live deck exports (src/sim/deckList.ts).
 import { describe, expect, it } from 'vitest';
 import { COMPARE_LISTS, DECKS } from '../index';
-import { botRate, compareDecks, coverage, realTarget, wilson, REAL_RECORDS, sameList } from '../compare';
+import { botRate, compareDecks, coverage, realTarget, wilson, REAL_RECORDS, REGIONAL_RECORDS, gameRate, regionalDeck, regionalTarget, sameList } from '../compare';
 import { deckKeys } from '../deckList';
 
 const EXPORT = `Pokémon: 3
@@ -82,6 +82,30 @@ describe('compareDecks', () => {
     expect(w.lo).toBeCloseTo(0.404, 2);
     expect(w.hi).toBeCloseTo(0.596, 2);
     expect(wilson(1, 10).hi).toBe(1);
+  });
+
+  it('turns a best-of-three rate into a single-game rate', () => {
+    expect(gameRate(0.5)).toBeCloseTo(0.5);
+    expect(gameRate(0.648)).toBeCloseTo(0.6); // 0.6² × (3 − 1.2)
+  });
+
+  it('reads a Regionals pair from either side, ties left out', () => {
+    const [w, l] = REGIONAL_RECORDS.dragapult.zoroark;
+    const t = regionalTarget('dragapult', 'zoroark')!, back = regionalTarget('zoroark', 'dragapult')!;
+    expect(t.games).toBe(w + l);
+    expect(t.rate).toBeCloseTo(gameRate(w / (w + l)));
+    expect(back.rate).toBeCloseTo(1 - t.rate);
+    expect(regionalTarget('dragapult', 'nothing')).toBeNull();
+    // Every pair of the simulator's decks has one.
+    const names = Object.keys(DECKS);
+    for (const a of names) for (const b of names) if (a !== b) expect(regionalTarget(a, b), `${a} v ${b}`).not.toBeNull();
+  });
+
+  it("weighs the bots' rate by the same Regionals matches as the target", () => {
+    const [a, b] = ['zoroark', 'festival'].map(o => regionalTarget('dragapult', o)!);
+    const x = regionalDeck('dragapult', ['dragapult', 'zoroark', 'festival'], { dragapult: { zoroark: 0.7, festival: 0.6 } })!;
+    expect(x.bots).toBeCloseTo((0.7 * a.games + 0.6 * b.games) / (a.games + b.games));
+    expect(x.target.rate).toBeCloseTo((a.rate * a.games + b.rate * b.games) / (a.games + b.games));
   });
 
   it("counts only Kangaskhan/Ogerpon games with the simulator's Crispin build in its real record", () => {

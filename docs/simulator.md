@@ -524,6 +524,9 @@ Phantom Dives onto a Bench:
 - The rule before this ("most Prizes, then most damaged") did it on 43% of the same boards.
 - Boss's Orders took no Knock Out on 169 of 383 plays; the bots play it only for one. Not changed here.
 
+These counts, and the 57% below, come from throwaway scripts (`real-dives.mts` and `compare-rules.py`, kept in the Itchy
+project's files, not in this repo). Run again on 2026-12-24, they give the same numbers.
+
 The heuristic bot now picks the split of the counters that is worth most by `counterScore`: Knock Outs now, then the
 Pokémon left in one of those two ranges, by Prizes, then the one nearest a Knock Out. On the 325 boards it puts 57% of
 the counters where the real player did (38% before); these are the boards the weights were chosen on. `searchAgent` also looks ahead: when the attack it
@@ -550,6 +553,90 @@ Calibration with the new rule (heuristic bots, 300 games a pair): 2 of 16 pairs 
 Dragapult is at 58% (56% before; real 45 ±10), Kangaskhan/Rayquaza 64% and Kangaskhan/Ogerpon 39%, both unchanged. The
 search run is in the next section, against the new Kangaskhan/Ogerpon record.
 
+### Getting Dragapult ex ready sooner (2026-12-24)
+
+Measured on top of PR 122 at 7858d90. Real sides are the opening plans' 434 train-window Dragapult sides; the bots' are
+480 games (80 against each other deck, heuristic bots). "Ready" is a Dragapult ex holding Fire and Psychic Energy at the
+end of the player's own turn.
+
+| | Real | Bots before | Bots after |
+|---|---|---|---|
+| Ready by turn 3 | 40% | 28% | 39% |
+| Ready by turn 4 | 62% | 45% | 63% |
+| No Phantom Dive all game | 24% | 24% | 18% |
+
+What changed, each from a gap against real play:
+
+- **Recon Directive kept a random card of the two.** The bot had no rule for the question. It now takes the more useful
+  one (`cardValue`).
+- **Recon Directive before Dragapult ex.** Real players used it first on 505 of the 534 turns they evolved into Dragapult
+  ex; the bots did on 325 of 776, losing the Ability's card. Now 698 of 800 (counted before the first fix above).
+- **The Energy type the Dreepy line lacks** is searched for ahead of a new Basic (`loadCost` in `setup.ts`).
+- **Budew holds the Active Spot** through turn 3 until a Dragapult ex is ready (`hold` in `setup.ts`). With Budew in play
+  and none ready, real players ended turns 1, 2 and 3 with it Active 82%, 88% and 81% of the time; the bots 62%, 52% and
+  33%, now 72%, 58% and 56%.
+
+Effect on the pooled check. The search run is the gate's (100 games a pair, search bots for Kangaskhan/Ogerpon and
+Excadrill); only the six Dragapult pairs were replayed, since the others play the same games as before, and the pooled
+rates were recombined from the rounded pair rates. The heuristic run is 300 games a pair.
+
+| Deck | Real | Search before | Search after | Heuristic before | Heuristic after |
+|---|---|---|---|---|---|
+| Dragapult | 49% | 50% | 58% | 57% | 65%, miss |
+| N's Zoroark | 48% | 35%, miss | 32%, miss | 37% | 35% |
+| Festival | 40% | 36% | 36% | 39% | 38% |
+| Kangaskhan/Rayquaza | 49% | 64%, miss | 60% | 64%, miss | 62%, miss |
+| Alakazam | 42% | 41% | 39% | 43% | 41% |
+| Excadrill | 69% | 67% | 66% | 61% | 57% |
+| Kangaskhan/Ogerpon | 49% | 52% | 48% | 40% | 35%, miss |
+
+In the gate's run Kangaskhan/Rayquaza now passes and N's Zoroark is the only deck that misses, by more than before.
+Dragapult passes there (limit 60%) but is over its target with heuristic bots everywhere (65%): it now sets up as fast as
+real players and wins more than they do, so the decks across from it still play too weakly.
+
+### N's Zoroark's opening (2026-12-24)
+
+Measured on top of "Getting Dragapult ex ready sooner". Real sides are the train-window N's Zoroark sides (233 with
+mirror matches counted twice); the bots' are 360 games, 60 against each other deck. "Ready" is an N's Zoroark ex holding
+two Energy at the end of the player's own turn.
+
+| | Real | Bots before | Bots after |
+|---|---|---|---|
+| Ready by turn 3 | 70% | 30% | 54% |
+| Ready by turn 4 | 86% | 46% | 72% |
+| Night Joker used by turn 3 | 66% | 29% | 47% |
+
+What changed, with the pooled N's Zoroark rate after each step (heuristic bots, 300 games a pair, 35% before):
+
+- **Energy goes on the N's Zorua line first**, two of them, and N's Zoroark ex is searched for once its Basic is down
+  (`load`, `loadCost` and `evolve` in `setup.ts`): 40%.
+- **N's PP Up goes on the line.** The bot had no rule for the question and picked at random, so 49% went on N's Zekrom or
+  N's Reshiram, which never attack; real players put 98% of 384 on the line: 43%.
+- **Janine's Secret Art** picks its targets like an Energy from the hand: 43%.
+- **Trade keeps N's Zoroark ex and N's PP Up**, and discards an Energy for N's PP Up to attach or a Buddy-Buddy Poffin the
+  Bench has little room for: 43%.
+
+Tried and left out, since none raised the win rate or the ready rate clearly: holding Ultra Ball until turn 2, an order
+for the draw Supporters, and Subjugating Chains for Binding Mochi's 40 damage. The bots still hold fewer cards than real
+players (3.8 against 6.6 after turn 3), which is probably most of the gap that is left.
+
+**The gate now passes**, with the changes above on top of PR 122 (search bots for Kangaskhan/Ogerpon and Excadrill, 100 games a
+pair). The first column recombines the earlier run with the Zoroark pairs replayed; the second is every pair on fresh
+seeds (`--seed 500001`), run in parts and pooled from the rounded pair rates.
+
+| Deck | Real | Allowed | Same seeds | Fresh seeds | Heuristic bots, before | Heuristic bots, after |
+|---|---|---|---|---|---|---|
+| Dragapult | 49% | 39 to 60% | 58% | 58% | 65%, miss | 65%, miss |
+| N's Zoroark | 48% | 35 to 60% | 39% | 40% | 35% | 43% |
+| Festival | 40% | 25 to 55% | 34% | 33% | 38% | 37% |
+| Kangaskhan/Rayquaza | 49% | 36 to 62% | 58% | 61% | 62%, miss | 60% |
+| Alakazam | 42% | 26 to 58% | 37% | 38% | 41% | 39% |
+| Excadrill | 69% | 56 to 81% | 65% | 63% | 57% | 55%, miss |
+| Kangaskhan/Ogerpon | 49% | 36 to 63% | 46% | 44% | 35%, miss | 33%, miss |
+| Pairs that miss | | 3 of 18 | 2 | 0 | 3 | 4 |
+
+It passes narrowly: on fresh seeds Kangaskhan/Rayquaza is within a point of its limit and Dragapult within two. With
+heuristic bots for every deck, three decks still miss.
 ### Kangaskhan/Ogerpon's real record: the same list only (2026-12-24)
 
 `REAL_RECORDS` had counted two builds of Kangaskhan/Ogerpon as one deck. The simulator plays the Crispin build. The other
@@ -577,10 +664,48 @@ Calibration against this record (PR 122):
 Kangaskhan/Ogerpon passes. Kangaskhan/Rayquaza still misses, and in the search run N's Zoroark misses by under a point,
 so the gate still fails. Two more pairs now have 5 real games, so 18 pairs are checked, and P2-Q5's rule allows 3 misses.
 
+Three limits (from the review of PR 122):
+
+- The later games matter. Without them the Crispin record is 18 of 30 (60%): the search bots still pass (51%), the
+  heuristic bots miss (39%). Measured by Scratchy at 7858d90, in the review.
+- `sameList` goes by the cards a game showed, so a short game that showed too few is dropped, whichever build it was.
+- The deck's opening plan (`SETUP_PLANS`) and `REAL_WIN_RATES` still count both builds.
+
 Changes:
 
 - 2026-12-24 (Avin): Kangaskhan/Ogerpon's real record counts only games with the simulator's build, and includes the games
   of 2026-12-20 to 12-24. Before, it counted every Kangaskhan/Ogerpon game of the train window (32 of 47, 68%).
+
+### Regionals as a second target (2026-12-24)
+
+Real players' level may matter (Avin: Dragapult could be a deck average players misplay), and our own real records are
+thin: 3 to 20 games a pair. So `planner-calibrate.ts` now also prints a check against matches at two Regional
+Championships, Stuttgart (2026-11-28 to 11-29) and Las Vegas (2026-12-04 to 12-06), from labs.limitlesstcg.com
+(events 0082 and 0083; `REGIONAL_RECORDS` in `src/sim/compare.ts`): 37 to 527 decided matches a pair. **It is
+printed beside the gate and doesn't decide it.**
+
+- **The lists are close.** A sample of 26, from high to low finishers, shares this many of 60 cards with the simulator's:
+  Dragapult 56 to 59, N's Zoroark 53 to 55, Festival 54 to 56, Kangaskhan/Rayquaza 48 to 57, Alakazam 53 to 57, Excadrill
+  48 to 54, Kangaskhan/Ogerpon ("Basic Box") 53 to 57. All six Basic Box lists are the Crispin build. Archetype records
+  can't be filtered list by list.
+- **Best of three.** A better deck wins a match more often than a game, so match rates are turned into single-game rates
+  (`gameRate`). Ties (unfinished matches) are left out. Pairs may be off by 10 points, or their own margin if wider.
+- Variants the site lists apart are left out: Dragapult with Blaziken, Dusknoir or Dudunsparce, and "Seaking Festival Lead".
+
+| Deck | Regionals | Matches | Our games | Search bots (gate run, fresh seeds) | Heuristic bots |
+|---|---|---|---|---|---|
+| Dragapult | 51% | 1,908 | 49% | 58% | 66%, miss |
+| N's Zoroark | 53% | 942 | 48% | 39%, miss | 44% |
+| Festival | 45% | 415 | 40% | 33%, miss | 36% |
+| Kangaskhan/Rayquaza | 43% | 633 | 49% | 59%, miss | 57%, miss |
+| Alakazam | 46% | 590 | 42% | 39% | 41% |
+| Excadrill | 53% | 908 | 69% | 65%, miss | 57% |
+| Kangaskhan/Ogerpon | 51% | 1,252 | 49% | 42% | 31%, miss |
+| Pairs that miss | | | | 15 of 21 | 11 of 21 |
+
+The bots' rates differ a little from the gate's because each target weighs opponents by its own matches. The largest gaps:
+Dragapult v N's Zoroark (bots 71%, Regionals 46%), Festival v Kangaskhan/Rayquaza (24% v 50%), Kangaskhan/Rayquaza v
+Alakazam (76% v 51%).
 
 ## Deck comparison
 
