@@ -494,7 +494,8 @@ own turn 3 in 5% of games (real 48%). The bots now:
 
 - search for Drakloak and Dragapult ex once their Basic is down, ahead of the plan's other Basics (`evolve`);
 - put an Energy their line still needs on the Dreepy line first (`load`);
-- put Phantom Dive counters that can't Knock Out yet on the Pokémon worth the most Prizes, then the most damaged one.
+- put Phantom Dive counters that can't Knock Out yet on the Pokémon worth the most Prizes, then the most damaged one
+  (replaced by "Phantom Dive's counters", below).
 
 | Sim Dragapult against Kangaskhan/Rayquaza, heuristic bots (PR 100 at cb6b1c2, 200 games) | Before | After | Real |
 |---|---|---|---|
@@ -510,6 +511,44 @@ Kangaskhan/Ogerpon and Excadrill bots more often than real players do, so those 
 
 Not yet followed: real Dragapult's Boss's Orders often takes no Knock Out (9 of 24), its Unfair Stamp answers a big
 opposing hand, and its Energy is still ready later than real players'.
+
+### Phantom Dive's counters (2026-12-24)
+
+Real Dragapult players use the six counters to set up later Knock Outs. Train window (engine-test games left out), 620
+Phantom Dives onto a Bench:
+
+- 325 could Knock Out nothing on the Bench. On 252 of them (78%) the counters left a Pokémon on 60 HP or less, where the
+  next Phantom Dive's counters finish it, or took one from over 200 HP to 200 or less, where its damage does. Of the 119
+  whose outcome the log shows, 98 lost such a Pokémon within the player's next two turns.
+- Against the two Kangaskhan decks it was 35 of 42 (Mega Kangaskhan ex, Ethan's Ho-Oh ex and Mega Rayquaza ex most).
+- The rule before this ("most Prizes, then most damaged") did it on 43% of the same boards.
+- Boss's Orders took no Knock Out on 169 of 383 plays; the bots play it only for one. Not changed here.
+
+The heuristic bot now picks the split of the counters that is worth most by `counterScore`: Knock Outs now, then the
+Pokémon left in one of those two ranges, by Prizes, then the one nearest a Knock Out. On the 325 boards it puts 57% of the counters where the real player
+did (38% before); these are the boards the weights were chosen on. `searchAgent` also looks ahead: when the attack it
+chose places counters, it plays out the 12 best splits on its re-dealt copies and takes the one that wins most.
+
+It doesn't change who wins. Dragapult's win rate, 300 games a pair, the other deck on the heuristic bot:
+
+| Dragapult's bot | v Kangaskhan/Rayquaza (real 69%) | v Kangaskhan/Ogerpon (23%) | v Excadrill (18%) |
+|---|---|---|---|
+| heuristic, PR 100 at 0894fe3 | 46% | 64% | 38% |
+| heuristic, new counter rule | 47% | 64% | 40% |
+| the same, look-ahead on counters (8 copies) | 47% | 64% | 40% |
+| the same, look-ahead on counters (24 copies) | 48% | 64% | 41% |
+
+The look-ahead kept the rule's split on 489 of 522 Phantom Dives. The bots do follow up: 65 to 72% of the set-up
+Pokémon whose outcome is known were Knocked Out within two turns. What is missing is the attack itself. In games with a
+Phantom Dive the bots make about as many as real players (2.2 v Kangaskhan/Rayquaza; real 1.9 v both Kangaskhan decks), but they never make one in
+36% of games (real 10%, above). Getting Dragapult ex ready sooner is the next lever.
+
+Letting Dragapult search its main moves too gave 36% v Kangaskhan/Rayquaza over 100 games, with or without the counter
+look-ahead; the heuristic bot wins 34% of the same 100. These runs used an earlier tie-break in the counter rule.
+
+Calibration with the new rule (heuristic bots, 300 games a pair): 2 of 16 pairs and 3 of 7 decks miss pooled, as before.
+Dragapult is at 58% (56% before; real 45 ±10), Kangaskhan/Rayquaza 64% and Kangaskhan/Ogerpon 39%, both unchanged. The
+gate's run, with Kangaskhan/Ogerpon and Excadrill searching, hasn't been repeated.
 
 ## Deck comparison
 

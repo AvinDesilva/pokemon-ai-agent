@@ -264,6 +264,34 @@ const attackRank = (s: GameState, m: Mon, def: Mon | null | undefined): number |
   // No Knock Out: an attacker in its turn window (Talon Hunt on turns 1 to 3), else the hardest hitter.
   return (attackWindow(s, p, monName(s, m)) ? 10_000 : 0) + d + pref / 100;
 };
+/** A Benched Pokémon counters could go on: its HP left and the Prizes it gives up. */
+export interface CounterTarget { hp: number; prizes: number }
+export const counterTarget = (s: GameState, m: Mon): CounterTarget => ({ hp: hpLeft(s, m), prizes: prizeOf(s, m) });
+/** How many counters a `counter` question still has to place, this one included. */
+export const countersLeft = (c: Choice) => +(/\((\d+) left\)/.exec(c.prompt)?.[1] ?? 1);
+/** Every way to split `n` counters over `k` Pokémon. */
+export function counterSplits(n: number, k: number): number[][] {
+  if (k <= 1) return k ? [[n]] : [];
+  return Array.from({ length: n + 1 }, (_, i) => counterSplits(n - i, k - 1).map(r => [i, ...r])).flat();
+}
+/**
+ * How good a split of counters is for a "200 and 6 counters" attacker (Phantom Dive): Knock Outs now first, by Prizes;
+ * then the Knock Outs it sets up. A Pokémon left on 60 HP or less falls to the next attack's counters, one left on 200
+ * or less to its damage. Real Dragapult players left one in such a range on 252 of 325 Phantom Dives that could Knock
+ * Out nothing on the Bench (docs/simulator.md, "Phantom Dive's counters").
+ */
+export const counterScore = (on: CounterTarget[], put: number[]) => on.reduce((sum, m, i) => {
+  const hp = m.hp - 10 * put[i];
+  if (m.hp <= 0) return sum - put[i]; // already Knocked Out once the attack is done
+  if (hp <= 0) return sum + 100 * m.prizes + hp / 1000; // no more counters than it takes
+  return sum + m.prizes * (hp <= 60 ? 0.6 : hp <= 200 ? 0.4 : hp <= 260 ? 0.1 : 0) + m.prizes / hp / 10; // else on the one nearest a Knock Out
+}, 0);
+/** The best split of `n` counters over `on` by `counterScore` (the first on a tie). */
+export function placeCounters(on: CounterTarget[], n: number): number[] {
+  let out: number[] = [], top = -Infinity;
+  for (const put of counterSplits(n, on.length)) { const k = counterScore(on, put); if (k > top) { top = k; out = put; } }
+  return out;
+}
 const GUSTS = /Boss's Orders|Prime Catcher|Counter Catcher|Pokémon Catcher/;
 
 export const heuristicAgent = (seed: number): Agent => {
@@ -307,18 +335,11 @@ export const heuristicAgent = (seed: number): Agent => {
         return [best(c.options, o => energyScore(s, p, o.v[0], uid, canAttack, def))];
       }
     }
-    // Phantom Dive's counters, one at a time: onto a Benched Pokémon the counters left can Knock Out (most Prizes, then
-    // fewest counters needed), else toward a later Knock Out: the most Prizes, then the one already damaged most (real
-    // players put them on the Mega attackers, not on the smallest Pokémon).
+    // Phantom Dive's counters, one at a time (`placeCounters`): Knock Outs now, then the ones they set up.
     if (c.kind === 'counter') {
-      const left = +(/\((\d+) left\)/.exec(c.prompt)?.[1] ?? 1);
-      const o = s.p[opp(p)];
-      return [best(c.options, x => {
-        const m = o.bench[x.v[0]];
-        const hp = hpLeft(s, m);
-        if (hp <= 0) return -10_000; // already Knocked Out once the attack is done
-        return hp <= left * 10 ? 1000 * prizeOf(s, m) - hp / 10 : 10 * prizeOf(s, m) + m.dmg / 1000 - hp / 100_000;
-      })];
+      const refs = c.options.map(o => o.v[0]);
+      const put = placeCounters(refs.map(r => counterTarget(s, s.p[opp(p)].bench[r])), countersLeft(c));
+      return [Math.max(0, put.findIndex(n => n > 0))];
     }
     // Adrena-Brain and the like: move damage counters onto a Pokémon they Knock Out, most Prizes first, else the Active.
     if (c.kind === 'target' && c.owner === opp(p) && /onto which/.test(c.prompt)) {

@@ -2,6 +2,7 @@
 // build in their first turns (docs/simulator.md, "Opening plans").
 import { describe, expect, it } from 'vitest';
 import { DECKS, heuristicAgent, newGame, step } from '../index';
+import { placeCounters } from '../agents';
 import { monName } from '../engine';
 import { planGap, planOf } from '../setup';
 import { board, pick } from './board';
@@ -138,11 +139,12 @@ describe('opening plans', () => {
     expect(s.pending!.options[i].label).toBe('Drakloak');
   });
 
-  it('puts Phantom Dive counters toward the Mega attacker, not the Pokémon with the least HP', () => {
-    const s = board({ deckA: DECKS.dragapult, a: [DREEPY], b: ['me05-46'], benchB: [['sv08-76'], ['me06-84']] });
-    const options = s.p[1].bench.map((m, i) => ({ label: monName(s, m), v: [i] }));
-    s.pending = { player: 0, kind: 'counter', prompt: 'Phantom Dive: put a damage counter on which Benched Pokémon? (6 left)', options, min: 1, max: 1, cont: { fn: 'x', d: 0 } };
-    const [i] = heuristicAgent(1)(s, s.pending);
-    expect(options[i].label).toBe('Mega Rayquaza ex');
+  it('spends Phantom Dive counters on Knock Outs, then on the ones they set up', () => {
+    // Latias ex (210 HP) falls to the next attack's 200; Mega Rayquaza ex can't be brought near it.
+    expect(placeCounters([{ hp: 210, prizes: 2 }, { hp: 340, prizes: 3 }], 6)).toEqual([6, 0]);
+    // Two attackers just over 200: both come into range.
+    expect(placeCounters([{ hp: 230, prizes: 2 }, { hp: 230, prizes: 2 }, { hp: 70, prizes: 1 }], 6)).toEqual([3, 3, 0]);
+    // A Knock Out now comes before any set-up, with no counter wasted on it.
+    expect(placeCounters([{ hp: 210, prizes: 3 }, { hp: 40, prizes: 1 }], 6)).toEqual([2, 4]);
   });
 });

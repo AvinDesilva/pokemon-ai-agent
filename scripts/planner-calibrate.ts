@@ -3,13 +3,14 @@
 // its real record (REAL_RECORDS in src/sim/compare.ts). Prints the per-pair check and the pooled check.
 //
 //   npx tsx scripts/planner-calibrate.ts [--bot planner|search] [--games 200] [--planner kangaskhanOgerpon,excadrill|all|none]
-//       [--worlds 8] [--top 12] [--pairs dragapult-excadrill,...] [--seed 1] [--jobs 4] [--records records.json] [--md out.md]
+//       [--worlds 8] [--moves 12] [--splits 12] [--top 12] [--pairs dragapult-excadrill,...] [--seed 1] [--jobs 4] [--records records.json] [--md out.md]
 //
 // --bot: plannerAgent (the review engine's planner steering the heuristic bot) or searchAgent (rollouts on re-dealt
-// copies; --worlds a move). --planner: the decks that bot pilots; every other deck gets heuristicAgent. --pairs: only
-// these pairs (the pooled line then covers only them). --records: a JSON file of REAL_RECORDS' shape to check against
-// instead (another branch's records, before it merges). Pairs with fewer than 5 real games are checked only in the
-// pooled line (Avin's per-pair gate, 2026-12-19). Seeds don't depend on the bots, so runs compare game for game.
+// copies; --worlds a move, --moves tried a decision and --splits of an attack's damage counters, 1 for the heuristic
+// bot's own). --planner: the decks that bot pilots; every other deck gets heuristicAgent. --pairs: only these pairs (the
+// pooled line then covers only them). --records: a JSON file of REAL_RECORDS' shape to check against instead (another
+// branch's records, before it merges). Pairs with fewer than 5 real games are checked only in the pooled line (Avin's
+// per-pair gate, 2026-12-19). Seeds don't depend on the bots, so runs compare game for game.
 import { spawn } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { heuristicAgent, type Agent } from '../src/sim/agents';
@@ -25,6 +26,8 @@ const top = Number(arg('top', '12'));
 const plannerArg = arg('planner', 'kangaskhanOgerpon,excadrill');
 const bot = arg('bot', 'planner');
 const worlds = Number(arg('worlds', '8'));
+const maxMoves = Number(arg('moves', '12'));
+const maxSplits = Number(arg('splits', '12'));
 const only = arg('pairs', '');
 const names = Object.keys(DECKS);
 const planned = new Set(plannerArg === 'all' ? names : plannerArg === 'none' ? [] : plannerArg.split(','));
@@ -38,7 +41,7 @@ function playPair(i: number, j: number, g0 = 0, g1 = games): PairOut {
   const [a, b] = [names[i], names[j]];
   const stats: PlannerStats = { plans: 0, ms: 0, errors: 0, steered: 0 };
   const ss: SearchStats = { decisions: 0, playouts: 0, ms: 0, changed: 0 };
-  const guided = (seed: number) => (bot === 'search' ? searchAgent(seed, { worlds, stats: ss }) : plannerAgent(seed, { top, stats }));
+  const guided = (seed: number) => (bot === 'search' ? searchAgent(seed, { worlds, maxMoves, maxSplits, stats: ss }) : plannerAgent(seed, { top, stats }));
   const make = (deck: string, seed: number): Agent => (planned.has(deck) ? guided(seed) : heuristicAgent(seed));
   const t0 = performance.now();
   let score = 0;
