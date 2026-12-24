@@ -180,6 +180,34 @@ describe('opening plans', () => {
     expect(play(['mee-10', 'mee-13'])).toBe('Dragapult ex');
   });
 
+  // N's Zoroark ex (real: two Energy on it by turn 3 in 70% of games).
+  const ZORUA = 'sv09-97', ZOROARK_EX = 'sv09-98', ZEKROM = 'me02.5-155', DARK = 'mee-15';
+
+  it("puts a second Energy on N's Zorua, for Night Joker, before one on a new Pokémon", () => {
+    const s = board({ deckA: DECKS.zoroark, a: ['me02.5-16'], b: ['me05-46'], benchA: [[ZORUA], [ZEKROM]], hand: [DARK] });
+    s.p[0].bench[0].energy.push(...s.p[0].deck.splice(s.p[0].deck.findIndex(u => s.keys[u] === DARK), 1));
+    const bot = heuristicAgent(1);
+    const zorua = s.p[0].bench[0];
+    for (let k = 0; k < 20 && s.pending && s.turn === 3 && !s.flags.energyAttached; k++) step(s, bot(s, s.pending));
+    expect(zorua.energy.length).toBe(2);
+  });
+
+  it("puts N's PP Up's Energy on N's Zoroark ex, not on the Benched N's Zekrom", () => {
+    const s = board({ deckA: DECKS.zoroark, a: ['me02.5-16'], b: ['me05-46'], benchA: [[ZEKROM], [ZORUA, ZOROARK_EX]], hand: [DARK] });
+    s.pending = {
+      player: 0, owner: 0, kind: 'target', prompt: "N's PP Up: attach to which Benched N's Pokémon?", min: 1, max: 1,
+      options: [{ label: "N's Zekrom", v: [0] }, { label: "N's Zoroark ex", v: [1] }],
+    } as unknown as typeof s.pending;
+    expect(heuristicAgent(1)(s, s.pending!)).toEqual([1]);
+  });
+
+  it("discards spare cards to Trade, not N's PP Up or an N's Zoroark ex it can still evolve into", () => {
+    const s = board({ deckA: DECKS.zoroark, a: ['me02.5-16'], b: ['me05-46'], benchA: [[ZORUA, ZOROARK_EX], [ZEKROM], [ZEKROM]], hand: [ZORUA, ZOROARK_EX, 'sv09-153', 'sv05-144'] });
+    pick(s, /^Use Trade/);
+    const [i] = heuristicAgent(1)(s, s.pending!);
+    expect(s.pending!.options[i].label).toBe('Buddy-Buddy Poffin');
+  });
+
   it('spends Phantom Dive counters on Knock Outs, then on the ones they set up', () => {
     // Latias ex (210 HP) falls to the next attack's 200; Mega Rayquaza ex can't be brought near it.
     expect(placeCounters([{ hp: 210, prizes: 2 }, { hp: 340, prizes: 3 }], 6)).toEqual([6, 0]);

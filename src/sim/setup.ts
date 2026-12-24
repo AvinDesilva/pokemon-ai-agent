@@ -29,7 +29,10 @@ export interface SetupPlan {
   attackers?: { name: string; from?: number; to?: number }[];
   /** Lines, by the Basic's name, that take an Energy their last Stage's attack still needs before any other Pokémon does. */
   load?: string[];
-  /** The Energy types the `load` lines' last attack needs: a search takes one the line still lacks ahead of a new Basic. */
+  /**
+   * The Energy the `load` lines' last attack needs, a type once per Energy: the line takes Energy toward it from its
+   * Basic on, and a search takes a type it still lacks ahead of a new Basic.
+   */
   loadCost?: TypeLetter[];
   /**
    * A Pokémon that holds the Active Spot through the player's turn `to`, until the attacker `until` is ready (Budew's
@@ -66,6 +69,11 @@ export const SETUP_PLANS: Record<string, SetupPlan> = {
   zoroark: {
     match: ["N's Zoroark ex"],
     board: { "N's Zorua": 2, "N's Zekrom": 1, 'Pecharunt ex': 1 },
+    // The Energy from the hand goes on the line (0.67 of the 0.68 a side attaches on turn 1), so N's Zoroark ex holds two
+    // by turn 3 in 70% of games. N's PP Up goes on the line too (98% of 384).
+    load: ["N's Zorua"],
+    loadCost: ['D', 'D'],
+    evolve: ["N's Zoroark ex"],
     source: 'train window, 228 sides',
   },
   // 89 sides. Grookey, Applin and Goldeen via Poffin on turn 1; Thwackey and Dipplin by turn 2. Went first in 67.

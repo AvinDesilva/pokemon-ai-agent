@@ -591,6 +591,49 @@ In the gate's run Kangaskhan/Rayquaza now passes and N's Zoroark is the only dec
 Dragapult passes there (limit 60%) but is over its target with heuristic bots everywhere (65%): it now sets up as fast as
 real players and wins more than they do, so the decks across from it still play too weakly.
 
+### N's Zoroark's opening (2026-12-24)
+
+Measured on top of "Getting Dragapult ex ready sooner". Real sides are the train-window N's Zoroark sides (233 with
+mirror matches counted twice); the bots' are 360 games, 60 against each other deck. "Ready" is an N's Zoroark ex holding
+two Energy at the end of the player's own turn.
+
+| | Real | Bots before | Bots after |
+|---|---|---|---|
+| Ready by turn 3 | 70% | 30% | 54% |
+| Ready by turn 4 | 86% | 46% | 72% |
+| Night Joker used by turn 3 | 66% | 29% | 47% |
+
+What changed, with the pooled N's Zoroark rate after each step (heuristic bots, 300 games a pair, 35% before):
+
+- **Energy goes on the N's Zorua line first**, two of them, and N's Zoroark ex is searched for once its Basic is down
+  (`load`, `loadCost` and `evolve` in `setup.ts`): 40%.
+- **N's PP Up goes on the line.** The bot had no rule for the question and picked at random, so 49% went on N's Zekrom or
+  N's Reshiram, which never attack; real players put 98% of 384 on the line: 43%.
+- **Janine's Secret Art** picks its targets like an Energy from the hand: 43%.
+- **Trade keeps N's Zoroark ex and N's PP Up**, and discards an Energy for N's PP Up to attach or a Buddy-Buddy Poffin the
+  Bench has little room for: 43%.
+
+Tried and left out, since none raised the win rate or the ready rate clearly: holding Ultra Ball until turn 2, an order
+for the draw Supporters, and Subjugating Chains for Binding Mochi's 40 damage. The bots still hold fewer cards than real
+players (3.8 against 6.6 after turn 3), which is probably most of the gap that is left.
+
+**The gate now passes**, with the patches above on PR 122 (search bots for Kangaskhan/Ogerpon and Excadrill, 100 games a
+pair). The first column recombines the earlier run with the Zoroark pairs replayed; the second is every pair on fresh
+seeds (`--seed 500001`), run in parts and pooled from the rounded pair rates.
+
+| Deck | Real | Allowed | Same seeds | Fresh seeds | Heuristic bots, before | Heuristic bots, after |
+|---|---|---|---|---|---|---|
+| Dragapult | 49% | 39 to 60% | 58% | 58% | 65%, miss | 65%, miss |
+| N's Zoroark | 48% | 35 to 60% | 39% | 40% | 35% | 43% |
+| Festival | 40% | 25 to 55% | 34% | 33% | 38% | 37% |
+| Kangaskhan/Rayquaza | 49% | 36 to 62% | 58% | 61% | 62%, miss | 60% |
+| Alakazam | 42% | 26 to 58% | 37% | 38% | 41% | 39% |
+| Excadrill | 69% | 56 to 81% | 65% | 63% | 57% | 55%, miss |
+| Kangaskhan/Ogerpon | 49% | 36 to 63% | 46% | 44% | 35%, miss | 33%, miss |
+| Pairs that miss | | 3 of 18 | 2 | 0 | 3 | 4 |
+
+It passes narrowly: on fresh seeds Kangaskhan/Rayquaza is within a point of its limit and Dragapult within two. With
+heuristic bots for every deck, three decks still miss.
 ### Kangaskhan/Ogerpon's real record: the same list only (2026-12-24)
 
 `REAL_RECORDS` had counted two builds of Kangaskhan/Ogerpon as one deck. The simulator plays the Crispin build. The other

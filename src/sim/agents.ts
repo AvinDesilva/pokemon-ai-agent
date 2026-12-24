@@ -344,6 +344,15 @@ export const heuristicAgent = (seed: number): Agent => {
         return [best(c.options, o => energyScore(s, p, o.v[0], uid, canAttack, def))];
       }
     }
+    // N's PP Up and Janine's Secret Art: the same choice as attaching from the hand. (Every Energy in N's Zoroark ex's
+    // deck is the same, so any of the player's Basic Energy cards stands for the one attached.)
+    if (/^(N's PP Up: attach to which|Janine's Secret Art: choose)/.test(c.prompt)) {
+      const uid = [...pl.discard, ...pl.deck, ...pl.hand].find(u => /^Basic .+ Energy$/.test(nameOf(s, u)));
+      if (uid !== undefined) {
+        const canAttack = !!pl.active && ready(s, pl.active, def) > 0;
+        return c.options.map((o, i) => ({ i, k: energyScore(s, p, o.v[0], uid, canAttack, def) })).sort((x, y) => y.k - x.k).slice(0, c.max).map(x => x.i);
+      }
+    }
     // Phantom Dive's counters, one at a time (`placeCounters`): Knock Outs now, then the ones they set up.
     if (c.kind === 'counter') {
       const refs = c.options.map(o => o.v[0]);
@@ -562,7 +571,11 @@ function energyScore(s: GameState, p: PlayerId, ref: number, uid: number, canAtt
     if (inPlayOf(pl).some(x => x !== m && planned.has(monName(s, x)) && helps(x))) return 56;
   }
   // The deck's main line comes first (setup.ts): Real Dragapult has its attacker ready by turn 3 in half its games.
-  if (after < before && planOf(s, p)?.load?.includes(card(s, m.stack[0]).n)) return 80 + m.energy.length / 10 + m.stack.length / 100;
+  const plan = planOf(s, p);
+  if (plan?.load?.includes(card(s, m.stack[0]).n)) {
+    const want = plan.loadCost?.join('') ?? cost, has = energyNames(s, m);
+    if (missing(want, [...has, nameOf(s, uid)]) < missing(want, has)) return 80 + m.energy.length / 10 + m.stack.length / 100;
+  }
   if (ref < 0 && !canAttack && now > 0 && !pl.bench.some(b => ready(s, b, def) > 0)) return 79;
   // An Ability that works only with Energy of a type attached (Adrena-Brain): its first one.
   const needs = (monCard(s, m).ab ?? []).map(x => /has any (\w+) Energy attached/.exec(x.t)?.[1]).find(Boolean);
@@ -666,6 +679,14 @@ function cardValue(s: GameState, p: PlayerId, uid: number): number {
     if (spareBasic(s, p, pc)) return 0.5;
     return pl.bench.length < 5 ? 3 + linePotential(s, p, pc.n, Math.max(0, ...pc.at.map(printed))) / 1000 : 0.5;
   }
+  // N's Zoroark ex's discards (Trade): real players keep N's Zoroark ex and N's PP Up, and discard an Energy for N's PP Up
+  // to attach (18% of discards in turns 1 to 3) or a Buddy-Buddy Poffin the Bench has no room for (17%).
+  if (planOf(s, p)?.load?.includes("N's Zorua")) {
+    if (c.n === "N's Zoroark ex" && !inPlayNames.has("N's Zorua") && inHand(x => x.n === "N's Zorua")) return 4.2;
+    if (c.n === "N's PP Up") return 4.1;
+    if (c.s === 'E' && inHand(x => x.n === "N's PP Up") && inHand(x => x.s === 'E') && !pl.discard.some(u => card(s, u).s === 'E')) return 1;
+    if (c.n === 'Buddy-Buddy Poffin' && pl.bench.length >= 3) return 1.2;
+  }
   if (c.s === 'E' && !inHand(x => x.n === c.n) && !picking[c.n] && loadNeeds(s, p).includes(energyType(c.n))) return 5.85;
   if (c.s === 'E') return inHand(x => x.s === 'E') ? 1.5 : pl.active && ready(s, pl.active) === 0 ? 5 : 4;
   // Trainers that put the opening plan's missing Basics into play (Precious Trolley over Buddy-Buddy Poffin when it
@@ -684,7 +705,8 @@ function loadNeeds(s: GameState, p: PlayerId): TypeLetter[] {
   if (!plan?.load || !plan.loadCost) return [];
   const lacks = inPlayOf(s.p[p]).filter(m => plan.load!.includes(card(s, m.stack[0]).n)).map(m => {
     const have = energyNames(s, m).map(n => energyType(n));
-    return plan.loadCost!.filter(t => !have.includes(t));
+    // Each Energy pays for one of the cost's symbols (two Darkness for Night Joker).
+    return plan.loadCost!.filter(t => { const i = have.indexOf(t); if (i >= 0) have.splice(i, 1); return i < 0; });
   }).filter(x => x.length);
   return lacks.sort((x, y) => x.length - y.length)[0] ?? [];
 }
