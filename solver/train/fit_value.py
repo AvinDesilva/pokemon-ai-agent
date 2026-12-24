@@ -11,10 +11,11 @@ held-out games; --force writes it anyway, for trying the pipeline end to end.
 
 With --heldout, the held-out games are the ids in that file instead (the shared list of docs/training-loop-mac.md,
 "Stage 2 gate"): every row of a listed game is left out of the fit, and the model is scored on those rows only. The
-file is a JSON list of game ids, or an object with an "ids" list and optional "hash", "engineVersion" and "simCommit".
+file is scripts/heldout.ts's heldout.json, or a bare JSON list of game ids for trying things out.
 A leading "fullbench-" is dropped from ids on both sides, since the dataset and the split files spell crawl games
-differently. When the list names an engine version, every row must carry that version, or the fit stops: a stale
-dataset never gets a current list's hash. The model gets a "heldout" record (hash, engine version, simulator commit,
+differently. A list with a hash must also carry "engineVersion" and "turns"; the hash is recomputed from them and
+the ids (src/solver/heldout.ts listHash), and every row must carry the list's engine version, or the fit stops: a
+stale dataset or an edited list never gets a current list's hash. The model gets a "heldout" record (hash, engine version, simulator commit,
 games listed and games found); a bare list records a null hash, so it can't pass for a checked list.
 
 --scores (with --heldout) also writes the model's log loss on each held-out game, turn by turn, for the stage 2 gate
@@ -28,7 +29,9 @@ Needs numpy only. A one-hidden-layer MLP (tanh) with a sigmoid output, full-batc
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
+import os
 import sys
 
 import numpy as np
@@ -68,10 +71,24 @@ def load_heldout(path: str):
     ids = data if isinstance(data, list) else data.get("ids")
     if not isinstance(ids, list) or not ids:
         sys.exit(f"{path} has no game ids: expected a list, or an object with an \"ids\" list.")
+    digest = meta.get("hash")
+    if digest is not None:
+        if meta.get("engineVersion") is None or not isinstance(meta.get("turns"), dict):
+            sys.exit(f"{path} has a hash but no \"engineVersion\" or \"turns\", so the hash can't be checked; "
+                     "rebuild it with scripts/heldout.ts.")
+        if list_hash(meta["engineVersion"], ids, meta["turns"]) != digest:
+            sys.exit(f"{path}'s hash doesn't match its engine version, ids and turns; rebuild it with scripts/heldout.ts.")
     return {
-        "ids": {game_id(i) for i in ids}, "hash": meta.get("hash"),
+        "ids": {game_id(i) for i in ids}, "hash": digest,
         "engineVersion": meta.get("engineVersion"), "simCommit": meta.get("simCommit"),
     }
+
+
+def list_hash(engine_version, ids, turns) -> str:
+    """SHA-256 hex of compact JSON [engineVersion, sorted ids, [id, clean turns] pairs by id], as heldout.ts writes it."""
+    text = json.dumps([engine_version, sorted(str(i) for i in ids), sorted([str(k), v] for k, v in turns.items())],
+                      separators=(",", ":"), ensure_ascii=False)
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 
 def check_engine(rows, engine_version):
@@ -100,7 +117,13 @@ def clean_turns(path: str):
         return None
     if not isinstance(turns, dict) or not turns or any(type(n) is not int or n < 1 for n in turns.values()):
         sys.exit(f"{path}: \"turns\" must map each scored game's id to its number of clean turns (1 or more).")
-    return {game_id(g): n for g, n in turns.items()}
+    counts = {game_id(g): n for g, n in turns.items()}
+    if len(counts) < len(turns):
+        sys.exit(f"{path}: \"turns\" names one game twice, with and without \"fullbench-\".")
+    unlisted = sorted(set(counts) - {game_id(i) for i in data.get("ids", [])})
+    if unlisted:
+        sys.exit(f"{path}: \"turns\" has games that aren't in \"ids\" ({', '.join(unlisted[:5])}).")
+    return counts
 
 
 def scored_rows(rows, turns=None):
@@ -194,6 +217,10 @@ def main(argv=None):
     if a.scores and not a.heldout:
         ap.error("--scores needs --heldout: the gate only compares scores measured on one list")
 
+    # A run that stops early must not leave an earlier run's scores to be read as this one's.
+    if a.scores and os.path.exists(a.scores):
+        os.remove(a.scores)
+
     rows, feats, schema = load(a.dataset)
     heldout = None
     if a.heldout:
@@ -227,13 +254,13 @@ def main(argv=None):
     if heldout:
         print(f"Held-out list: {a.heldout}, hash {heldout['hash'] or 'none'}: "
               f"{heldout['scored']} of {heldout['listed']} listed games found")
-    print(f"Held-out log loss: model {fitted:.4f}, flat guess {flat:.4f}")
+    print(f"Held-out log loss (every turn, each counted once): model {fitted:.4f}, flat guess {flat:.4f}")
     if fitted >= flat and not a.force:
         sys.exit("The model doesn't beat the flat guess on held-out games; not writing it (--force to write anyway).")
 
     model = {
         "version": a.version, "schema": schema, "features": feats,
-        "note": f"Stage 1 value net: {len(train)} turns fitted, held-out log loss {fitted:.4f} (flat {flat:.4f})"
+        "note": f"Stage 1 value net: {len(train)} turns fitted, held-out log loss over every turn {fitted:.4f} (flat {flat:.4f})"
                 + (f", held-out list {heldout['hash']}." if heldout and heldout["hash"] else "."),
         **({"heldout": heldout} if heldout else {}),
         "norm": {"mean": mean.round(6).tolist(), "std": std.round(6).tolist()},
@@ -250,7 +277,8 @@ def main(argv=None):
         games = game_scores(to_score, lambda X: forward(params, (X - mean) / std))
         mean_loss = round(float(np.mean([g["mean"] for g in games.values()])), 6)
         with open(a.scores, "w") as f:
-            json.dump({"model": a.version, "heldout": heldout, "cleanTurns": turns is not None, "logLoss": mean_loss,
+            json.dump({"model": a.version, "heldout": heldout, "cleanTurns": turns is not None, "n": len(games),
+                       "logLoss": mean_loss,
                        "games": games}, f)
         print(f"Wrote {a.scores}: {len(games)} games, mean log loss per game {mean_loss:.4f}"
               + ("" if turns is not None else " (every turn: the list has no clean turn counts)"))

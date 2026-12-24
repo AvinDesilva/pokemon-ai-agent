@@ -71,9 +71,9 @@ describe('opening plans', () => {
       s.p[1].active!.dmg = 70 - hp; // Drilbur (70 HP) with `hp` left
       const bot = heuristicAgent(1);
       for (let k = 0; k < 40 && s.pending && s.turn === 3; k++) {
-        const o = s.pending.options[bot(s, s.pending)[0]];
-        if (s.pending.kind === 'main' && o.v[0] === 7) return monName(s, s.p[0].active!);
-        step(s, [s.pending.options.indexOf(o)]);
+        const picks = bot(s, s.pending);
+        if (s.pending.kind === 'main' && s.pending.options[picks[0]].v[0] === 7) return monName(s, s.p[0].active!);
+        step(s, picks);
       }
       return 'none';
     };
@@ -119,7 +119,8 @@ describe('opening plans', () => {
     s.p[0].active!.dmg = 200; // 100 HP left
     const bot = heuristicAgent(1);
     for (let k = 0; k < 40 && s.pending && s.turn === 3; k++) step(s, bot(s, s.pending));
-    expect(monName(s, s.p[0].active!)).not.toBe('Mega Kangaskhan ex');
+    // Into another Pokémon, or a fresh Mega Kangaskhan ex the turn found.
+    expect(s.p[0].active!.dmg).toBe(0);
   });
   // Dragapult (real: Fire and Psychic go to the Dreepy line, and Drakloak is down by turn 2 on 82% of sides).
   const DREEPY = 'sv06-128', DRAKLOAK = 'sv06-129';
@@ -215,5 +216,26 @@ describe('opening plans', () => {
     expect(placeCounters([{ hp: 230, prizes: 2 }, { hp: 230, prizes: 2 }, { hp: 70, prizes: 1 }], 6)).toEqual([3, 3, 0]);
     // A Knock Out now comes before any set-up, with no counter wasted on it.
     expect(placeCounters([{ hp: 210, prizes: 3 }, { hp: 40, prizes: 1 }], 6)).toEqual([2, 4]);
+  });
+});
+
+describe("Excadrill's second turn", () => {
+  it("puts the hand's Energy on the Drilbur line, not on Beldum", () => {
+    const s = board({ deckA: DECKS.excadrill, a: ['me04-61'], b: ['me01-104'], benchA: [['sv05-113'], ['me05-46', 'me05-65'], ['sv10.5b-67']], hand: ['mee-16'] });
+    const bot = heuristicAgent(1);
+    for (let k = 0; k < 30 && s.pending && s.turn === 3 && !s.flags.energyAttached; k++) step(s, bot(s, s.pending));
+    expect(s.p[0].bench[1].energy.length).toBeGreaterThan(0);
+  });
+
+  it("finds a card it can still play this turn with Team Rocket's Petrel, not a second Supporter", () => {
+    const s = board({ deckA: DECKS.excadrill, a: ['me05-46'], b: ['me01-104'], hand: ['sv10-176'] });
+    const bot = heuristicAgent(1);
+    let found = '';
+    for (let k = 0; k < 30 && s.pending && s.turn === 3 && !found; k++) {
+      const picks = bot(s, s.pending);
+      if (s.pending.kind === 'search' && s.flags.supporterPlayed) found = s.pending.options[picks[0]].label;
+      step(s, picks);
+    }
+    expect(['Precious Trolley', 'Buddy-Buddy Poffin']).toContain(found);
   });
 });

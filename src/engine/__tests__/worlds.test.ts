@@ -98,22 +98,29 @@ it('the background job carries the worlds verdict the first pass leaves out', ()
   expect(r.sameEitherWay).toBeUndefined();
   const bg = orderCheckGame(log, '', false, {});
   expect(bg.find(x => x.seq === 11)?.sameEitherWay).toBe('training');
-  // Turn 7 (seq 13): the replay's board rates Inaccuracy (gap 82), but of its six possible boards two rate Mistake. The
-  // first pass shows the replay's board; the background job replaces it with the mean over all six (engine 35).
-  const r7 = a.reviews.find(x => x.seq === 13)!;
-  expect([r7.label, r7.gap, r7.boards]).toEqual(['Inaccuracy', 82, undefined]);
-  const b7 = bg.find(x => x.seq === 13)!;
+});
+
+it('the background job rates a turn whose boards disagree by the mean over them', () => {
+  const log = readFileSync(new URL('../../sample/realLog3.txt', import.meta.url), 'utf8');
+  const a = analyze(log, '');
+  if ('error' in a) throw new Error(a.error);
+  const bg = orderCheckGame(log, '', false, {});
+  // Seq 19: the replay's board rates Good (gap 60), but of its six possible boards two rate Mistake. The first pass shows
+  // the replay's board; the background job replaces it with the mean over all six (engine 35).
+  const r7 = a.reviews.find(x => x.seq === 19)!;
+  expect([r7.label, r7.gap, r7.boards]).toEqual(['Good', 60, undefined]);
+  const b7 = bg.find(x => x.seq === 19)!;
   expect(b7.boards?.labels).toHaveLength(6);
   expect(b7.boards?.labels.filter(l => l === 'Mistake')).toHaveLength(2);
-  expect(b7.boards?.replayLabel).toBe('Inaccuracy');
+  expect(b7.boards?.replayLabel).toBe('Good');
   expect(b7.gap).toBeGreaterThan(150);
   expect(b7.label).toBe('Mistake');
   expect(b7.accuracy).toBeLessThan(r7.accuracy!);
   expect(b7.sameEitherWay).toBeUndefined();
   const shown = { ...r7, ...b7 };
   expect(trainable(shown)).toBe(false);
-  expect(b7.reason).toMatch(/^Rated over 6 possible boards \(average gap \d+\)\. On the most likely board \(Inaccuracy, gap 82\): /);
-  expect(uncertainNote(shown)).toMatch(/Rated on 6 possible boards \(Inaccuracy on 4, Mistake on 2\).*average gap.*\(Inaccuracy there\).*isn't used for training/);
+  expect(b7.reason).toMatch(/^Rated over 6 possible boards \(average gap \d+\)\. On the most likely board \(Good, gap 60\): /);
+  expect(uncertainNote(shown)).toMatch(/Rated on 6 possible boards \(Good on 4, Mistake on 2\).*average gap.*\(Good there\).*isn't used for training/);
 }, 120_000);
 
 describe('rateOverBoards: a turn whose boards disagree (engine 35)', () => {
