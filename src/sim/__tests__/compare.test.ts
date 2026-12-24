@@ -1,7 +1,7 @@
 // Deck comparison (src/sim/compare.ts) and reading TCG Live deck exports (src/sim/deckList.ts).
 import { describe, expect, it } from 'vitest';
 import { COMPARE_LISTS, DECKS } from '../index';
-import { botRate, compareDecks, coverage, realTarget, wilson } from '../compare';
+import { botRate, compareDecks, coverage, realTarget, wilson, REAL_RECORDS, sameList } from '../compare';
 import { deckKeys } from '../deckList';
 
 const EXPORT = `Pokémon: 3
@@ -82,5 +82,18 @@ describe('compareDecks', () => {
     expect(w.lo).toBeCloseTo(0.404, 2);
     expect(w.hi).toBeCloseTo(0.596, 2);
     expect(wilson(1, 10).hi).toBe(1);
+  });
+
+  it("counts only Kangaskhan/Ogerpon games with the simulator's Crispin build in its real record", () => {
+    const cards = (...ns: string[]) => Object.fromEntries(ns.map(n => [n, 1]));
+    expect(sameList('kangaskhanOgerpon', cards('Crispin', 'Basic Grass Energy'))).toBe(true);
+    expect(sameList('kangaskhanOgerpon', cards('Tera Orb', 'Bug Catching Set'))).toBe(false);
+    // Neither card shown: the Energy types tell the builds apart, and too few cards leaves the game out.
+    expect(sameList('kangaskhanOgerpon', cards('Basic Fighting Energy', 'Basic Lightning Energy'))).toBe(true);
+    expect(sameList('kangaskhanOgerpon', cards('Basic Fighting Energy', 'Basic Psychic Energy', 'Bug Catching Set'))).toBe(false);
+    expect(sameList('kangaskhanOgerpon', cards('Basic Grass Energy'))).toBe(false);
+    expect(sameList('dragapult', {})).toBe(true);
+    // Both sides of each pair hold the same games.
+    for (const [a, o] of Object.entries(REAL_RECORDS)) for (const [b, [w, n]] of Object.entries(o)) expect(REAL_RECORDS[b][a]).toEqual([n - w, n]);
   });
 });

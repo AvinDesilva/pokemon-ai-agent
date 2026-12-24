@@ -19,7 +19,7 @@ import { join } from 'node:path';
 import { parseLog } from '../src/engine/parser';
 import { replay, type Snapshot } from '../src/engine/game';
 import { SETUP_PLANS } from '../src/sim/setup';
-import { REAL_RECORDS } from '../src/sim/compare';
+import { LATER_RECORDS, REAL_RECORDS, sameList } from '../src/sim/compare';
 
 interface Row { id: string; status: string; date: string; winner: 'player' | 'opponent'; playerSimDeck: string | null; opponentSimDeck: string | null }
 interface Game { id: string; log: string; user: string; opponent: string }
@@ -128,10 +128,12 @@ const jsonOut = arg('json');
 if (jsonOut) fs.writeFileSync(jsonOut, JSON.stringify(plans, null, 1) + '\n');
 
 // ---- Real records (REAL_RECORDS' shape; the whole split in the window, engine-test games kept) ----
+// Only games where both sides play the simulator's build of their deck (`sameList`), as scripts/fullbench-split.ts counts.
+const floors = new Map(fs.readFileSync(join(dir, 'decks.jsonl'), 'utf8').split('\n').filter(Boolean).map(l => JSON.parse(l) as { game: string; side: string; floor: Record<string, number> }).map(d => [`${d.game}|${d.side}`, d.floor]));
 const vsRec: Record<string, Record<string, [number, number]>> = {};
 for (const r of rows) {
   const a = r.playerSimDeck, b = r.opponentSimDeck, won = r.winner === 'player' ? 1 : 0;
-  if (!a || !b || a === b) continue;
+  if (!a || !b || a === b || !sameList(a, floors.get(`${r.id}|player`) ?? {}) || !sameList(b, floors.get(`${r.id}|opponent`) ?? {})) continue;
   for (const [x, y, w] of [[a, b, won], [b, a, 1 - won]] as const) { const p = ((vsRec[x] ??= {})[y] ??= [0, 0]); p[0] += w; p[1]++; }
 }
 const sortObj = <T,>(o: Record<string, T>) => Object.fromEntries(Object.keys(o).sort().map(k => [k, o[k]]));
@@ -148,6 +150,11 @@ for (const a of decks) {
   console.log(`| ${a} | ${decks.map(b => (a === b ? '–' : cell(recs[a]?.[b]))).join(' | ')} | ${cell(pooled[a])} |`);
 }
 if (split === 'train' && from === '2026-10-14' && to === '2026-12-13') {
+  // REAL_RECORDS also holds Kangaskhan/Ogerpon's later games, which this crawl doesn't have.
+  for (const [b, [w, n]] of Object.entries(LATER_RECORDS)) for (const [x, y, k] of [['kangaskhanOgerpon', b, w], [b, 'kangaskhanOgerpon', n - w]] as const) {
+    const [w0, n0] = recs[x]?.[y] ?? [0, 0];
+    (recs[x] ??= {})[y] = [w0 + k, n0 + n];
+  }
   const diffs = Object.entries(REAL_RECORDS).flatMap(([a, o]) => Object.entries(o).filter(([b, r]) => JSON.stringify(recs[a]?.[b]) !== JSON.stringify(r)).map(([b, r]) => `${a} v ${b}: REAL_RECORDS ${JSON.stringify(r)}, here ${JSON.stringify(recs[a]?.[b] ?? null)}`));
   console.log(diffs.length ? `\nDifferences from REAL_RECORDS:\n${diffs.join('\n')}` : '\nSame as REAL_RECORDS.');
 }

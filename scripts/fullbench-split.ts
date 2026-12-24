@@ -18,6 +18,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { join } from 'node:path';
 import { exportBundle, type Bundle, type GameRecord } from '../src/library';
+import { sameList } from '../src/sim/compare';
 import { replayDeckFor } from '../src/sim/replayDecks';
 
 const args = process.argv.slice(2);
@@ -63,7 +64,7 @@ for (const s of ['train', 'val', 'test'] as const) {
 }
 writeFileSync(join(out, 'engine-test.json'), JSON.stringify(engineTest, null, 1));
 
-const decks = readFileSync(join(dir, 'decks.jsonl'), 'utf8').trim().split('\n').map(l => JSON.parse(l) as { game: string; side: string });
+const decks = readFileSync(join(dir, 'decks.jsonl'), 'utf8').trim().split('\n').map(l => JSON.parse(l) as { game: string; side: string; floor: Record<string, number> });
 const opp = decks.filter(d => d.side === 'opponent' && kept.has(d.game));
 writeFileSync(join(out, 'meta-opponent-decks.jsonl'), opp.map(d => JSON.stringify(d)).join('\n') + '\n');
 manifest.metaOpponentDecks = opp.length;
@@ -78,18 +79,22 @@ manifest.replayGames = Object.fromEntries((['train', 'val', 'test'] as const).ma
 
 // Real records for the simulator's calibration, from the train window only (val and test stay out): `vs[a][b]` is
 // [wins, games] for deck a against deck b, both sides of each game, mirrors left out; `field[a]` is a's record against
-// every opponent, decks the simulator lacks included, mirrors left out.
+// every opponent, decks the simulator lacks included, mirrors left out. A game counts in `vs` only when both sides play
+// the simulator's build of their deck (`sameList`).
 const vs: Record<string, Record<string, [number, number]>> = {}, field: Record<string, [number, number]> = {};
 const add = (a: string, b: string | null | undefined, won: number) => {
   field[a] ??= [0, 0]; field[a][0] += won; field[a][1]++;
   if (b) { vs[a] ??= {}; vs[a][b] ??= [0, 0]; vs[a][b][0] += won; vs[a][b][1]++; }
 };
+const floorOf = new Map(decks.map(d => [`${d.game}|${d.side}`, d.floor]));
+const same = (r: Row, side: 'player' | 'opponent', deck: string) => sameList(deck, floorOf.get(`${r.id}|${side}`) ?? {});
 const trainRows = byDate.filter(r => set(r) === 'train');
 for (const r of trainRows) {
   const a = r.playerSimDeck, b = r.opponentSimDeck, won = r.winner === 'player' ? 1 : 0;
   if (a && b && a === b) continue;
-  if (a) add(a, b, won);
-  if (b) add(b, a, 1 - won);
+  const both = !!a && !!b && same(r, 'player', a) && same(r, 'opponent', b);
+  if (a) add(a, both ? b : null, won);
+  if (b) add(b, both ? a : null, 1 - won);
 }
 const sorted = <T,>(o: Record<string, T>) => Object.fromEntries(Object.keys(o).sort().map(k => [k, o[k]]));
 writeFileSync(join(out, 'sim-records.json'), JSON.stringify({ from: trainRows[0]?.date, to: trainRows.at(-1)?.date, vs: sorted(Object.fromEntries(Object.entries(vs).map(([k, v]) => [k, sorted(v)]))), field: sorted(field) }, null, 1));

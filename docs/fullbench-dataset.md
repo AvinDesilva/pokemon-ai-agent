@@ -87,8 +87,11 @@ are now train games.
 | `engine-test.json` (171 ids) | engine regression check | Up to 5 games per uploader deck, picked by a hash of the id. A bigger crawl would change the picks, so the re-cut keeps the 2026-12-03 set (`--engine-test`): its 177 games less 6 the Standard-only prep leaves out. |
 | `meta-opponent-decks.jsonl` (3,141) | meta shares and card play rates (`src/meta`) | Opponent-side deck floors: the opponent is the fairer sample of the ladder, since uploaders choose which of their games to post. |
 | `sim-games.jsonl` (1,741) | simulator realism | Games where at least one side maps to a `src/sim` DECKS key (368 with both). |
-| `sim-records.json` | simulator calibration (`REAL_RECORDS`, `REAL_WIN_RATES` in `src/sim/compare.ts`) | Train-window records only: `vs` head to head between simulated decks (190 games, mirrors left out), `field` against every opponent. |
+| `sim-records.json` | simulator calibration (`REAL_RECORDS`, `REAL_WIN_RATES` in `src/sim/compare.ts`) | Train-window records only: `vs` head to head between simulated decks (173 games, mirrors left out; Kangaskhan/Ogerpon only with the simulator's Crispin build, `sameList`, since 2026-12-24), `field` against every opponent. |
 | `manifest.json` | | Counts and date ranges. |
+
+The Kangaskhan/Ogerpon games fullbench had for 2026-12-20 to 12-24 are used in the simulator's calibration
+(`LATER_RECORDS`, `src/sim/compare.ts`), so a later crawl's split must not put them in the held-out set.
 
 ## Engine regression check
 `npx tsx scripts/fullbench-eval.ts <prepared dir> --baseline <prepared dir>/splits/engine-baseline.json` runs the
