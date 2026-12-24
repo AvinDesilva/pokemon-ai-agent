@@ -300,8 +300,22 @@
  *    as holding the card next turn, because the player's real hand did. The card no longer counts as held; after a
  *    shuffle it counts as back in the deck, unless the line played it and it left play. A copy from a Prize card or an
  *    attack still counts as held.
+ * 40 (2026-12-24, PR #131): the hand a suggested line keeps for next turn is now worked out in one place (drawOrder.ts,
+ *    lineHand), by following the line's own steps from the hand at the start of the turn. Before, it started from the
+ *    player's real hand at the end of their turn and adjusted it for how the two boards differ, so a line could still
+ *    hold a card it had played and lost because the player's copy stayed in play: Energy paid to retreat, a Dusclops
+ *    Knocked Out by its own Cursed Blast. It could also hold what the player drew in a way the line never did: with an
+ *    Ability whose Pokémon the line doesn't bench (Flip the Script) or that shuffles its Pokémon away (Run Away Draw),
+ *    with a different attack (Talon Hunt), or from more Prize cards than the line takes. And a line that plays another
+ *    Supporter now keeps the hand the player's Lillie's Determination shuffled away, and its deck keeps what that drew.
+ *    The player's other draws that a line doesn't show still count as made after its plays, unless the line already
+ *    played another Supporter, the draw came before a hand shuffle the line shows, or it took back a card (Night
+ *    Stretcher) that isn't in the line's own discard pile. A line can't be built on a second Supporter or on such a
+ *    card either. Special Red Card no longer counts as shuffling the player's own hand. A line can attach Energy that
+ *    Wally's Compassion returned to the hand, and can't play a disruption card that only a draw it doesn't show would
+ *    find.
  */
-export const ENGINE_VERSION = 39;
+export const ENGINE_VERSION = 40;
 import { deepCopy } from './copy';
 import { copyName, plainStep } from './copies';
 import { type ParsedLog, type LogEvent, isUnread, turnDraw } from './parser';
