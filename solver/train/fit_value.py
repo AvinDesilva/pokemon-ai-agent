@@ -2,10 +2,10 @@
 
     npx tsx scripts/solver-dataset.ts battle-review-export.json --out /tmp/value.jsonl
     python3 solver/train/fit_value.py /tmp/value.jsonl --out /tmp/model.json [--hidden 8] [--version v1]
-    python3 solver/train/fit_value.py /tmp/value.jsonl --out /tmp/model.json --heldout heldout.json
+    python3 solver/train/fit_value.py /tmp/value.jsonl --out /tmp/model.json --heldout heldout.json [--scores scores.json]
 
-Each JSONL row is one rated turn: {"game", "date", "schema", "features", "x", "won"}: x is the features of the line
-the player actually chose, won whether they went on to win. The split is by date (the latest games are held out, as
+Each JSONL row is one rated turn: {"game", "date", "turn", "schema", "features", "x", "won"}: turn is the player's own
+turn number, x the features of the line the player actually chose, won whether they went on to win. The split is by date (the latest games are held out, as
 winfit.ts does), so a game never lands in both halves. The model is written only if it beats the flat guess on the
 held-out games; --force writes it anyway, for trying the pipeline end to end.
 
@@ -16,6 +16,12 @@ A leading "fullbench-" is dropped from ids on both sides, since the dataset and 
 differently. When the list names an engine version, every row must carry that version, or the fit stops: a stale
 dataset never gets a current list's hash. The model gets a "heldout" record (hash, engine version, simulator commit,
 games listed and games found); a bare list records a null hash, so it can't pass for a checked list.
+
+--scores (with --heldout) also writes the model's log loss on each held-out game, turn by turn, for the stage 2 gate
+to pair with stage 2's (P1-Q9, Q10). Each game counts once, as the mean over its scored turns. The list's "turns"
+object ({"<id>": n}) says how many of a game's rows are clean, meaning they come before the simulator's first divergence;
+its first n rows by turn are scored, and a game it doesn't name isn't. A list without "turns" scores every row, and the
+file says so ("cleanTurns": false).
 
 Needs numpy only. A one-hidden-layer MLP (tanh) with a sigmoid output, full-batch Adam on log loss with L2.
 """
@@ -85,9 +91,60 @@ def split_by_ids(rows, ids):
     return train, test
 
 
-def log_loss(p, y):
+def clean_turns(path: str):
+    """The list's clean turn count per scored game ({id: n}, one spelling per id), or None when it has no "turns"."""
+    with open(path) as f:
+        data = json.load(f)
+    turns = data.get("turns") if isinstance(data, dict) else None
+    if turns is None:
+        return None
+    if not isinstance(turns, dict) or not turns or any(type(n) is not int or n < 1 for n in turns.values()):
+        sys.exit(f"{path}: \"turns\" must map each scored game's id to its number of clean turns (1 or more).")
+    return {game_id(g): n for g, n in turns.items()}
+
+
+def scored_rows(rows, turns=None):
+    """The rows the stage 2 gate scores (P1-Q9), as {game: its rows in turn order}.
+
+    Clean turns run from the start of the game to the first divergence, so a count is enough: a game's first n rows.
+    Stops when a game has fewer rows than the list counted, since both models must be scored on the same turns.
+    """
+    games: dict[str, list] = {}
+    for r in rows:
+        if type(r.get("turn")) is not int:
+            sys.exit("The dataset has rows with no turn; rebuild it with scripts/solver-dataset.ts.")
+        games.setdefault(game_id(r["game"]), []).append(r)
+    for g, rs in games.items():
+        rs.sort(key=lambda r: r["turn"])
+        if len({r["turn"] for r in rs}) < len(rs):
+            sys.exit(f"Game {g} has two rows for one turn; is it in the dataset twice?")
+    if turns is None:
+        return games
+    short = sorted(g for g, n in turns.items() if len(games.get(g, [])) < n)
+    if short:
+        sys.exit(f"{len(short)} of {len(turns)} scored games have fewer turns in the dataset than the list counts "
+                 f"({', '.join(short[:5])}); rebuild the dataset with --conceded, or the list.")
+    return {g: games[g][:n] for g, n in turns.items()}
+
+
+def game_scores(games, predict):
+    """Log loss per game: {game: {"won", "turns", "logLoss" (one per turn), "mean"}}. predict: rows of x -> P(win)."""
+    out = {}
+    for g, rs in sorted(games.items()):
+        y = np.array([r["won"] for r in rs], float)
+        loss = turn_losses(predict(np.array([r["x"] for r in rs], float)), y)
+        out[g] = {"won": rs[0]["won"], "turns": [r["turn"] for r in rs], "logLoss": loss.round(6).tolist(),
+                  "mean": round(float(loss.mean()), 6)}
+    return out
+
+
+def turn_losses(p, y):
     p = np.clip(p, 1e-6, 1 - 1e-6)
-    return float(-np.mean(y * np.log(p) + (1 - y) * np.log(1 - p)))
+    return -(y * np.log(p) + (1 - y) * np.log(1 - p))
+
+
+def log_loss(p, y):
+    return float(np.mean(turn_losses(p, y)))
 
 
 def fit(X, y, hidden: int, l2: float, steps: int, lr: float, seed: int):
@@ -130,9 +187,12 @@ def main(argv=None):
     ap.add_argument("--lr", type=float, default=0.01)
     ap.add_argument("--test-share", type=float, default=0.2)
     ap.add_argument("--heldout", help="held-out list file (heldout.json): fit on no listed game, score on them only")
+    ap.add_argument("--scores", help="with --heldout: also write the log loss of each held-out game, turn by turn")
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--force", action="store_true")
     a = ap.parse_args(argv)
+    if a.scores and not a.heldout:
+        ap.error("--scores needs --heldout: the gate only compares scores measured on one list")
 
     rows, feats, schema = load(a.dataset)
     heldout = None
@@ -148,6 +208,9 @@ def main(argv=None):
                    "listed": len(ids), "scored": found}
         if not train:
             sys.exit("Every game in the dataset is on the held-out list; nothing is left to fit.")
+        if a.scores:
+            turns = clean_turns(a.heldout)
+            to_score = scored_rows(test, turns)
     else:
         train, test = split_by_date(rows, a.test_share)
         if not train or not test:
@@ -182,6 +245,15 @@ def main(argv=None):
     with open(a.out, "w") as f:
         json.dump(model, f)
     print(f"Wrote {a.out}")
+
+    if a.scores:
+        games = game_scores(to_score, lambda X: forward(params, (X - mean) / std))
+        mean_loss = round(float(np.mean([g["mean"] for g in games.values()])), 6)
+        with open(a.scores, "w") as f:
+            json.dump({"model": a.version, "heldout": heldout, "cleanTurns": turns is not None, "logLoss": mean_loss,
+                       "games": games}, f)
+        print(f"Wrote {a.scores}: {len(games)} games, mean log loss per game {mean_loss:.4f}"
+              + ("" if turns is not None else " (every turn: the list has no clean turn counts)"))
 
 
 if __name__ == "__main__":

@@ -122,7 +122,10 @@ decided these rules on 2026-12-20; the ops repo README has the full table.
 - Each review comment starts with `<!-- xreview from=<side> kind=<review|reply|question|for-avin|decision> round=<n> -->`
   and a `**Session: <side>, thread "<title>"** · [open thread](<thread URL>)` line. The thread URL is the writing
   thread's own link, the one it puts in its PR attribution line (never the other side's, never a bare project link;
-  leave it off if unknown). Points are tagged `[blocker]`, `[ask]` or `[note]`. A reply answers each with Done (and the
+  leave it off if unknown). Points are tagged `[blocker]`, `[ask]` or `[note]`. A `[blocker]` carries its proof in the
+  point itself: a failing test, a way to reproduce the bug, or the line of the spec, packet decision or rule it breaks.
+  Without one it is an `[ask]`. Each `kind=review` comment ends with `Caught: N bugs, N design holes`, counting the
+  points new in that comment (ops repo README, "Comment format"). A reply answers each with Done (and the
   commit), Disagree (and why) or Avin's call. Only comments by `AvinDesilva` count. Every measured result names the PR
   and commit it was measured at, or the fact, doc or report it's quoted from.
 - Avin approves each review and reply comment before it is posted, with three exceptions: the reply to a sealed letter
@@ -152,6 +155,9 @@ decided these rules on 2026-12-20; the ops repo README has the full table.
   run). Details: ops repo `agents/letters.md`.
 
 Changes:
+
+- 2026-12-24 (Avin): a `[blocker]` needs proof, and each review ends with a count of the bugs and design holes it
+  caught. Before, a blocker was only what the reviewer would hold the merge for, and reviews had no count.
 
 - 2026-12-22 (Avin): a side that acts on the other side's work posts it a note, without Avin's OK on the comment. Before,
   no rule asked for one, and there were two exceptions to Avin's OK.

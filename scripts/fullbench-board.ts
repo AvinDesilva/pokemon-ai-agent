@@ -1,7 +1,9 @@
-// The board check on the fixed fullbench test set: at every turn start, the engine's replayed board against fullbench's.
+// The board check on the fullbench games: at every turn start, the engine's replayed board against fullbench's.
 //
-//   npx tsx scripts/fullbench-board.ts <crawl dir> [--raw] [--list out.json] [--state-list out.json]
+//   npx tsx scripts/fullbench-board.ts <crawl dir> [--set dev|test] [--raw] [--list out.json] [--state-list out.json]
 //
+// --set dev (the default) is the training games outside the engine regression set: use it to find what to fix. --set
+// test is the regression set, for reports only (scripts/fullbench-set.ts).
 // <crawl dir> holds games/<id>.json (fullbench's own boards) and prepared/ (logs and splits). fullbench's board is a
 // reconstruction from the same log, with errors of its own, so by default it is corrected first (see correctedBoards);
 // --raw compares with it as it is. A turn start counts as wrong when any Pokémon in play differs in name or damage
@@ -13,6 +15,7 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tryAnalyze } from '../src/engine/analyze';
+import { setArg, setIds } from './fullbench-set';
 
 // fullbench's own board, with the errors it provably makes corrected (it is a reconstruction from the same log):
 //  a) it never applies "moved a damage counter" (singular), and misses some "moved N damage counters" (52 of 365);
@@ -166,10 +169,11 @@ const args = process.argv.slice(2);
 const listOut = args.includes('--list') ? args[args.indexOf('--list') + 1] : undefined;
 const stateOut = args.includes('--state-list') ? args[args.indexOf('--state-list') + 1] : undefined;
 if (args.includes('--state-list') && (!stateOut || stateOut.startsWith('--'))) { console.error('--state-list needs a file path'); process.exit(1); }
-const dir = args.find((a, i) => !a.startsWith('--') && a !== listOut && args[i - 1] !== '--state-list');
-if (!dir) { console.error('Usage: npx tsx scripts/fullbench-board.ts <crawl dir> [--raw] [--list out.json] [--state-list out.json]'); process.exit(1); }
+const dir = args.find((a, i) => !a.startsWith('--') && a !== listOut && args[i - 1] !== '--state-list' && args[i - 1] !== '--set');
+const set = setArg(args);
+if (!dir) { console.error('Usage: npx tsx scripts/fullbench-board.ts <crawl dir> [--set dev|test] [--raw] [--list out.json] [--state-list out.json]'); process.exit(1); }
 const raw = args.includes('--raw');
-const ids = JSON.parse(readFileSync(join(dir, 'prepared', 'splits', 'engine-test.json'), 'utf8')) as string[];
+const ids = setIds(join(dir, 'prepared'), set);
 // The converter's line order (scripts/fullbench-prep.ts toLog), to find the step each log line came from.
 const fixOwners = (t: string) => t.replace(/\b(player|opponent)'s\b/g, (_, w: string) => `${w[0].toUpperCase()}${w.slice(1)}'s`);
 const LIST_SUB = /^(.*?\b\d+ cards?\b[^:]*?): (.+)$/;
@@ -297,6 +301,6 @@ for (const id of ids) {
     prevBad = bad; prevLine = e.line;
   }
 }
-console.log(JSON.stringify({ games: ids.length, reference: raw ? 'fullbench as is' : 'fullbench corrected', corrections: raw ? undefined : fc, turnStarts: turns, wrongTurnStarts: wrongTurns, pokemon: mons, wrongPokemon: wrongMons, ...(raw ? {} : { byIdentity: { wrongTurnStarts: idWrongTurns, wrongPokemon: idWrongMons }, byState: { wrongTurnStarts: stateWrongTurns, wrongPokemon: stateWrongMons, uncertainTurnStarts: uncertainTurns, certainWrongTurnStarts: certainWrongTurns, copiesThatDiffer: { pokemon: copyMons, matchFullbench: copyRight } } }), firstDivergences: list.length }, null, 2));
+console.log(JSON.stringify({ set, games: ids.length, reference: raw ? 'fullbench as is' : 'fullbench corrected', corrections: raw ? undefined : fc, turnStarts: turns, wrongTurnStarts: wrongTurns, pokemon: mons, wrongPokemon: wrongMons, ...(raw ? {} : { byIdentity: { wrongTurnStarts: idWrongTurns, wrongPokemon: idWrongMons }, byState: { wrongTurnStarts: stateWrongTurns, wrongPokemon: stateWrongMons, uncertainTurnStarts: uncertainTurns, certainWrongTurnStarts: certainWrongTurns, copiesThatDiffer: { pokemon: copyMons, matchFullbench: copyRight } } }), firstDivergences: list.length }, null, 2));
 if (listOut) writeFileSync(listOut, JSON.stringify(list, null, 1));
 if (stateOut) writeFileSync(stateOut, JSON.stringify(stateList, null, 1));
