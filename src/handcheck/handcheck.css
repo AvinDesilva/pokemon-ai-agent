@@ -1,0 +1,51 @@
+/* Laid out for a large desktop screen shared on a call: the mat big on the left, the rating beside it. Stacks on narrow screens. */
+.hc-top { position: sticky; top: 0; z-index: 20; display: flex; gap: 16px; align-items: center; padding: 10px max(2vw, 14px); background: var(--bg); border-bottom: 2px solid var(--line); }
+.hc-bar { flex: 1; max-width: 480px; height: 10px; background: var(--well); box-shadow: inset 0 0 0 2px var(--line); }
+.hc-bar i { display: block; height: 100%; background: var(--yellow); transition: width .3s; }
+.hc-wrap { max-width: 1480px; margin: 0 auto; padding: 14px max(2vw, 14px) 80px; }
+.hc-intro { max-width: 920px; margin-bottom: 12px; }
+.hc-intro h1 { font-size: 30px; margin: 4px 0 8px; color: var(--yellow); }
+.hc-card { background: var(--surface); box-shadow: var(--frame-thin); padding: 14px; margin: 12px 0; }
+.hc-turn { display: grid; grid-template-columns: minmax(0, 640px) minmax(360px, 1fr); gap: 24px; align-items: start; }
+.hc-left { min-width: 0; }
+.hc-right { position: sticky; top: 56px; display: grid; gap: 4px; max-width: 640px; }
+.hc-head h2 { margin: 2px 0; font-size: 24px; color: var(--yellow); }
+.hc-tabs { display: flex; gap: 6px; flex-wrap: wrap; margin: 10px 0; }
+.hc-tabs button, .hc-btns button, .hc-nav button { font: inherit; min-height: 44px; padding: 6px 14px; background: var(--well); color: var(--text); border: 0; box-shadow: inset 0 0 0 2px var(--line); cursor: pointer; }
+.hc-tabs button.on, .hc-btns button.on { background: var(--accent); box-shadow: inset 0 0 0 2px var(--b2); }
+.hc-btns button:disabled { opacity: .45; cursor: default; } .hc-btns button.on:disabled { opacity: 1; }
+.hc-nav button.go { background: var(--accent); }
+.hc-page button:focus-visible, .hc-page textarea:focus-visible, .hc-page input:focus-visible, .hc-page select:focus-visible { outline: 3px solid var(--yellow); outline-offset: 2px; }
+.hc-btns { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 8px; }
+.hc-sec { padding: 12px 0 4px; border-top: 2px solid var(--line); margin-top: 8px; }
+.hc-q { display: block; margin: 6px 0 8px; color: var(--cyan); }
+.hc-reveal .hc-eng { font-size: 26px; color: var(--yellow); }
+.hc-plan { margin: 6px 0; padding-left: 1.3em; }
+.hc-note { padding: 18px; background: var(--well); }
+.hc-note-box, .hc-input { width: 100%; font: inherit; font-size: 16px; background: var(--well); color: var(--text); border: 0; box-shadow: inset 0 0 0 2px var(--line); padding: 8px; margin-top: 8px; box-sizing: border-box; }
+.hc-note-box { min-height: 70px; }
+.hc-log { margin-top: 10px; } .hc-log summary { cursor: pointer; color: var(--cyan); } .hc-log ol { padding-left: 1.4em; }
+.hc-nav { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-top: 8px; }
+.hc-loading { padding: 40px; text-align: center; }
+.hc-big { font-size: 56px; margin: 8px 0; }
+.hc-res { border-collapse: collapse; width: 100%; } .hc-res td, .hc-res th { text-align: left; padding: 5px 8px; border-bottom: 1px solid var(--line); }
+.hc-left .mat { margin: 0; }
+@media (max-width: 900px) { .hc-turn { grid-template-columns: minmax(0, 1fr); } .hc-right { position: static; } }
+@media (prefers-reduced-motion: reduce) { .hc-bar i { transition: none; } }
+.hc-cards { margin-top: 12px; padding: 12px; background: var(--well); box-shadow: inset 0 0 0 2px var(--line); }
+.hc-cards .hc-tabs { margin-top: 0; }
+.hc-deck { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+.hc-deck th, .hc-deck td { padding: 3px 6px; text-align: right; white-space: nowrap; }
+.hc-deck th:first-child, .hc-deck td:first-child { text-align: left; white-space: normal; }
+.hc-deck thead th { color: var(--muted); font-weight: normal; border-bottom: 2px solid var(--line); }
+.hc-deck-kind th { text-align: left; color: var(--cyan); padding-top: 10px; }
+.hc-deck tr.hc-gone td { color: var(--muted); }
+/* On the site (/handcheck): the page takes the whole width like the artifact, and the progress bar sits under the
+   site's own sticky top bar. */
+#root:has(.hc-site) { max-width: none; }
+.hc-site .hc-top { top: var(--topbar-h, 64px); z-index: 4; }
+.hc-site .hc-right { top: calc(var(--topbar-h, 64px) + 56px); }
+.hc-top { flex-wrap: wrap; }
+.hc-top .hc-turns { width: auto; max-width: 100%; margin: 0; }
+.hc-sets { padding-bottom: 0; }
+.hc-pick { display: block; max-width: 480px; color: var(--cyan); }

@@ -5,6 +5,7 @@ import { prepareShare, shareKey, type PoolShare } from './share';
 import { answersBy, offerRecheck, progress, readGold } from './calibration';
 import { RECHECK_ODDS } from './engine/pool';
 import { CalibratePage } from './components/Calibrate';
+import { HandCheckPage } from './components/HandCheckPage';
 import { AdminPage } from './components/Admin';
 import { PoolQueuePage } from './components/PoolQueue';
 import { ShareCard } from './components/Share';
@@ -29,7 +30,7 @@ import { loadSkillExp } from './profile';
 import { AboutPage } from './components/About';
 import { ReviewerIndex, GameMissing, NotFound } from './components/Pages';
 import { SiteBar, SiteFooter, SiteMenu } from './components/SiteNav';
-import { PATHS, gamePath, linkProps, navigate, pathOf, scrollForPage, sectionOf, useRoute } from './router';
+import { PATHS, gamePath, linkProps, navigate, pathOf, scrollForPage, sectionOf, takeReturnAfterSignIn, useRoute } from './router';
 import { forgetSaved } from './engine/health';
 import { DEMO_LOG, DEMO_DECKLIST } from './sample/demoGame';
 import {
@@ -309,7 +310,8 @@ export default function App() {
     setLog(toLoad.log); setDeck(toLoad.deck); setSwap(toLoad.swap); setLabelMode(true); setStartPage({ page: 'summary' });
   }
   // Signed in (say, by a link opened in another tab), or with no accounts set up, the sign-in page gives way to the home page.
-  useEffect(() => { if (route.name === 'signin' && (!cloud || userId)) navigate(PATHS.home, { replace: true }); }, [route.name, userId]);
+  // A page that sent the player here (a shared hand-check link) gets them back.
+  useEffect(() => { if (route.name === 'signin' && (!cloud || userId)) navigate((userId && takeReturnAfterSignIn()) || PATHS.home, { replace: true }); }, [route.name, userId]);
   // Loading another game (from the battle logs, a link, a review) drops the draft: the boxes should show that game.
   const loadedRef = useRef(`${log}\0${deck}`);
   useEffect(() => {
@@ -325,7 +327,7 @@ export default function App() {
     navigate(PATHS.signin);
   };
   useEffect(() => {
-    const names: Record<string, string> = { battlelogs: 'Battle logs', stats: 'Stats', reviewer: 'Reviewer', game: 'Review', about: 'About', signin: 'Sign in', calibrate: 'Calibrate', admin: 'Admin', pool: 'Shared games', notfound: 'Not found' };
+    const names: Record<string, string> = { battlelogs: 'Battle logs', stats: 'Stats', reviewer: 'Reviewer', game: 'Review', about: 'About', signin: 'Sign in', calibrate: 'Calibrate', handcheck: 'Hand-check', admin: 'Admin', pool: 'Shared games', notfound: 'Not found' };
     if (typeof document !== 'undefined') document.title = names[route.name] ? `${names[route.name]} · Battle Review` : 'Battle Review';
   }, [route.name]);
 
@@ -663,6 +665,8 @@ export default function App() {
         return <GameMissing loading={account === 'loading'} error={wanted === gameId && result && 'error' in result ? result.error : undefined} footer={footer()} />;
       case 'calibrate':
         return <CalibratePage c={cloud} userId={userId} id={route.id} onDownload={download} footer={footer} />;
+      case 'handcheck':
+        return <HandCheckPage c={cloud} userId={userId} admin={admin} set={route.id} footer={footer} />;
       case 'admin':
         return (
           <AdminPage c={cloud} userId={userId} admin={admin} id={route.id} games={games} labels={labels} labeler={labeler}

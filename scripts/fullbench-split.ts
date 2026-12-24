@@ -18,6 +18,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { join } from 'node:path';
 import { exportBundle, type Bundle, type GameRecord } from '../src/library';
+import { replayDeckFor } from '../src/sim/replayDecks';
 
 const args = process.argv.slice(2);
 const keepFrom = args.includes('--engine-test') ? args[args.indexOf('--engine-test') + 1] : undefined;
@@ -70,6 +71,10 @@ manifest.metaOpponentDecks = opp.length;
 const sim = rows.filter(r => r.playerSimDeck || r.opponentSimDeck);
 writeFileSync(join(out, 'sim-games.jsonl'), sim.map(r => JSON.stringify(r)).join('\n') + '\n');
 manifest.simGames = { any: sim.length, both: sim.filter(r => r.playerSimDeck && r.opponentSimDeck).length };
+// Games whose two decks the rules check can replay once replay-only decks (src/sim/replayDecks.ts) fill the sides the bots
+// don't play, by set: a count only (scripts/sim-rules-check.ts --replay-decks replays them).
+const replayable = (r: Row) => !!(r.playerSimDeck ?? replayDeckFor(r.playerDeck)) && !!(r.opponentSimDeck ?? replayDeckFor(r.opponentDeck));
+manifest.replayGames = Object.fromEntries((['train', 'val', 'test'] as const).map(s => [s, rows.filter(r => set(r) === s && replayable(r)).length]));
 
 // Real records for the simulator's calibration, from the train window only (val and test stay out): `vs[a][b]` is
 // [wins, games] for deck a against deck b, both sides of each game, mirrors left out; `field[a]` is a's record against

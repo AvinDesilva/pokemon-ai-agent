@@ -3,9 +3,10 @@
 //   /home                 paste a log (the landing page; / goes here)
 //   /battlelogs           saved games          /battlelogs/stats   label agreement stats
 //   /reviewer             pick a game          /reviewer/<id>      one game's review (id = hashLog of its log)
-//   /about                how the reviewer decides       /about#legal  its privacy and licences section
+//   /about                how the reviewer works         /about#legal  its privacy and licences section
 //   /signin               sign in
 //   /calibrate            label gold games blind (signed in)   /calibrate/<id>     one gold game
+//   /handcheck            rate chosen turns blind, then the engine's (signed in)   /handcheck/<set>   one set
 //   /admin                the gold set (admins)                /admin/gold/<id>    label one gold game
 //   /admin/pool           the shared games queue (admins)      /admin/pool/<id>    one shared game, to decide
 // Opened from disk (the single-file build, `npm run build:single`), there's no server to answer these paths, so the
@@ -16,18 +17,20 @@ import { scrollToElement } from './viewport';
 export type Route =
   | { name: 'home' } | { name: 'battlelogs' } | { name: 'stats' } | { name: 'reviewer' }
   | { name: 'game'; id: string } | { name: 'about' } | { name: 'signin' }
-  | { name: 'calibrate'; id?: string } | { name: 'admin'; id?: string } | { name: 'pool'; id?: string } | { name: 'notfound'; path: string };
+  | { name: 'calibrate'; id?: string } | { name: 'handcheck'; id?: string } | { name: 'admin'; id?: string } | { name: 'pool'; id?: string } | { name: 'notfound'; path: string };
 
 /** The section of the site a route belongs to, for the menu. */
 export type Section = 'home' | 'battlelogs' | 'reviewer' | 'calibrate' | 'admin' | 'about';
 
 export const PATHS = {
   home: '/home', battlelogs: '/battlelogs', stats: '/battlelogs/stats', reviewer: '/reviewer', about: '/about', signin: '/signin',
-  calibrate: '/calibrate', admin: '/admin', pool: '/admin/pool',
+  calibrate: '/calibrate', handcheck: '/handcheck', admin: '/admin', pool: '/admin/pool',
 } as const;
 export const gamePath = (id: string) => `${PATHS.reviewer}/${encodeURIComponent(id)}`;
 /** A gold game on the calibration page, and on the admin page (where the admin labels it). */
 export const calibratePath = (id: string) => `${PATHS.calibrate}/${encodeURIComponent(id)}`;
+/** A set of turns on the hand-check page: the link to share with players. */
+export const handcheckPath = (set: string) => `${PATHS.handcheck}/${encodeURIComponent(set)}`;
 export const goldPath = (id: string) => `${PATHS.admin}/gold/${encodeURIComponent(id)}`;
 /** A shared game in the admins' queue. */
 export const poolPath = (id: string) => `${PATHS.pool}/${encodeURIComponent(id)}`;
@@ -44,11 +47,12 @@ export function parseRoute(pathname: string): Route {
   if (p === PATHS.about) return { name: 'about' };
   if (p === PATHS.signin) return { name: 'signin' };
   if (p === PATHS.calibrate) return { name: 'calibrate' };
+  if (p === PATHS.handcheck) return { name: 'handcheck' };
   if (p === PATHS.admin) return { name: 'admin' };
   if (p === PATHS.pool) return { name: 'pool' };
   // A hand-edited or cut-off link can hold a broken % escape, which decoding would throw on.
   const id = (re: RegExp) => { const m = p.match(re); if (!m) return undefined; try { return decodeURIComponent(m[1]); } catch { return null; } };
-  for (const [re, name] of [[/^\/reviewer\/([^/]+)$/, 'game'], [/^\/calibrate\/([^/]+)$/, 'calibrate'], [/^\/admin\/gold\/([^/]+)$/, 'admin'], [/^\/admin\/pool\/([^/]+)$/, 'pool']] as const) {
+  for (const [re, name] of [[/^\/reviewer\/([^/]+)$/, 'game'], [/^\/calibrate\/([^/]+)$/, 'calibrate'], [/^\/handcheck\/([^/]+)$/, 'handcheck'], [/^\/admin\/gold\/([^/]+)$/, 'admin'], [/^\/admin\/pool\/([^/]+)$/, 'pool']] as const) {
     const x = id(re);
     if (x === null) return { name: 'notfound', path: p };
     if (x !== undefined) return { name, id: x };
@@ -61,8 +65,27 @@ export function sectionOf(r: Route): Section | undefined {
   if (r.name === 'battlelogs' || r.name === 'stats') return 'battlelogs';
   if (r.name === 'reviewer' || r.name === 'game') return 'reviewer';
   if (r.name === 'about') return 'about';
-  if (r.name === 'calibrate') return 'calibrate';
+  if (r.name === 'calibrate' || r.name === 'handcheck') return 'calibrate';
   if (r.name === 'admin' || r.name === 'pool') return 'admin';
+  return undefined;
+}
+
+const RETURN_KEY = 'tcgr:after-signin';
+/**
+ * Where to go once signed in, for a page that sends the player to sign in (a shared hand-check link), kept an hour.
+ * Kept on the device, not the tab: an emailed sign-in link can open in a new tab.
+ */
+export function returnAfterSignIn(path: string) {
+  try { localStorage.setItem(RETURN_KEY, JSON.stringify({ path, at: Date.now() })); } catch { /* storage blocked */ }
+}
+/** The page to go to after signing in, if one was kept in the last hour, and forgets it. */
+export function takeReturnAfterSignIn(): string | undefined {
+  try {
+    const v = JSON.parse(localStorage.getItem(RETURN_KEY) || 'null') as { path?: unknown; at?: unknown } | null;
+    localStorage.removeItem(RETURN_KEY);
+    // Only a path on this site.
+    if (v && typeof v.path === 'string' && /^\/(?!\/)/.test(v.path) && typeof v.at === 'number' && Date.now() - v.at < 3600_000) return v.path;
+  } catch { /* storage blocked or bad value */ }
   return undefined;
 }
 
@@ -73,6 +96,7 @@ export function pathOf(r: Route): string {
     case 'notfound': return r.path;
     case 'stats': return PATHS.stats;
     case 'calibrate': return r.id ? calibratePath(r.id) : PATHS.calibrate;
+    case 'handcheck': return r.id ? handcheckPath(r.id) : PATHS.handcheck;
     case 'admin': return r.id ? goldPath(r.id) : PATHS.admin;
     case 'pool': return r.id ? poolPath(r.id) : PATHS.pool;
     default: return PATHS[r.name];

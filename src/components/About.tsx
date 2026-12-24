@@ -1,16 +1,30 @@
-// The About page: how the reviewer makes its decisions, for readers new to AI terms. The numbers on it come from the
+// The About page: how each part of the reviewer works, for curious players and readers new to AI terms. The numbers on it come from the
 // engine itself (its weights, label thresholds and look-ahead factors, and its review of the sample game), so the page
 // stays true when the engine changes.
 import { useMemo, type ReactNode } from 'react';
-import { analyze } from '../engine/analyze';
+import { analyze, type Analysis } from '../engine/analyze';
+import { INSTINCT_MIN_CALLS } from '../engine/agreement';
+import { DRAW } from '../engine/drawCheck';
+import { prizeCandidates } from '../engine/prizes';
 import { ACCURACY_SCALE, ENGINE_VERSION, LABEL_GAPS, LOOK, READY_FULL_DAMAGE, READY_MAX, TERM_LABEL, W, accuracyFor, labelFor, type Label } from '../engine/policy';
 import { WIN_WEIGHTS } from '../engine/summary';
+import { AXES, INSTINCT } from '../profile';
 import { DEMO_LOG, DEMO_DECKLIST } from '../sample/demoGame';
 import { PATHS, linkProps } from '../router';
 import { RotomSays } from './Rotom';
 import { LEGAL_TITLE, LegalSection, SiteBar } from './SiteNav';
 
 const LABEL_CLASS: Record<Label, string> = { Best: 'best', Good: 'good', Inaccuracy: 'inaccuracy', Mistake: 'mistake', Unrated: 'unrated' };
+
+/** The sample game's review, worked out once and shared by the diagrams that read it (null if it can't be reviewed). */
+let sampleReview: Analysis | null | undefined;
+function sample(): Analysis | null {
+  if (sampleReview === undefined) {
+    const a = analyze(DEMO_LOG, DEMO_DECKLIST);
+    sampleReview = 'error' in a ? null : a;
+  }
+  return sampleReview;
+}
 
 /** One step of a diagram: a framed box with a title and a line of explanation. */
 function Box({ title, children, tone }: { title: string; children: ReactNode; tone?: string }) {
@@ -36,8 +50,8 @@ function Pipeline() {
 /** Diagram 2: the engine's search on one real turn (turn 2 of the sample game, reviewed live). */
 function SearchFan() {
   const turn = useMemo(() => {
-    const a = analyze(DEMO_LOG, DEMO_DECKLIST);
-    if ('error' in a) return null;
+    const a = sample();
+    if (!a) return null;
     // The sample game's first turn with a better line, or its first rated turn.
     const r = a.reviews.find(x => x.engineBetter && x.alternatives.length) ?? a.reviews.find(x => x.alternatives.length);
     return r ? { r, user: a.user } : null;
@@ -86,6 +100,61 @@ function SearchFan() {
         {r.label === labelFor(r.gap)
           ? <>Your line scored {r.gap} below the best, so it's labeled <b>{r.label}</b>.</>
           : <>Your line scored {r.gap} below the best, which alone would make it {labelFor(r.gap)}, but it's labeled <b>{r.label}</b>: {r.notes[0] ?? r.reason}</>}
+      </figcaption>
+    </figure>
+  );
+}
+
+/** The screens of a review, what each shows, and the section that explains it. */
+const PARTS: { name: string; what: string; more: SectionId }[] = [
+  { name: 'Summary', what: 'Three scores (Strategy, Luck and Prizes) and a chart of who was in control.', more: 'control' },
+  { name: 'Key turns', what: 'Up to three of your strongest turns and up to three to learn from. The strong ones moved your chance of winning most; the others trailed the best line by most.', more: 'labels' },
+  { name: 'Turn pages', what: 'One page for each turn. On yours, I ask how you think you played, then show the lines I found, and play any of them on the board step by step.', more: 'other-turns' },
+  { name: 'Replay', what: 'The whole game, move by move, with every card your opponent has shown and the odds for your Prize cards.', more: 'hidden-cards' },
+  { name: 'Battle logs', what: 'Your saved games, with your record, your decks and matchups, and a skill chart.', more: 'profile' },
+  { name: 'Stats', what: 'How often your ratings of your turns match mine.', more: 'getting-better' },
+];
+
+function Parts() {
+  return (
+    <dl className="glossary">
+      {PARTS.map(x => (
+        <div key={x.name}>
+          <dt>{x.name}</dt>
+          <dd>{x.what} <a {...linkProps(`${PATHS.about}#${x.more}`)}>{TITLE[x.more]}</a></dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+/** How many cards the Prize odds example lists. */
+const PRIZE_ROWS = 4;
+
+/** Prize odds on a real board: the sample game, right after its first deck search. */
+function PrizeOdds() {
+  const odds = useMemo(() => {
+    const a = sample();
+    const at = a?.searches[0];
+    if (!a || at === undefined) return null;
+    const snap = a.snaps[at + 1];
+    return { ...prizeCandidates(a.deck, snap.sides[a.user], {}, snap.stadium), card: a.parsed.events[at].card };
+  }, []);
+  if (!odds) return null;
+  return (
+    <figure className="diagram">
+      <table className="key-table">
+        <thead><tr><th scope="col">Card</th><th scope="col">Unseen</th><th scope="col">Prized</th></tr></thead>
+        <tbody>
+          {odds.list.slice(0, PRIZE_ROWS).map(c => (
+            <tr key={c.name}><td>{c.name}</td><td className="num">{c.unaccounted}</td><td className="num">{Math.round(100 * c.pAtLeastOne)}%</td></tr>
+          ))}
+        </tbody>
+      </table>
+      <figcaption>
+        The sample game, just after {odds.card} searched the deck: {odds.prizesLeft} Prize cards among {odds.pool} hidden
+        cards, so each unseen copy has about a {Math.round((100 * odds.prizesLeft) / odds.pool)}%
+        chance of being one. “Prized” is the chance that at least one copy is.
       </figcaption>
     </figure>
   );
@@ -275,15 +344,22 @@ const GLOSSARY: [string, string][] = [
 
 /** The page's sections, in order, for the contents at the top: each heading's id (its address, /about#id) and title. */
 const SECTIONS = [
+  ['parts', 'The parts of a review'],
   ['not-a-chatbot', 'Not a chatbot'],
   ['log-to-review', 'From log to review'],
+  ['rebuilding', 'Rebuilding your game'],
+  ['hidden-cards', 'Hidden cards'],
   ['picking-a-move', 'How it picks a move'],
   ['other-turns', 'Imagining other turns'],
   ['scoring', 'Scoring a board'],
   ['looking-ahead', 'Looking ahead'],
+  ['second-look', 'The slower second look'],
   ['labels', 'From scores to labels'],
   ['control', 'Who was in control'],
   ['luck', 'Luck'],
+  ['your-calls', 'Your own calls'],
+  ['profile', 'Your profile'],
+  ['getting-better', 'How it gets better'],
   ['limits', "What it can't do yet"],
   ['glossary', 'Glossary'],
   ['legal', LEGAL_TITLE],
@@ -307,26 +383,61 @@ function Contents() {
 export function AboutPage({ footer, sampleHref }: { footer: ReactNode; sampleHref: string }) {
   return (
     <main className="review-screen about">
-      <SiteBar title={<b>About</b>} sub={<span className="muted"> · how the reviewer decides</span>} />
+      <SiteBar title={<b>About</b>} sub={<span className="muted"> · how the reviewer works</span>} />
       <section className="page">
         <RotomSays mood="inspired" title={<h1 className="page-title">How I review your games</h1>}>
           <p>Zzt! I'm Rotom. I don't guess, and I'm not a chatbot. I replay your game move by move, then for each of your turns I imagine the other ways you could have played it, score the board each one leaves, and tell you how yours compares.</p>
-          <p>Here's each step, with no jargon needed. Words in <b>blue</b> are in the glossary at the bottom.</p>
+          <p>Here's how each part works, with no jargon needed. Words in <b>blue</b> are in the glossary at the bottom.</p>
         </RotomSays>
 
         <Contents />
+
+        <Heading id="parts" />
+        <p>You paste a battle log and your deck list. These are the parts you get back, and where this page explains them.</p>
+        <Parts />
 
         <Heading id="not-a-chatbot" />
         <p>
           Many “AI” tools today are large language models: programs trained on huge amounts of text to predict the next word.
           The reviewer works differently. It's an <b className="term">engine</b>, like the ones that play chess: a set of
           game rules and scoring rules, written by hand, plus a <b className="term">search</b> through possible moves. It
-          hasn't learned anything from other players' games, and it runs entirely on your device, in a moment.
+          hasn't learned anything from other players' games. It runs entirely on your device: the first review takes a
+          moment, then a few slower checks fill in while you read.
         </p>
         <p>That makes its reasons easy to show: every label comes with the line it preferred and the score of each part of the board.</p>
 
         <Heading id="log-to-review" />
         <Pipeline />
+
+        <Heading id="rebuilding" />
+        <p>
+          The log is only text, so the board has to be rebuilt from it. The player whose own draws are named in the log is
+          you; your opponent's just say “drew a card”. HP, attacks, Weakness and card text come from a card database that
+          ships with the site.
+        </p>
+        <p>
+          The log leaves gaps. With two Benched Riolu, it won't say which one got the Energy. The replay makes its best
+          guess, and when a later line proves it wrong, it goes back and tries the other one. If nothing in the log settles
+          it, the turn says the board is uncertain. Lines the replay can't read are kept and shown in grey, and each saved
+          game has a log check that lists them.
+        </p>
+
+        <Heading id="hidden-cards" />
+        <p>Each turn is judged on what you could have known at that moment, so hidden cards are handled as odds. There are three kinds:</p>
+        <ul className="plain-list">
+          <li><span className="dot good" /> <span><b>Your hand.</b> The log names most of your draws, but not a hand you kept after a mulligan. If you play a card later that you never drew, you must have held it all along, so it's added to your hand on the earlier turns too.</span></li>
+          <li><span className="dot good" /> <span><b>Your Prize cards.</b> Every card on your deck list that hasn't shown up is either in your deck or in your Prizes, and the replay works out the odds for each one. If you noticed a card missing while searching your deck, you can mark it as prized and the other odds adjust.</span></li>
+          <li><span className="dot good" /> <span><b>Your opponent's hand.</b> The engine counts what they could still be holding.</span></li>
+        </ul>
+        <PrizeOdds />
+        <p>
+          For your opponent it uses <b className="term">probability</b>. Take Boss's Orders and other cards that drag a
+          Benched Pokémon into the Active Spot. When the Pokémon they've shown match a deck type the engine knows, it knows
+          about how many that deck runs (from tournament lists; about 3 when it can't tell), and takes away the ones they
+          have already used. From the cards they haven't shown yet, it works out the chance they hold one, like drawing from
+          a bag of cards. None left means none: then your Bench is safe from a gust. A card the log showed them putting in
+          their hand counts as held. Energy works the same way, by the type their attacker still needs.
+        </p>
 
         <Heading id="picking-a-move" />
         <p>
@@ -342,10 +453,6 @@ export function AboutPage({ footer, sampleHref }: { footer: ReactNode; sampleHre
           attack to use. Put together, each choice makes a whole turn, called a <em>line</em>.
         </p>
         <SearchFan />
-        <p className="muted small">
-          “Known to have held” matters: your hand isn't in the log, so the engine uses the cards the log names, plus cards
-          that only show up later (if you played it on turn 5 and never drew it, you had it on turn 4).
-        </p>
 
         <Heading id="scoring" />
         <p>
@@ -362,22 +469,31 @@ export function AboutPage({ footer, sampleHref }: { footer: ReactNode; sampleHre
           next two turns in its head.
         </p>
         <p>
-          Their hand is hidden, so the engine reasons with <b className="term">probability</b>. Take Boss's Orders and other
-          cards that drag a Benched Pokémon into the Active Spot. Once their Pokémon show which deck they play, the engine
-          knows about how many it runs (from tournament lists; about 3 when it can't tell), and takes away the ones they have
-          already used. From the cards they haven't shown yet, it works out the chance they hold one, like drawing from a bag
-          of cards. None left means none: then your Bench is safe from a gust. A card the log showed them putting in their
-          hand counts as held. Energy works the same way, by the type their attacker still needs. A Pokémon on your Bench
-          then counts as at risk by that chance, not as safe and not as certainly lost. Adding up results weighted by their
-          chances like this gives an <b className="term">expected value</b>.
+          What they can do depends on cards you can't see, so the engine uses the odds
+          from <a {...linkProps(`${PATHS.about}#hidden-cards`)}>Hidden cards</a>. A Pokémon on your Bench counts as at risk
+          by the chance they can reach it, not as safe and not as certainly lost. Adding up results weighted by their
+          chances like this gives an <b className="term">expected value</b>. Your own next attack is weighed the same way:
+          by the odds you'll have the Energy, the Evolution or the switch it needs.
         </p>
+
+        <Heading id="second-look" />
+        <p>
+          Some questions take too long to answer while you wait, so they run in the background after the first review. The
+          first two can change a turn's label when they finish.
+        </p>
+        <ul className="plain-list">
+          <li><span className="dot good" /> <span><b>Was drawing right?</b> A card like Lillie's Determination or Judge shouldn't look good because you drew well, or bad because you didn't. The engine deals {DRAW.samples} possible hands from the cards you hadn't seen, finds the best finish for each, and judges your choice on the average. How you played the cards you really drew is judged separately.</span></li>
+          <li><span className="dot good" /> <span><b>What if the board was different?</b> When the log leaves a board uncertain, the turn is reviewed on every board it could have been. If they disagree, the rating is based on their average, and the turn says so.</span></li>
+          <li><span className="dot good" /> <span><b>Was the order right?</b> Drawing before you attach or evolve is often better, since you might draw something that changes your mind. The engine tries both orders over possible draws and leaves a note when waiting would have been clearly better. This never changes the label.</span></li>
+        </ul>
 
         <Heading id="labels" />
         <p>Your turn's label comes from the gap between the best line's score and your line's score.</p>
         <GapScale />
+        <p>The average accuracy of your rated turns is the <b>Strategy</b> score on the summary.</p>
         <ul className="plain-list">
           <li><span className="badge small mistake">!</span> <span><b>Missed Knock Outs</b> that mattered are never Best. A missed winning Knock Out is a Mistake. A missed Knock Out on their only Pokémon ready to attack is at least an Inaccuracy. Otherwise a setup turn that scores about as well as the Knock Out keeps its label, because strong players skip Knock Outs for good reasons.</span></li>
-          <li><span className="badge small unrated">?</span> <span><b>Unrated</b> means you used a card effect the engine can't simulate yet, and it found nothing better. Rather than claim your turn was Best, it says it can't tell.</span></li>
+          <li><span className="badge small unrated">?</span> <span><b>Unrated</b> means you used a card effect the engine can't simulate yet, and it found nothing better. Rather than claim your turn was Best, it says it can't tell. Unrated turns don't count toward your accuracy.</span></li>
         </ul>
 
         <Heading id="control" />
@@ -405,11 +521,45 @@ export function AboutPage({ footer, sampleHref }: { footer: ReactNode; sampleHre
           luck with cards can't be counted.
         </p>
 
+        <Heading id="your-calls" />
+        <p>
+          Before I tell you what I found on a turn, I ask how you think you played it and how sure you are. My answer stays
+          hidden until you've given yours, so it can't sway you. You can skip a turn, or skip the rating for the whole game.
+        </p>
+        <p>
+          After {INSTINCT_MIN_CALLS} calls, how often yours match mine becomes <b>Instinct</b> on your skill chart. A match
+          doesn't prove either of us right. It's practice at judging a turn before you see the answer.
+        </p>
+
+        <Heading id="profile" />
+        <p>
+          The top of Battle logs adds up your saved games: your record, how you do going first and second, and your decks and
+          matchups. The skill chart splits your accuracy by what the points were for:
+        </p>
+        <ul className="plain-list">
+          {[...AXES, INSTINCT].map(x => <li key={x.key}><span className="dot good" /> <span><b>{x.title}.</b> {x.about}</span></li>)}
+        </ul>
+        <p>
+          Your level goes up with EXP, which comes from beating your own average, not from playing more games. TCG Live's logs
+          don't include your league, so you set that yourself.
+        </p>
+
+        <Heading id="getting-better" />
+        <p>
+          The engine doesn't change by itself. Your ratings show where it and a player disagree, and the Stats page can use
+          them to suggest new point values, which it then tests on games it didn't use. A person decides whether to adopt a
+          suggestion.
+        </p>
+        <p>
+          If you're signed in, you can also choose to share a game to help tune the engine. Both players' names are taken out
+          first, only the site's admins can read it, and you can withdraw it at any time. Nothing is shared unless you ask.
+        </p>
+
         <Heading id="limits" />
         <ul className="plain-list">
           <li><span className="dot learn" /> <span>Some card effects aren't simulated yet, and those turns are Unrated. Each engine version adds more.</span></li>
           <li><span className="dot learn" /> <span>Only the best {LOOK.top} lines by the one-turn score get the look-ahead. A setup turn that looks weak at the end of the turn but pays off the turn after can be cut before the engine sees its payoff.</span></li>
-          <li><span className="dot learn" /> <span>Hidden cards are counted one at a time. The engine knows the odds they hold a gust card, or the Energy they need, but not a chain like “draw with a Supporter, then find Boss's Orders, then attack”.</span></li>
+          <li><span className="dot learn" /> <span>Your opponent's hidden cards are counted one at a time. The engine knows the odds they hold a gust card, or the Energy they need, but not a chain like “draw with a Supporter, then find the Energy, then attack”.</span></li>
           <li><span className="dot learn" /> <span>It expects your opponent's next turn to be their best attack. It doesn't consider them setting up, healing or retreating instead.</span></li>
           <li><span className="dot learn" /> <span>Your opponent's turns aren't rated: the log shows too little of their hand to judge them.</span></li>
           <li><span className="dot learn" /> <span>It hasn't been <b className="term">validated</b> yet. The next step is comparing its labels with experienced players' labels, turn by turn, to measure how often they agree. Until then, read its labels as a second opinion.</span></li>

@@ -250,6 +250,7 @@ textarea:focus, select:focus, .text-input:focus { outline: 2px solid var(--yello
 
 .prize-list { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
 .prize-list li { display: grid; grid-template-columns: 1fr 60px 40px auto; align-items: center; gap: 8px; }
+.prize-list.maybe li { grid-template-columns: 1fr 60px 40px; }
 .pl-main { display: flex; flex-direction: column; min-width: 0; font-size: 13.5px; }
 .bar { height: 8px; background: var(--well); box-shadow: inset 0 0 0 1px var(--line); overflow: hidden; }
 .bar span { display: block; height: 100%; background: var(--cyan); }
