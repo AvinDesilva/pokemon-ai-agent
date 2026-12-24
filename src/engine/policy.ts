@@ -314,7 +314,7 @@ import {
   type Knowledge, type AttackCtx, prizeValue, koChance, koOf, koSelfOf, hasRuleBox, bestAttack, attackCost, hpEstimate, maxHp,
   isBasicPokemon, evolvesFrom, basicOf, retreatFor, locked, knowledgeBefore, type PlannedAttack,
 } from './knowledge';
-import { turnFinds, orderLine, monNames, FOUND, splitFound, playsFromHand, type Find } from './drawOrder';
+import { turnFinds, orderLine, lineHand, searchedFor, monNames, FOUND, splitFound, type Step, type LineHand } from './drawOrder';
 import { DRAW, drawCost, drawPlan, drawText, type DrawCheck, type DrawOption } from './drawCheck';
 import { isGust, gustBasicOnly, isSupporter, comebacksTurnedOn, type Comeback, type PrizeState } from './format';
 import {
@@ -340,7 +340,7 @@ export const TERM_LABEL: Record<keyof Terms, string> = {
   added: 'Newer terms',
 };
 
-export interface PlanStep { text: string }
+export type PlanStep = Step;
 export interface Highlight { attacker?: string; target?: string; attachTo?: string; gust?: string; benched?: string[]; evolved?: string[] }
 /** Another line the engine scored for the turn: its steps, its score and how it compares with the engine's best. */
 /**
@@ -1174,14 +1174,9 @@ function evalDeep(b: SimBoard, c: EvalCtx, next: NextOuts): { total: number; ter
 
 /** claw: the line's attack discards a card from the opponent's hand. supporterFree: the line doesn't rely on the
  *  Supporter the user actually played, so it may play its own. */
-/** deckOut / deckBack: cards the line took out of the deck (a search the user didn't make) or left in it (what a Supporter
- *  the line didn't play drew), against the deck the user's own turn left; handBack / handOut: cards the line keeps that
- *  the user's hand at the end of the turn doesn't hold (the draw Supporter it didn't play), or that it does but the line
- *  never got (what that Supporter drew). For next turn's outs. */
-interface Candidate { board: SimBoard; plan: PlanStep[]; hl: Highlight; koP: number; uses: string[]; claw?: boolean; supporterFree?: boolean; deckOut?: string[]; deckBack?: string[]; handBack?: string[]; handOut?: string[];
-  /** Trainers its written-in draws play (drawOrder.ts: the user's Judge, a Bug Catching Set), and the hand it ends with
-   *  once ordered (absent when it needed no reordering). */
-  implicit?: string[]; endHand?: string[];
+interface Candidate { board: SimBoard; plan: PlanStep[]; hl: Highlight; koP: number; uses: string[]; claw?: boolean; supporterFree?: boolean;
+  /** Trainers its written-in draws play (drawOrder.ts: the user's Judge, a Bug Catching Set). */
+  implicit?: string[];
   /** The card a benched Pokémon's Ability searched out to hold for next turn, and its step (see heldAfterShuffle). */
   benchFind?: { by: string; card: string; step: string };
   /** That search was dropped, since the hand it went to was shuffled away. */
@@ -1456,7 +1451,7 @@ function blastVariants(me: SimSide, op: SimSide, k: Knowledge, stadium: Stadium,
         o2.prizesLeft -= prizeValue(b.name);
         text += ` (${b.name} is Knocked Out: they take ${prizeValue(b.name)} Prize card${prizeValue(b.name) > 1 ? 's' : ''})`;
       } else if (sb.discard) text += ` (discarding a Basic ${TYPE_NAME[sb.discard] ?? ''} Energy from your hand)`;
-      out.push({ me: m2, op: o2, steps: [{ text }], taken, target: tgt.name, users: [] });
+      out.push({ me: m2, op: o2, steps: [{ text, ...(sb.selfKO ? { discards: [...b.line, ...b.energy, ...b.tools] } : {}) }], taken, target: tgt.name, users: [] });
     }
   }
   return out;
@@ -1867,7 +1862,7 @@ function generate({ start, user, opp, res, k, seq, ownTurn, canAttack, canSuppor
         else if (canRetreat && freeRetreat(mons(me), me.active, stadium)) plan.push({ text: `Retreat ${copyName(me, me.active)} for ${copyName(me, newA)} (no Retreat Cost)` });
         else if (teleport && me.active.energy.length + me.active.tools.length === 0) {
           gone = true;
-          plan.push({ text: `${copyName(me, me.active)}: ${teleport} (it goes into your deck); ${copyName(me, newA)} moves up` });
+          plan.push({ text: `${copyName(me, me.active)}: ${teleport} (it goes into your deck); ${copyName(me, newA)} moves up`, returns: { to: 'deck', cards: [...me.active.line] } });
         } else if (chain) {
           status = chain.status;
           plan.push({ text: `${chain.by}: ${chain.ability} brings up ${copyName(me, newA)}${status ? ` (now ${status})` : ''}` });
@@ -1881,7 +1876,7 @@ function generate({ start, user, opp, res, k, seq, ownTurn, canAttack, canSuppor
           if (paid) {
             if (cost < cost0) { me.active.tools.push(bal!); uses.push(bal!); plan.push({ text: `Attach ${bal} to ${copyName(me, me.active)}` }); }
             for (const e of paid) me.active.energy.splice(me.active.energy.indexOf(e), 1);
-            plan.push({ text: `Retreat ${copyName(me, me.active)} for ${copyName(me, newA)}` });
+            plan.push({ text: `Retreat ${copyName(me, me.active)} for ${copyName(me, newA)}`, ...(paid.length ? { discards: paid } : {}) });
           } else if (supSwitch && !uses.some(isSupporter)) {
             plan.push({ text: `${supSwitch}: bring up ${copyName(me, newA)}` }); uses.push(supSwitch);
           } else continue;
@@ -2027,7 +2022,7 @@ function generate({ start, user, opp, res, k, seq, ownTurn, canAttack, canSuppor
             for (const m of mons(cv.me).filter(x => /^Mega .+ ex$/.test(x.name) && x.damage > 0)) {
               const me5 = cloneSide(cv.me); const t = mons(me5).find(x => x.uid === m.uid)!;
               t.damage = 0; t.energy = [];
-              const v = { ...cv, me: me5, steps: [...cv.steps, { text: `${wally}: heal all damage from ${m.name}; its Energy goes to your hand` }] };
+              const v: CounterVariant = { ...cv, me: me5, steps: [...cv.steps, { text: `${wally}: heal all damage from ${m.name}; its Energy goes to your hand`, returns: { to: 'hand', cards: [...m.energy] } }] };
               healed.add(v); cvs.push(v);
             }
           }
@@ -2086,7 +2081,7 @@ function generate({ start, user, opp, res, k, seq, ownTurn, canAttack, canSuppor
                 const me5 = cloneSide(me4); const back = me5.active!;
                 const [nb] = me5.bench.splice(i, 1); me5.active = nb;
                 const n = back.energy.length + back.tools.length + back.line.length - 1;
-                push(me5, cloneSide(op4), [...plan4, { text: `${back.name} goes back to your hand${n ? ` with ${n} attached card${n > 1 ? 's' : ''}` : ''}; ${nb.name} moves up` }], hl4, koP, taken, uses4, claw, 1 - noKo);
+                push(me5, cloneSide(op4), [...plan4, { text: `${back.name} goes back to your hand${n ? ` with ${n} attached card${n > 1 ? 's' : ''}` : ''}; ${nb.name} moves up`, returns: { to: 'hand', cards: [...back.line, ...back.energy, ...back.tools] } }], hl4, koP, taken, uses4, claw, 1 - noKo);
               }
               if (ret === 'must') continue;
             }
@@ -2388,38 +2383,8 @@ function heldAfterShuffle(c: Candidate): Candidate {
   if (at < 0 || wipe < at) return c;
   const plan = [...c.plan.slice(0, at), ...c.plan.slice(at + 1)];
   const again = plan.findIndex((p, i) => i >= wipe && p.text === `Bench ${f.by}`);
-  if (again >= 0) return { ...c, plan: [...plan.slice(0, again + 1), c.plan[at], ...plan.slice(again + 1)], ...(c.endHand ? { endHand: [...c.endHand, f.card] } : {}) };
-  return { ...c, plan, deckOut: without(c.deckOut ?? [], [f.card]), handBack: without(c.handBack ?? [], [f.card]), benchFind: undefined, lostFind: true };
-}
-
-/**
- * The cards in `kept` (the hand a line keeps, worked out from the user's real end-of-turn hand) that the line itself
- * searched out and then shuffled or discarded away with its hand: the user made the same search after their own draw
- * Supporter, the line before it. Never more copies than the line's own last hand (Candidate.endHand) is short of, leaving
- * out those that came some other way: the user's draws the line doesn't show (`finds`), and `late`, what reached their hand
- * from Prizes and the attack, which endHand never has. `toDeck`: the lost ones that a shuffle put back into the deck, so not
- * those in `discarded` (the line played them and they left play, a Knocked Out Dusclops's Duskull).
- */
-function searchedAway(c: Pick<Candidate, 'plan' | 'endHand'>, kept: string[], finds: Find[], late: string[] = [], discarded: string[] = []): { lost: string[]; toDeck: string[] } {
-  const steps = c.plan.map(p => splitFound(p.text));
-  const { endHand } = c;
-  if (!endHand || !steps.some(s => s.wipes)) return { lost: [], toDeck: [] };
-  const count = (xs: string[], x: string) => xs.filter(y => y === x).length;
-  const shown = steps.flatMap(s => s.found);
-  const drawn = finds.flatMap(f => f.gains);
-  const lost: string[] = []; const shuffled: string[] = [];
-  steps.forEach((s, i) => {
-    // Each found card went with the first hand shuffle after the step that found it.
-    const wipes = steps.slice(i + 1).find(t => t.wipes)?.wipes;
-    if (!wipes) return;
-    for (const x of s.found) {
-      const otherwise = Math.max(0, count(drawn, x) - count(shown, x)) + count(late, x);
-      if (count(kept, x) - count(lost, x) <= count(endHand, x) + otherwise) continue;
-      lost.push(x);
-      if (wipes === 'deck') shuffled.push(x);
-    }
-  });
-  return { lost, toDeck: without(shuffled, discarded) };
+  if (again >= 0) return { ...c, plan: [...plan.slice(0, again + 1), c.plan[at], ...plan.slice(again + 1)] };
+  return { ...c, plan, benchFind: undefined, lostFind: true };
 }
 
 /** A line that starts by searching the deck (Team Rocket's Transceiver, then Team Rocket's Petrel) for `target`.
@@ -2700,12 +2665,14 @@ export function reviewGame(parsed: ParsedLog, snaps: Snapshot[], k0: Knowledge, 
       && (e.kind === 'attack' || (e.kind === 'ability' && !!snaps[e.idx]?.sides[user] && attackText(snaps[e.idx].sides[user], e.card, e.attack) !== undefined));
     const attackAt = evs.slice(startEvent + 1, endEvent + 1).find(isAttack)?.idx ?? Infinity;
     const prizeCards: string[] = [];
+    const newPrizes: string[] = []; // of all taken, those the user hadn't worked out were Prizes
     for (const p of evs.slice(startEvent + 1, endEvent + 1)) {
       if (p.kind !== 'prize' || p.player !== user) continue;
       let j = p.idx + 1;
       while (j <= endEvent && (evs[j].kind === 'addedToHand' || evs[j].kind === 'cardAddedHidden')) j++;
       const got = without(inHand(j), inHand(p.idx));
       gained.push(...got);
+      newPrizes.push(...without(got, knownPrizes(snaps, user, searches, p.idx, newSets)));
       if (p.idx < attackAt) prizeCards.push(...got);
     }
     const inferredEnd = hidden[endEvent + 1] ?? [];
@@ -2734,8 +2701,7 @@ export function reviewGame(parsed: ParsedLog, snaps: Snapshot[], k0: Knowledge, 
     const simulated = (c: string) => isGust(c) || !!handDisruption(c) || isSwitch(c) || (!!turnBoost(c) && !turnBoost(c)!.lastCard) || energySearchSupporter(c);
     const otherSupporter = (c: string) => isSupporter(c) && simulated(c) && !playedSupporters.includes(c);
     if (playedSupporters.length && !playedSupporters.some(isGust) && res.some(otherSupporter)) {
-      cands.push(...generate({ ...gen, res: without(res, [...playedSupporters, ...viaSupporter]), supporterGust: true, supporterFree: true })
-        .map(c => ({ ...c, deckBack: viaSupporter, handBack: playedSupporters, handOut: viaSupporter })));
+      cands.push(...generate({ ...gen, res: without(res, [...playedSupporters, ...viaSupporter]), supporterGust: true, supporterFree: true }));
     }
     // Search cards (Team Rocket's Transceiver, Team Rocket's Petrel): lines that search the deck for a card the engine can
     // use, then use it. Only lines that do use what they found are kept.
@@ -2777,13 +2743,10 @@ export function reviewGame(parsed: ParsedLog, snaps: Snapshot[], k0: Knowledge, 
             // The Ability goes off as the line benches its Pokémon; a line that doesn't bench it can't search with it.
             const plan = afterBench(c.plan, v.by, v.steps);
             if (!plan) continue;
-            cands.push({ ...c, plan, uses: [...v.uses, ...c.uses], deckOut: [...v.uses, v.target] });
+            cands.push({ ...c, plan, uses: [...v.uses, ...c.uses] });
             continue;
           }
-          // Out of the deck: what the chain found (its search cards after the first, and the target). Back in it: what the
-          // user's own play of the first search card found, which this line didn't search for.
-          const back = (tutorFound.get(v.uses[0]) ?? []).slice(0, 1);
-          cands.push({ ...c, plan: [...v.steps, ...c.plan], uses: [...v.uses, ...c.uses], deckOut: without([...v.uses.slice(1), v.target], back), deckBack: without(back, [...v.uses.slice(1), v.target]), handOut: without(back, [...v.uses.slice(1), v.target]) });
+          cands.push({ ...c, plan: [...v.steps, ...c.plan], uses: [...v.uses, ...c.uses] });
         }
       }
     }
@@ -2798,29 +2761,30 @@ export function reviewGame(parsed: ParsedLog, snaps: Snapshot[], k0: Knowledge, 
         if (c.plan.some(p => p.text.startsWith(`${by}: ${bt.ability}`) || /^[^:]+: Last-Ditch/.test(p.text))) continue;
         // From the deck as this line leaves it: not a card its own search (Team Rocket's Petrel) already took.
         const pool = { ...startPool() };
-        for (const x of c.deckOut ?? []) if (pool[x]) pool[x]--;
+        for (const x of searchedFor(c.plan)) if (pool[x]) pool[x]--;
         const fit = (x: string) => (pool[x] ?? 0) > 0 && !!trainer(x) && (bt.find === 'Trainer' || trainer(x)!.k === bt.find) && (!bt.named || x.includes(bt.named));
         const pick = Object.keys(pool).filter(fit).sort((a, b) => later(b) - later(a) || pool[b] - pool[a] || a.localeCompare(b))[0];
         if (!pick) continue;
         const step = `${by}: ${bt.ability}${FOUND}${pick}`;
         const plan = afterBench(c.plan, by, [{ text: step }]);
-        if (plan) cands[i] = { ...c, plan, deckOut: [...(c.deckOut ?? []), pick], handBack: [...(c.handBack ?? []), pick], benchFind: { by, card: pick, step } };
+        if (plan) cands[i] = { ...c, plan, benchFind: { by, card: pick, step } };
       }
     }
 
     // Each line in an order the user could play it: a card their own draws found this turn only after that draw (written
     // into the line), and never from a draw the line doesn't make (drawOrder.ts). Lines with no such order are dropped.
     const finds = turnFinds(evs, snaps, user, startEvent + 1, endEvent, inHand);
+    const startHand = [...start.sides[user].handKnown, ...(hidden[startEvent + 1] ?? [])];
+    // Cards the line may use that no draw explains (a card the log names only later) count as held from the start.
+    const extra = without(res, [...startHand, ...finds.flatMap(f => f.gains)]);
+    const mons0 = monNames(start.sides[user]);
+    /** May the line make the draws of the Supporter the user played? Not when it plays another. */
+    const ownSupporter = (c: Candidate) => !c.uses.some(x => isSupporter(x) && !playedSupporters.includes(x));
     {
-      const startHand = [...start.sides[user].handKnown, ...(hidden[startEvent + 1] ?? [])];
-      // Cards the line may use that no draw explains (a card the log names only later) count as held from the start.
-      const extra = without(res, [...startHand, ...finds.flatMap(f => f.gains)]);
-      const mons0 = monNames(start.sides[user]);
       const ordered = cands.flatMap(c => {
-        const ownSupporter = !c.supporterFree && !c.uses.some(x => isSupporter(x) && !playedSupporters.includes(x));
-        const o = orderLine(c.plan, [...startHand, ...extra], mons0, finds, ownSupporter);
+        const o = orderLine(c.plan, [...startHand, ...extra], mons0, finds, !c.supporterFree && ownSupporter(c), start.sides[user].discard);
         if (!o) return [];
-        return [o.plan === c.plan ? c : heldAfterShuffle({ ...c, plan: o.plan, ...(o.played.length ? { implicit: o.played } : {}), ...(o.hand ? { endHand: o.hand } : {}) })];
+        return [o.plan === c.plan ? c : heldAfterShuffle({ ...c, plan: o.plan, ...(o.played.length ? { implicit: o.played } : {}) })];
       });
       cands.length = 0;
       cands.push(...ordered);
@@ -2836,47 +2800,57 @@ export function reviewGame(parsed: ParsedLog, snaps: Snapshot[], k0: Knowledge, 
     const unnamedHand = Math.max(0, meEnd.handUnknown - inferredEnd.length);
     const unknownEnd = meEnd.deck + meEnd.prizesLeft - prizedEnd.length + unnamedHand;
     // Next turn's outs (Outs) for a line: the hand it keeps (`kept`), the deck it leaves (the user's end-of-turn pool, less
-    // what the line searched out and plus what it left in the deck), next turn's draws, and their hand disruption.
+    // `deckOut` and plus `deckBack`, LineHand in drawOrder.ts), next turn's draws, and their hand disruption.
     // `shuffle`: the line's own hand shuffle (Judge, Unfair Stamp): the hand it kept goes back into the deck, and the user
     // draws the card's count now plus one next turn (their disruption isn't counted on top).
-    // The hand a line keeps for next turn: the user's hand at the end of the turn, adjusted by how the line differs from
-    // the user's: the cards on the user's board (Pokemon, Energy, Tools) the line's board doesn't have are still in hand,
-    // and those on the line's board the user's doesn't have have left it; likewise the other Trainers each played. (Not
-    // `res` less the line's cards: `res` holds both the hand a draw Supporter shuffled or discarded away and what it drew,
-    // and a line's `uses` leaves out the Pokemon and Energy it played.) A Trainer that drew or searched (Lillie's
-    // Determination, Ultra Ball) counts as played by the line too, since the line uses what it found.
     const endHand = [...meEnd.handKnown, ...inferredEnd];
-    const drew = (x: string) => !!tutor(x) || (!!trainer(x) && handOnly(trainer(x)!.t));
-    const boardCards = (sd: SimSide) => mons(sd).flatMap(m => [...m.line, ...m.energy, ...m.tools]);
-    const trainers = (xs: string[]) => xs.filter(x => !!trainer(x) && trainer(x)!.k !== 'Pokémon Tool');
-    // What reached the user's hand after the last card they could play: Prizes, and what the attack drew.
-    const late = Number.isFinite(attackAt) ? [...prizeCards, ...without(inHand(endEvent + 1), inHand(attackAt))] : gained;
-    // The Pokémon, Energy and Tools a line had in play that are gone at its end, among those keptFor takes for still in hand
-    // because the user's board has them.
-    const leftPlay = (c: Candidate) => {
-      const theirs = boardCards(c.board.me);
-      const had = [...boardCards(cloneSide(start.sides[user])), ...c.plan.flatMap(p => playsFromHand(splitFound(p.text).text))];
-      const extra = without(boardCards(actualBoard.me), theirs);
-      return without(extra, without(extra, without(had, theirs)));
-    };
-    const keptFor = (c: Candidate) => {
-      const mine = boardCards(actualBoard.me); const theirs = boardCards(c.board.me);
-      const played = trainers([...c.uses, ...(c.implicit ?? []), ...c.plan.filter(p => /^Rare Candy /.test(p.text)).map(() => 'Rare Candy')]);
-      return without(
-        // (The line's handBack is added by outsFor, not here, so it isn't counted twice.)
-        [...endHand, ...without(mine, theirs), ...without(trainers(fromHand), played).filter(x => !drew(x))],
-        [...without(theirs, mine), ...without(played, trainers(fromHand)), ...(c.handOut ?? [])],
-      );
+    // What a line holds for next turn comes from drawOrder.ts (lineHand), which follows the line's own steps. The rest of what
+    // it needs to know about the user's turn:
+    // - what the user's attack put in their hand (Talon Hunt), for a line that makes the same attack. (An attack that takes its
+    //   own Pokemon back to the hand says so in the line's step.)
+    const attackEvent = Number.isFinite(attackAt) ? evs[attackAt] : undefined;
+    const viaAttack = attackEvent ? without(without(inHand(endEvent + 1), inHand(attackAt)), without(gained, prizeCards)) : [];
+    const attackDrew = attackEvent && !returnsToHand(attackText(snaps[attackAt].sides[user], attackEvent.card!, attackEvent.attack!)) ? viaAttack : [];
+    // - what their cards, Abilities and attack attached or benched straight from the deck. (Buddy-Buddy Poffin's Pokemon are
+    //   among its draws.)
+    const deckAttached: { by: string; card: string }[] = [];
+    const deckBenched: string[] = [];
+    {
+      let top: LogEvent | undefined;
+      for (const e of evs.slice(startEvent + 1, endEvent + 1)) {
+        if (!e.sub) top = e;
+        if (!e.sub || e.player !== user || !top) continue;
+        if (e.kind === 'attach' && e.card && top.card && attachSource(top) === 'deck') deckAttached.push({ by: top.attack ?? top.card, card: e.card });
+        if (top.kind !== 'playTrainer' && top.kind !== 'ability') deckBenched.push(...(e.kind === 'drawManyToBench' ? e.cards ?? [] : e.kind === 'drawToBench' && e.card ? [e.card] : []));
+      }
+    }
+    // Cards among `extra` that were never in the hand: those, the attack's, and a Stadium counted again when it was used.
+    const notHeld = [...viaAttack, ...deckBenched, ...finds.filter(f => f.field).map(f => f.by)];
+    /** `d`: a hand-disruption card the line plays on top of its steps. */
+    const holds = (c: Candidate, d: Disruption | null): LineHand => {
+      const sameAttack = !!attackEvent && c.plan.some(p => p.text.includes(` uses ${attackEvent.attack}`));
+      // The line's Prize cards are the ones the user's turned out to be, as many as it takes.
+      const prizes = gained.slice(0, Math.round(c.board.prizesTaken));
+      const h = lineHand(c.plan, [...startHand, ...without(extra, notHeld)], mons0, finds, {
+        supporter: ownSupporter(c) && !(d && isSupporter(d.card) && !playedSupporters.includes(d.card)), prizes, attack: sameAttack ? attackDrew : [],
+        discard: start.sides[user].discard,
+      });
+      // What the user's turn took from the deck or the Prizes and the line's didn't is still unseen after the line (but a card
+      // they had worked out was a Prize never counted as unseen).
+      const unseen = [...(sameAttack ? [] : attackDrew), ...without(newPrizes, prizes),
+        ...deckAttached.filter(a => !c.plan.some(p => p.text.includes(a.by))).map(a => a.card),
+        ...without(deckBenched, c.plan.flatMap(p => /^Bench (.+)$/.exec(p.text)?.[1] ?? []))];
+      return { ...h, deckBack: [...h.deckBack, ...unseen] };
     };
     const outsPool = deck.length ? poolEnd : withUnshown(poolEnd, snaps[snaps.length - 1].sides[user].seen, unknownEnd);
     const evoCards = Object.keys(outsPool).filter(c => !!evolvesFrom(k, c) || !!basicOf(k, c));
     // `deck`: the cards left to draw, where they aren't the real end of the turn's (the draw check's sampled hands).
-    const outsFor = (kept: string[], board: SimBoard | undefined, o: OppCards | undefined, line?: Candidate, shuffle?: Disruption, deck?: Record<string, number>): Outs => {
+    const outsFor = (kept: string[], board: SimBoard | undefined, o: OppCards | undefined, line?: Pick<LineHand, 'deckOut' | 'deckBack'>, shuffle?: Disruption, deck?: Record<string, number>): Outs => {
       const pool = { ...(deck ?? outsPool) };
       for (const c of line?.deckOut ?? []) if (pool[c]) pool[c]--;
       for (const c of line?.deckBack ?? []) pool[c] = (pool[c] ?? 0) + 1;
       // The promote check's re-reviews leave out the turn's draw (ReviewOptions.withoutCard): it isn't held next turn either.
-      const hand = without([...kept, ...(line?.handBack ?? [])], opts.withoutCard ? [opts.withoutCard] : []);
+      const hand = without(kept, opts.withoutCard ? [opts.withoutCard] : []);
       const unknown = (deck ? Object.values(deck).reduce((t, v) => t + v, 0) : unknownEnd) - (line?.deckOut?.length ?? 0) + (line?.deckBack?.length ?? 0);
       const prizesLeft = board?.me.prizesLeft ?? meEnd.prizesLeft;
       const dis = shuffle ? { p: 0, draws: 0 } : oppDisruption(o, prizesLeft, board ? koOddsOf(board) : prizesTaken > 0 ? 1 : 0);
@@ -2976,14 +2950,14 @@ export function reviewGame(parsed: ParsedLog, snaps: Snapshot[], k0: Knowledge, 
       // A disruption card the line plays for its draw (its written-in Judge) is scored as played; any other must still be
       // in hand when the line ends, after any hand shuffle it wrote in.
       const own = disruptors.filter(d => c.implicit?.includes(d.card));
-      const away = searchedAway(c, keptFor(c), finds, late, leftPlay(c));
-      const keeps = without(keptFor(c), away.lost);
-      const asKept = away.toDeck.length ? { ...c, deckBack: [...(c.deckBack ?? []), ...away.toDeck] } : c;
-      const canPlay = (d: Disruption) => left.includes(d.card) && (!c.endHand || c.endHand.includes(d.card)) && (!isSupporter(d.card)
+      const { shown } = holds(c, null);
+      const canPlay = (d: Disruption) => left.includes(d.card) && shown.includes(d.card) && (!isSupporter(d.card)
         || (!first && !c.uses.some(isSupporter) && (!!c.supporterFree || playedSupporters.includes(d.card))));
       for (const d of own.length ? own : [null, ...disruptors.filter(canPlay)]) {
         const ds = d ? [d] : [];
-        const g = outsFor(d ? without(keeps, [d.card]) : keeps, c.board, ctxFor(ds, false).opp, asKept, d?.selfShuffle ? d : undefined);
+        const held = holds(c, d);
+        const kept = d && !own.length && !held.unshown.includes(d.card) ? without(held.hand, [d.card]) : held.hand;
+        const g = outsFor(kept, c.board, ctxFor(ds, false).opp, held, d?.selfShuffle ? d : undefined);
         // A hand-discarding attack: the discard that weakens their reply most (each card they were known to hold).
         const { take, cx, e } = bestTake(c.claw ? clawTakes(oppStart, ds, userTookNamed) : [undefined], t => ctxFor(ds, !!c.claw, t), x => evalDeep(c.board, x, g));
         // The disruption step's gust odds are its own: what a Claw of Darkness takes afterwards isn't the disruption's doing.
@@ -3181,7 +3155,7 @@ export function reviewGame(parsed: ParsedLog, snaps: Snapshot[], k0: Knowledge, 
         const seenKeys = new Set<string>();
         const short = cs.map(c => ({ c, one: evalBoard(c.board, ctx0).total })).sort((x, y) => y.one - x.one)
           .filter(x => !seenKeys.has(planKey(x.c)) && !!seenKeys.add(planKey(x.c))).slice(0, LOOK.top);
-        for (const { c } of short) best = Math.max(best, evalDeep(c.board, ctx0, outsFor(without(hand, c.uses), c.board, ctx0.opp, c)).total);
+        for (const { c } of short) best = Math.max(best, evalDeep(c.board, ctx0, outsFor(without(hand, c.uses), c.board, ctx0.opp)).total);
         finished.set(key, best);
         return best;
       };
@@ -3323,7 +3297,7 @@ export function reviewGame(parsed: ParsedLog, snaps: Snapshot[], k0: Knowledge, 
           .filter(x => !seenKeys.has(planKey(x.c)) && !!seenKeys.add(planKey(x.c))).slice(0, LOOK.top);
         let best = { score: -Infinity, plan: [] as PlanStep[], prizes: 0 };
         for (const { c } of short) {
-          const s = evalDeep(c.board, cx, outsFor(without(hand, c.uses), c.board, cx.opp, c, undefined, deckLeft)).total;
+          const s = evalDeep(c.board, cx, outsFor(without(hand, c.uses), c.board, cx.opp, undefined, undefined, deckLeft)).total;
           if (s > best.score) best = { score: s, plan: c.plan.length ? c.plan : [{ text: 'Pass' }], prizes: c.board.prizesTaken };
         }
         finished.set(key, best);
@@ -3669,5 +3643,5 @@ export function planTurn(inp: PlanInput): PlanResult | null {
 export const __test = {
   generate, evalDeep, evalBoard, spreadVariants, escapeOdds, switchOdds, oppDisruption, oppTopDeck, bestFollowUp, gustOdds, energyOdds, oppCtx, counterVariants, checkup, bestReply, missedKoFloor, onlyAttacker,
   knownPrizes, neededBy, copiesLeft, prizesAfter, withUnshown, withAttach, lossFrom, clawTakes, bestTake, publicView, cloneSide, promotedAfterKo,
-  searchVariants, afterBench, heldAfterShuffle, searchedAway,
+  searchVariants, afterBench, heldAfterShuffle,
 };
