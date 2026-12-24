@@ -156,12 +156,16 @@ Keep the monthly budget alarm (`budgetEmail`, `monthlyBudgetUsd` in `infra/`) on
   `--heldout heldout.json` holds out the shared list's games instead (`docs/training-loop-mac.md`, "Stage 2 gate"),
   leaves every row of them out of the fit, and records the list in the model's `heldout` field (hash, engine version,
   simulator commit, games listed and games found; a bare list records a null hash). It refuses rows from another
-  engine version than the list's, and treats `fullbench-<id>` and `<id>` as the same game.
+  engine version than the list's, and treats `fullbench-<id>` and `<id>` as the same game. With `--scores scores.json`
+  it also writes the log loss of each held-out game, turn by turn and as the game's mean, for the stage 2 gate to pair
+  with stage 2's. When the list has clean turn counts (`"turns": {"<id>": n}`), only each game's first `n` rows are
+  scored; without them every turn is, and the file records `"cleanTurns": false`.
 - `solver/train/league.py`: stage 3's league bookkeeping: players, PFSP opponent choice, exploiter resets, Elo-style
   win-rate tracking. Pure Python, tested.
 - `solver/train/env.py`: the environment interface self-play needs. No engine is vendored.
 - `solver/train/device.py` and `requirements.txt`: PyTorch on MPS for the Mac, CUDA or CPU elsewhere.
 - `scripts/solver-dataset.ts`: builds the stage 1 dataset from a Battle Review export (Battle logs → Export).
+  Each row carries `turn`, the user's own turn number. `gameRows` is the one function that decides which turns count.
 - `src/solver/`: the request encoding and the client. Off unless `VITE_SOLVER_URL` is set; failures and timeouts fall
   back silently to the engine alone.
 - `infra/`: AWS CDK (TypeScript): the bucket, the Lambda and its URL, and the budget alarm. The Batch Spot queues
