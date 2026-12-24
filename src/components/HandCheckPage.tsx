@@ -9,8 +9,9 @@ import {
 } from '../cloud';
 import { HandCheck, Intro, type Store, type Turn } from '../handcheck/HandCheck';
 import { cutBytes, docId, type Ans } from '../handcheck/saving';
-import { readTurnsFile, scoreReviewers } from '../handcheck/admin';
-import { PATHS, handcheckPath, linkProps, pathOf, returnAfterSignIn } from '../router';
+import { readTurnsFile, scoreReviewers, setNameFor } from '../handcheck/admin';
+import { localDate } from '../library';
+import { PATHS, handcheckPath, linkProps, navigate, pathOf, returnAfterSignIn } from '../router';
 import { RotomSays } from './Rotom';
 import { SiteBar } from './SiteNav';
 import { useBarHeight } from '../useBarHeight';
@@ -55,8 +56,8 @@ export function HandCheckPage({ c, userId, admin, set, footer }: {
 }) {
   const [data, setData] = useState<Loaded>();
   const [reload, setReload] = useState(0);
-  // The admin card's last message. Kept here: adding the first set changes the page's layout, which makes a new card.
-  const [adminMsg, setAdminMsg] = useState<string>();
+  // The set an admin just added, for the notice with its link.
+  const [added, setAdded] = useState<{ set: string; count: number }>();
   const mine = data && data.uid === userId ? data : undefined;
   useEffect(() => {
     if (!c || !userId) return;
@@ -100,17 +101,21 @@ export function HandCheckPage({ c, userId, admin, set, footer }: {
   if (!mine) return shell(<RotomSays title={<h1 className="page-title">Loading…</h1>}><p>Fetching the turns. One moment!</p></RotomSays>);
   if ('error' in mine) return shell(<RotomSays mood="dizzy" title={title}><p className="error-text">{mine.error}</p></RotomSays>);
 
-  const adminCard = admin ? <AdminCard c={c} turns={mine.turns} set={name} msg={adminMsg} setMsg={setAdminMsg} onChanged={() => setReload(r => r + 1)} /> : null;
+  const adminCard = admin ? <AdminCard c={c} turns={mine.turns} set={name} onChanged={() => setReload(r => r + 1)}
+    onAdded={(s, count) => { setAdded({ set: s, count }); setReload(r => r + 1); navigate(handcheckPath(s)); window.scrollTo({ top: 0 }); }} /> : null;
+  const notice = added && <AddedNotice {...added} />;
+  const picker = <SetPicker sets={sets} set={name} turns={mine.turns} answers={mine.answers} />;
 
   if (!name || !turns.length) {
     return shell(
       <>
+        {notice}
         <RotomSays mood="surprised" title={title}>
           {set ? <p>There's no hand-check called “{set}”. The link may be wrong, or the set was retired.</p>
             : sets.length ? <p>Pick a set of turns to check.</p>
             : <p>There are no turns to check right now. Thanks for looking. Check back later!</p>}
         </RotomSays>
-        {sets.length > 0 && <ul>{sets.map(s => <li key={s}><a {...linkProps(handcheckPath(s))}>{s}</a> ({mine.turns.filter(t => t.set_name === s && t.active).length} turns)</li>)}</ul>}
+        {sets.length > 0 && picker}
         {adminCard}
       </>,
     );
@@ -119,6 +124,7 @@ export function HandCheckPage({ c, userId, admin, set, footer }: {
   return (
     <main className="review-screen hc-site">
       {bar}
+      {(notice || sets.length > 1) && <div className="hc-wrap hc-sets">{notice}{sets.length > 1 && picker}</div>}
       <HandCheck key={`${userId}-${name}`} turns={turns} store={store!} localKey={`handcheck-${userId}-${name}`} intro={<Intro count={turns.length} />} />
       <div className="hc-wrap">{adminCard}</div>
       {footer()}
@@ -126,39 +132,63 @@ export function HandCheckPage({ c, userId, admin, set, footer }: {
   );
 }
 
+/** Which set to check: each with its turns and how many of them the player has done. */
+function SetPicker({ sets, set, turns, answers }: { sets: string[]; set?: string; turns: HandcheckTurnRow[]; answers: HandcheckAnswerRow[] }) {
+  const done = new Set(answers.filter(a => a.agree).map(a => a.turn_id));
+  return (
+    <label className="hc-pick">Set of turns
+      <select className="hc-input" value={set && sets.includes(set) ? set : ''} onChange={e => navigate(handcheckPath(e.target.value))}>
+        <option value="" disabled>Choose a set…</option>
+        {sets.map(s => { const ts = turns.filter(t => t.set_name === s && t.active); return <option key={s} value={s}>{s} ({ts.length} turns, {ts.filter(t => done.has(t.id)).length} done)</option>; })}
+      </select>
+    </label>
+  );
+}
+
+/** Shown to the admin after adding a set: the link to send to players. */
+function AddedNotice({ set, count }: { set: string; count: number }) {
+  const [copied, setCopied] = useState(false);
+  const link = location.origin + handcheckPath(set);
+  return (
+    <div className="hc-card" role="status">
+      <p><b>{count} turns are ready.</b> Send players this link: <a href={link}>{link}</a></p>
+      <button className="btn small" onClick={() => navigator.clipboard.writeText(link).then(() => setCopied(true), () => {})}>{copied ? 'Copied' : 'Copy the link'}</button>
+    </div>
+  );
+}
+
 // --- Admins: load turns, see everyone's answers ------------------------------------------------------------------------
-function AdminCard({ c, turns, set, msg, setMsg, onChanged }: {
-  c: SupabaseClient; turns: HandcheckTurnRow[]; set?: string; msg?: string; setMsg: (m: string) => void; onChanged: () => void;
+function AdminCard({ c, turns, set, onChanged, onAdded }: {
+  c: SupabaseClient; turns: HandcheckTurnRow[]; set?: string; onChanged: () => void; onAdded: (set: string, count: number) => void;
 }) {
-  const [setName, setSetName] = useState(set ?? 'mistake-2026-12');
+  const [msg, setMsg] = useState<string>();
   const [all, setAll] = useState<{ answers: HandcheckAnswerRow[]; reviewers: HandcheckReviewerRow[] } | { error: string }>();
   useEffect(() => { let live = true; loadHandcheckAll(c).then(r => { if (live) setAll(r); }); return () => { live = false; }; }, [c, turns]);
-  const inSet = turns.filter(t => t.set_name === (set ?? setName));
+  const inSet = turns.filter(t => t.set_name === set);
   const scores = all && !('error' in all) ? scoreReviewers(inSet, all.answers, all.reviewers) : [];
 
   const upload = async (f: File) => {
-    const r = readTurnsFile(await f.text(), setName);
+    const r = readTurnsFile(await f.text());
     if ('error' in r) { setMsg(r.error); return; }
     setMsg('Adding…');
-    const err = await addHandcheckTurns(c, r.rows);
-    setMsg(err ? `Couldn't add them: ${err}` : `Added the ${r.rows.length} turns to “${setName}” (turns already there were kept). The link to share: ${location.origin}${handcheckPath(setName)}`);
-    if (!err) onChanged();
+    const name = setNameFor(r, turns, localDate());
+    const err = await addHandcheckTurns(c, r.rows.map(t => ({ ...t, set_name: name })));
+    setMsg(err ? `Couldn't add them: ${err}` : undefined);
+    if (!err) onAdded(name, r.rows.length);
   };
 
   return (
     <article className="hc-card">
       <div className="hc-head"><h2>Admin</h2><p className="muted small">Only admins see this.</p></div>
       <div className="hc-sec">
-        <p className="hc-q">Add turns</p>
-        <p className="muted small">A turns.json made by scripts/mistake-handcheck-data.ts. Its logs go to the database, never the repo.</p>
-        <label className="hc-q" htmlFor="hc-set">Set name (in the link: /handcheck/name)</label>
-        <input id="hc-set" className="hc-input" value={setName} onChange={e => setSetName(e.target.value.toLowerCase())} />
-        <input type="file" accept=".json,application/json" onChange={e => { const f = e.target.files?.[0]; if (f) upload(f); e.target.value = ''; }} style={{ marginTop: 8 }} />
+        <label className="hc-q" htmlFor="hc-file">Add turns</label>
+        <p className="muted small">Choose a turns.json from your computer. It's added straight away, and you get a link to send to players.</p>
+        <input id="hc-file" type="file" accept=".json,application/json" onChange={e => { const f = e.target.files?.[0]; if (f) upload(f); e.target.value = ''; }} />
         {msg && <p className="muted small">{msg}</p>}
       </div>
       {inSet.length > 0 && (
         <div className="hc-sec" style={{ overflowX: 'auto' }}>
-          <p className="hc-q">Answers so far ({set ?? setName})</p>
+          <p className="hc-q">Answers so far ({set})</p>
           {all && 'error' in all ? <p className="error-text">{all.error}</p> : (
             <table className="hc-res">
               <thead><tr><th>Who</th><th>Level</th><th>Rated</th><th>Engine said Mistake</th><th>Agreed</th></tr></thead>
@@ -168,7 +198,7 @@ function AdminCard({ c, turns, set, msg, setMsg, onChanged }: {
           {all && !('error' in all) && (
             <button className="btn small" style={{ marginTop: 8 }} onClick={() => {
               const blob = new Blob([JSON.stringify({ turns: inSet.map(({ log: _log, ...t }) => t), answers: all.answers.filter(a => inSet.some(t => t.id === a.turn_id)), reviewers: all.reviewers }, null, 1)], { type: 'application/json' });
-              const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `handcheck-${set ?? setName}-answers.json`; a.click(); URL.revokeObjectURL(a.href);
+              const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `handcheck-${set}-answers.json`; a.click(); URL.revokeObjectURL(a.href);
             }}>Download the answers</button>
           )}
           <details style={{ marginTop: 8 }}><summary className="muted small">Retire or bring back turns</summary>

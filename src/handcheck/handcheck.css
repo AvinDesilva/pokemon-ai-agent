@@ -45,3 +45,7 @@
 #root:has(.hc-site) { max-width: none; }
 .hc-site .hc-top { top: var(--topbar-h, 64px); z-index: 4; }
 .hc-site .hc-right { top: calc(var(--topbar-h, 64px) + 56px); }
+.hc-top { flex-wrap: wrap; }
+.hc-top .hc-turns { width: auto; max-width: 100%; margin: 0; }
+.hc-sets { padding-bottom: 0; }
+.hc-pick { display: block; max-width: 480px; color: var(--cyan); }
