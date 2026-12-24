@@ -121,7 +121,13 @@ textarea:focus, select:focus, .text-input:focus { outline: 2px solid var(--yello
 .review-screen { padding: 0 0 32px; display: flex; flex-direction: column; gap: 12px; }
 .topbar {
   position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: 6px; padding: 8px 10px;
-  background: var(--surface); border-bottom: 2px solid var(--b1); box-shadow: inset 0 -2px 0 var(--b3), 0 2px 0 var(--b5);
+  border-bottom: 2px solid transparent;
+}
+/* The bar's fill and its three stripes run the full width of the window, past the page's centred column, so no strip of
+   background shows beside it. A border image drawn outside its box never adds sideways scrolling, unlike a 100vw box. */
+.topbar::before {
+  content: ''; position: absolute; z-index: -1; inset: 0 0 -4px; pointer-events: none;
+  border-image: linear-gradient(to top, var(--b5) 2px, var(--b1) 2px 4px, var(--b3) 4px 6px, var(--surface) 6px) fill 0 / 0 / 0 100vw;
 }
 .matchup { flex: 1; min-width: 0; font-size: 13.5px; line-height: 1.35; }
 .matchup div { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
