@@ -100,12 +100,16 @@ reader): 0 errors, 0 wrong winners, 65 unread lines, 30% of turns unrated, 698 b
 Engine v16 (card effects simulated instead of leaving the turn Unrated), on the 173 Standard games: 47 unread lines,
 0 of 976 turns unrated, 592 board fixes. All 13 remaining unrated turns are in 4 older-format games (Genesect V, Raikou V, Mew V decks) whose cards aren't in the
 card data. Those games are listed in `splits/engine-out-of-format.json` (`{ why, ids }`, written by hand): the eval still
-runs and checks them, but reports them apart, so its totals cover the 173 Standard games. `npx tsx scripts/unrated-reasons.ts <prepared dir> [--examples N]` lists why the remaining turns are Unrated,
-most common first, with example game#turn ids.
+runs and checks them, but reports them apart, so its totals cover the 173 Standard games. `npx tsx scripts/unrated-reasons.ts <prepared dir> [--set dev|test] [--examples N]` lists
+why turns are Unrated, most common first, with example game#turn ids. Since 2026-12-24 it runs on the training games
+outside the regression set (`dev`) unless asked for `--set test`, which is for reports only; until then it always ran on
+the regression set.
 
 ## Board check
-`npx tsx scripts/fullbench-board.ts <crawl dir>` compares the engine's board with fullbench's at every turn start of the
-177 test games. fullbench's board is a reconstruction too, and the replay pages themselves (checked against fullbench.gg)
+`npx tsx scripts/fullbench-board.ts <crawl dir> [--set dev|test]` compares the engine's board with fullbench's at every
+turn start. Like `unrated-reasons.ts`, it runs on the training games outside the regression set (`dev`) by default, and on
+the regression set with `--set test`, for reports only. Until 2026-12-24 it always ran on the regression set, so the
+numbers in this section are from the 177 test games. fullbench's board is a reconstruction too, and the replay pages themselves (checked against fullbench.gg)
 show errors that the log disproves: it never applies "moved a damage counter" (0 of 49, against 313 of 365 for "moved N
 damage counters"), puts all of one attack's "took N damage" lines on a single copy, keeps a Pokémon in play after the log
 shuffles or discards it (Run Away Draw), and can Knock Out the less damaged of two copies. The script corrects those
