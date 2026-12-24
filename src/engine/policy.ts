@@ -295,8 +295,13 @@
  *    scored as still holding that card next turn. Now, if the line benches another Meowth ex after its last such draw,
  *    the search is made then and the card is held; otherwise the line makes no search and doesn't count the card as
  *    held.
+ * 39 (2026-12-24, PR #124): when the player searched out a card (Last-Ditch Catch, Poké Pad, Fighting Gong) and a
+ *    suggested line makes that search before a Supporter that shuffles or discards the hand, the line was still scored
+ *    as holding the card next turn, because the player's real hand did. The card no longer counts as held; after a
+ *    shuffle it counts as back in the deck, unless the line played it and it left play. A copy from a Prize card or an
+ *    attack still counts as held.
  */
-export const ENGINE_VERSION = 38;
+export const ENGINE_VERSION = 39;
 import { deepCopy } from './copy';
 import { copyName, plainStep } from './copies';
 import { type ParsedLog, type LogEvent, isUnread, turnDraw } from './parser';
