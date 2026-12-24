@@ -617,7 +617,7 @@ Tried and left out, since none raised the win rate or the ready rate clearly: ho
 for the draw Supporters, and Subjugating Chains for Binding Mochi's 40 damage. The bots still hold fewer cards than real
 players (3.8 against 6.6 after turn 3), which is probably most of the gap that is left.
 
-**The gate now passes**, with the patches above on PR 122 (search bots for Kangaskhan/Ogerpon and Excadrill, 100 games a
+**The gate now passes**, with the changes above on top of PR 122 (search bots for Kangaskhan/Ogerpon and Excadrill, 100 games a
 pair). The first column recombines the earlier run with the Zoroark pairs replayed; the second is every pair on fresh
 seeds (`--seed 500001`), run in parts and pooled from the rounded pair rates.
 
@@ -665,6 +665,37 @@ Changes:
 
 - 2026-12-24 (Avin): Kangaskhan/Ogerpon's real record counts only games with the simulator's build, and includes the games
   of 2026-12-20 to 12-24. Before, it counted every Kangaskhan/Ogerpon game of the train window (32 of 47, 68%).
+
+### Regionals as a second target (2026-12-24)
+
+Real players' level may matter (Avin: Dragapult could be a deck average players misplay), and our own real records are
+thin: 3 to 20 games a pair. So `planner-calibrate.ts` now also prints a check against matches at two Regional
+Championships, Stuttgart (2026-11-28 to 11-29) and Las Vegas (2026-12-04 to 12-06), from labs.limitlesstcg.com
+(events 0082 and 0083; `REGIONAL_RECORDS` in `src/sim/compare.ts`): 37 to 527 decided matches a pair. **It is
+printed beside the gate and doesn't decide it.**
+
+- **The lists are close.** A sample of 26, from high to low finishers, shares this many of 60 cards with the simulator's:
+  Dragapult 56 to 59, N's Zoroark 53 to 55, Festival 54 to 56, Kangaskhan/Rayquaza 48 to 57, Alakazam 53 to 57, Excadrill
+  48 to 54, Kangaskhan/Ogerpon ("Basic Box") 53 to 57. All six Basic Box lists are the Crispin build. Archetype records
+  can't be filtered list by list.
+- **Best of three.** A better deck wins a match more often than a game, so match rates are turned into single-game rates
+  (`gameRate`). Ties (unfinished matches) are left out. Pairs may be off by 10 points, or their own margin if wider.
+- Variants the site lists apart are left out: Dragapult with Blaziken, Dusknoir or Dudunsparce, and "Seaking Festival Lead".
+
+| Deck | Regionals | Matches | Our games | Search bots (gate run, fresh seeds) | Heuristic bots |
+|---|---|---|---|---|---|
+| Dragapult | 51% | 1,908 | 49% | 58% | 66%, miss |
+| N's Zoroark | 53% | 942 | 48% | 39%, miss | 44% |
+| Festival | 45% | 415 | 40% | 33%, miss | 36% |
+| Kangaskhan/Rayquaza | 43% | 633 | 49% | 59%, miss | 57%, miss |
+| Alakazam | 46% | 590 | 42% | 39% | 41% |
+| Excadrill | 53% | 908 | 69% | 65%, miss | 57% |
+| Kangaskhan/Ogerpon | 51% | 1,252 | 49% | 42% | 31%, miss |
+| Pairs that miss | | | | 15 of 21 | 11 of 21 |
+
+The bots' rates differ a little from the gate's because each target weighs opponents by its own matches. The largest gaps:
+Dragapult v N's Zoroark (bots 71%, Regionals 46%), Festival v Kangaskhan/Rayquaza (24% v 50%), Kangaskhan/Rayquaza v
+Alakazam (76% v 51%).
 
 ## Deck comparison
 

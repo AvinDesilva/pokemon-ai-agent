@@ -294,6 +294,47 @@ export function realTarget(deck: string, others: string[]): Target {
   return { rate, games: n, gap: Math.max(0.1, 1.96 * Math.sqrt(Math.max(rate * (1 - rate), 0.25 / n) / n)) };
 }
 /**
+ * A second set of real records, beside REAL_RECORDS (Avin, 2026-12-24): matches at the Regional Championships in Stuttgart
+ * (2026-11-28 to 11-29) and Las Vegas (2026-12-04 to 12-06), by the archetype labs.limitlesstcg.com gives each list (events
+ * 0082 and 0083). `[wins, losses, ties]` for the first deck against the second; best of three. A sample of 26 of
+ * those lists shares 48 to 59 of its 60 cards with the simulator's (docs/simulator.md, "Regionals as a second target").
+ */
+export const REGIONAL_RECORDS: Record<string, Record<string, [number, number, number]>> = {
+  dragapult: { zoroark: [167, 214, 82], festival: [107, 37, 18], kangaskhanRayquaza: [149, 96, 45], alakazam: [146, 83, 58], excadrill: [180, 202, 76], kangaskhanOgerpon: [222, 305, 104] },
+  zoroark: { festival: [9, 52, 12], kangaskhanRayquaza: [72, 12, 4], alakazam: [48, 39, 26], excadrill: [50, 73, 15], kangaskhanOgerpon: [125, 81, 13] },
+  festival: { kangaskhanRayquaza: [23, 23, 7], alakazam: [22, 15, 7], excadrill: [17, 27, 11], kangaskhanOgerpon: [28, 55, 7] },
+  kangaskhanRayquaza: { alakazam: [20, 19, 15], excadrill: [39, 49, 4], kangaskhanOgerpon: [60, 71, 8] },
+  alakazam: { excadrill: [48, 34, 23], kangaskhanOgerpon: [58, 58, 25] },
+  excadrill: { kangaskhanOgerpon: [110, 79, 15] },
+};
+/** The chance to win one game that gives a chance `match` to win a best of three (`p²(3 − 2p)`, inverted). */
+export function gameRate(match: number): number {
+  let lo = 0, hi = 1;
+  for (let i = 0; i < 40; i++) { const p = (lo + hi) / 2; if (p * p * (3 - 2 * p) < match) lo = p; else hi = p; }
+  return (lo + hi) / 2;
+}
+/**
+ * What `a`'s single-game win rate against `b` was at the Regionals (ties left out), how many matches that rests on, and
+ * how far the bots may be from it: 10 points, or the rate's own margin when that is wider. Null for an unknown pair.
+ */
+export function regionalTarget(a: string, b: string): Target | null {
+  const r = REGIONAL_RECORDS[a]?.[b];
+  const [w, l] = r ?? [...(REGIONAL_RECORDS[b]?.[a] ?? [0, 0])].slice(0, 2).reverse();
+  const n = w + l;
+  if (!n) return null;
+  const m = w / n, se = 1.96 * Math.sqrt(m * (1 - m) / n);
+  return { rate: gameRate(m), games: n, gap: Math.max(0.1, (gameRate(Math.min(1, m + se)) - gameRate(Math.max(0, m - se))) / 2) };
+}
+/** `deck`'s Regionals rate over `others`, and the bots' over the same mix of opponents (by matches played). */
+export function regionalDeck(deck: string, others: string[], vs: Record<string, Record<string, number>>): { target: Target; bots: number } | null {
+  let real = 0, bots = 0, n = 0;
+  for (const o of others) {
+    const t = o === deck || vs[deck]?.[o] === undefined ? null : regionalTarget(deck, o);
+    if (t) { real += t.rate * t.games; bots += vs[deck][o] * t.games; n += t.games; }
+  }
+  return n ? { target: { rate: real / n, games: n, gap: Math.max(0.1, 0.98 / Math.sqrt(n)) }, bots: bots / n } : null;
+}
+/**
  * The bots' win rate for `deck` against `others`, weighted like its real record (by real games a pair), so both
  * numbers face the same mix of opponents; an even mix when it has no real games.
  */

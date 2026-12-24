@@ -1,6 +1,7 @@
 // Calibration with a stronger bot for some decks (docs/simulator.md, "Planner-guided bot" and "Search bot"): the meta
 // decks play a round robin, each deck piloted by the bot named for it, and each pair's bot win rate is checked against
-// its real record (REAL_RECORDS in src/sim/compare.ts). Prints the per-pair check and the pooled check.
+// its real record (REAL_RECORDS in src/sim/compare.ts). Prints the per-pair check and the pooled check, then the same two
+// against Regionals matches (REGIONAL_RECORDS), a second target that doesn't decide the gate.
 //
 //   npx tsx scripts/planner-calibrate.ts [--bot planner|search] [--games 200] [--planner kangaskhanOgerpon,excadrill|all|none]
 //       [--worlds 8] [--moves 12] [--splits 12] [--top 12] [--pairs dragapult-excadrill,...] [--seed 1] [--jobs 4] [--records records.json] [--md out.md]
@@ -14,7 +15,7 @@
 import { spawn } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { heuristicAgent, type Agent } from '../src/sim/agents';
-import { REAL_RECORDS, botRate, realTarget } from '../src/sim/compare';
+import { REAL_RECORDS, botRate, realTarget, regionalDeck, regionalTarget } from '../src/sim/compare';
 import { DECKS, newGame, step } from '../src/sim/index';
 import { plannerAgent, type PlannerStats } from '../src/sim/plannerAgent';
 import { searchAgent, type SearchStats } from '../src/sim/searchAgent';
@@ -123,6 +124,21 @@ if (workerPairs) {
     for (const k of Object.keys(REAL_RECORDS)) delete REAL_RECORDS[k];
     Object.assign(REAL_RECORDS, old);
     out.push(`| ${d}${planned.has(d) ? '*' : ''} | ${p(bot)} | ${p(t.rate)} | ${t.games} | ${Math.abs(bot - t.rate) > t.gap ? 'miss' : 'ok'} |`);
+  }
+  // The second target, beside the gate's: Regionals matches. It doesn't change what passes.
+  const near = (x: number, t: { rate: number; gap: number }) => (Math.abs(x - t.rate) > t.gap ? 'miss' : 'ok');
+  let off = 0, seen = 0;
+  out.push('', 'Second target, Regionals (best-of-three rates turned into single-game ones; not part of the gate):', '', '| Pair | Bots | Regionals | Matches | Margin | Check |', '|---|---|---|---|---|---|');
+  for (const [i, j] of pairs) {
+    const [a, b] = [names[i], names[j]], t = regionalTarget(a, b);
+    if (!t || vs[a][b] === undefined) continue;
+    seen++; if (near(vs[a][b], t) === 'miss') off++;
+    out.push(`| ${a} v ${b} | ${p(vs[a][b])} | ${p(t.rate)} | ${t.games} | ±${Math.round(t.gap * 100)} | ${near(vs[a][b], t)} |`);
+  }
+  out.push('', `${off} of ${seen} pairs miss.`, '', '| Deck | Bots | Regionals | Matches | Check |', '|---|---|---|---|---|');
+  for (const d of names) {
+    const x = regionalDeck(d, names, vs);
+    if (x) out.push(`| ${d} | ${p(x.bots)} | ${p(x.target.rate)} | ${x.target.games} | ${near(x.bots, x.target)} |`);
   }
   out.push('', `${bot === 'search' ? 'Search: decisions' : 'Planner: plans'} ${stats.plans}, ${(stats.ms / Math.max(1, stats.plans)).toFixed(0)} ms each, ${stats.errors} errors, ${stats.steered} choices changed. ${((performance.now() - t0) / 1000).toFixed(0)} s on ${jobs} jobs.`);
   const md = out.join('\n');
