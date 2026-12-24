@@ -676,13 +676,64 @@ Changes:
 - 2026-12-24 (Avin): Kangaskhan/Ogerpon's real record counts only games with the simulator's build, and includes the games
   of 2026-12-20 to 12-24. Before, it counted every Kangaskhan/Ogerpon game of the train window (32 of 47, 68%).
 
+### The gate (`P2-Q5`, 2026-12-24)
+
+What the bots must match, checked by `scripts/planner-calibrate.ts` (`src/sim/gate.ts`). Avin accepted these rules on 2026-12-24.
+
+**The bots pass** when, at 400 games a matchup on seeds not used to make the change:
+
+1. every deck is within 10 points of its Regionals rate over all its opponents;
+2. no matchup is more than 5 points off after noise is taken off;
+3. each deck's pace is within 10 points of real players', by the end of its own third turn: an attacker ready, a first attack
+   with one, a first Knock Out (`src/sim/pace.ts`).
+
+The target is the average Regionals player (`REGIONAL_RECORDS`; "Regionals as a second target" below says where it comes
+from). Our own real games are printed for context and decide nothing. With fewer games, missing matchups or no pace, the
+report gives no verdict.
+
+**Noise.** A gap's margin holds the luck of both sides: the bot games and the Regionals matches (through the best-of-three
+conversion). What is left is the gap less that 95% margin. A gap is worth fixing when it is 5 points or more, clears its
+own margin, and passes Benjamini-Hochberg over all matchups (about 1 in 10 flagged gaps is expected to be luck). The deck
+with the most left over its flagged matchups comes first. Noise can't show an unfair comparison, such as different lists.
+
+**A change to the bots may go ahead** when the mean gap shrinks and no deck or matchup gets worse by more than noise can
+explain. Save a run with `--json`, then give it to the next with `--before`, on the same seed. Anything else is Avin's call.
+A matchup counts as worse past 2.8 standard errors, which keeps false alarms over the 21 matchups to about 1 run in 20.
+
+**A PR that changes how the bots play can't change this check**, its limits, its targets or its pace numbers.
+
+**Pace.** `scripts/sim-pace.ts` counts real sides in the train window (2026-10-14 to 12-13), without the validation,
+held-out and engine-regression games. Only attacks with a deck's main attackers count (`PACE_ATTACKERS`), so chip damage and
+Itchy Pollen don't hide a slow start. Three limits: these are online games, not Regionals; fullbench keeps only games
+of six turns or more, so only simulated games that long count too; and with 90 to 434 sides a deck, the real shares carry a margin of
+about ±5 to ±10 points, which the 10-point limit doesn't widen for.
+
+First run (heuristic bots for every deck, 400 games a matchup, `--seed 2000001`), on `main` at 2339b8b and on PR 133 at b9e7bf6:
+
+| | main | PR 133 |
+|---|---|---|
+| Decks more than 10 points off | 3 of 7 | 2 of 7 |
+| Matchups more than 5 points off after noise | 11 of 21 | 7 of 21 |
+| Mean gap | 13.9 | 10.6 |
+| Pace marks more than 10 points off | 18 of 21 | 10 of 21 |
+
+Both fail. PR 133 closes most gaps but opens one by more than noise: N's Zoroark v Alakazam, 3 to 14 points.
+
+Changes:
+
+- 2026-12-24 (Avin, `P2-Q5`): the gate is the three checks above. Before, it checked the bots against our own real games
+  (`REAL_RECORDS`): every deck within 10 points or its record's margin, and at most as many of the pairs with 5 or more
+  real games missing as chance allows 95% of the time (3 of 18). It counted only the real side's noise, had no set number
+  of games, and didn't look at pace.
+
 ### Regionals as a second target (2026-12-24)
 
 Real players' level may matter (Avin: Dragapult could be a deck average players misplay), and our own real records are
 thin: 3 to 20 games a pair. So `planner-calibrate.ts` now also prints a check against matches at two Regional
 Championships, Stuttgart (2026-11-28 to 11-29) and Las Vegas (2026-12-04 to 12-06), from labs.limitlesstcg.com
-(events 0082 and 0083; `REGIONAL_RECORDS` in `src/sim/compare.ts`): 37 to 527 decided matches a pair. **It is
-printed beside the gate and doesn't decide it.**
+(events 0082 and 0083; `REGIONAL_RECORDS` in `src/sim/compare.ts`): 37 to 527 decided matches a pair. It was
+first printed beside the gate; since later that day it is the gate's target (see "The gate" above). In this section and those
+before "The gate", "the gate" means the old one, on our own games.
 
 - **The lists are close.** A sample of 26, from high to low finishers, shares this many of 60 cards with the simulator's:
   Dragapult 56 to 59, N's Zoroark 53 to 55, Festival 54 to 56, Kangaskhan/Rayquaza 48 to 57, Alakazam 53 to 57, Excadrill
