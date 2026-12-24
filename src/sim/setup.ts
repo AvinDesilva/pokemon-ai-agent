@@ -2,7 +2,7 @@
 // search and bench toward the same Pokémon (docs/simulator.md, "Opening plans"). A plan names Pokémon by the card they
 // come into play as, so a Beldum that has evolved into Metang still counts as one of the plan's Beldum.
 import { benchMax, card, seenMax } from './engine';
-import { cardByKey, type PokemonCard } from '../engine/cards';
+import { cardByKey, type PokemonCard, type TypeLetter } from '../engine/cards';
 import type { GameState, Mon, PlayerId } from './types';
 
 export interface SetupPlan {
@@ -29,6 +29,13 @@ export interface SetupPlan {
   attackers?: { name: string; from?: number; to?: number }[];
   /** Lines, by the Basic's name, that take an Energy their last Stage's attack still needs before any other Pokémon does. */
   load?: string[];
+  /** The Energy types the `load` lines' last attack needs: a search takes one the line still lacks ahead of a new Basic. */
+  loadCost?: TypeLetter[];
+  /**
+   * A Pokémon that holds the Active Spot through the player's turn `to`, until the attacker `until` is ready (Budew's
+   * Itchy Pollen stops the opponent's Items).
+   */
+  hold?: { name: string; until: string; to: number };
   /** Evolutions searched for ahead of the board's other Basics once two of what they evolve from, or the last, is down. */
   evolve?: string[];
   /** What the deck's players pick on winning the coin flip, where real games show a clear choice. */
@@ -46,7 +53,11 @@ export const SETUP_PLANS: Record<string, SetupPlan> = {
   dragapult: {
     match: ['Dragapult ex', 'Dreepy'],
     board: { Dreepy: 3, Budew: 1, Dunsparce: 1, Munkidori: 1 },
+    // With Budew in play and no Dragapult ex holding Fire and Psychic, Budew ends the turn Active on 226 of 277 first
+    // turns, 273 of 309 second and 125 of 155 third.
     load: ['Dreepy'],
+    loadCost: ['R', 'P'],
+    hold: { name: 'Budew', until: 'Dragapult ex', to: 3 },
     evolve: ['Drakloak', 'Dragapult ex'],
     source: 'train window, 434 sides',
   },
@@ -136,7 +147,7 @@ export function planOf(s: GameState, p: PlayerId): SetupPlan | null {
  * put down again just because the plan named it (a Budew benched every turn is a Prize every turn).
  */
 export const PLAN_TURNS = 3;
-const ownTurn = (s: GameState, p: PlayerId) => (s.turn === 0 ? 0 : Math.ceil((s.turn - (p === s.first ? 0 : 1)) / 2));
+export const ownTurn = (s: GameState, p: PlayerId) => (s.turn === 0 ? 0 : Math.ceil((s.turn - (p === s.first ? 0 : 1)) / 2));
 
 /** The Pokémon `p`'s plan wants in play against this opponent, with copies. */
 function wanted(s: GameState, p: PlayerId): Record<string, number> {

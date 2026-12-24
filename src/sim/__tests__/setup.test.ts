@@ -122,7 +122,7 @@ describe('opening plans', () => {
     expect(monName(s, s.p[0].active!)).not.toBe('Mega Kangaskhan ex');
   });
   // Dragapult (real: Fire and Psychic go to the Dreepy line, and Drakloak is down by turn 2 on 82% of sides).
-  const DREEPY = 'sv06-128';
+  const DREEPY = 'sv06-128', DRAKLOAK = 'sv06-129';
 
   it('loads the Dreepy line before readying another Active', () => {
     // Fezandipiti ex needs one more Energy to attack; without the plan's `load` line it takes the Fire.
@@ -137,6 +137,47 @@ describe('opening plans', () => {
     pick(s, 'Play Poké Pad');
     const [i] = heuristicAgent(1)(s, s.pending!);
     expect(s.pending!.options[i].label).toBe('Drakloak');
+  });
+
+  it('uses Recon Directive before evolving Drakloak into Dragapult ex', () => {
+    const s = board({ deckA: DECKS.dragapult, a: [DREEPY, DRAKLOAK], b: ['me05-46'], hand: ['sv06-130'] });
+    const bot = heuristicAgent(1);
+    const first = s.pending!.options[bot(s, s.pending!)[0]].label;
+    expect(first).toMatch(/Recon Directive/);
+    for (let k = 0; k < 10 && s.pending && s.turn === 3 && monName(s, s.p[0].active!) !== 'Dragapult ex'; k++) step(s, bot(s, s.pending));
+    expect(monName(s, s.p[0].active!)).toBe('Dragapult ex');
+  });
+
+  it('searches for the Energy type the Dreepy line still lacks', () => {
+    // Fire is on the Drakloak: of a Psychic Energy and a Munkidori, Recon Directive takes the Energy; with both types
+    // attached, the Munkidori the opening plan still wants.
+    const look = (energy: string[]) => {
+      const s = board({ deckA: DECKS.dragapult, a: ['me02.5-142'], b: ['me05-46'], benchA: [[DREEPY, DRAKLOAK]] });
+      const pl = s.p[0];
+      const take = (key: string) => pl.deck.splice(pl.deck.findIndex(u => s.keys[u] === key), 1)[0];
+      pl.bench[0].energy.push(...energy.map(take));
+      pl.deck.unshift(...['mee-13', 'sv06-95'].map(take));
+      pick(s, /^Use Recon Directive/);
+      const [i] = heuristicAgent(1)(s, s.pending!);
+      return s.pending!.options[i].label;
+    };
+    expect(look(['mee-10'])).toMatch(/Psychic Energy/);
+    expect(look(['mee-10', 'mee-13'])).toBe('Munkidori');
+  });
+
+  it('keeps Budew Active until Dragapult ex is ready, then attacks with Dragapult ex', () => {
+    const play = (energy: string[]) => {
+      const s = board({ deckA: DECKS.dragapult, a: ['me02.5-16'], b: ['me05-46'], benchA: [[DREEPY, DRAKLOAK, 'sv06-130']] });
+      for (const key of energy) {
+        const i = s.p[0].deck.findIndex(u => s.keys[u] === key);
+        s.p[0].bench[0].energy.push(...s.p[0].deck.splice(i, 1));
+      }
+      const bot = heuristicAgent(1);
+      for (let k = 0; k < 40 && s.pending && s.turn === 3 && s.pending.player === 0; k++) step(s, bot(s, s.pending));
+      return monName(s, s.p[0].active!);
+    };
+    expect(play(['mee-10'])).toBe('Budew'); // Jet Headbutt alone doesn't bring it out
+    expect(play(['mee-10', 'mee-13'])).toBe('Dragapult ex');
   });
 
   it('spends Phantom Dive counters on Knock Outs, then on the ones they set up', () => {

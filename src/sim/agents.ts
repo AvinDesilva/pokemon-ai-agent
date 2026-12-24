@@ -1,8 +1,8 @@
 // Simple agents for the simulator: a uniform random one, and a scripted one that plays like a beginner (develop the
 // board, then attack with the hardest-hitting attack). They are opponents and baselines for self-play, not the policy.
-import { cardByKey, energyType, type Attack, type PokemonCard } from '../engine/cards';
+import { cardByKey, energyType, type Attack, type PokemonCard, type TypeLetter } from '../engine/cards';
 import { ATTACKS, abilityInPlay, card, canPayAttack, energyNames, hpOf, retreatCost, monAt, monCard, monName, nameOf, opp, ownerOf } from './engine';
-import { attackPref, attackWindow, isEngine, planFill, planGap, planOf, plannedAttackers, planRank } from './setup';
+import { attackPref, attackWindow, isEngine, ownTurn, planFill, planGap, planOf, plannedAttackers, planRank } from './setup';
 import type { Choice, GameState, Mon, Option, PlayerId } from './types';
 
 export type Agent = (s: GameState, c: Choice) => number[];
@@ -237,7 +237,16 @@ const leads = (s: GameState, p: PlayerId, c: PokemonCard) => {
   const mine = [...[pl.active, ...pl.bench].filter((m): m is Mon => !!m).map(m => monCard(s, m)), ...[...pl.deck, ...pl.hand].map(u => card(s, u))];
   return (c.ab ?? []).some(a => mine.some(x => x.s === 'P' && ((x as PokemonCard).ab ?? []).some(b => b.t.includes(`Active Pokémon has the ${a.n} Ability`))));
 };
+/** The Pokémon in play that `p`'s plan keeps Active for now (setup.ts, `hold`: Budew until Dragapult ex is ready). */
+const holder = (s: GameState, p: PlayerId): Mon | undefined => {
+  const hold = planOf(s, p)?.hold;
+  if (!hold || ownTurn(s, p) > hold.to) return undefined;
+  const mons = inPlayOf(s.p[p]);
+  const built = mons.some(m => monName(s, m) === hold.until && canPayAttack(s, m, topOf(s, m)));
+  return built ? undefined : mons.find(m => monName(s, m) === hold.name);
+};
 const asActive = (s: GameState, m: Mon, def: Mon | null | undefined) => {
+  if (holder(s, ownerOf(s, m)) === m) return 2_000_000;
   const now = ready(s, m, def) + (leads(s, ownerOf(s, m), monCard(s, m)) ? 10 : 0);
   const rank = now > 0 ? attackRank(s, m, def) : null;
   if (rank) return 1_000_000 + rank;
@@ -377,6 +386,8 @@ export const heuristicAgent = (seed: number): Agent => {
     if (c.kind === 'discard' && c.options.length && c.options.every(o => o.v.length === 1)) {
       return c.options.map((o, i) => ({ i, k: cardValue(s, p, o.v[0]) })).sort((x, y) => x.k - y.k).slice(0, Math.max(c.min, Math.min(c.max, c.min))).map(x => x.i);
     }
+    // Recon Directive: the more useful of the two cards.
+    if (c.kind === 'recon') return [best(c.options, o => cardValue(s, p, o.v[0]))];
     // Searches and recoveries: take as much as allowed, the most useful cards first.
     if ((c.kind === 'search' || c.kind === 'recover') && c.options.length && typeof c.options[0].v[0] === 'number' && c.options.every(o => o.v.length === 1)) {
       const want = c.kind === 'recover' ? c.max : Math.max(c.min, c.max);
@@ -415,7 +426,8 @@ export const heuristicAgent = (seed: number): Agent => {
     // Retreat first when a Benched Pokémon would attack better: harder, or for a deck that orders its attackers, ranked
     // higher (Talonflame ex over Mega Kangaskhan ex unless Kangaskhan's 200 Knocks Out).
     const rankOf = (m: Mon) => attackRank(s, m, def) ?? ready(s, m, def);
-    const switchFirst = c.options.some(o => o.v[0] === 5) && Math.max(0, ...pl.bench.map(rankOf)) > (active ? rankOf(active) : 0);
+    const held = holder(s, p);
+    const switchFirst = !held && c.options.some(o => o.v[0] === 5) && Math.max(0, ...pl.bench.map(rankOf)) > (active ? rankOf(active) : 0);
     const koable = (m: Mon) => !!active && ready(s, active, m) >= hpLeft(s, m);
     const score = (o: Option): number => {
       const [a] = o.v;
@@ -433,6 +445,11 @@ export const heuristicAgent = (seed: number): Agent => {
         return 56 + 3.5 * share * (locksNext(atk) && !ko ? lockShare(s, p) : 1) + (ko ? 0.4 : 0) + (benchKO(s, p, snipe(atk)) ? 0.4 : 0);
       }
       // Evolve the Pokémon with the most Energy first (it attacks soonest), the Active on a tie.
+      // A Pokémon with a look at the deck (Drakloak's Recon Directive) evolves once every such look is used, so the one
+      // with the most Energy goes first and no look is lost: real Dragapult players used Recon Directive first on 505 of
+      // the 534 turns they evolved into Dragapult ex.
+      const looks = (m: Mon) => (monCard(s, m).ab ?? []).some(x => x.n === 'Recon Directive');
+      if (a === 2 && !lowDeck && looks(monAt(pl, o.v[2])!) && c.options.some(x => x.v[0] === 6 && /Recon/.test(x.label))) return 89 + monAt(pl, o.v[2])!.energy.length / 10;
       if (a === 2) { const m = monAt(pl, o.v[2]); return 100 + (m ? m.energy.length / 10 : 0) + (o.v[2] < 0 ? 0.05 : 0); }
       if (a === 8) return 85;
       if (a === 6 && /Solar Transfer/.test(label)) {
@@ -480,6 +497,11 @@ export const heuristicAgent = (seed: number): Agent => {
         return 60;
       }
       if (a === 5) { // retreat (after developing) for a Benched Pokémon that hits harder now
+        if (held) {
+          // Out for the plan's holder (Budew), unless the retreat would cost the main line its Energy.
+          const line = !!active && !!planOf(s, p)?.load?.includes(card(s, active.stack[0]).n);
+          return held === active || (line && active.energy.length) ? -1 : 70.5;
+        }
         if (switchFirst) return 49;
         // The deck's engine (Mega Kangaskhan ex) stays Active, drawing and taking hits, until a Benched attacker is ready:
         // real players switch it out for a ready attacker (71 to 83% of the time), not for a wall or a half-built one.
@@ -644,6 +666,7 @@ function cardValue(s: GameState, p: PlayerId, uid: number): number {
     if (spareBasic(s, p, pc)) return 0.5;
     return pl.bench.length < 5 ? 3 + linePotential(s, p, pc.n, Math.max(0, ...pc.at.map(printed))) / 1000 : 0.5;
   }
+  if (c.s === 'E' && !inHand(x => x.n === c.n) && !picking[c.n] && loadNeeds(s, p).includes(energyType(c.n))) return 5.85;
   if (c.s === 'E') return inHand(x => x.s === 'E') ? 1.5 : pl.active && ready(s, pl.active) === 0 ? 5 : 4;
   // Trainers that put the opening plan's missing Basics into play (Precious Trolley over Buddy-Buddy Poffin when it
   // finds more of them), else Items that fill the Bench while it is short.
@@ -653,6 +676,17 @@ function cardValue(s: GameState, p: PlayerId, uid: number): number {
   // A Supporter found after this turn's Supporter (Team Rocket's Petrel) waits a turn: an Item or Stadium comes first.
   if (c.s === 'T' && c.k === 'Supporter') return (inHand(x => x.s === 'T' && x.k === 'Supporter') ? 3.2 : 4.5) - (s.flags.supporterPlayed ? 2 : 0);
   return 2.5;
+}
+
+/** The Energy types the plan's main line (setup.ts, `load`) still needs on its Pokémon nearest its last attack. */
+function loadNeeds(s: GameState, p: PlayerId): TypeLetter[] {
+  const plan = planOf(s, p);
+  if (!plan?.load || !plan.loadCost) return [];
+  const lacks = inPlayOf(s.p[p]).filter(m => plan.load!.includes(card(s, m.stack[0]).n)).map(m => {
+    const have = energyNames(s, m).map(n => energyType(n));
+    return plan.loadCost!.filter(t => !have.includes(t));
+  }).filter(x => x.length);
+  return lacks.sort((x, y) => x.length - y.length)[0] ?? [];
 }
 
 /** Copies of each card already chosen in the search being answered (cardValue counts them toward the plan). */

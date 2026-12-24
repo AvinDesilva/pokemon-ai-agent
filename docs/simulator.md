@@ -550,6 +550,47 @@ Calibration with the new rule (heuristic bots, 300 games a pair): 2 of 16 pairs 
 Dragapult is at 58% (56% before; real 45 ±10), Kangaskhan/Rayquaza 64% and Kangaskhan/Ogerpon 39%, both unchanged. The
 search run is in the next section, against the new Kangaskhan/Ogerpon record.
 
+### Getting Dragapult ex ready sooner (2026-12-24)
+
+Measured on top of PR 122 at 7858d90. Real sides are the opening plans' 434 train-window Dragapult sides; the bots' are
+480 games (80 against each other deck, heuristic bots). "Ready" is a Dragapult ex holding Fire and Psychic Energy at the
+end of the player's own turn.
+
+| | Real | Bots before | Bots after |
+|---|---|---|---|
+| Ready by turn 3 | 40% | 28% | 39% |
+| Ready by turn 4 | 62% | 45% | 63% |
+| No Phantom Dive all game | 24% | 24% | 18% |
+
+What changed, each from a gap against real play:
+
+- **Recon Directive kept a random card of the two.** The bot had no rule for the question. It now takes the more useful
+  one (`cardValue`).
+- **Recon Directive before Dragapult ex.** Real players used it first on 505 of the 534 turns they evolved into Dragapult
+  ex; the bots did on 325 of 776, losing the Ability's card. Now 698 of 800 (counted before the first fix above).
+- **The Energy type the Dreepy line lacks** is searched for ahead of a new Basic (`loadCost` in `setup.ts`).
+- **Budew holds the Active Spot** through turn 3 until a Dragapult ex is ready (`hold` in `setup.ts`). With Budew in play
+  and none ready, real players ended turns 1, 2 and 3 with it Active 82%, 88% and 81% of the time; the bots 62%, 52% and
+  33%, now 72%, 58% and 56%.
+
+Effect on the pooled check. The search run is the gate's (100 games a pair, search bots for Kangaskhan/Ogerpon and
+Excadrill); only the six Dragapult pairs were replayed, since the others play the same games as before, and the pooled
+rates were recombined from the rounded pair rates. The heuristic run is 300 games a pair.
+
+| Deck | Real | Search before | Search after | Heuristic before | Heuristic after |
+|---|---|---|---|---|---|
+| Dragapult | 49% | 50% | 58% | 57% | 65%, miss |
+| N's Zoroark | 48% | 35%, miss | 32%, miss | 37% | 35% |
+| Festival | 40% | 36% | 36% | 39% | 38% |
+| Kangaskhan/Rayquaza | 49% | 64%, miss | 60% | 64%, miss | 62%, miss |
+| Alakazam | 42% | 41% | 39% | 43% | 41% |
+| Excadrill | 69% | 67% | 66% | 61% | 57% |
+| Kangaskhan/Ogerpon | 49% | 52% | 48% | 40% | 35%, miss |
+
+In the gate's run Kangaskhan/Rayquaza now passes and N's Zoroark is the only deck that misses, by more than before.
+Dragapult passes there (limit 60%) but is over its target with heuristic bots everywhere (65%): it now sets up as fast as
+real players and wins more than they do, so the decks across from it still play too weakly.
+
 ### Kangaskhan/Ogerpon's real record: the same list only (2026-12-24)
 
 `REAL_RECORDS` had counted two builds of Kangaskhan/Ogerpon as one deck. The simulator plays the Crispin build. The other
