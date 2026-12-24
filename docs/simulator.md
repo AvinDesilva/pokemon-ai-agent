@@ -708,14 +708,14 @@ Itchy Pollen don't hide a slow start. Three limits: these are online games, not 
 of six turns or more, so only simulated games that long count too; and with 90 to 434 sides a deck, the real shares carry a margin of
 about ±5 to ±10 points, which the 10-point limit doesn't widen for.
 
-First run (heuristic bots for every deck, 400 games a matchup, `--seed 2000001`), on `main` at 2339b8b and on PR 133 at b9e7bf6:
+First run (heuristic bots for every deck, 400 games a matchup, `--seed 2000001`), on `main` at 2339b8b and on PR 133 at a49c96e:
 
 | | main | PR 133 |
 |---|---|---|
 | Decks more than 10 points off | 3 of 7 | 2 of 7 |
-| Matchups more than 5 points off after noise | 11 of 21 | 7 of 21 |
-| Mean gap | 13.9 | 10.6 |
-| Pace marks more than 10 points off | 18 of 21 | 10 of 21 |
+| Matchups more than 5 points off after noise | 11 of 21 | 6 of 21 |
+| Mean gap | 13.9 | 9.9 |
+| Pace marks more than 10 points off | 18 of 21 | 9 of 21 |
 
 Both fail. PR 133 closes most gaps but opens one by more than noise: N's Zoroark v Alakazam, 3 to 14 points.
 
