@@ -261,6 +261,69 @@ class FitTest(unittest.TestCase):
             with self.assertRaises(SystemExit):
                 fit_value.main([str(data), "--out", str(out), "--heldout", str(hl)])
 
+    def test_scored_rows_are_each_games_clean_turns(self):
+        try:
+            import numpy as np
+        except ImportError:
+            self.skipTest("numpy not installed")
+        import fit_value
+
+        def row(game, turn, won=1):
+            return {"game": game, "turn": turn, "x": [0.0], "won": won}
+
+        # Out of order, and turn 2 of g1 was left out of the dataset: the count is of rows, not turn numbers.
+        rows = [row("fullbench-g1", 4), row("fullbench-g1", 1), row("fullbench-g1", 3), row("g2", 1, 0), row("g3", 1)]
+        got = fit_value.scored_rows(rows, {"g1": 2, "g2": 1})
+        self.assertEqual({g: [r["turn"] for r in rs] for g, rs in got.items()}, {"g1": [1, 3], "g2": [1]})
+        self.assertEqual({g: len(rs) for g, rs in fit_value.scored_rows(rows).items()}, {"g1": 3, "g2": 1, "g3": 1})
+        for bad, turns in [(rows, {"g1": 4}), (rows, {"gone": 1}),            # fewer turns than the list counted
+                           (rows + [row("g1", 3)], None),                     # one game in the dataset twice
+                           ([{"game": "g1", "x": [0.0], "won": 1}], None)]:   # built before rows had a turn
+            with self.assertRaises(SystemExit):
+                fit_value.scored_rows(bad, turns)
+
+        scores = fit_value.game_scores(got, lambda X: np.full(len(X), 0.8))
+        self.assertEqual(scores["g1"], {"won": 1, "turns": [1, 3], "logLoss": [0.223144, 0.223144], "mean": 0.223144})
+        self.assertEqual(scores["g2"]["mean"], 1.609438)
+
+    def test_scores_file_counts_each_game_once(self):
+        try:
+            import numpy  # noqa: F401
+        except ImportError:
+            self.skipTest("numpy not installed")
+        import fit_value
+
+        rng = random.Random(2)
+        with tempfile.TemporaryDirectory() as d:
+            data, out, hl, sc = (Path(d) / n for n in ("v.jsonl", "m.json", "heldout.json", "scores.json"))
+            with open(data, "w") as f:
+                for g in range(40):
+                    for t in range(1, 2 + g % 5):
+                        x = [rng.gauss(0, 1) for _ in range(WIDTH)]
+                        f.write(json.dumps({"game": f"fullbench-g{g}", "date": "2026-11-01", "turn": t, "engineVersion": 37, "schema": MODEL["schema"], "features": MODEL["features"], "x": x, "won": g % 2}) + "\n")
+            args = [str(data), "--out", str(out), "--steps", "50", "--force", "--scores", str(sc)]
+            listed = {"hash": "h1", "engineVersion": 37, "ids": ["g3", "g4", "g9"]}
+            hl.write_text(json.dumps({**listed, "turns": {"g3": 1, "fullbench-g4": 3}}))
+            fit_value.main([*args, "--heldout", str(hl)])
+            s = json.loads(sc.read_text())
+            self.assertEqual({g: v["turns"] for g, v in s["games"].items()}, {"g3": [1], "g4": [1, 2, 3]})
+            self.assertTrue(s["cleanTurns"])
+            self.assertEqual(s["heldout"], json.loads(out.read_text())["heldout"])
+            self.assertAlmostEqual(s["logLoss"], (s["games"]["g3"]["mean"] + s["games"]["g4"]["mean"]) / 2, places=5)
+            # A list with no clean turn counts scores every turn, and says so.
+            hl.write_text(json.dumps(listed))
+            fit_value.main([*args, "--heldout", str(hl)])
+            s = json.loads(sc.read_text())
+            self.assertFalse(s["cleanTurns"])
+            self.assertEqual(s["games"]["g9"]["turns"], [1, 2, 3, 4, 5])
+            # Counts that aren't whole numbers from 1 up, and scores with no list, are refused.
+            for turns in ({"g3": 0}, {"g3": True}, ["g3"], {}):
+                hl.write_text(json.dumps({**listed, "turns": turns}))
+                with self.assertRaises(SystemExit):
+                    fit_value.main([*args, "--heldout", str(hl)])
+            with self.assertRaises(SystemExit):
+                fit_value.main(args)
+
 
 if __name__ == "__main__":
     unittest.main()
