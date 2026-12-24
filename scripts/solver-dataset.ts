@@ -4,7 +4,7 @@
 //
 // One JSONL row per rated turn: which of the user's turns it is, the features of the line the user chose
 // (src/solver/encode.ts) and whether the user went on to win. Then: python3 solver/train/fit_value.py value.jsonl --out model.json
-import { readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { analyzeSaved } from '../src/engine/health';
 import { ENGINE_VERSION, trainable } from '../src/engine/policy';
@@ -80,4 +80,6 @@ function main() {
 }
 
 // Only when run as a script: other scripts and the tests import gameRows.
-if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href) main();
+// tsx also takes the path without its extension.
+const entry = [process.argv[1], `${process.argv[1]}.ts`].find(f => existsSync(f) && statSync(f).isFile());
+if (entry && import.meta.url === pathToFileURL(realpathSync(entry)).href) main();

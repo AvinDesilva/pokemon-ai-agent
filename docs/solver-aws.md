@@ -160,6 +160,14 @@ Keep the monthly budget alarm (`budgetEmail`, `monthlyBudgetUsd` in `infra/`) on
   it also writes the log loss of each held-out game, turn by turn and as the game's mean, for the stage 2 gate to pair
   with stage 2's. When the list has clean turn counts (`"turns": {"<id>": n}`), only each game's first `n` rows are
   scored; without them every turn is, and the file records `"cleanTurns": false`.
+- `scripts/heldout.ts`: writes the shared list, `heldout.json`, from a prepared crawl's val split (`--out`), or checks a
+  saved one against a fresh build (`--check`, exit 1 with the reason when it's stale). It replays each val game in the
+  simulator with the replay-only decks and counts the stage 1 rows (`gameRows` in `scripts/solver-dataset.ts`, with
+  conceded games) whose turn ends before the first divergence. The file holds `engineVersion` (always), `ids`,
+  `turns`, `fullyReplayed`, `hash`, and beside the hash `registryDigest` and `simCommit`. The hash is SHA-256 of the
+  compact JSON `[engineVersion, sorted ids, [id, clean turns] pairs sorted by id]` (`listHash` in
+  `src/solver/heldout.ts`); `fit_value.py` recomputes it and refuses a list with a hash it can't check or that doesn't
+  match. A full build over the 2026-12-19 cut's 314 val games takes about 6 minutes.
 - `solver/train/league.py`: stage 3's league bookkeeping: players, PFSP opponent choice, exploiter resets, Elo-style
   win-rate tracking. Pure Python, tested.
 - `solver/train/env.py`: the environment interface self-play needs. No engine is vendored.
