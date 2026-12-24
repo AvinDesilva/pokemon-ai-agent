@@ -1,0 +1,3 @@
+# Flat attack bonuses are added once
+
+an attack with a flat bonus ("this attack does 80 more damage") no longer adds its printed damage again for every Energy or Benched Pokémon its text mentions. Ninja Spinner did 360 with two Water Energy and 480 with three; it does 120, or 200 when a Water Energy goes back to the hand, and a line that takes the bonus loses that Energy. Chrono Burst and Jungle Whip give up all their Energy for theirs, so a line only does it for a better chance of a Knock Out. Bonuses for damage counters on the attacker's own Bench (Dusk Raid, Proud Fangs, Lightning Rampage, Revenge Buster, Raging Cannon) or an Energy there (Shadowy Whip) count only when they are there.

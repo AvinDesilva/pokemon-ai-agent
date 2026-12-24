@@ -337,7 +337,7 @@ import {
 import {
   type Stadium, type Disruption, type DamageBoost, abilitiesOn, accelAbility, deckAttach, expectedDeckAttach, moveEnergy, energyMoveAbility, freeRetreat, boostedTypes,
   counterMove, exactCounterKO, abilitySwitch, healItem, handDisruption, attackDiscardsFromHand, energyUnits,
-  isRetreatTool, toolHelps, turnBoost, boostDamage, energySearchSupporter, returnsToHand, attacksTwice,
+  isRetreatTool, energyBackBonus, toolHelps, turnBoost, boostDamage, energySearchSupporter, returnsToHand, attacksTwice,
   accelFits, onEvolveAttach, attackLock, attackShield, snipeAttack, tutor, benchTutor, handOnly, energyAccel, accelTargets, type Accel,
   counterPlace, selfShuffleSwitch, evolveGust, megaFullHeal, effectAttack, evolveHeal, boardAttack, copiesAttack, devolveItem,
   spreadCounters, supporterDraws, evolvesSameTurn, retreatDiscard, attackSelf, defenderEffect, pushesOut, scoopsUp,
@@ -599,7 +599,7 @@ const shielded = (t: Mon, seq: number | undefined, exactKO = false) =>
 /** Attack context for `att` hitting `t` on `def`'s side. */
 function atkCtx(att: SimSide, def: SimSide, t: Mon, attBoost: TypeLetter[], defBoost: TypeLetter[], stadium: Stadium): AttackCtx {
   return {
-    defender: t, stadium, myBench: att.bench.length, oppBench: def.bench.length, myBoost: attBoost, oppBoost: defBoost, myHand: att.hand,
+    defender: t, own: att.active ?? undefined, stadium, myBench: att.bench.length, oppBench: def.bench.length, myBoost: attBoost, oppBoost: defBoost, myHand: att.hand,
     attackerTaken: Math.max(0, 6 - att.prizesLeft), defenderTaken: Math.max(0, 6 - def.prizesLeft), lenders: att.bench,
   };
 }
@@ -1501,7 +1501,7 @@ function prizeChains(cv: CounterVariant, prizeCards: string[], k: Knowledge, sta
 }
 
 /** One attack in a line: the best attack the Active can pay for, with this turn's boosts. Mutates `op`. */
-interface Strike { koP: number; taken: number; claw: boolean; text: string; target: string; atkText?: string; atkName?: string }
+interface Strike { koP: number; taken: number; claw: boolean; text: string; target: string; atkText?: string; atkName?: string; back?: PlannedAttack['back'] }
 function strike(k: Knowledge, me: SimSide, op: SimSide, stadium: Stadium, turn: DamageBoost[], takenSoFar: number, seq?: number, copied?: AttackCtx['copied']): Strike | null {
   if (!me.active || !op.active) return null;
   const myB = boostedTypes(mons(me), stadium); const opB = boostedTypes(mons(op), stadium);
@@ -1530,6 +1530,7 @@ function strike(k: Knowledge, me: SimSide, op: SimSide, stadium: Stadium, turn: 
     : atk.ko === 'effect' ? `${atk.name}: Knocks Out ${tgt.name} (it has a Special Condition)`
     : atk.counters ? `${atk.name}: ${atk.damage / 10} damage counters on ${tgt.name}${koP >= 0.9 ? ', Knocking it Out' : koP >= 0.5 ? ', likely a KO' : ''}`
     : `${atk.name} for ${atk.fromDb ? '' : '~'}${atk.damage} on ${tgt.name}${where}${koP >= 0.9 ? ', Knocking it Out' : koP >= 0.5 ? ', likely a KO' : ''}`;
+  const paid = atk.back ? `, putting ${atk.back.cards.join(' and ')} back into your ${atk.back.to}` : '';
   tgt.damage += atk.ko ? 0 : atk.damage;
   let taken = 0;
   if (koP >= 0.5) {
@@ -1537,6 +1538,8 @@ function strike(k: Knowledge, me: SimSide, op: SimSide, stadium: Stadium, turn: 
     if (onBench) op.bench = op.bench.filter(x => x.uid !== tgt.uid); else op.active = null;
   }
   // What the attack does to its user afterwards: Jungle Dump heals 30, Wood Hammer does 30 to itself.
+  // Ninja Spinner's bonus takes a Water Energy off it.
+  for (const e of atk.back?.cards ?? []) me.active.energy.splice(me.active.energy.indexOf(e), 1);
   const own = attackSelf(atk.text);
   if (own.heal || own.recoil) me.active.damage = Math.max(0, me.active.damage - own.heal) + own.recoil;
   // On a Defending Pokemon still standing: Growl, Bind Down for their next turn; Push Down sends it to the Bench (they
@@ -1560,7 +1563,7 @@ function strike(k: Knowledge, me: SimSide, op: SimSide, stadium: Stadium, turn: 
   if (lock) me.active.lock = { ...lock, pending: true };
   const shield = attackShield(atk.text);
   if (shield && seq !== undefined) me.active.shield = { seq, ...shield };
-  return { koP, taken, claw: attackDiscardsFromHand(atk.text), text: `${me.active.name} uses ${what}`, target: tgt.name, atkText: atk.text, atkName: atk.name };
+  return { koP, taken, claw: attackDiscardsFromHand(atk.text), text: `${me.active.name} uses ${what}${paid}`, target: tgt.name, atkText: atk.text, atkName: atk.name, ...(atk.back ? { back: atk.back } : {}) };
 }
 
 /** Most spreads tried for one attack (after removing ones that leave the same board). */
@@ -2074,7 +2077,7 @@ function generate({ start, user, opp, res, k, seq, ownTurn, canAttack, canSuppor
               koP = first.koP; taken += first.taken; claw = first.claw; ret = returnsToHand(first.atkText);
               noKo *= 1 - first.koP;
               hl4.attacker = me4.active!.name; hl4.target = first.target;
-              plan4.push({ text: first.text });
+              plan4.push({ text: first.text, ...(first.back ? { returns: first.back } : {}) });
               // Festival Lead: attack again, on a new Active the opponent picks if the first attack Knocked Out theirs.
               if (ret !== 'must' && attacksTwice(me4.active!.name, stadium) && me4.prizesLeft - taken > 0.01) {
                 oppPromote(k, me4, op4, stadium, turn);
@@ -2824,7 +2827,13 @@ export function reviewGame(parsed: ParsedLog, snaps: Snapshot[], k0: Knowledge, 
     //   own Pokemon back to the hand says so in the line's step.)
     const attackEvent = Number.isFinite(attackAt) ? evs[attackAt] : undefined;
     const viaAttack = attackEvent ? without(without(inHand(endEvent + 1), inHand(attackAt)), without(gained, prizeCards)) : [];
-    const attackDrew = attackEvent && !returnsToHand(attackText(snaps[attackAt].sides[user], attackEvent.card!, attackEvent.attack!)) ? viaAttack : [];
+    //   Ninja Spinner's Energy isn't among them: a line that takes that bonus says so in its step too.
+    const usedText = attackEvent ? attackText(snaps[attackAt].sides[user], attackEvent.card!, attackEvent.attack!) : undefined;
+    const paid = energyBackBonus(usedText);
+    const attackDrew = attackEvent && !returnsToHand(usedText) && !paid ? viaAttack : [];
+    // - the Energy their attack shuffled into the deck (Chrono Burst): a line that doesn't, still has it attached.
+    const attacker = paid?.to === 'deck' ? snaps[attackAt].sides[user].active : null;
+    const shuffledIn = attacker ? without(attacker.energy, mons(snaps[endEvent + 1].sides[user]).find(m => m.uid === attacker.uid)?.energy ?? []) : [];
     // - what their cards, Abilities and attack attached or benched straight from the deck. (Buddy-Buddy Poffin's Pokemon are
     //   among its draws.)
     const deckAttached: { by: string; card: string }[] = [];
@@ -2854,7 +2863,7 @@ export function reviewGame(parsed: ParsedLog, snaps: Snapshot[], k0: Knowledge, 
       const unseen = [...(sameAttack ? [] : attackDrew), ...without(newPrizes, prizes),
         ...deckAttached.filter(a => !c.plan.some(p => p.text.includes(a.by))).map(a => a.card),
         ...without(deckBenched, c.plan.flatMap(p => /^Bench (.+)$/.exec(p.text)?.[1] ?? []))];
-      return { ...h, deckBack: [...h.deckBack, ...unseen] };
+      return { ...h, deckBack: [...h.deckBack, ...unseen], deckOut: [...h.deckOut, ...shuffledIn] };
     };
     const outsPool = deck.length ? poolEnd : withUnshown(poolEnd, snaps[snaps.length - 1].sides[user].seen, unknownEnd);
     const evoCards = Object.keys(outsPool).filter(c => !!evolvesFrom(k, c) || !!basicOf(k, c));
