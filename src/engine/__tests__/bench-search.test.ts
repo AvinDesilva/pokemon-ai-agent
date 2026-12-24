@@ -4,7 +4,7 @@
 // this turn (a search variant), or else for the Supporter worth most next turn, which it keeps in hand.
 import { it, expect, describe } from 'vitest';
 import { benchTutor } from '../effects';
-import { orderLine, type Find } from '../drawOrder';
+import { lineHand, orderLine, type Find } from '../drawOrder';
 import { __test } from '../policy';
 import { realLog, reviewOk } from './reviewed';
 
@@ -77,20 +77,26 @@ describe('a card found to hold, then a draw that takes the hand (heldAfterShuffl
   const step = "Meowth ex: Last-Ditch Catch; you get Boss's Orders";
   const lillie = "Lillie's Determination; you get Judge, Meowth ex (your hand went into your deck first)";
   const line = (texts: string[]) => ({
-    plan: steps(texts), uses: [], deckOut: ["Boss's Orders"], handBack: ["Boss's Orders"], endHand: ['Judge'],
+    plan: steps(texts), uses: [],
     benchFind: { by: 'Meowth ex', card: "Boss's Orders", step },
   }) as unknown as Parameters<typeof __test.heldAfterShuffle>[0];
+
+  const held = (c: { plan: { text: string }[] }) => lineHand(c.plan, ['Meowth ex', 'Ralts', "Lillie's Determination"], [], [], { supporter: true });
 
   it('makes no search, and holds nothing, when the hand goes after it', () => {
     const c = __test.heldAfterShuffle(line(['Bench Meowth ex', step, lillie, 'Bench Ralts']));
     expect(c.plan.map(p => p.text)).toEqual(['Bench Meowth ex', lillie, 'Bench Ralts']);
-    expect(c).toMatchObject({ deckOut: [], handBack: [], endHand: ['Judge'], lostFind: true });
+    expect(c).toMatchObject({ lostFind: true });
+    expect(held(c).hand).not.toContain("Boss's Orders");
+    expect(held(c).deckOut).not.toContain("Boss's Orders");
   });
 
   it('searches with a Meowth ex benched after the draw instead, and holds the card', () => {
     const c = __test.heldAfterShuffle(line(['Bench Meowth ex', step, lillie, 'Bench Meowth ex', 'Bench Ralts']));
     expect(c.plan.map(p => p.text)).toEqual(['Bench Meowth ex', lillie, 'Bench Meowth ex', step, 'Bench Ralts']);
-    expect(c).toMatchObject({ deckOut: ["Boss's Orders"], handBack: ["Boss's Orders"], endHand: ['Judge', "Boss's Orders"] });
+    expect(c.lostFind).toBeUndefined();
+    expect(held(c).hand).toEqual(['Judge', "Boss's Orders"]);
+    expect(held(c).deckOut).toContain("Boss's Orders");
   });
 
   it('leaves a line alone when the search comes after the draw, or no draw takes the hand', () => {
@@ -101,51 +107,53 @@ describe('a card found to hold, then a draw that takes the hand (heldAfterShuffl
   });
 });
 
-describe("a card the player's own search found, sent away by the line's later draw (searchedAway)", () => {
+describe("a card the player's own search found, sent away by the line's later draw (lineHand)", () => {
   const catchBoss = "Meowth ex: Last-Ditch Catch; you get Boss's Orders";
   const pad = 'Poké Pad; you get Ralts';
   const lillie = "Lillie's Determination; you get Judge, Iono (your hand went into your deck first)";
   const research = "Professor's Research; you get Judge, Iono (your hand went to the discard pile first)";
-  const find = (by: string, gains: string[], wipes?: 'deck'): Find => ({ by, ability: false, gains, lost: [], ...(wipes ? { wipes } : {}) });
-  const line = (texts: string[], endHand?: string[]) => ({ plan: steps(texts), endHand });
-  const kept = ['Judge', 'Iono', "Boss's Orders", 'Ralts'];
-  const finds = [find("Lillie's Determination", ['Judge', 'Iono'], 'deck'), find('Last-Ditch Catch', ["Boss's Orders"]), find('Poké Pad', ['Ralts'])];
+  const start = ['Meowth ex', 'Poké Pad', "Lillie's Determination", "Professor's Research"];
+  // The user made both searches after their Lillie's Determination, so their own hand still has what they found.
+  const catchFind: Find = { by: 'Last-Ditch Catch', user: 'Meowth ex', ability: true, gains: ["Boss's Orders"], lost: [] };
+  const finds: Find[] = [
+    { by: "Lillie's Determination", ability: false, gains: ['Judge', 'Iono'], lost: [], wipes: 'deck', sent: ["Professor's Research"] },
+    catchFind, { by: 'Poké Pad', ability: false, gains: ['Ralts'], lost: [] },
+  ];
+  const held = (texts: string[], o: Partial<Parameters<typeof lineHand>[4]> = {}, fs = finds) => lineHand(steps(texts), start, [], fs, { supporter: true, ...o });
 
   it('is not in the hand the line keeps, and is back in the deck after a shuffle', () => {
-    expect(__test.searchedAway(line(['Bench Meowth ex', catchBoss, pad, lillie], ['Judge', 'Iono']), kept, finds))
-      .toEqual({ lost: ["Boss's Orders", 'Ralts'], toDeck: ["Boss's Orders", 'Ralts'] });
+    const h = held(['Bench Meowth ex', catchBoss, pad, lillie]);
+    expect(h.hand).toEqual(['Judge', 'Iono']);
+    expect(h.deckBack).toEqual(["Boss's Orders", 'Ralts']);
+    expect(h.deckOut).toEqual([]);
   });
 
   it('is in the discard pile, not the deck, after a draw that discards the hand', () => {
-    expect(__test.searchedAway(line(['Bench Meowth ex', catchBoss, research], ['Judge', 'Iono']), kept, finds))
-      .toEqual({ lost: ["Boss's Orders"], toDeck: [] });
+    const own: Find = { by: "Professor's Research", ability: false, gains: ['Judge', 'Iono'], lost: [], wipes: 'discard' };
+    const h = held(['Bench Meowth ex', catchBoss, research], {}, [own, catchFind]);
+    expect(h.hand).toEqual(['Judge', 'Iono']);
+    expect(h.deckBack).toEqual([]);
   });
 
-  it('is back in the deck when the line played another copy, but not when the one it played left play', () => {
-    const c = line([pad, 'Bench Ralts', lillie], ['Judge', 'Iono']);
-    expect(__test.searchedAway(c, kept, finds)).toEqual({ lost: ['Ralts'], toDeck: ['Ralts'] });
-    expect(__test.searchedAway(c, kept, finds, [], ['Ralts'])).toEqual({ lost: ['Ralts'], toDeck: [] });
+  it('is in neither the hand nor the deck once the line played it, whatever became of it', () => {
+    const h = held([pad, 'Bench Ralts', lillie]);
+    expect(h.hand).toEqual(['Judge', 'Iono']);
+    expect(h.deckBack).not.toContain('Ralts');
   });
 
-  it('is kept when the copy in hand is a Prize card or came from the attack', () => {
-    const c = line(['Bench Meowth ex', catchBoss, lillie], ['Judge', 'Iono']);
-    expect(__test.searchedAway(c, kept, finds, ["Boss's Orders"])).toEqual({ lost: [], toDeck: [] });
+  it('is held when a copy is a Prize card or came from the attack', () => {
+    const line = ['Bench Meowth ex', catchBoss, lillie];
+    expect(held(line, { prizes: ["Boss's Orders"] }).hand).toEqual(['Judge', 'Iono', "Boss's Orders"]);
+    expect(held(line, { attack: ["Boss's Orders"] }).hand).toEqual(['Judge', 'Iono', "Boss's Orders"]);
   });
 
-  it('is kept when the line searches after the draw, has no such draw, or was never reordered', () => {
-    const none = { lost: [], toDeck: [] };
-    expect(__test.searchedAway(line([lillie, 'Bench Meowth ex', catchBoss], ['Judge', 'Iono', "Boss's Orders"]), kept, finds)).toEqual(none);
-    expect(__test.searchedAway(line(['Bench Meowth ex', catchBoss], ["Boss's Orders"]), kept, finds)).toEqual(none);
-    expect(__test.searchedAway(line(['Bench Meowth ex', catchBoss, lillie]), kept, finds)).toEqual(none);
-  });
-
-  it("keeps a second copy that another of the player's draws brought", () => {
-    const twice = [...finds, find('Ultra Ball', ["Boss's Orders"])];
-    expect(__test.searchedAway(line(['Bench Meowth ex', catchBoss, lillie], ['Judge', 'Iono']), kept, twice)).toEqual({ lost: [], toDeck: [] });
+  it('is kept when the line searches after the draw, or has no such draw', () => {
+    expect(held([lillie, 'Bench Meowth ex', catchBoss]).hand).toContain("Boss's Orders");
+    expect(held(['Bench Meowth ex', catchBoss], { supporter: false }).hand).toContain("Boss's Orders");
   });
 });
 
-describe('the hand a line keeps, in a full review (late and leftPlay in reviewGame)', () => {
+describe('the hand a line keeps, in a full review', () => {
   // A made-up game up to the player's second turn: `opening` (their Pokémon and first turn), then that turn's lines.
   const game = (opening: { active: string; bench?: string[]; opp: string; first: string }, turn: string) => `Setup
 Player chose heads for the opening coin flip.
@@ -254,6 +262,26 @@ Opponent took a Prize card.
 Player played Fezandipiti ex to the Bench.
 Player ended their turn.`);
     const line = /Run Errand; you get Duskull, Dusclops > .*Cursed Blast .*Dusclops is Knocked Out.* > Lillie's Determination; you get /;
+    expect(followUp(log(false), line)).toBeCloseTo(followUp(log(true), line), 6);
+  });
+
+  it('does not count a card held from the start, played and lost, as still held', () => {
+    // The player draws Dusclops and evolves into it. The line Knocks it Out with Cursed Blast; the player did that too, or
+    // kept theirs on the Bench. Either way the line has no Dusclops in hand, so its next turn is the same.
+    const log = (blast: boolean) => game(
+      { active: 'Dusclops', bench: ['Latias ex', 'Duskull'], opp: 'Solrock', first: 'Player drew Dusknoir.\nPlayer attached Basic Psychic Energy to Dusclops in the Active Spot.' },
+      `Player drew Dusclops.
+Player evolved Duskull to Dusclops on the Bench.
+Player evolved Dusclops to Dusknoir in the Active Spot.
+Player attached Basic Psychic Energy to Dusknoir in the Active Spot.
+${blast ? `Player's Dusclops used Cursed Blast.
+- Player put 5 damage counters on Opponent's Dreepy.
+Player's Dusclops was Knocked Out!
+- 2 cards were discarded from Player's Dusclops.
+   • Duskull, Dusclops
+Opponent took a Prize card.
+` : ''}Player ended their turn.`);
+    const line = /Evolve .*Duskull into Dusclops > .*Dusclops: Cursed Blast .*Solrock \(Dusclops is Knocked Out/;
     expect(followUp(log(false), line)).toBeCloseTo(followUp(log(true), line), 6);
   });
 });
