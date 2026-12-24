@@ -1,7 +1,8 @@
 // Prize card inference for the user's own deck.
 import type { Side, Snapshot } from './game';
 import { visibleCounts } from './game';
-import type { ParsedLog } from './parser';
+import type { LogEvent, ParsedLog } from './parser';
+import { lookup } from './cards';
 
 export interface DeckEntry { name: string; count: number; kind: 'pokemon' | 'trainer' | 'energy' }
 
@@ -71,20 +72,51 @@ export function prizeCandidates(deck: DeckEntry[], me: Side, marked: Record<stri
   return { list, pool, prizesLeft, markedTotal };
 }
 
-const SEARCHERS = /Nest Ball|Ultra Ball|Arven|Buddy-Buddy Poffin|Earthen Vessel|Battle VIP Pass|Level Ball|Great Ball|Quick Search|Evolution|Irida|Lance|Ciphermaniac|Secret Box|Capturing Aroma|Hisuian Heavy Ball|Fan Rotom|Poké Pad|Pok[eé] Pad|Mesagoza|Tera Orb|Bug Catching Set/i;
+/** The text of what an event used: a Trainer, an Ability, an attack or an Energy card. */
+function textOf(e: LogEvent, parsed: ParsedLog): string {
+  const c = e.card ? lookup(e.card, parsed.cardIds) : undefined;
+  if (!c) return '';
+  if (c.s === 'P') return e.kind === 'ability' || e.kind === 'attack' ? [...(c.ab ?? []), ...c.at].filter(x => x.n === e.attack).map(x => x.t ?? '').join(' ') : '';
+  return e.kind === 'playTrainer' || e.kind === 'activated' || e.kind === 'attach' ? c.t ?? '' : '';
+}
 
-/** Event indices where the user looked through their own deck (good moments to check prizes). */
+/**
+ * Events where the user saw their whole deck (or their Prize cards), and so could work out their Prizes: the card's text
+ * says to search the deck, and the log shows it happened. A card that only draws or looks at the top of the deck (Teal
+ * Dance, Recon Directive, Bug Catching Set) isn't one. The ratings (knownPrizes in policy.ts), the replay's search dots
+ * and the Prize check (prizeCheck.ts) all use this rule.
+ */
 export function deckSearchEvents(parsed: ParsedLog, user: string): number[] {
-  const out: number[] = [];
   const evs = parsed.events;
-  for (const e of evs) {
-    if (e.player !== user || e.sub) continue;
-    const name = e.kind === 'playTrainer' ? e.card : e.kind === 'ability' ? e.attack : undefined;
-    if (!name) continue;
-    const subs = [];
-    for (let j = e.idx + 1; j < evs.length && evs[j].sub; j++) subs.push(evs[j]);
-    const searched = SEARCHERS.test(name) || subs.some(s => s.kind === 'drawToBench' || (s.kind === 'draw' && s.player === user));
-    if (searched && subs.some(s => s.kind === 'shuffle' || s.kind === 'drawToBench' || s.kind === 'draw' || s.kind === 'evolve' || s.kind === 'attach')) out.push(e.idx);
+  return evs.filter(e => {
+    if (e.player !== user || e.sub) return false;
+    const text = textOf(e, parsed);
+    if (/look at your face-down Prize cards/i.test(text)) return true;
+    if (!/search your deck|that player may search their deck/i.test(text)) return false; // the second: a Stadium's
+    for (let j = e.idx + 1; j < evs.length && evs[j].sub; j++) {
+      const s = evs[j];
+      if (s.player === user && ['shuffle', 'draw', 'drawToBench', 'drawManyToBench'].includes(s.kind)) return true;
+    }
+    return false;
+  }).map(e => e.idx);
+}
+
+/**
+ * The snapshots where the user's Prizes start as a new set: a card went into them, they were swapped (Redeemable Ticket;
+ * Team Rocket's Bother-Bot may switch one), or Sudden Death. What was known of the old set doesn't carry over.
+ */
+export function newPrizeSets(parsed: ParsedLog, snaps: Snapshot[], user: string): number[] {
+  const out: number[] = [];
+  for (const e of parsed.events) {
+    const before = snaps[e.idx].sides[user], after = snaps[e.idx + 1]?.sides[user];
+    if (!before || !after) continue;
+    const swapped = e.kind === 'playTrainer' && (e.player === user ? e.card === 'Redeemable Ticket' : e.card === "Team Rocket's Bother-Bot");
+    if (e.kind === 'suddenDeath' || swapped || after.prizesLeft > before.prizesLeft) out.push(e.idx + 1);
   }
   return out;
+}
+
+/** The first and last snapshot with the same set of Prizes as snapshot `at` (`last`: the game's last snapshot). */
+export function prizeSetAround(sets: number[], at: number, last: number): { from: number; to: number } {
+  return { from: Math.max(0, ...sets.filter(i => i <= at)), to: Math.min(last, ...sets.filter(i => i > at).map(i => i - 1)) };
 }

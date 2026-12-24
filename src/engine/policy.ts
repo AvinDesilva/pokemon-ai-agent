@@ -284,13 +284,24 @@
  *    Pokémon Transformation Tome brings from the discard pile (or Ditto from the deck) in the other one's place with its
  *    attached cards and damage, takes the second Transformation Tome out of the hand, and starts both boards over with 1
  *    Prize card each at "Entering Sudden Death.".
+ * 37 (2026-12-24, PR #120): the engine takes the user's Prize cards as known only after a card that searches the whole
+ *    deck, read from the card's text. Before, it also counted cards that only draw or look at the top of the deck (Teal
+ *    Dance, Recon Directive, Bug Catching Set), so it used Prizes the player couldn't have known, and it missed some
+ *    searches (Hilda, Cyrano, Talon Hunt, Fan Call). A new set of Prizes (Redeemable Ticket, Team Rocket's Bother-Bot,
+ *    a card put into the Prizes, Sudden Death) now needs its own search, and Prizes taken from a later set don't count
+ *    as known in an earlier one. The replay's search dots and the Prize check use the same rule.
+ * 38 (2026-12-24, PR #121): a line that benched Meowth ex, found a card to hold with Last-Ditch Catch (Boss's Orders)
+ *    and then played a Supporter that shuffles or discards the hand (Lillie's Determination, Professor's Research) was
+ *    scored as still holding that card next turn. Now, if the line benches another Meowth ex after its last such draw,
+ *    the search is made then and the card is held; otherwise the line makes no search and doesn't count the card as
+ *    held.
  */
-export const ENGINE_VERSION = 36;
+export const ENGINE_VERSION = 38;
 import { deepCopy } from './copy';
 import { copyName, plainStep } from './copies';
 import { type ParsedLog, type LogEvent, isUnread, turnDraw } from './parser';
 import { type Snapshot, type Side, type Mon, attachSource, attackText, clearConditions, hasCondition, inferHiddenHand, setCondition, visibleCounts } from './game';
-import { type DeckEntry, deckSearchEvents } from './prizes';
+import { type DeckEntry, deckSearchEvents, newPrizeSets, prizeSetAround } from './prizes';
 import { ORDER, MOVABLE, turnScript, rng, seedOf, sampleHands, poolWithout, guessOwnList, valueOfWaiting, settled, orderText, type OrderCheck, type OrderLevel, type TurnStep } from './order';
 import type { MetaModel } from '../meta/meta';
 import { trainer, pokemon, energyType, canPay, evolutionCost, type TypeLetter } from './cards';
@@ -2455,11 +2466,15 @@ function searchVariants(res: string[], pool: Record<string, number>, found: Map<
 /**
  * The user's Prize cards they know of before event `before`: once they have searched their deck (and so seen every
  * card in it), the cards still missing are their Prize cards. The engine can't see the deck, so it learns which cards
- * those were from the Prize cards the user takes later (prizeCardsSeen). Before any search, none are known.
+ * those were from the Prize cards the user takes later (prizeCardsSeen). Before any search, none are known. `newSets`
+ * (newPrizeSets in prizes.ts): where the Prizes became a new set. Only a search of this set counts, and only the Prizes
+ * taken before the next one were in it.
  */
-function knownPrizes(snaps: Snapshot[], user: string, searches: number[], before: number): string[] {
-  if (!searches.some(i => i < before)) return [];
-  return without(snaps[snaps.length - 1].sides[user].prizeCardsSeen, snaps[Math.min(before, snaps.length - 1)].sides[user].prizeCardsSeen);
+function knownPrizes(snaps: Snapshot[], user: string, searches: number[], before: number, newSets: number[] = []): string[] {
+  const at = Math.min(before, snaps.length - 1);
+  const { from, to } = prizeSetAround(newSets, at, snaps.length - 1);
+  if (!searches.some(i => i >= from && i < before)) return [];
+  return without(snaps[to].sides[user].prizeCardsSeen, snaps[at].sides[user].prizeCardsSeen);
 }
 
 /**
@@ -2596,6 +2611,7 @@ export function reviewGame(parsed: ParsedLog, snaps: Snapshot[], k0: Knowledge, 
   const headers = evs.filter(e => e.kind === 'turn');
   const hidden = inferHiddenHand(parsed, snaps, user);
   const searches = deckSearchEvents(parsed, user);
+  const newSets = newPrizeSets(parsed, snaps, user);
   const oppView = publicView(snaps, opp, oppExported);
   headers.forEach((h, hi) => {
     if (h.player !== user || (only && !only.has(h.idx))) return;
@@ -2727,7 +2743,7 @@ export function reviewGame(parsed: ParsedLog, snaps: Snapshot[], k0: Knowledge, 
     });
     let pool0: Record<string, number> | undefined;
     const startPool = () => pool0 ??= deckPool(deck, snaps[snaps.length - 1].sides[user].seen, start.sides[user], start.stadium, hidden[startEvent + 1] ?? [],
-      without(res, [...start.sides[user].handKnown, ...(hidden[startEvent + 1] ?? [])]), knownPrizes(snaps, user, searches, startEvent + 1));
+      without(res, [...start.sides[user].handKnown, ...(hidden[startEvent + 1] ?? [])]), knownPrizes(snaps, user, searches, startEvent + 1, newSets));
     const oppBench = start.sides[opp].bench.length > 0;
     const wanted = (c: string) => {
       if (isGust(c)) return !first && oppBench ? 6 : 0;
@@ -2810,7 +2826,7 @@ export function reviewGame(parsed: ParsedLog, snaps: Snapshot[], k0: Knowledge, 
     // Supporter's, for every out but the gust). The pool is their deck list (without one, the cards the game showed) less
     // what they can see and their known Prizes.
     const meEnd = end.sides[user];
-    const prizedEnd = knownPrizes(snaps, user, searches, endEvent + 1);
+    const prizedEnd = knownPrizes(snaps, user, searches, endEvent + 1, newSets);
     const poolEnd = deckPool(deck, snaps[snaps.length - 1].sides[user].seen, meEnd, end.stadium, inferredEnd, [], prizedEnd);
     const unnamedHand = Math.max(0, meEnd.handUnknown - inferredEnd.length);
     const unknownEnd = meEnd.deck + meEnd.prizesLeft - prizedEnd.length + unnamedHand;
@@ -2903,7 +2919,7 @@ export function reviewGame(parsed: ParsedLog, snaps: Snapshot[], k0: Knowledge, 
         if (!e.sub) cause = e;
         if (e.kind !== 'discard' || e.player !== user || !e.cards || cause?.player !== user) continue;
         const after = snaps[e.idx + 1].sides[user];
-        const prized = knownPrizes(snaps, user, searches, cause.idx);
+        const prized = knownPrizes(snaps, user, searches, cause.idx, newSets);
         for (const c of new Set(e.cards)) {
           const need = neededBy(c, snaps[e.idx].sides[user]);
           const left = copiesLeft(c, deck, after, prized);
@@ -3083,7 +3099,7 @@ export function reviewGame(parsed: ParsedLog, snaps: Snapshot[], k0: Knowledge, 
       for (const [c, n] of Object.entries(countOf(inHand(R.idx)))) seenNow[c] = Math.max(seenNow[c] ?? 0, n);
       const listed = deck.length ? deck : Object.entries(guessOwnList(seenNow, opts.order!.meta) ?? {}).map(([name, count]): DeckEntry => ({ name, count, kind: pokemon(name) ? 'pokemon' : trainer(name) ? 'trainer' : 'energy' }));
       if (!listed.length) return 'no deck list';
-      const prizedR = knownPrizes(snaps, user, searches, R.idx);
+      const prizedR = knownPrizes(snaps, user, searches, R.idx, newSets);
       const later = script.filter(s => s.idx > R.idx);
       const laterDraws = later.filter(s => s.how === 'draw' && s.drew > 0 && s.idx < lastCommit);
       const laterGot = later.flatMap(s => s.got);
@@ -3262,7 +3278,7 @@ export function reviewGame(parsed: ParsedLog, snaps: Snapshot[], k0: Knowledge, 
       for (const [c, n] of Object.entries(countOf(handD))) seenD[c] = Math.max(seenD[c] ?? 0, n);
       const listed = deck.length ? deck : Object.entries(guessOwnList(seenD, opts.draw!.meta) ?? {}).map(([name, count]): DeckEntry => ({ name, count, kind: pokemon(name) ? 'pokemon' : trainer(name) ? 'trainer' : 'energy' }));
       if (!listed.length) return 'no deck list';
-      const poolD = deckPool(listed, {}, sideD, snapD.stadium, hidden[D] ?? [], [], knownPrizes(snaps, user, searches, D));
+      const poolD = deckPool(listed, {}, sideD, snapD.stadium, hidden[D] ?? [], [], knownPrizes(snaps, user, searches, D, newSets));
       const fromDeck = tutors.flatMap(t => {
         const bt = benchTutor(t)!;
         return Object.keys(poolD).filter(c => (poolD[c] ?? 0) > 0 && isDraw(c) && isSupporter(c) && !held.includes(c)

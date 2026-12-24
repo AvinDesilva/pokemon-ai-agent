@@ -308,7 +308,8 @@ export const heuristicAgent = (seed: number): Agent => {
       }
     }
     // Phantom Dive's counters, one at a time: onto a Benched Pokémon the counters left can Knock Out (most Prizes, then
-    // fewest counters needed), else onto the one with the least HP left.
+    // fewest counters needed), else toward a later Knock Out: the most Prizes, then the one already damaged most (real
+    // players put them on the Mega attackers, not on the smallest Pokémon).
     if (c.kind === 'counter') {
       const left = +(/\((\d+) left\)/.exec(c.prompt)?.[1] ?? 1);
       const o = s.p[opp(p)];
@@ -316,7 +317,7 @@ export const heuristicAgent = (seed: number): Agent => {
         const m = o.bench[x.v[0]];
         const hp = hpLeft(s, m);
         if (hp <= 0) return -10_000; // already Knocked Out once the attack is done
-        return (hp <= left * 10 ? 1000 * prizeOf(s, m) : 0) - hp / 10;
+        return hp <= left * 10 ? 1000 * prizeOf(s, m) - hp / 10 : 10 * prizeOf(s, m) + m.dmg / 1000 - hp / 100_000;
       })];
     }
     // Adrena-Brain and the like: move damage counters onto a Pokémon they Knock Out, most Prizes first, else the Active.
@@ -337,7 +338,9 @@ export const heuristicAgent = (seed: number): Agent => {
       const pc = card(s, o.v[0]) as PokemonCard;
       const ab = (pc.ab ?? []).map(a => a.t).join(' ');
       return -10 * (pc.pv ?? 1) - pc.rc + (leads(s, p, pc) ? 5 : 0) + (/if this Pokémon is in the Active Spot/.test(ab) ? 15 : 0)
-        - (/when you play this Pokémon from your hand onto your Bench/.test(ab) ? 10 : 0);
+        - (/when you play this Pokémon from your hand onto your Bench/.test(ab) ? 10 : 0)
+        // The deck's engine (Mega Kangaskhan ex) leads: real players start it Active to draw and take the first hits.
+        + (isEngine(s, p, pc.n) ? 30 : 0);
     })];
     // A Tool goes on the Active Pokémon if it can attack, else on the hardest hitter.
     if (c.kind === 'tool') {
@@ -457,6 +460,11 @@ export const heuristicAgent = (seed: number): Agent => {
       }
       if (a === 5) { // retreat (after developing) for a Benched Pokémon that hits harder now
         if (switchFirst) return 49;
+        // The deck's engine (Mega Kangaskhan ex) stays Active, drawing and taking hits, until a Benched attacker is ready:
+        // real players switch it out for a ready attacker (71 to 83% of the time), not for a wall or a half-built one.
+        // A badly damaged one (120 HP or less, 3 Prizes if Knocked Out) does come out when the retreat is free: real
+        // players moved it on 73% of 250 such turns, ready attacker or not (ops #40).
+        if (active && isEngine(s, p, monName(s, active))) return hpLeft(s, active) <= 120 && retreatCost(s, active) === 0 ? 39 : -1;
         // Or, when the Active can't attack, for one that one more Energy would let attack.
         const close = (m: Mon) => { const top = topOf(s, m); return missing(top.c, energyNames(s, m)) <= 1; };
         if (!canAttack && pl.bench.some(m => close(m) && potential(s, m) > (active ? potential(s, active) : 0))) return 40;
@@ -495,12 +503,23 @@ function energyScore(s: GameState, p: PlayerId, ref: number, uid: number, canAtt
   const after = missing(cost, energyNames(s, m));
   const now = ready(s, m, def);
   m.energy.pop();
-  // An engine Pokémon (Mega Kangaskhan ex, kept Active for Run Errand) gets its first Energy only once no planned
-  // attacker in play still lacks Energy for its attack (setup.ts).
+  // An engine Pokémon (Mega Kangaskhan ex, kept Active for Run Errand) gets its first Energy only once this Energy
+  // brings no planned attacker in play closer to its attack (setup.ts).
   if (!m.energy.length && isEngine(s, p, monName(s, m))) {
     const planned = plannedAttackers(s, p);
-    if (inPlayOf(pl).some(x => x !== m && planned.has(monName(s, x)) && ready(s, x, def) === 0)) return 56;
+    const helps = (x: Mon) => {
+      const t = topOf(s, x);
+      if (!t || ready(s, x, def) > 0) return false;
+      const c = fullCost(t), was = missing(c, energyNames(s, x));
+      x.energy.push(uid);
+      const is = missing(c, energyNames(s, x));
+      x.energy.pop();
+      return is < was;
+    };
+    if (inPlayOf(pl).some(x => x !== m && planned.has(monName(s, x)) && helps(x))) return 56;
   }
+  // The deck's main line comes first (setup.ts): Real Dragapult has its attacker ready by turn 3 in half its games.
+  if (after < before && planOf(s, p)?.load?.includes(card(s, m.stack[0]).n)) return 80 + m.energy.length / 10 + m.stack.length / 100;
   if (ref < 0 && !canAttack && now > 0 && !pl.bench.some(b => ready(s, b, def) > 0)) return 79;
   // An Ability that works only with Energy of a type attached (Adrena-Brain): its first one.
   const needs = (monCard(s, m).ab ?? []).map(x => /has any (\w+) Energy attached/.exec(x.t)?.[1]).find(Boolean);
@@ -590,6 +609,13 @@ function cardValue(s: GameState, p: PlayerId, uid: number): number {
     && inPlayOf(pl).some(m => (monCard(s, m).ab ?? []).some(a => a.t.includes(`${c.n} is in play`)))) return 6;
   if (c.s === 'P') {
     const pc = c as PokemonCard;
+    // The plan's evolution once its Basic is down (Drakloak before a fourth kind of Basic), up to two held.
+    if (planOf(s, p)?.evolve?.includes(pc.n) && inPlayNames.has(pc.ef ?? '')) {
+      const held = pl.hand.filter(u => u !== uid && card(s, u).n === pc.n).length + (picking[pc.n] ?? 0);
+      const bases = inPlayOf(pl).filter(m => monName(s, m) === pc.ef).length;
+      const basic = planOf(s, p)!.load?.[0] ?? '';
+      if (held < Math.min(2, bases) && planGap(s, p, basic, picking) <= 1) return 5.9;
+    }
     // A Pokémon the opening plan still wants (setup.ts): ahead of everything but a card an Ability in play names.
     if (planGap(s, p, pc.n, picking) > 0) return 5.7 + planRank(s, p, pc.n) / 10;
     if (pc.st === 0 && pc.n.startsWith("N's ") && !inPlayNames.has(pc.n) && copierIn(s, p)) return 5;

@@ -113,6 +113,14 @@ describe('AzulGG R8: did not check Prizes early (Prize knowledge by elimination)
     // Boss's Orders was taken by then, so it's in the hand, not a Prize card.
     expect(__test.knownPrizes(s, 'me', [1], 5)).toEqual(['Precious Trolley']);
   });
+
+  it('starts over when the Prizes become a new set (Redeemable Ticket, a card put into them)', () => {
+    // A new set from snapshot 5: Precious Trolley was taken from it, Boss's Orders from the one before.
+    expect(__test.knownPrizes(s, 'me', [1], 2, [5])).toEqual(["Boss's Orders"]);
+    // The search at event 1 showed the old set only; one at event 5 shows the new one.
+    expect(__test.knownPrizes(s, 'me', [1], 6, [5])).toEqual([]);
+    expect(__test.knownPrizes(s, 'me', [1, 5], 6, [5])).toEqual(['Precious Trolley']);
+  });
 });
 
 describe('Bad matchup: discarded Munkidori while the other copy was prized', () => {

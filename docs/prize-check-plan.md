@@ -1,8 +1,8 @@
 # Prize check: plan and impact
 
-Written 2026-12-23, with `main` at engine 36. Status: **in review** (Scratchy's round 1 is answered in "Changes"). Avin asked for the change behind PR 117 to be
-written up as a plan and reviewed by Scratchy, because it sits next to the engine and the solver. Part 1 is built in
-PR 117. Part 2 is a proposal and isn't built.
+Written 2026-12-23, with `main` at engine 36. Avin asked for the change behind PR 117 to be written up as a plan and
+reviewed by Scratchy, because it sits next to the engine and the solver. Part 1 is built in PR 117 (merged 2026-12-23).
+Part 2 is built in its own engine PR (`whole-deck-searches`).
 
 ## The need
 
@@ -46,53 +46,44 @@ log names 61% of the Prizes left (PR 117 at `1c4d359`).
 **A rule to keep:** `prizeFacts` must not become an engine score term, a solver feature or a bot input as it stands. It
 reads the rest of the log, and it doesn't stop itself before the first search: the view does that.
 
-## Part 2: when the engine thinks the player knows their Prizes (proposed)
+## Part 2: when the engine thinks the player knows their Prizes
 
-The engine already uses the same idea. `knownPrizes` in `src/engine/policy.ts` takes the Prizes named later as known once
-`deckSearchEvents` (`src/engine/prizes.ts`) finds a search. That function is too loose and too strict at once:
+The engine uses the same idea: `knownPrizes` in `src/engine/policy.ts` takes the Prizes named later as known once
+`deckSearchEvents` (`src/engine/prizes.ts`) finds a search. Until engine 37 that function
+was too loose and too strict at once:
 
-- **Too loose:** it counts cards that only draw or look at the top of the deck, such as Teal Dance, Recon Directive and
-  Bug Catching Set. The engine then uses Prizes the player couldn't have known, which breaks the rule that a turn is
-  judged only on what the player could know.
-- **Too strict:** it misses some real searches, such as Hilda, Cyrano, Talon Hunt and Fan Call.
+- **Too loose:** it counted cards that only draw or look at part of the deck, such as Teal Dance, Recon Directive and Bug
+  Catching Set. The engine then used Prizes the player couldn't have known.
+- **Too strict:** it missed some real searches, such as Hilda, Cyrano, Talon Hunt and Fan Call.
 
-Trial: use `wholeDeckSearches` in its place (PR 117 at `1c4d359` plus that one swap, 419 fullbench training games outside
-the engine regression set, no deck lists):
+Now the card's text decides ("Search your deck"), and the ratings, the replay's search dots and the Prize check share the
+rule. `knownPrizes` also starts over at a new set of Prizes (`newPrizeSets`), as the Prize check already did.
 
-| What | Result |
+Measured 2026-12-23, `36` against `36+whole-deck-searches`. The dev games are the 419 fullbench training games outside
+the engine regression set. The first search moves in 103 of them (73 later, 30 earlier); those and 3 games that may hold
+a new set of Prizes were reviewed both ways (106 games, 550 turns).
+
+| Check | Result |
 | --- | --- |
-| Games where the first search moves | 103: 73 where the engine knew too early, 30 where it knew too late |
-| Player turns inside those gaps | 81 |
-| Labels that change, in those 103 games (527 turns) | 0 |
-| Best lines that change | 1 |
-| Turns whose solver inputs change, on any line | 27 (`term.followUp`, `look.followPrizes`, and `term.pressure` on some) |
+| Dev games, no deck list | 0 labels, 2 best lines, 11 gaps change |
+| Dev games, guessed deck list, with the order and draw-Supporter checks | 3 labels change, all down: Best to Good, Best to Inaccuracy, Inaccuracy to Mistake |
+| Engine regression set (976 turns) | 2 labels change, both in one game: Best to Inaccuracy, Good to Inaccuracy |
+| Mistake hand-check (30 turns) | 1 label changes: turn 13, Best to Inaccuracy (one of the two above) |
+| `scripts/solver-dataset.ts`, the 106 games, without conceded games | 251 rows both times, the same turns left out; 8 rows change, in `term.followUp`, `look.followPrizes`, `term.pressure` and `look.followWin` |
+| The same with `--conceded`, as stage 1's fit and the gate use it (P1-Q9) | 495 rows both times, the same turns left out; 14 rows change, in `term.followUp`, `look.followPrizes`, `term.pressure`, `look.followWin` |
+| Moved searches read by hand | All 15 cards behind the 103 moves, against their text and a log of each: every one is on the right side |
 
-Not measured: games with a saved deck list (which turns on more of the engine's Prize rules), and the background order
-and draw-Supporter checks, which also read `knownPrizes`.
+**Known side effect.** The engine may now search for a card that was really in the Prizes, because the player couldn't
+have known. That is the intended rule. On hand-check turn 13 it also shows an older fault: the line finds Boss's Orders
+with Meowth ex and then plays Lillie's Determination, which shuffles it away, yet the line is scored as still holding it.
+That is a separate engine fix.
 
-Proposal: a separate Engine PR, with its own change file, label diff and cross-review. It would use one search rule for
-the ratings, the replay's search dots and the Prize check. It stays out of PR 117 because it can move labels and it
-changes solver inputs. It needs no
-timing around solver training: like any engine change it gets a new version, so datasets are rebuilt and stage 1 baselines
-refit (`docs/training-loop-mac.md`). Rows from before and after it shouldn't be mixed in one fit.
-
-That PR should also:
-
-- compare `scripts/solver-dataset.ts` output before and after: rows kept, turns left out as uncertain or Unrated, and
-  feature values;
-- give `knownPrizes` the cut-off at a new set of Prizes that `prizeFacts` has;
-- read a sample of the moved search points by hand, in both directions;
-- cover the two gaps named above.
-
-## Order of work
-
-1. Scratchy reviews this plan and PR 117. (Round 1: 2026-12-23.)
-2. PR 116 merges, then PR 117 takes `main` in (both change the hand-check page).
-3. PR 117 merges on Avin's word.
-4. If Avin agrees to Part 2, it starts as its own PR.
+No timing around solver training is needed: like any engine change it gets a new version, so datasets are rebuilt and
+stage 1 baselines refit (`docs/training-loop-mac.md`). Rows from before and after it shouldn't be mixed in one fit.
 
 ## Changes
 
 - 2026-12-23, after Scratchy's round 1 review: on the hand-check, the check opens only after the blind rating is locked
   (before: after the first deck search). Copies seen after an unnamed Prize take no longer count as "definitely not
   prized" (before: they did). Part 2 gained three checks and no longer waits on training timing (before: open questions).
+- 2026-12-23: Avin asked for Part 2 as its own PR, and it is built (before: a proposal).

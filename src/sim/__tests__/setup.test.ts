@@ -78,6 +78,15 @@ describe('opening plans', () => {
     };
     expect(attacker(70)).toBe("Talonflame ex");
   });
+  it('keeps an empty Mega Kangaskhan ex Active with Latias ex in play until a Benched attacker is ready', () => {
+    // Real: Kangaskhan ends 65 to 74% of the turns before another Pokémon's first attack Active, and the Pokémon that
+    // replaces it is ready to attack 71 to 83% of the time. Latias ex makes the retreat free, but Talonflame ex has no Energy.
+    const s = kr([['me06-88'], ['sv08-76']]);
+    const bot = heuristicAgent(1);
+    for (let k = 0; k < 40 && s.pending && s.turn === 3; k++) step(s, bot(s, s.pending));
+    expect(monName(s, s.p[0].active!)).toBe('Mega Kangaskhan ex');
+  });
+
   it('benches a planned Basic from the hand even when the hand copy is the only one', () => {
     // Excadrill's plan wants 1 Genesect ex; the copy in the hand mustn't count as already on the board.
     const s = board({ deckA: DECKS.excadrill, a: ['sv05-113'], b: ['me05-46'], benchA: [['sv05-113'], ['sv05-113'], ['me05-46'], ['me05-46']], hand: ['sv10.5b-67'] });
@@ -85,5 +94,55 @@ describe('opening plans', () => {
     for (let k = 0; k < 30 && s.pending && s.turn === 3 && s.p[0].bench.length < 5; k++) step(s, bot(s, s.pending));
     expect(s.p[0].bench.map(m => monName(s, m))).toContain('Genesect ex');
   });
-});
+  it('starts Mega Kangaskhan ex Active in Kangaskhan/Ogerpon over a one-Prize Basic', () => {
+    // Fails without the engine's opening bonus (agents.ts, setupActive) or this plan's `engine` line: Chien-Pao, one Prize
+    // and a cheap retreat, would lead.
+    const s = board({ deckA: DECKS.kangaskhanOgerpon, a: ['sv08-56'], b: ['me05-46'], hand: ['me01-104', 'sv08-56'] });
+    const options = s.p[0].hand.map((u, i) => ({ label: String(i), v: [u] }));
+    s.pending = { player: 0, kind: 'setupActive', prompt: 'Choose your Active Pokémon', options, min: 1, max: 1, cont: { fn: 'setupActive', d: 0 } };
+    const [i] = heuristicAgent(1)(s, s.pending);
+    expect(s.keys[options[i].v[0]]).toBe('me01-104');
+  });
 
+  it('gives the empty Mega Kangaskhan ex an Energy that helps no planned attacker', () => {
+    // Teal Mask Ogerpon ex needs Grass, so a Fighting Energy brings no planned attacker closer. It goes to Kangaskhan,
+    // not to Latias ex: with "any planned attacker still unready" as the rule, Latias ex took it.
+    const s = board({ deckA: DECKS.kangaskhanOgerpon, a: ['me01-104'], b: ['me05-46'], benchA: [['sv06-25'], ['sv08-76']], hand: ['mee-14'] });
+    const bot = heuristicAgent(1);
+    const attached = () => [s.p[0].active!, ...s.p[0].bench].filter(m => m.energy.length).map(m => monName(s, m));
+    for (let k = 0; k < 30 && s.pending && s.turn === 3 && !attached().length; k++) step(s, bot(s, s.pending));
+    expect(attached()).toEqual(['Mega Kangaskhan ex']);
+  });
+  it('retreats a badly damaged Mega Kangaskhan ex when Latias ex makes it free', () => {
+    const s = kr([['me06-88'], ['sv08-76']]);
+    s.p[0].active!.dmg = 200; // 100 HP left
+    const bot = heuristicAgent(1);
+    for (let k = 0; k < 40 && s.pending && s.turn === 3; k++) step(s, bot(s, s.pending));
+    expect(monName(s, s.p[0].active!)).not.toBe('Mega Kangaskhan ex');
+  });
+  // Dragapult (real: Fire and Psychic go to the Dreepy line, and Drakloak is down by turn 2 on 82% of sides).
+  const DREEPY = 'sv06-128';
+
+  it('loads the Dreepy line before readying another Active', () => {
+    // Fezandipiti ex needs one more Energy to attack; without the plan's `load` line it takes the Fire.
+    const s = board({ deckA: DECKS.dragapult, a: ['me02.5-142'], b: ['me05-46'], benchA: [[DREEPY]], energyA: ['mee-15', 'mee-15'], hand: ['mee-10'] });
+    const bot = heuristicAgent(1);
+    for (let k = 0; k < 30 && s.pending && s.turn === 3 && !s.p[0].bench[0].energy.length && s.p[0].active!.energy.length === 2; k++) step(s, bot(s, s.pending));
+    expect(s.p[0].bench[0].energy.length).toBe(1);
+  });
+
+  it('searches for Drakloak once two Dreepy are down, over the other Basics the plan still wants', () => {
+    const s = board({ deckA: DECKS.dragapult, a: [DREEPY], b: ['me05-46'], benchA: [[DREEPY]], hand: ['me03-81'] });
+    pick(s, 'Play Poké Pad');
+    const [i] = heuristicAgent(1)(s, s.pending!);
+    expect(s.pending!.options[i].label).toBe('Drakloak');
+  });
+
+  it('puts Phantom Dive counters toward the Mega attacker, not the Pokémon with the least HP', () => {
+    const s = board({ deckA: DECKS.dragapult, a: [DREEPY], b: ['me05-46'], benchB: [['sv08-76'], ['me06-84']] });
+    const options = s.p[1].bench.map((m, i) => ({ label: monName(s, m), v: [i] }));
+    s.pending = { player: 0, kind: 'counter', prompt: 'Phantom Dive: put a damage counter on which Benched Pokémon? (6 left)', options, min: 1, max: 1, cont: { fn: 'x', d: 0 } };
+    const [i] = heuristicAgent(1)(s, s.pending);
+    expect(options[i].label).toBe('Mega Rayquaza ex');
+  });
+});

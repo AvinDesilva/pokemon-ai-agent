@@ -8,10 +8,9 @@
 // It is for showing, not rating: it reads later turns, so the view offers it once the user has searched their deck (and
 // so could have known), or when they ask for it anyway.
 import type { Analysis } from './analyze';
-import { lookup } from './cards';
-import { visibleCounts, type Snapshot } from './game';
-import type { LogEvent, ParsedLog } from './parser';
-import { canonicalName } from './prizes';
+import { visibleCounts } from './game';
+import type { LogEvent } from './parser';
+import { canonicalName, deckSearchEvents, newPrizeSets, prizeSetAround } from './prizes';
 
 export interface PrizeFacts {
   prizesLeft: number;
@@ -35,49 +34,11 @@ const countOf = (cards: string[]) => {
   return out;
 };
 
-/** The text of what an event used: a Trainer, an Ability, an attack or an Energy card. */
-function textOf(e: LogEvent, parsed: ParsedLog): string {
-  const c = e.card ? lookup(e.card, parsed.cardIds) : undefined;
-  if (!c) return '';
-  if (c.s === 'P') return e.kind === 'ability' || e.kind === 'attack' ? [...(c.ab ?? []), ...c.at].filter(x => x.n === e.attack).map(x => x.t ?? '').join(' ') : '';
-  return e.kind === 'playTrainer' || e.kind === 'activated' || e.kind === 'attach' ? c.t ?? '' : '';
-}
-
-/**
- * Events where the user saw their whole deck (or their Prizes): the card's text says to search the deck, and the log
- * shows it happened. Stricter than deckSearchEvents (prizes.ts), which the engine's ratings use and which also counts
- * cards that only draw or look at the top of the deck.
- */
-export function wholeDeckSearches(parsed: ParsedLog, user: string): number[] {
-  const evs = parsed.events;
-  return evs.filter(e => {
-    if (e.player !== user || e.sub) return false;
-    const text = textOf(e, parsed);
-    if (/look at your face-down Prize cards/i.test(text)) return true;
-    if (!/search your deck|that player may search their deck/i.test(text)) return false; // the second: a Stadium's
-    for (let j = e.idx + 1; j < evs.length && evs[j].sub; j++) {
-      const s = evs[j];
-      if (s.player === user && ['shuffle', 'draw', 'drawToBench', 'drawManyToBench'].includes(s.kind)) return true;
-    }
-    return false;
-  }).map(e => e.idx);
-}
-
-/** Snapshots from which the user's Prizes are a new set: a card went into them, they were swapped, or Sudden Death. */
-function newPrizes(e: LogEvent, before: Snapshot, after: Snapshot, user: string): boolean {
-  if (e.kind === 'suddenDeath' || after.sides[user].prizesLeft > before.sides[user].prizesLeft) return true;
-  if (e.kind === 'playTrainer' && e.player === user && e.card === 'Redeemable Ticket') return true;
-  return e.kind === 'playTrainer' && e.player !== user && e.card === "Team Rocket's Bother-Bot"; // it may switch one
-}
-
 /** What the whole log shows about the user's Prize cards at snapshot `at`. */
 export function prizeFacts(a: Pick<Analysis, 'parsed' | 'snaps' | 'user'>, at: number): PrizeFacts {
   const { parsed, snaps, user } = a;
   const side = (i: number) => snaps[i].sides[user];
-  const changes = (i: number) => newPrizes(parsed.events[i - 1], snaps[i - 1], snaps[i], user); // between i - 1 and i
-  let from = at, to = at;
-  while (from > 0 && !changes(from)) from--;
-  while (to < snaps.length - 1 && !changes(to + 1)) to++;
+  const { from, to } = prizeSetAround(newPrizeSets(parsed, snaps, user), at, snaps.length - 1);
 
   const takenBy = (i: number) => countOf(side(i).prizeCardsSeen);
   // The log counts a take first and names its cards on later lines of the same turn, so the Prizes taken by now are read
@@ -103,7 +64,7 @@ export function prizeFacts(a: Pick<Analysis, 'parsed' | 'snaps' | 'user'>, at: n
     if (n > 0) notPrized[c] = n;
   }
   const prizesLeft = side(at).prizesLeft;
-  const search = wholeDeckSearches(parsed, user).find(i => i >= from && i < at);
+  const search = deckSearchEvents(parsed, user).find(i => i >= from && i < at);
   return {
     prizesLeft, sure, notPrized, unnamed: Math.max(0, prizesLeft - total(sure)),
     takenUnnamed: Math.max(0, prizesLeft - side(to).prizesLeft - total(sure)),
