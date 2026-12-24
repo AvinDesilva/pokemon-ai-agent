@@ -49,7 +49,7 @@ reads the rest of the log, and it doesn't stop itself before the first search: t
 ## Part 2: when the engine thinks the player knows their Prizes
 
 The engine uses the same idea: `knownPrizes` in `src/engine/policy.ts` takes the Prizes named later as known once
-`deckSearchEvents` (`src/engine/prizes.ts`) finds a search. Until engine ENGINE_NEXT:whole-deck-searches that function
+`deckSearchEvents` (`src/engine/prizes.ts`) finds a search. Until engine 37 that function
 was too loose and too strict at once:
 
 - **Too loose:** it counted cards that only draw or look at part of the deck, such as Teal Dance, Recon Directive and Bug

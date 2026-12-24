@@ -284,8 +284,19 @@
  *    Pokémon Transformation Tome brings from the discard pile (or Ditto from the deck) in the other one's place with its
  *    attached cards and damage, takes the second Transformation Tome out of the hand, and starts both boards over with 1
  *    Prize card each at "Entering Sudden Death.".
+ * 37 (2026-12-24, PR #120): the engine takes the user's Prize cards as known only after a card that searches the whole
+ *    deck, read from the card's text. Before, it also counted cards that only draw or look at the top of the deck (Teal
+ *    Dance, Recon Directive, Bug Catching Set), so it used Prizes the player couldn't have known, and it missed some
+ *    searches (Hilda, Cyrano, Talon Hunt, Fan Call). A new set of Prizes (Redeemable Ticket, Team Rocket's Bother-Bot,
+ *    a card put into the Prizes, Sudden Death) now needs its own search, and Prizes taken from a later set don't count
+ *    as known in an earlier one. The replay's search dots and the Prize check use the same rule.
+ * 38 (2026-12-24, PR #121): a line that benched Meowth ex, found a card to hold with Last-Ditch Catch (Boss's Orders)
+ *    and then played a Supporter that shuffles or discards the hand (Lillie's Determination, Professor's Research) was
+ *    scored as still holding that card next turn. Now, if the line benches another Meowth ex after its last such draw,
+ *    the search is made then and the card is held; otherwise the line makes no search and doesn't count the card as
+ *    held.
  */
-export const ENGINE_VERSION = 36;
+export const ENGINE_VERSION = 38;
 import { deepCopy } from './copy';
 import { copyName, plainStep } from './copies';
 import { type ParsedLog, type LogEvent, isUnread, turnDraw } from './parser';
