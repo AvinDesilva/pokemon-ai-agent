@@ -204,7 +204,7 @@ function GoldRow({ g, title, state, readError, onChange, onDelete }: {
     if (err) setError(err);
   };
   return (
-    <li className="library-row open">
+    <li className="library-row open gold-row">
       <div className="lib-main">
         <div>{title}{!g.active && <span className="muted"> · retired</span>}</div>
         <div className="muted small">

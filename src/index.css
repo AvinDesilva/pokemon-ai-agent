@@ -307,6 +307,8 @@ select, .text-input { font-size: 13.5px; padding: 6px 10px; border-radius: 0; bo
 
 /* The training pool: a shared game's status, and the consent panel (Share.tsx). */
 .library-row.open { flex-wrap: wrap; }
+/* A gold game's three buttons drop under its title when there's no room beside it (Admin.tsx). */
+.gold-row > .lib-main { flex-basis: 200px; }
 .share-panel { flex-basis: 100%; }
 .share-status { margin-top: 6px; display: flex; flex-direction: column; gap: 4px; }
 .pool-chip { padding: 2px 8px; box-shadow: inset 0 0 0 2px var(--line); color: var(--muted); }
@@ -1001,7 +1003,7 @@ a { padding-block: 13px; }
   .p-head { grid-area: head; } .p-exp { grid-area: exp; } .p-results { grid-area: results; } .p-skill { grid-area: skill; }
   .p-ratings { grid-area: ratings; } .p-decks { grid-area: decks; } .p-matchups { grid-area: matchups; }
   .p-decks, .p-matchups { align-self: start; }
-  .library { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: var(--lib-gap); row-gap: 10px; align-items: stretch; }
+  .library-screen .library { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: var(--lib-gap); row-gap: 10px; align-items: stretch; }
 }
 /* Wide screens (not a dual screen, whose cards keep to one screen): the overview and the results chart span the page,
    the overview in one short band (name and rank beside the tiles). */
