@@ -219,6 +219,8 @@ function dealt(s: GameState, by: Mon, def: Mon | null | undefined, dmg: number, 
  * for less (`lockShare`) unless it Knocks Out.
  */
 function worthOn(s: GameState, p: PlayerId, m: Mon, atk: Attack, def: Mon | null | undefined, extra: Extra = {}): number {
+  // Damage counters placed (Powerful Hand): no Weakness, Resistance or added damage.
+  if (/^Place \d+ damage counters/.test(atk.t ?? '')) return damageNow(s, p, m, atk);
   if (atk.n !== 'Night Joker') return dealt(s, m, def, damageNow(s, p, m, atk), extra);
   return Math.max(0, ...s.p[p].bench.filter(b => b !== m && monName(s, b).startsWith("N's ")).flatMap(b => monCard(s, b).at).filter(a => a.n !== 'Night Joker').map(a => {
     const d = dealt(s, m, def, damageNow(s, p, m, a), extra);
@@ -595,8 +597,9 @@ export const heuristicAgent = (seed: number): Agent => {
         if (stad.s === 'T' && stad.k === 'Stadium') {
           const hold = planOf(s, p)?.stadium;
           if (hold?.name === stad.n) {
-            const at = ownTurn(s, p), now = at >= hold.from && inPlayOf(s.p[opp(p)]).some(m => hold.into.includes(monName(s, m)));
-            if (!now && seeded(seed * 7919 + s.turn)() >= (at > 4 ? hold.late : hold.share)) return -1;
+            const at = ownTurn(s, p), into = inPlayOf(s.p[opp(p)]).some(m => hold.into.includes(monName(s, m)));
+            const share = into ? (at < hold.from ? 0 : hold.intoShare) : at > 4 ? hold.late : hold.share;
+            if (seeded(seed * 7919 + s.turn)() >= share) return -1;
           }
           return stadiumScore(s, p, stad.n);
         }
@@ -657,7 +660,8 @@ const BOOSTS: Record<string, Extra> = { "Black Belt's Training": { ex: 40 }, Kie
 /**
  * The plays that turn this turn's attack into a Knock Out it wouldn't make: a Supporter that adds damage, Binding Mochi
  * for a Poisoned attacker, Subjugating Chains (switches in a Benched attacker, Poisoned) for one that holds or can be
- * given a Binding Mochi, or two of these. Null when the attack Knocks Out anyway or none is enough.
+ * given a Binding Mochi, or two of these. The Supporter comes before Subjugating Chains, so the Pokémon switched in is
+ * chosen with its damage counted. Null when the attack Knocks Out anyway or none is enough.
  */
 function koPlan(s: GameState, c: Choice, def: Mon | null | undefined): Set<Option> | null {
   const p = c.player, pl = s.p[p], active = pl.active;
@@ -673,8 +677,8 @@ function koPlan(s: GameState, c: Choice, def: Mon | null | undefined): Set<Optio
     if (!chains) continue;
     for (const b of pl.bench) {
       if (monCard(s, b).ty !== 'D' || monName(s, b) === 'Pecharunt ex') continue;
-      if (ready(s, b, def, { ...x, poisoned: true }) >= need) return plays(sup, chains);
-      if (mochi && b.tool === null && ready(s, b, def, { ...x, poisoned: true, mochi: true }) >= need) return plays(sup, chains);
+      if (ready(s, b, def, { ...x, poisoned: true }) >= need) return plays(sup ?? chains);
+      if (mochi && b.tool === null && ready(s, b, def, { ...x, poisoned: true, mochi: true }) >= need) return plays(sup ?? chains);
     }
   }
   return null;

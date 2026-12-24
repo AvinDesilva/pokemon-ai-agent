@@ -196,6 +196,34 @@ describe('Knock Outs that need another card', () => {
   });
 });
 
+describe('what a Knock Out counts', () => {
+  it("plays Black Belt's Training before Subjugating Chains, so the Pokémon it switches in is the one that Knocks Out", () => {
+    // 320 HP: N's Zoroark ex's 250 needs both the 40 and, on the Benched copy holding it, Binding Mochi's 40.
+    const s = board({ deckA: DECKS.zoroark, a: ['sv09-97', 'sv09-98'], b: ['sv06-128', 'sv06-129', 'sv06-130'], benchA: [['me02.5-155'], ['sv09-97', 'sv09-98'], ['sv06.5-39']], energyA: ['mee-15', 'mee-15'], hand: ['sv09-143'] });
+    const b = s.p[0].bench[1];
+    b.energy.push(s.keys.push('mee-15') - 1, s.keys.push('mee-15') - 1);
+    b.tool = s.keys.push('sv08.5-95') - 1;
+    for (let seed = 1; seed <= 12; seed++) {
+      const i = heuristicAgent(seed)(s, s.pending!)[0];
+      expect(s.pending!.options[i].label).toBe("Play Black Belt's Training");
+    }
+  });
+
+  it('counts Powerful Hand as damage counters, without Weakness', () => {
+    // 6 cards in hand: 120 on a Benched Koraidon ex with 200 HP left. Its Weakness (Psychic) would make that 240, but
+    // counters ignore it, so Boss's Orders stays in the hand; at 100 HP left it is played.
+    const gusts = (left: number) => {
+      const s = board({ deckA: DECKS.alakazam, a: ['me01-54', 'me01-55', 'me01-56'], b: ['me01-104'], benchB: [['me02.5-121']], energyA: ['mee-13'], hand: ['me01-114', ...Array<string>(5).fill('me01-56')] });
+      const m = s.p[1].bench[0];
+      m.dmg = hpOf(s, m) - left;
+      expect(s.pending!.options.some(o => o.label === "Play Boss's Orders")).toBe(true);
+      return s.pending!.options[heuristicAgent(1)(s, s.pending!)[0]].label === "Play Boss's Orders";
+    };
+    expect(gusts(100)).toBe(true);
+    expect(gusts(200)).toBe(false);
+  });
+});
+
 describe('getting a ready attacker into play', () => {
   it('pays a stuck Active Pokémon’s retreat when a Benched one can attack', () => {
     // Munkidori (Retreat Cost 1, no Energy) Active; N's Zoroark ex ready on the Bench, N's Zorua still wanting Energy.
@@ -287,7 +315,7 @@ describe('openings closer to real players', () => {
     expect(moves(s).filter(l => /^Attach .+ to Latias ex/.test(l))).toEqual([]);
   });
 
-  it('plays Legendary Pyroduct at once against Kadabra from turn 3, and holds it on most turns against Drakloak', () => {
+  it('plays Legendary Pyroduct more often against Kadabra, but not before turn 3, and mostly holds it against Drakloak', () => {
     const plays = (theirs: string[], turn: number) => Array.from({ length: 40 }, (_, i) => {
       const s = board({ deckA: DECKS.kangaskhanRayquaza, a: ['me01-104'], b: theirs, hand: ['me06-95'] });
       s.turn = turn; // the player goes first: turn 5 is their third
@@ -298,8 +326,10 @@ describe('openings closer to real players', () => {
       for (let k = 0; k < 40 && s.pending && s.turn === turn; k++) { const p = bot(s, s.pending); if (/Pyroduct/.test(s.pending.options[p[0]]?.label ?? '')) return true; step(s, p); }
       return false;
     };
-    expect(plays(['me01-54', 'me01-55'], 5)).toBe(40);
-    const held = plays(['sv06-128', 'sv06-129'], 5);
+    expect(plays(['me01-54', 'me01-55'], 3)).toBe(0);
+    const held = plays(['sv06-128', 'sv06-129'], 5), into = plays(['me01-54', 'me01-55'], 5);
+    expect(into).toBeGreaterThan(held);
+    expect(into).toBeLessThan(35);
     expect(held).toBeGreaterThan(5);
     expect(held).toBeLessThan(28);
     expect(plays(['sv06-128', 'sv06-129'], 13)).toBeLessThan(held);

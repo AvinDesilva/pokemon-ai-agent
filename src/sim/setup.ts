@@ -42,10 +42,11 @@ export interface SetupPlan {
   /** Evolutions searched for ahead of the board's other Basics once two of what they evolve from, or the last, is down. */
   evolve?: string[];
   /**
-   * A Stadium real players often hold back. It is played at once only when it turns off an Ability of a Pokémon in `into`,
-   * from the player's turn `from`; else on `share` of the turns the bot otherwise would, `late` of them after turn 4.
+   * A Stadium real players often hold back. Against a Pokémon in `into` (whose Ability it turns off), it is played on
+   * `intoShare` of the turns the bot otherwise would, none before the player's turn `from`; against others on `share` of
+   * them, `late` after turn 4.
    */
-  stadium?: { name: string; into: string[]; from: number; share: number; late: number };
+  stadium?: { name: string; into: string[]; from: number; intoShare: number; share: number; late: number };
   /** What the deck's players pick on winning the coin flip, where real games show a clear choice. */
   choose?: 'first' | 'second';
   /** Where the numbers come from. */
@@ -107,7 +108,9 @@ export const SETUP_PLANS: Record<string, SetupPlan> = {
     // Legendary Pyroduct (Evolution Pokémon have no Abilities), with one of theirs to turn off. Against Festival and
     // Alakazam: played on none of 10 second turns, then on 15 of 34. Against every other deck: 52 of 251 turns up to turn 4,
     // 9 of 124 later. The bots did on about 40% of all such turns.
-    stadium: { name: 'Legendary Pyroduct', into: ['Thwackey', 'Dipplin', 'Seaking', 'Kadabra', 'Alakazam', 'Dudunsparce'], from: 3, share: 0.4, late: 0.15 },
+    // They hold it back, they don't lack it: with the card known to be in the hand (95 sides whose log shows their hand),
+    // it was played on 0 of 7 turns 1 and 2 and 13 of 21 later ones against these Pokémon, and on 33 of 109 against others.
+    stadium: { name: 'Legendary Pyroduct', into: ['Thwackey', 'Dipplin', 'Seaking', 'Kadabra', 'Alakazam', 'Dudunsparce'], from: 3, intoShare: 0.6, share: 0.4, late: 0.15 },
     choose: 'second',
     source: 'train window, 216 sides',
   },

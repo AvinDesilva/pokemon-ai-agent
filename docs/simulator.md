@@ -750,8 +750,8 @@ Kangaskhan/Rayquaza won too much because its opponents hit too softly on their t
 against the train-window games (engine-test games left out):
 
 - **Legendary Pyroduct** (Evolution Pokémon have no Abilities) was played on about 40% of the turns it would turn
-  something off; real players do on 18%. They play it freely only against Festival and Alakazam, from turn 3. The deck's
-  plan now says so (`stadium` in `SETUP_PLANS`), and the bots play it at about the real rate, turn by turn.
+  something off; real players do on 18%. They play it most against Festival and Alakazam, from turn 3. The deck's
+  plan now says so (`stadium` in `SETUP_PLANS`); "Checked again" below has the rates with the card in hand.
 - **Slow second turns.** Festival spread its Energy over Pokémon that don't attack; Alakazam's plan didn't name its line;
   Excadrill left a ready Mega Excadrill ex behind an Active it couldn't retreat; Kangaskhan/Ogerpon never looked for
   Talonflame ex and put Energy on Latias ex. Special Energy (Growing Grass, Telepathic Psychic) now counts toward a line
@@ -775,6 +775,33 @@ Heuristic bots for every deck against Regionals, 600 games a pair, on seeds not 
 | Excadrill | 53% | 53% | 55% | ok |
 | Kangaskhan/Ogerpon | 51% | 32% | 35% | **miss** |
 | Pairs that miss | | 13 of 21 | 10 of 21 | |
+
+**Checked again the same day** (the four places PR 133's cross-review block names):
+
+- **Do real players hold Legendary Pyroduct, or just not have it?** They hold it. A log shows the hand of the player who
+  exported it, so on 95 of those sides (train window, engine-test games left out) the card is known to be in the hand:
+
+  | With the card in hand and something to turn off | Real | Bots before | Bots now |
+  |---|---|---|---|
+  | Festival, Alakazam and Dudunsparce, turns 1 and 2 | 0 of 7 | 46% | 0% |
+  | The same, later | 13 of 21 | 90% | 58% |
+  | Other Pokémon, turns 1 and 2 | 4 of 17 | 42% | 42% |
+  | Other Pokémon, turns 3 and 4 | 21 of 56 | 34% | 34% |
+  | Other Pokémon, later | 8 of 36 | 12% | 12% |
+
+  The first two rows were off, so the plan now waits for turn 3 against those Pokémon and then plays it 60% of the time
+  (`intoShare`). It is a copy of what average players do, not the strongest play: bots that never hold it win 4 to 5 points
+  more with the deck (400 games a pair).
+- **`koPlan`** picked Subjugating Chains or the Supporter first at random when it needed both; with Chains first, the
+  Pokémon switched in was chosen without the Supporter's damage. The Supporter now goes first. Its Supporters made the
+  Knock Out 86 times in 86 (3,150 games).
+- **Powerful Hand** was rated with Weakness and Resistance, which damage counters ignore. Fixed; it is rare.
+- **`energyScore` and `energyToCome`**: no bug found. On 230 turns Excadrill counted on more Energy to retreat a stuck
+  Active, and attacked on 98% of them.
+
+On the same fresh seeds (61000000, 600 games a pair) Kangaskhan/Rayquaza goes from 55.3% to 54.4% (Regionals 43%), its
+Alakazam matchup from 69% to 60% (51%) and its Festival one from 69% to 65% (50%). The mean gap over the 21 pairs goes from
+11.0 to 10.4 points; 9 pairs miss before and after. The table above is from before this check.
 
 The search bots have not been run on this version. The largest gaps left are Kangaskhan/Ogerpon's: it attacks on its second
 turn far less than real players do.
