@@ -23,6 +23,8 @@ export interface SearchStats {
   decisions: number; playouts: number; ms: number; changed: number;
   /** Counter placements searched, and those that differ from the heuristic bot's. */
   splits?: number; splitsChanged?: number;
+  /** The last placement chosen: counters by the uid of each Pokémon's bottom card. */
+  lastSplit?: Record<number, number>;
 }
 
 /** Plays a copy out to the end with heuristic bots; the result from `p`'s side (1 win, 0 loss, 0.5 draw). */
@@ -111,6 +113,7 @@ export const searchAgent = (seed: number, o: SearchOptions = {}): Agent => {
       if (o.stats) {
         o.stats.playouts += at.filter(d => d).length * splits.length;
         o.stats.splits = (o.stats.splits ?? 0) + 1;
+        o.stats.lastSplit = Object.fromEntries(split);
         if (top !== 0) o.stats.splitsChanged = (o.stats.splitsChanged ?? 0) + 1;
       }
     }

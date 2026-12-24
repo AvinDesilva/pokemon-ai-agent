@@ -26,6 +26,29 @@ describe('searchAgent', () => {
     expect(s.p[1].bench.reduce((n, m) => n + m.dmg, 0)).toBe(60);
   });
 
+  it("follows the split it chose, also where the heuristic bot would place the counters elsewhere", () => {
+    const stats: SearchStats = { decisions: 0, playouts: 0, ms: 0, changed: 0 };
+    for (let seed = 1; seed <= 12 && !stats.splitsChanged; seed++) {
+      const s = newGame({ deckA: DECKS.dragapult, deckB: DECKS.kangaskhanRayquaza, seed });
+      const search = searchAgent(seed, { worlds: 2, maxMoves: 1, stats }), other = heuristicAgent(seed);
+      while (s.result === null && s.pending && !stats.splitsChanged) {
+        const dives = stats.splits ?? 0;
+        step(s, (s.pending.player === 0 ? search : other)(s, s.pending));
+        if ((stats.splits ?? 0) === dives) continue;
+        // The attack was just chosen: where each counter goes from here.
+        const put: Record<number, number> = {};
+        while (s.pending?.player === 0 && s.pending.kind === 'counter') {
+          const [i] = search(s, s.pending), uid = s.p[1].bench[s.pending.options[i].v[0]].stack[0];
+          put[uid] = (put[uid] ?? 0) + 1;
+          step(s, [i]);
+        }
+        // The split lists every Benched Pokémon; put only those that got a counter.
+        if (Object.keys(put).length) expect(put).toEqual(Object.fromEntries(Object.entries(stats.lastSplit!).filter(([, n]) => n > 0)));
+      }
+    }
+    expect(stats.splitsChanged).toBeGreaterThan(0);
+  });
+
   it('plays a whole game, the same way from the same seed', () => {
     const run = () => {
       const stats: SearchStats = { decisions: 0, playouts: 0, ms: 0, changed: 0 };

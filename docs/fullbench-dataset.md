@@ -91,7 +91,9 @@ are now train games.
 | `manifest.json` | | Counts and date ranges. |
 
 The Kangaskhan/Ogerpon games fullbench had for 2026-12-20 to 12-24 are used in the simulator's calibration
-(`LATER_RECORDS`, `src/sim/compare.ts`), so a later crawl's split must not put them in the held-out set.
+(`LATER_RECORDS`, `src/sim/compare.ts`), so they can't be held-out games. `scripts/fullbench-used.json` lists the 60 that
+were looked at, and `fullbench-split.ts` leaves them out of train, val, test and `sim-records.json` (the manifest counts
+them as `usedElsewhere`). Add ids there whenever games newer than the split are used.
 
 ## Engine regression check
 `npx tsx scripts/fullbench-eval.ts <prepared dir> --baseline <prepared dir>/splits/engine-baseline.json` runs the

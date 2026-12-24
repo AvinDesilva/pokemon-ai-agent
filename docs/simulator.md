@@ -524,6 +524,9 @@ Phantom Dives onto a Bench:
 - The rule before this ("most Prizes, then most damaged") did it on 43% of the same boards.
 - Boss's Orders took no Knock Out on 169 of 383 plays; the bots play it only for one. Not changed here.
 
+These counts, and the 57% below, come from throwaway scripts (`real-dives.mts` and `compare-rules.py`, kept in the Itchy
+project's files, not in this repo). Run again on 2026-12-24, they give the same numbers.
+
 The heuristic bot now picks the split of the counters that is worth most by `counterScore`: Knock Outs now, then the
 Pokémon left in one of those two ranges, by Prizes, then the one nearest a Knock Out. On the 325 boards it puts 57% of
 the counters where the real player did (38% before); these are the boards the weights were chosen on. `searchAgent` also looks ahead: when the attack it
@@ -660,6 +663,13 @@ Calibration against this record (PR 122):
 
 Kangaskhan/Ogerpon passes. Kangaskhan/Rayquaza still misses, and in the search run N's Zoroark misses by under a point,
 so the gate still fails. Two more pairs now have 5 real games, so 18 pairs are checked, and P2-Q5's rule allows 3 misses.
+
+Three limits (from the review of PR 122):
+
+- The later games matter. Without them the Crispin record is 18 of 30 (60%): the search bots still pass (51%), the
+  heuristic bots miss (39%). Measured by Scratchy at 7858d90, in the review.
+- `sameList` goes by the cards a game showed, so a short game that showed too few is dropped, whichever build it was.
+- The deck's opening plan (`SETUP_PLANS`) and `REAL_WIN_RATES` still count both builds.
 
 Changes:
 
