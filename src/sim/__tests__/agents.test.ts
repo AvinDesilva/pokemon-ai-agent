@@ -258,3 +258,50 @@ describe('cards the bots used to waste', () => {
     expect(seen).not.toContain('Attack: Sob');
   });
 });
+
+describe('openings closer to real players', () => {
+  type S = ReturnType<typeof board>;
+  const energy = (s: S, bench: number, ...keys: string[]) => s.p[0].bench[bench].energy.push(...keys.map(k => s.keys.push(k) - 1));
+  /** The main-menu moves the bot makes in the rest of this turn. */
+  const moves = (s: S) => {
+    const bot = heuristicAgent(1), out: string[] = [], turn = s.turn;
+    for (let k = 0; k < 60 && s.pending && s.turn === turn; k++) { const p = bot(s, s.pending); if (s.pending.kind === 'main') out.push(s.pending.options[p[0]].label); step(s, p); }
+    return out;
+  };
+
+  it("puts Festival's Energy on its attackers' lines, not on Rellor", () => {
+    const s = board({ deckA: DECKS.festival, a: ['sv06-44'], b: ['me01-104'], benchA: [['sv05-23'], ['sv06-17'], ['sv06-14']], hand: ['me03-86'] });
+    expect(moves(s).find(l => l.startsWith('Attach '))).toMatch(/ to (Goldeen|Applin) /);
+  });
+
+  it('pays two Energy to retreat for a ready Mega Excadrill ex when Metal Maker can bring the second', () => {
+    const s = board({ deckA: DECKS.excadrill, a: ['sv05-113', 'sv05-114'], b: ['me01-104'], benchA: [['me05-46', 'me05-65'], ['me05-46']], hand: ['mee-16'], deckTop: ['mee-16', 'mee-16', 'me01-114', 'me01-114'] });
+    energy(s, 0, 'mee-16', 'mee-16');
+    const seen = moves(s);
+    expect(seen).toContain('Retreat');
+    expect(seen.at(-1)).toMatch(/^Attack: /);
+  });
+
+  it('keeps Energy off Latias ex, which is there to free the retreat', () => {
+    const s = board({ deckA: DECKS.kangaskhanOgerpon, a: ['me01-104'], b: ['me01-54'], benchA: [['sv06-64'], ['sv08-76']], hand: ['mee-13'] });
+    expect(moves(s).filter(l => /^Attach .+ to Latias ex/.test(l))).toEqual([]);
+  });
+
+  it('plays Legendary Pyroduct at once against Kadabra from turn 3, and holds it on most turns against Drakloak', () => {
+    const plays = (theirs: string[], turn: number) => Array.from({ length: 40 }, (_, i) => {
+      const s = board({ deckA: DECKS.kangaskhanRayquaza, a: ['me01-104'], b: theirs, hand: ['me06-95'] });
+      s.turn = turn; // the player goes first: turn 5 is their third
+      return playsIt(s, i + 1);
+    }).filter(Boolean).length;
+    const playsIt = (s: S, seed: number) => {
+      const bot = heuristicAgent(seed), turn = s.turn;
+      for (let k = 0; k < 40 && s.pending && s.turn === turn; k++) { const p = bot(s, s.pending); if (/Pyroduct/.test(s.pending.options[p[0]]?.label ?? '')) return true; step(s, p); }
+      return false;
+    };
+    expect(plays(['me01-54', 'me01-55'], 5)).toBe(40);
+    const held = plays(['sv06-128', 'sv06-129'], 5);
+    expect(held).toBeGreaterThan(5);
+    expect(held).toBeLessThan(28);
+    expect(plays(['sv06-128', 'sv06-129'], 13)).toBeLessThan(held);
+  });
+});

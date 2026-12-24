@@ -1,7 +1,7 @@
 // Simple agents for the simulator: a uniform random one, and a scripted one that plays like a beginner (develop the
 // board, then attack with the hardest-hitting attack). They are opponents and baselines for self-play, not the policy.
 import { cardByKey, energyType, type Attack, type PokemonCard, type TypeLetter } from '../engine/cards';
-import { ATTACKS, abilityInPlay, benchMax, card, canPayAttack, energyNames, hpOf, isEx, retreatCost, monAt, monCard, monName, nameOf, opp, ownerOf } from './engine';
+import { ATTACKS, PROVIDES, abilitiesWork, abilityInPlay, benchMax, card, canPayAttack, energyNames, hpOf, isEx, retreatCost, monAt, monCard, monName, nameOf, opp, ownerOf } from './engine';
 import { attackPref, attackWindow, isEngine, ownTurn, planFill, planGap, planOf, plannedAttackers, planRank } from './setup';
 import type { Choice, GameState, Mon, Option, PlayerId } from './types';
 
@@ -592,7 +592,14 @@ export const heuristicAgent = (seed: number): Agent => {
         // Kieran also switches a stuck Active out.
         if (BOOSTS[nameOf(s, o.v[1])]) return nameOf(s, o.v[1]) === 'Kieran' && (switchFirst || !canAttack) && pl.bench.some(m => ready(s, m, def) > 0) ? 51 : -1;
         const stad = card(s, o.v[1]);
-        if (stad.s === 'T' && stad.k === 'Stadium') return stadiumScore(s, p, stad.n);
+        if (stad.s === 'T' && stad.k === 'Stadium') {
+          const hold = planOf(s, p)?.stadium;
+          if (hold?.name === stad.n) {
+            const at = ownTurn(s, p), now = at >= hold.from && inPlayOf(s.p[opp(p)]).some(m => hold.into.includes(monName(s, m)));
+            if (!now && seeded(seed * 7919 + s.turn)() >= (at > 4 ? hold.late : hold.share)) return -1;
+          }
+          return stadiumScore(s, p, stad.n);
+        }
         // Cards that switch your own Active (Switch, Escape Rope): only when a Benched Pokémon would do better.
         if (/Switch your Active Pokémon with 1 of your Benched|switches? their Active Pokémon/.test((card(s, o.v[1]) as { t?: string }).t ?? '') && !GUSTS.test(label)) {
           return (switchFirst || !canAttack) && pl.bench.some(m => ready(s, m, def) > 0) ? 51 : -1;
@@ -688,9 +695,31 @@ function stadiumScore(s: GameState, p: PlayerId, name: string): number {
   const net = (n: string | null) => silenced(s, theirs, n) - silenced(s, mine, n);
   if (silenced(s, mine, now) > silenced(s, mine, name)) return 95;
   if (net(name) < Math.min(0, net(now))) return -1;
+  // A Stadium whose only effect is turning Abilities off waits until it turns off one of theirs, or replaces their Stadium.
+  if (name === 'Legendary Pyroduct' && !silenced(s, theirs, name) && s.stadium?.owner !== opp(p)) return -1;
   if (s.stadium?.owner === p && net(name) <= net(now) && !inPlayOf(s.p[p]).some(m => (monCard(s, m).ab ?? []).some(a => a.t.includes(`${name} is in play`)))) return -1;
   return 60;
 }
+/**
+ * How many more Energy `p` can count on attaching this turn after `uid`: the rest of the effect being resolved (Metal
+ * Maker's other cards), one from the hand if this turn's attachment is still open, and one for each unused Metal Maker.
+ */
+function energyToCome(s: GameState, p: PlayerId, uid: number): number {
+  const pl = s.p[p], d = s.pending?.cont?.d as unknown;
+  const effect = s.pending?.kind === 'target' && Array.isArray(d) && Array.isArray(d[1]) ? d[1].length - 1 : 0;
+  const hand = !s.flags.energyAttached && (s.pending?.kind !== 'main') && pl.hand.some(u => u !== uid && card(s, u).s === 'E') ? 1 : 0;
+  const makers = inPlayOf(pl).filter(m => abilitiesWork(s, m) && (monCard(s, m).ab ?? []).some(x => x.n === 'Metal Maker') && !s.flags.used.includes(`${m.stack[m.stack.length - 1]}:Metal Maker`)).length;
+  return effect + hand + makers;
+}
+/** The Energy a card provides, by name (Growing Grass Energy provides Grass). */
+const gives = (name: string) => PROVIDES[name] ?? name;
+/** Whether Energy `uid` gives `m` an attack worth making (60 or more) it can't pay for now. */
+const energyReadies = (s: GameState, m: Mon, uid: number) => {
+  m.energy.push(uid);
+  const now = ready(s, m);
+  m.energy.pop();
+  return now >= 60;
+};
 /** Whether `p`'s Active is its engine Pokémon (Mega Kangaskhan ex) with a Retreat Cost Latias ex would remove. */
 const wantsLatias = (s: GameState, p: PlayerId) => {
   const a = s.p[p].active;
@@ -734,16 +763,21 @@ function energyScore(s: GameState, p: PlayerId, ref: number, uid: number, canAtt
     if (inPlayOf(pl).some(x => x !== m && planned.has(monName(s, x)) && helps(x))) return 56;
   }
   // An Active that can't attack, one Energy short of retreating for a Benched Pokémon that can: that Energy is an attack
-  // this turn.
-  if (ref < 0 && !canAttack && now === 0 && !s.flags.retreated && !m.cond.asleep && !m.cond.paralyzed && m.energy.length + 1 === retreatCost(s, m)
-    && pl.bench.some(b => ready(s, b, def) > 0)) return 84;
+  // this turn. So are two or more, when this turn can still attach the rest and the Benched attack is worth it.
+  const short = retreatCost(s, m) - m.energy.length;
+  if (ref < 0 && !canAttack && now === 0 && !s.flags.retreated && !m.cond.asleep && !m.cond.paralyzed && short > 0
+    && (short === 1 ? pl.bench.some(b => ready(s, b, def) > 0) : short <= 1 + energyToCome(s, p, uid) && pl.bench.some(b => ready(s, b, def) >= 60))) return 84;
+  // Latias ex is there to let the engine Pokémon retreat: real players put almost no Energy on it early.
+  if (monName(s, m) === 'Latias ex' && isEnginePlan(s, p) && after > 0) return 57;
   // The deck's main line comes first (setup.ts): Real Dragapult has its attacker ready by turn 3 in half its games.
   const plan = planOf(s, p);
   if (plan?.load?.includes(card(s, m.stack[0]).n)) {
     const want = plan.loadCost?.join('') ?? cost, has = energyNames(s, m);
-    if (missing(want, [...has, nameOf(s, uid)]) < missing(want, has)) return 80 + m.energy.length / 10 + m.stack.length / 100;
+    // The Active first when that lets it attack this turn.
+    if (missing(want, [...has, gives(nameOf(s, uid))]) < missing(want, has)) return 80 + m.energy.length / 10 + m.stack.length / 100 + (ref < 0 && !canAttack && now >= 60 ? 1 : 0);
   }
-  if (ref < 0 && !canAttack && now > 0 && !pl.bench.some(b => ready(s, b, def) > 0)) return 79;
+  // An Active this lets attack, unless a ready Benched Pokémon can already come in.
+  if (ref < 0 && !canAttack && now > 0 && (now >= 60 && (short > 0 || s.flags.retreated) || !pl.bench.some(b => ready(s, b, def) > 0))) return 79;
   // An Ability that works only with Energy of a type attached (Adrena-Brain): its first one.
   const needs = (monCard(s, m).ab ?? []).map(x => /has any (\w+) Energy attached/.exec(x.t)?.[1]).find(Boolean);
   if (needs && TYPE_OF[needs] === energyType(nameOf(s, uid)) && !m.energy.some(u => energyType(nameOf(s, u)) === TYPE_OF[needs])) return 73;
@@ -839,6 +873,9 @@ function cardValue(s: GameState, p: PlayerId, uid: number): number {
   // A card an Ability or attack of a Pokémon in play names ("if Festival Grounds is in play"), not yet in play or hand.
   if (c.s === 'T' && (s.stadium ? nameOf(s, s.stadium.uid) !== c.n : true) && !inHand(x => x.n === c.n)
     && inPlayOf(pl).some(m => (monCard(s, m).ab ?? []).some(a => a.t.includes(`${c.n} is in play`)))) return 6;
+  // The Energy that lets the Active attack this turn, with none in the hand.
+  if (c.s === 'E' && s.cur === p && s.phase === 'main' && !s.flags.energyAttached && pl.active && planOf(s, p)?.load && !inHand(x => x.s === 'E')
+    && ready(s, pl.active) === 0 && energyReadies(s, pl.active, uid)) return 6.1;
   if (c.s === 'P') {
     const pc = c as PokemonCard;
     // The plan's evolution once its Basic is down (Drakloak before a fourth kind of Basic), up to two held.
@@ -848,6 +885,8 @@ function cardValue(s: GameState, p: PlayerId, uid: number): number {
       const basic = planOf(s, p)!.load?.[0] ?? '';
       if (held < Math.min(2, bases) && planGap(s, p, basic, picking) <= 1) return 5.9;
     }
+    // Latias ex while a ready attacker waits behind the engine Pokémon it would let retreat for free.
+    if (pc.n === 'Latias ex' && !inHand(x => x.n === pc.n) && !picking[pc.n] && wantsLatias(s, p) && !s.flags.retreated && pl.bench.some(m => ready(s, m) >= 100)) return 5.95;
     // A Pokémon the opening plan still wants (setup.ts): ahead of everything but a card an Ability in play names.
     if (planGap(s, p, pc.n, picking) > 0) return 5.7 + planRank(s, p, pc.n) / 10;
     if (pc.st === 0 && pc.n.startsWith("N's ") && !inPlayNames.has(pc.n) && copierIn(s, p)) return 5;
@@ -866,7 +905,7 @@ function cardValue(s: GameState, p: PlayerId, uid: number): number {
     if (c.s === 'E' && inHand(x => x.n === "N's PP Up") && inHand(x => x.s === 'E') && !pl.discard.some(u => card(s, u).s === 'E')) return 1;
     if (c.n === 'Buddy-Buddy Poffin' && pl.bench.length >= 3) return 1.2;
   }
-  if (c.s === 'E' && !inHand(x => x.n === c.n) && !picking[c.n] && loadNeeds(s, p).includes(energyType(c.n))) return 5.85;
+  if (c.s === 'E' && !inHand(x => x.n === c.n) && !picking[c.n] && loadNeeds(s, p).includes(energyType(gives(c.n)))) return 5.85;
   // Teal Dance attaches a Grass Energy from the hand and draws, over this turn's attachment: keep one for each.
   if (c.n === 'Basic Grass Energy' && inPlayNames.has('Teal Mask Ogerpon ex')
     && pl.hand.filter(u => u !== uid && nameOf(s, u) === c.n).length + (picking[c.n] ?? 0) < inPlayOf(pl).filter(m => monName(s, m) === 'Teal Mask Ogerpon ex').length) return 4.4;

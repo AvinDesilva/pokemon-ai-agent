@@ -41,6 +41,11 @@ export interface SetupPlan {
   hold?: { name: string; until: string; to: number };
   /** Evolutions searched for ahead of the board's other Basics once two of what they evolve from, or the last, is down. */
   evolve?: string[];
+  /**
+   * A Stadium real players often hold back. It is played at once only when it turns off an Ability of a Pokémon in `into`,
+   * from the player's turn `from`; else on `share` of the turns the bot otherwise would, `late` of them after turn 4.
+   */
+  stadium?: { name: string; into: string[]; from: number; share: number; late: number };
   /** What the deck's players pick on winning the coin flip, where real games show a clear choice. */
   choose?: 'first' | 'second';
   /** Where the numbers come from. */
@@ -80,6 +85,11 @@ export const SETUP_PLANS: Record<string, SetupPlan> = {
   festival: {
     match: ['Dipplin', 'Thwackey'],
     board: { Grookey: 2, Applin: 2, Goldeen: 1 },
+    // By the end of turn 2 real players put about nine in ten Energy on these lines (Dipplin and Seaking have Festival
+    // Lead), nearly none on Thwackey, Rellor or Shaymin; one pays for the attack.
+    load: ['Applin', 'Goldeen'],
+    loadCost: ['G'],
+    evolve: ['Dipplin', 'Thwackey'],
     choose: 'first',
     source: 'train window, 89 sides',
   },
@@ -94,6 +104,10 @@ export const SETUP_PLANS: Record<string, SetupPlan> = {
     board: { 'Mega Kangaskhan ex': 1, 'Latias ex': 1, "Ethan's Ho-Oh ex": 1, 'Talonflame ex': 1, 'Mega Rayquaza ex': 1 },
     engine: ['Mega Kangaskhan ex'],
     attackers: [{ name: 'Talonflame ex', to: 3 }, { name: 'Mega Rayquaza ex' }, { name: 'Talonflame ex' }, { name: "Ethan's Ho-Oh ex" }],
+    // Legendary Pyroduct (Evolution Pokémon have no Abilities), with one of theirs to turn off. Against Festival and
+    // Alakazam: played on none of 10 second turns, then on 15 of 34. Against every other deck: 52 of 251 turns up to turn 4,
+    // 9 of 124 later. The bots did on about 40% of all such turns.
+    stadium: { name: 'Legendary Pyroduct', into: ['Thwackey', 'Dipplin', 'Seaking', 'Kadabra', 'Alakazam', 'Dudunsparce'], from: 3, share: 0.4, late: 0.15 },
     choose: 'second',
     source: 'train window, 216 sides',
   },
@@ -101,6 +115,8 @@ export const SETUP_PLANS: Record<string, SetupPlan> = {
   alakazam: {
     match: ['Alakazam', 'Abra'],
     board: { Abra: 3, Dunsparce: 1 },
+    load: ['Abra'],
+    loadCost: ['P'],
     choose: 'first',
     source: 'train window, 99 sides',
   },
@@ -124,7 +140,7 @@ export const SETUP_PLANS: Record<string, SetupPlan> = {
     match: ['Teal Mask Ogerpon ex', 'Mega Kangaskhan ex'],
     // Teal Mask Ogerpon ex: 0.80 a side played on turn 1 and 1.09 by turn 2, besides any in the opening hand. Each one is an
     // Energy and a card a turn (Teal Dance).
-    board: { 'Teal Mask Ogerpon ex': 2, 'Mega Kangaskhan ex': 1, 'Latias ex': 1 },
+    board: { 'Mega Kangaskhan ex': 1, 'Latias ex': 1, 'Teal Mask Ogerpon ex': 2, 'Talonflame ex': 1 },
     vs: [{ oppHas: ['Dragapult ex', 'Drakloak', 'Dreepy'], board: { "Lillie's Clefairy ex": 1 } }],
     // Kangaskhan leads and walls here too (Active at the end of 74% of the turns before another Pokémon's first
     // attack, 29% of that early Energy), but it is also a real attacker (84 Rapid-Fire Combos in 712 turns, the most

@@ -46,7 +46,7 @@ export function hpOf(s: GameState, m: Mon): number {
 export const isBasicPokemon = (c: Card): c is PokemonCard => c.s === 'P' && c.st === 0;
 export const isBasicEnergy = (c: Card) => c.s === 'E' && c.k === 'Basic';
 /** What each Special Energy provides, as the name of the Basic Energy it counts as (unlisted: Colorless). */
-const PROVIDES: Record<string, string> = { 'Growing Grass Energy': 'Grass Energy', 'Telepathic Psychic Energy': 'Psychic Energy' };
+export const PROVIDES: Record<string, string> = { 'Growing Grass Energy': 'Grass Energy', 'Telepathic Psychic Energy': 'Psychic Energy' };
 /** The attached Energy as the names `canPay` reads: Special Energy as what it provides. */
 export const energyNames = (s: GameState, m: Mon) => {
   // Meganium's Wild Growth: each Basic Grass Energy on its owner's Pokémon provides GrassGrass (listed twice).

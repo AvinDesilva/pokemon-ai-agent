@@ -744,6 +744,41 @@ train-window games (every opponent there, also decks the simulator lacks).
 Kangaskhan/Ogerpon attacks on its second turn in 47% of games; real players do in 77%, though that count includes the
 Tera Orb build.
 
+### Kangaskhan/Rayquaza's opponents (2026-12-24)
+
+Kangaskhan/Rayquaza won too much because its opponents hit too softly on their turns 2 to 4. Two causes, both checked
+against the train-window games (engine-test games left out):
+
+- **Legendary Pyroduct** (Evolution Pokémon have no Abilities) was played on about 40% of the turns it would turn
+  something off; real players do on 18%. They play it freely only against Festival and Alakazam, from turn 3. The deck's
+  plan now says so (`stadium` in `SETUP_PLANS`), and the bots play it at about the real rate, turn by turn.
+- **Slow second turns.** Festival spread its Energy over Pokémon that don't attack; Alakazam's plan didn't name its line;
+  Excadrill left a ready Mega Excadrill ex behind an Active it couldn't retreat; Kangaskhan/Ogerpon never looked for
+  Talonflame ex and put Energy on Latias ex. Special Energy (Growing Grass, Telepathic Psychic) now counts toward a line
+  too.
+
+| Attack on the second turn | Real | Before | Now |
+|---|---|---|---|
+| Festival | 61% | 33% | 49% |
+| Excadrill | 62% | 45% | 59% |
+| Kangaskhan/Ogerpon | 77% | 47% | 50% |
+
+Heuristic bots for every deck against Regionals, 600 games a pair, on seeds not used while tuning:
+
+| Deck | Regionals | Before | Now | Check |
+|---|---|---|---|---|
+| Dragapult | 51% | 60% | 61% | on the limit (10.04 points; 9.1 and 9.4 in two other runs) |
+| N's Zoroark | 53% | 46% | 44% | ok |
+| Festival | 45% | 37% | 44% | ok |
+| Kangaskhan/Rayquaza | 43% | 62% | 54% | **miss**, by 1.6 points |
+| Alakazam | 46% | 53% | 51% | ok |
+| Excadrill | 53% | 53% | 55% | ok |
+| Kangaskhan/Ogerpon | 51% | 32% | 35% | **miss** |
+| Pairs that miss | | 13 of 21 | 10 of 21 | |
+
+The search bots have not been run on this version. The largest gaps left are Kangaskhan/Ogerpon's: it attacks on its second
+turn far less than real players do.
+
 ## Deck comparison
 
 Added 2026-12-12 for Avin's two Teal Mask Ogerpon ex lists. `compareDecks` (`src/sim/compare.ts`) plays two or more
