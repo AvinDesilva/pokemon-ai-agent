@@ -96,7 +96,7 @@ a.btn { text-decoration: none; }
 .pixel-icon.inline { display: inline-block; vertical-align: -1px; color: var(--cyan); }
 
 /* A framed panel, in the dialogue box's border. */
-.card, .library-row {
+.card, .library-row, .gold-row {
   background: var(--surface); border: 2px solid var(--b1); box-shadow: var(--frame); clip-path: var(--px-corners); border-radius: 0;
 }
 
@@ -307,6 +307,33 @@ select, .text-input { font-size: 13.5px; padding: 6px 10px; border-radius: 0; bo
 
 /* The training pool: a shared game's status, and the consent panel (Share.tsx). */
 .library-row.open { flex-wrap: wrap; }
+/* The admin's gold games (Admin.tsx): a card each on a narrow screen, a table on a wide one (below). */
+.gold-table, .gold-table tbody, .gold-table td { display: block; width: 100%; }
+.gold-table { margin: 0; border-spacing: 0; font-size: 12px; }
+.gold-table thead { display: none; }
+.gold-row { display: flex; flex-direction: column; gap: 6px; padding: 14px; margin-bottom: 10px; }
+.gold-table td { padding: 0; }
+.gold-code { color: var(--yellow); }
+.gold-note { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
+.gold-note .field { width: 100%; }
+.admin-screen .card select { width: 100%; }
+@media (min-width: 900px) {
+  #root:has(.admin-screen) { max-width: 1120px; }
+  .gold-table { display: table; width: 100%; table-layout: fixed; border-collapse: collapse; background: var(--surface); box-shadow: 0 0 0 2px var(--b1); }
+  .gold-table thead { display: table-header-group; }
+  .gold-table tbody { display: table-row-group; }
+  .gold-row { display: table-row; background: none; border: 0; box-shadow: none; clip-path: none; }
+  .gold-table th, .gold-table td, .gold-table .gold-note { display: table-cell; width: auto; vertical-align: top; text-align: left; padding: 10px; border-bottom: 2px solid var(--line); }
+  .gold-table th { color: var(--yellow); font-weight: 400; }
+  .gold-table th:nth-child(1) { width: 13%; }
+  .gold-table th:nth-child(2) { width: 21%; }
+  .gold-table th:nth-child(3) { width: 16%; }
+  .gold-table th:nth-child(4) { width: 10%; }
+  .gold-table th:nth-child(6) { width: 15%; }
+  .gold-table .gold-note .btn { margin-top: 6px; }
+  .gold-actions .row { flex-direction: column; align-items: stretch; }
+  .gold-narrow { display: none; }
+}
 .share-panel { flex-basis: 100%; }
 .share-status { margin-top: 6px; display: flex; flex-direction: column; gap: 4px; }
 .pool-chip { padding: 2px 8px; box-shadow: inset 0 0 0 2px var(--line); color: var(--muted); }
@@ -1001,7 +1028,7 @@ a { padding-block: 13px; }
   .p-head { grid-area: head; } .p-exp { grid-area: exp; } .p-results { grid-area: results; } .p-skill { grid-area: skill; }
   .p-ratings { grid-area: ratings; } .p-decks { grid-area: decks; } .p-matchups { grid-area: matchups; }
   .p-decks, .p-matchups { align-self: start; }
-  .library { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: var(--lib-gap); row-gap: 10px; align-items: stretch; }
+  .library-screen .library { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: var(--lib-gap); row-gap: 10px; align-items: stretch; }
 }
 /* Wide screens (not a dual screen, whose cards keep to one screen): the overview and the results chart span the page,
    the overview in one short band (name and rank beside the tiles). */
