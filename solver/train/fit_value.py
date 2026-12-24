@@ -31,6 +31,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
 import sys
 
 import numpy as np
@@ -116,7 +117,13 @@ def clean_turns(path: str):
         return None
     if not isinstance(turns, dict) or not turns or any(type(n) is not int or n < 1 for n in turns.values()):
         sys.exit(f"{path}: \"turns\" must map each scored game's id to its number of clean turns (1 or more).")
-    return {game_id(g): n for g, n in turns.items()}
+    counts = {game_id(g): n for g, n in turns.items()}
+    if len(counts) < len(turns):
+        sys.exit(f"{path}: \"turns\" names one game twice, with and without \"fullbench-\".")
+    unlisted = sorted(set(counts) - {game_id(i) for i in data.get("ids", [])})
+    if unlisted:
+        sys.exit(f"{path}: \"turns\" has games that aren't in \"ids\" ({', '.join(unlisted[:5])}).")
+    return counts
 
 
 def scored_rows(rows, turns=None):
@@ -210,6 +217,10 @@ def main(argv=None):
     if a.scores and not a.heldout:
         ap.error("--scores needs --heldout: the gate only compares scores measured on one list")
 
+    # A run that stops early must not leave an earlier run's scores to be read as this one's.
+    if a.scores and os.path.exists(a.scores):
+        os.remove(a.scores)
+
     rows, feats, schema = load(a.dataset)
     heldout = None
     if a.heldout:
@@ -243,13 +254,13 @@ def main(argv=None):
     if heldout:
         print(f"Held-out list: {a.heldout}, hash {heldout['hash'] or 'none'}: "
               f"{heldout['scored']} of {heldout['listed']} listed games found")
-    print(f"Held-out log loss: model {fitted:.4f}, flat guess {flat:.4f}")
+    print(f"Held-out log loss (every turn, each counted once): model {fitted:.4f}, flat guess {flat:.4f}")
     if fitted >= flat and not a.force:
         sys.exit("The model doesn't beat the flat guess on held-out games; not writing it (--force to write anyway).")
 
     model = {
         "version": a.version, "schema": schema, "features": feats,
-        "note": f"Stage 1 value net: {len(train)} turns fitted, held-out log loss {fitted:.4f} (flat {flat:.4f})"
+        "note": f"Stage 1 value net: {len(train)} turns fitted, held-out log loss over every turn {fitted:.4f} (flat {flat:.4f})"
                 + (f", held-out list {heldout['hash']}." if heldout and heldout["hash"] else "."),
         **({"heldout": heldout} if heldout else {}),
         "norm": {"mean": mean.round(6).tolist(), "std": std.round(6).tolist()},
@@ -266,7 +277,8 @@ def main(argv=None):
         games = game_scores(to_score, lambda X: forward(params, (X - mean) / std))
         mean_loss = round(float(np.mean([g["mean"] for g in games.values()])), 6)
         with open(a.scores, "w") as f:
-            json.dump({"model": a.version, "heldout": heldout, "cleanTurns": turns is not None, "logLoss": mean_loss,
+            json.dump({"model": a.version, "heldout": heldout, "cleanTurns": turns is not None, "n": len(games),
+                       "logLoss": mean_loss,
                        "games": games}, f)
         print(f"Wrote {a.scores}: {len(games)} games, mean log loss per game {mean_loss:.4f}"
               + ("" if turns is not None else " (every turn: the list has no clean turn counts)"))
