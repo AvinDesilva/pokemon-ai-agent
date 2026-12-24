@@ -3,6 +3,7 @@
 // /handcheck (answers in Supabase, components/HandCheckPage.tsx) and the single-file page in mistake-handcheck/ (answers
 // in the artifact's database). Each passes a Store; answers are kept on the device too, and the newer copy wins.
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { LEVELS, docId, mergeAnswers, type Ans } from './saving';
 import { tryAnalyze, type Analysis } from '../engine/analyze';
 import { ENGINE_VERSION } from '../engine/policy';
@@ -10,6 +11,7 @@ import { halfTurns, playedEvents, type HalfTurn } from '../engine/summary';
 import { Mat } from '../components/Mat';
 import { HandView } from '../components/Panels';
 import { DeckPanels } from './DeckPanels';
+import { toPlayer } from './logText';
 import { PixelIcon } from '../components/PixelIcon';
 import { PrizeCheck } from '../components/PrizeCheck';
 import { playLine, playOwnLine, type PlayStep } from '../components/lineSteps';
@@ -100,7 +102,7 @@ function useSaved(storeP: Promise<Store | null>, LS: string) {
 // --- One line played on the mat -----------------------------------------------------------------------------------
 function reducedMotion() { return window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false; }
 
-function Board({ a, start, steps, startIdx, intro, auto, rated }: { a: Analysis; start: number; steps: PlayStep[]; startIdx: number; intro: string; auto: boolean; rated: boolean }) {
+function Board({ a, start, steps, startIdx, intro, auto, rated, deckSlot }: { a: Analysis; start: number; steps: PlayStep[]; startIdx: number; intro: string; auto: boolean; rated: boolean; deckSlot: HTMLElement | null }) {
   const [step, setStep] = useState(-1);
   const [playing, setPlaying] = useState(auto && !reducedMotion());
   const last = steps.length - 1;
@@ -131,7 +133,7 @@ function Board({ a, start, steps, startIdx, intro, auto, rated }: { a: Analysis;
         <button className="icon-btn" onClick={() => to(step + 1)} disabled={step >= last} aria-label="Next step"><PixelIcon name="next" /></button>
       </div>
       {snap.sides[a.user] && <HandView side={snap.sides[a.user]} inferred={(hiddenAt === undefined ? [] : a.hidden[hiddenAt]) ?? []} a={a} />}
-      <DeckPanels a={a} snap={snap} />
+      {deckSlot && createPortal(<DeckPanels a={a} snap={snap} />, deckSlot)}
       {/* It shows Prizes by when they are taken later, so a blind rating comes first. */}
       {rated ? <PrizeCheck a={a} at={hiddenAt ?? start} /> : <p className="muted small">The Prize check opens once you've rated the turn: it gives away Prizes taken later.</p>}
     </div>
@@ -158,13 +160,14 @@ function ShownTurn({ t, a, ans, save, hts, ht, review }: CardProps & { hts: Half
   const total = useContext(TurnsCtx).length;
   const prev = [...hts].reverse().find(h => h.seq < t.seq && !h.mine);
   const [view, setView] = useState<'theirs' | 'yours' | 'engine'>('yours');
+  const [deckSlot, setDeckSlot] = useState<HTMLDivElement | null>(null);
   const yours = useMemo(() => ownSteps(a, ht, a.user, a.opponent), [a, ht]);
   const theirs = useMemo(() => (prev ? ownSteps(a, prev, a.opponent, a.user) : null), [a, prev]);
   const engineAt = Math.min(ht.start + 2, a.snaps.length - 1);
   const sameAsYours = review.plan.length === 1 && review.plan[0].text === 'Your line';
   const engine = useMemo(() => (sameAsYours ? [] : playLine(a.snaps[engineAt], review.plan, a.user, a.opponent, review.highlight, a.k)), [a, review, engineAt, sameAsYours]);
   const blind = ans?.blind;
-  const raw = a.parsed.events.slice(ht.start + 1, ht.end + 1).map(e => e.raw.replaceAll(`${a.user}'s`, 'Your').replaceAll(a.user, 'You').replaceAll(a.opponent, 'Opponent'));
+  const raw = a.parsed.events.slice(ht.start + 1, ht.end + 1).map(e => toPlayer(e.raw, a.user, a.opponent));
   const tabs: [typeof view, string, boolean][] = [['theirs', "Their last turn", !!theirs], ['yours', 'The turn to rate', true], ['engine', "Engine's line", !!blind]];
   return (
     <article className="hc-card hc-turn">
@@ -177,12 +180,11 @@ function ShownTurn({ t, a, ans, save, hts, ht, review }: CardProps & { hts: Half
       <div className="hc-tabs" role="tablist">
         {tabs.filter(x => x[2]).map(([k, label]) => <button key={k} role="tab" aria-selected={view === k} className={view === k ? 'on' : ''} onClick={() => setView(k)}>{label}</button>)}
       </div>
-      {view === 'theirs' && theirs && <Board rated={!!blind} key={`t${t.n}`} a={a} start={theirs.start} startIdx={theirs.start} steps={theirs.steps} intro="What the opponent did on their turn before this one" auto />}
-      {view === 'yours' && <Board rated={!!blind} key={`y${t.n}`} a={a} start={yours.start} startIdx={yours.start} steps={yours.steps} intro="What the player did this turn, after their draw" auto />}
+      {view === 'theirs' && theirs && <Board rated={!!blind} deckSlot={deckSlot} key={`t${t.n}`} a={a} start={theirs.start} startIdx={theirs.start} steps={theirs.steps} intro="What the opponent did on their turn before this one" auto />}
+      {view === 'yours' && <Board rated={!!blind} deckSlot={deckSlot} key={`y${t.n}`} a={a} start={yours.start} startIdx={yours.start} steps={yours.steps} intro="What the player did this turn, after their draw" auto />}
       {view === 'engine' && (sameAsYours
-        ? <><p className="hc-note">The engine's best line is the same as what the player did.</p><Board rated={!!blind} key={`s${t.n}`} a={a} start={yours.start} startIdx={yours.start} steps={yours.steps} intro="What the player did this turn, after their draw" auto={false} /></>
-        : <Board rated={!!blind} key={`e${t.n}`} a={a} start={engineAt} startIdx={engineAt} steps={engine} intro="The engine's line from the start of the turn, after the draw" auto />)}
-      {view === 'yours' && <details className="hc-log"><summary>Full log for this turn</summary><ol>{raw.map((l, i) => <li key={i}>{l}</li>)}</ol></details>}
+        ? <><p className="hc-note">The engine's best line is the same as what the player did.</p><Board rated={!!blind} deckSlot={deckSlot} key={`s${t.n}`} a={a} start={yours.start} startIdx={yours.start} steps={yours.steps} intro="What the player did this turn, after their draw" auto={false} /></>
+        : <Board rated={!!blind} deckSlot={deckSlot} key={`e${t.n}`} a={a} start={engineAt} startIdx={engineAt} steps={engine} intro="The engine's line from the start of the turn, after the draw" auto />)}
       </div>
       <div className="hc-right">
       <section className="hc-sec" style={{ borderTop: 0, marginTop: 0, paddingTop: 0 }}>
@@ -203,6 +205,9 @@ function ShownTurn({ t, a, ans, save, hts, ht, review }: CardProps & { hts: Half
           <NoteBox key={ans?.note ?? ''} value={ans?.note ?? ''} onSave={note => save(t, { note })} />
         </section>
       )}
+      <details className="hc-log"><summary>Full log for this turn</summary><ol>{raw.map((l, i) => <li key={i}>{l}</li>)}</ol></details>
+      {/* The board shown on the left fills this, so the list follows it step by step. */}
+      <div ref={setDeckSlot} />
       </div>
     </article>
   );
