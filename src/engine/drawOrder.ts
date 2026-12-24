@@ -160,6 +160,9 @@ function parse(text: string, inPlay: (n: string) => boolean): Parsed {
   return p;
 }
 
+/** The hand cards a step plays ("Bench Duskull", "Evolve X into Y", "Attach E to X", "Teal Dance (E to X)"). */
+export const playsFromHand = (text: string): string[] => parse(text, () => false).needs;
+
 /** What a step that drew says it found, after its own text: "...; you get Teal Mask Ogerpon". */
 export const FOUND = '; you get ';
 /**

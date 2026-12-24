@@ -101,6 +101,43 @@ describe('a card found to hold, then a draw that takes the hand (heldAfterShuffl
   });
 });
 
+describe("a card the player's own search found, sent away by the line's later draw (searchedAway)", () => {
+  const catchBoss = "Meowth ex: Last-Ditch Catch; you get Boss's Orders";
+  const pad = 'Poké Pad; you get Ralts';
+  const lillie = "Lillie's Determination; you get Judge, Iono (your hand went into your deck first)";
+  const research = "Professor's Research; you get Judge, Iono (your hand went to the discard pile first)";
+  const find = (by: string, gains: string[], wipes?: 'deck'): Find => ({ by, ability: false, gains, lost: [], ...(wipes ? { wipes } : {}) });
+  const line = (texts: string[], endHand?: string[]) => ({ plan: steps(texts), endHand });
+  const kept = ['Judge', 'Iono', "Boss's Orders", 'Ralts'];
+  const finds = [find("Lillie's Determination", ['Judge', 'Iono'], 'deck'), find('Last-Ditch Catch', ["Boss's Orders"]), find('Poké Pad', ['Ralts'])];
+
+  it('is not in the hand the line keeps, and is back in the deck after a shuffle', () => {
+    expect(__test.searchedAway(line(['Bench Meowth ex', catchBoss, pad, lillie], ['Judge', 'Iono']), kept, finds))
+      .toEqual({ lost: ["Boss's Orders", 'Ralts'], toDeck: ["Boss's Orders", 'Ralts'] });
+  });
+
+  it('is in the discard pile, not the deck, after a draw that discards the hand', () => {
+    expect(__test.searchedAway(line(['Bench Meowth ex', catchBoss, research], ['Judge', 'Iono']), kept, finds))
+      .toEqual({ lost: ["Boss's Orders"], toDeck: [] });
+  });
+
+  it('is not back in the deck when the line played it before the draw', () => {
+    expect(__test.searchedAway(line([pad, 'Bench Ralts', lillie], ['Judge', 'Iono']), kept, finds)).toEqual({ lost: ['Ralts'], toDeck: [] });
+  });
+
+  it('is kept when the line searches after the draw, has no such draw, or was never reordered', () => {
+    const none = { lost: [], toDeck: [] };
+    expect(__test.searchedAway(line([lillie, 'Bench Meowth ex', catchBoss], ['Judge', 'Iono', "Boss's Orders"]), kept, finds)).toEqual(none);
+    expect(__test.searchedAway(line(['Bench Meowth ex', catchBoss], ["Boss's Orders"]), kept, finds)).toEqual(none);
+    expect(__test.searchedAway(line(['Bench Meowth ex', catchBoss, lillie]), kept, finds)).toEqual(none);
+  });
+
+  it("keeps a second copy that another of the player's draws brought", () => {
+    const twice = [...finds, find('Ultra Ball', ["Boss's Orders"])];
+    expect(__test.searchedAway(line(['Bench Meowth ex', catchBoss, lillie], ['Judge', 'Iono']), kept, twice)).toEqual({ lost: [], toDeck: [] });
+  });
+});
+
 describe('real games', () => {
   it('a line that benches Meowth ex uses Last-Ditch Catch (realLog3 turn 7)', () => {
     // The user had Meowth ex in hand; every engine line that benches it searches with it, here for Boss's Orders to hold.
