@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { cardByKey } from '../../engine/cards';
 import { regionalTarget } from '../compare';
-import { compareRuns, discoveries, fixOrder, gate, gateReport, luck, pairGaps, type Rates, type Run } from '../gate';
+import { compareRuns, discoveries, fixOrder, gate, gateReport, joinRuns, luck, pairGaps, type Rates, type Run } from '../gate';
 import { DECKS, heuristicAgent, newGame, step } from '../index';
 import { PACE_ATTACKERS, PACE_MARKS, PaceGame, PaceSide, REAL_PACE, paysFor } from '../pace';
 
@@ -112,6 +112,24 @@ describe('before and after a change', () => {
     const md = gateReport(run(), names, d => d, run(start)).join('\n');
     expect(md).toContain('Gate passes.');
     expect(md).toContain('The change may go ahead.');
+  });
+});
+
+describe('joining runs', () => {
+  it('weighs each run by its games and adds up the pace', () => {
+    const a = run({ 'dragapult|zoroark': 0.1 }, 100), b = run({ 'dragapult|zoroark': -0.1 }, 300), j = joinRuns([a, b]);
+    expect(j.games).toBe(400);
+    expect(j.vs.dragapult.zoroark).toBeCloseTo(regionalTarget('dragapult', 'zoroark')!.rate - 0.05);
+    expect(j.vs.dragapult.zoroark + j.vs.zoroark.dragapult).toBeCloseTo(1);
+    expect(j.pace!.zoroark.sides).toBe(2 * REAL_PACE.zoroark.sides);
+    expect(a.pace!.zoroark.sides).toBe(REAL_PACE.zoroark.sides);
+    expect(gate(joinRuns([run({}, 200), run({}, 200)]), names).pass).toBe(true);
+  });
+
+  it("won't join runs of different matchups", () => {
+    const some = run();
+    delete some.vs.dragapult.zoroark;
+    expect(() => joinRuns([run(), some])).toThrow('different matchups');
   });
 });
 

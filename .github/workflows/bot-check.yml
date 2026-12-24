@@ -1,0 +1,108 @@
+# Checks the simulator's bots against Regionals and real players' pace (docs/simulator.md, "The gate"): plays the games on
+# eight machines and joins them into one report, on the run's summary page. Started by hand only (Actions > Bot check >
+# Run workflow, on the branch to check). It plays simulated games from code in this repo, so it needs no secrets, and it reports:
+# it changes, commits and merges nothing.
+name: Bot check
+
+on:
+  workflow_dispatch:
+    inputs:
+      games:
+        description: Games a matchup (the gate needs 400)
+        default: '400'
+      seed:
+        description: First seed, at least 10,000 from any used to make the change
+        required: true
+      args:
+        description: Options for scripts/planner-calibrate.ts
+        default: --bot search
+      base:
+        description: Also check this branch or commit and compare with it (empty for none)
+        default: ''
+      base_args:
+        description: Options for that second check
+        default: --bot search
+
+permissions:
+  contents: read
+
+jobs:
+  play:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    strategy:
+      matrix:
+        version: ${{ fromJSON(inputs.base != '' && '["after","before"]' || '["after"]') }}
+        part: [0, 1, 2, 3, 4, 5, 6, 7]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ matrix.version == 'before' && inputs.base || github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - name: Play
+        env:
+          GAMES: ${{ inputs.games }}
+          SEED: ${{ inputs.seed }}
+          ARGS: ${{ matrix.version == 'before' && inputs.base_args || inputs.args }}
+          PART: ${{ matrix.part }}
+          OUT: ${{ matrix.version }}-${{ matrix.part }}.json
+        run: |
+          set -f
+          [[ "$GAMES" =~ ^[0-9]+$ && "$SEED" =~ ^[0-9]+$ ]] || { echo 'games and seed must be whole numbers'; exit 1; }
+          # An even number each, so both decks take each seat equally often.
+          (( GAMES >= 16 && GAMES % 16 == 0 )) || { echo 'games must be a multiple of 16'; exit 1; }
+          n=$(( GAMES / 8 ))
+          git rev-parse --short HEAD
+          npx tsx scripts/planner-calibrate.ts $ARGS --games "$n" --seed "$(( SEED + PART * n ))" --json "$OUT"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.version }}-${{ matrix.part }}
+          path: ${{ matrix.version }}-${{ matrix.part }}.json
+          if-no-files-found: error
+
+  report:
+    needs: play
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      # The checked branch's own gate judges both versions.
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - uses: actions/download-artifact@v4
+        with:
+          path: runs
+          merge-multiple: true
+      - name: Join and report
+        env:
+          BASE: ${{ inputs.base }}
+          ARGS: ${{ inputs.args }}
+          BASE_ARGS: ${{ inputs.base_args }}
+          SEED: ${{ inputs.seed }}
+        run: |
+          list() { ls runs/"$1"-*.json | paste -sd, -; }
+          before=()
+          if [ -n "$BASE" ]; then before=(--before "$(list before)"); fi
+          npx tsx scripts/planner-calibrate.ts --merge "$(list after)" "${before[@]}" --md report.md --json all.json
+          {
+            printf 'Checked `%s` with `%s`, seed %s.' "$(git rev-parse --short HEAD)" "$ARGS" "$SEED"
+            if [ -n "$BASE" ]; then printf ' Compared with `%s`, played with `%s`.' "$BASE" "$BASE_ARGS"; fi
+            printf '\n\n'
+            cat report.md
+          } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: report
+          path: |
+            report.md
+            all.json

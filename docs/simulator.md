@@ -700,6 +700,9 @@ with the most left over its flagged matchups comes first. Noise can't show an un
 explain. Save a run with `--json`, then give it to the next with `--before`, on the same seed. Anything else is Avin's call.
 A matchup counts as worse past 2.8 standard errors, which keeps false alarms over the 21 matchups to about 1 run in 20.
 
+**On GitHub.** The `Bot check` workflow (`.github/workflows/bot-check.yml`) plays a check on eight machines and joins the
+parts (`--merge`), with a second version to compare with if asked. It is started by hand, needs no secrets and only reports.
+
 **A PR that changes how the bots play can't change this check**, its limits, its targets or its pace numbers.
 
 **Pace.** `scripts/sim-pace.ts` counts real sides in the train window (2026-10-14 to 12-13), without the validation,

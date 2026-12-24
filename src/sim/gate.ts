@@ -3,7 +3,7 @@
 // real decks get going (REAL_PACE, pace.ts), and it takes the noise of both sides off each gap, so a gap is only chased, or
 // a change only blamed, when luck can't explain it. scripts/planner-calibrate.ts plays the games and prints this.
 import { gameRate, regionalDeck, regionalTarget } from './compare';
-import { PACE_GAP, PACE_MARKS, REAL_PACE, type PaceCount, type PaceMark } from './pace';
+import { PACE_GAP, PACE_MARKS, REAL_PACE, addPace, noPace, type PaceCount, type PaceMark } from './pace';
 
 /** Games a matchup the gate needs. At 100, the bots' own luck is the larger part of the noise. */
 export const GATE_GAMES = 400;
@@ -20,6 +20,18 @@ const Z_WORSE = 2.8;
 export type Rates = Record<string, Record<string, number>>;
 /** A calibration run: the bots' win rates, games a matchup, and pace by deck. */
 export interface Run { games: number; vs: Rates; pace?: Record<string, PaceCount> }
+
+/** Runs of the same bots on different seeds, as one run (each weighs by its games). */
+export function joinRuns(runs: Run[]): Run {
+  const games = runs.reduce((n, r) => n + r.games, 0), vs: Rates = {}, pace: Record<string, PaceCount> = {};
+  const pairsOf = (r: Run) => Object.entries(r.vs).flatMap(([a, o]) => Object.keys(o).map(b => `${a}|${b}`)).sort().join();
+  if (runs.some(r => pairsOf(r) !== pairsOf(runs[0]))) throw new Error('The runs played different matchups');
+  for (const r of runs) {
+    for (const [a, o] of Object.entries(r.vs)) for (const [b, x] of Object.entries(o)) (vs[a] ??= {})[b] = (vs[a][b] ?? 0) + x * r.games / games;
+    for (const [d, c] of Object.entries(r.pace ?? {})) addPace(pace[d] ??= noPace(), c);
+  }
+  return { games, vs, ...(runs.every(r => r.pace) ? { pace } : {}) };
+}
 
 export interface PairGap {
   a: string; b: string;

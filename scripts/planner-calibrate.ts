@@ -6,11 +6,14 @@
 //   npx tsx scripts/planner-calibrate.ts [--bot planner|search] [--games 200] [--planner kangaskhanOgerpon,excadrill|all|none]
 //       [--worlds 8] [--moves 12] [--splits 12] [--top 12] [--pairs dragapult-excadrill,...] [--seed 1] [--jobs 4] [--records records.json]
 //       [--md out.md] [--json run.json] [--before earlier-run.json]
+//   npx tsx scripts/planner-calibrate.ts --merge run1.json,run2.json [--before ...] [--md out.md] [--json all.json]
 //
 // --bot: plannerAgent (the review engine's best line; --top is its look-ahead width) or searchAgent (plays moves out on sampled
 // copies; --worlds a move, --moves tried a decision and --splits of an attack's damage counters, 1 for the heuristic
 // bot's own). --planner: the decks that bot pilots; every other deck gets heuristicAgent. --pairs: only these pairs (no
 // verdict then). --json saves the run, and --before compares with one saved earlier: whether a change may go ahead.
+// --merge plays nothing: it joins runs of the same bots on different seeds and reports on them together. --before takes a list too.
+// .github/workflows/bot-check.yml splits a check over machines this way.
 // The verdict needs --games 400 and a fresh --seed, at least 10,000 from any used to make the change: nearby seeds
 // replay mostly the same games. To compare two versions of the bots, use the same seed for both, since seeds don't depend on
 // the bots. --records: a JSON file of REAL_RECORDS' shape for the context tables, where pairs with fewer than 5 real games
@@ -19,7 +22,7 @@ import { spawn } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { heuristicAgent, type Agent } from '../src/sim/agents';
 import { REAL_RECORDS, botRate, realTarget } from '../src/sim/compare';
-import { gateReport, type Run } from '../src/sim/gate';
+import { gateReport, joinRuns, type Run } from '../src/sim/gate';
 import { DECKS, newGame, step } from '../src/sim/index';
 import { PaceGame, addPace, noPace, type PaceCount } from '../src/sim/pace';
 import { plannerAgent, type PlannerStats } from '../src/sim/plannerAgent';
@@ -73,8 +76,21 @@ function playPair(i: number, j: number, g0 = 0, g1 = games): PairOut {
   return { a, b, score, games: g1 - g0, stats, pace, sec: (performance.now() - t0) / 1000 };
 }
 
-const workerPairs = arg('worker', '');
-if (workerPairs) {
+const readRuns = (files: string) => joinRuns(files.split(',').map(f => JSON.parse(readFileSync(f, 'utf8')) as Run));
+const before = arg('before', '') ? readRuns(arg('before', '')) : undefined;
+/** Prints the report and saves what --md and --json ask for. */
+function save(out: string[], run: Run) {
+  const md = out.join('\n');
+  console.log(md);
+  if (arg('md', '')) writeFileSync(arg('md', ''), md + '\n');
+  if (arg('json', '')) writeFileSync(arg('json', ''), JSON.stringify(run) + '\n');
+}
+
+const workerPairs = arg('worker', ''), merge = arg('merge', '');
+if (merge) {
+  const run = readRuns(merge);
+  save([`${run.games} games a matchup, joined from ${merge.split(',').length} runs.`, '', ...gateReport(run, names, d => d, before)], run);
+} else if (workerPairs) {
   const out = workerPairs.split(';').map(x => { const [i, j, g0, g1] = x.split(',').map(Number); return playPair(i, j, g0, g1); });
   process.stdout.write(JSON.stringify(out));
 } else {
@@ -117,8 +133,7 @@ if (workerPairs) {
   const tag = (d: string) => (planned.has(d) ? `${d}*` : d);
   pairs.sort((x, y) => x[0] - y[0] || x[1] - y[1]);
   const run: Run = { games, vs, pace };
-  const earlier = arg('before', '');
-  out.push(...gateReport(run, names, tag, earlier ? JSON.parse(readFileSync(earlier, 'utf8')) as Run : undefined));
+  out.push(...gateReport(run, names, tag, before));
   out.push('', 'For context, our own real games (not part of the gate):', '', '| Pair | Bots | Real | Games | Margin | Check |', '|---|---|---|---|---|---|');
   let misses = 0, checked = 0;
   for (const [i, j] of pairs) {
@@ -142,10 +157,5 @@ if (workerPairs) {
     out.push(`| ${d}${planned.has(d) ? '*' : ''} | ${p(bot)} | ${p(t.rate)} | ${t.games} | ${Math.abs(bot - t.rate) > t.gap ? 'miss' : 'ok'} |`);
   }
   out.push('', `${bot === 'search' ? 'Search: decisions' : 'Planner: plans'} ${stats.plans}, ${(stats.ms / Math.max(1, stats.plans)).toFixed(0)} ms each, ${stats.errors} errors, ${stats.steered} choices changed. ${((performance.now() - t0) / 1000).toFixed(0)} s on ${jobs} jobs.`);
-  const md = out.join('\n');
-  console.log(md);
-  const mdOut = arg('md', '');
-  if (mdOut) writeFileSync(mdOut, md);
-  const jsonOut = arg('json', '');
-  if (jsonOut) writeFileSync(jsonOut, JSON.stringify(run) + '\n');
+  save(out, run);
 }
