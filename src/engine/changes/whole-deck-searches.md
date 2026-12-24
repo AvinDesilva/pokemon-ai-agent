@@ -1,0 +1,3 @@
+# Only a search of the whole deck tells the player their Prizes
+
+the engine takes the user's Prize cards as known only after a card that searches the whole deck, read from the card's text. Before, it also counted cards that only draw or look at the top of the deck (Teal Dance, Recon Directive, Bug Catching Set), so it used Prizes the player couldn't have known, and it missed some searches (Hilda, Cyrano, Talon Hunt, Fan Call). A new set of Prizes (Redeemable Ticket, Team Rocket's Bother-Bot, a card put into the Prizes, Sudden Death) now needs its own search, and Prizes taken from a later set don't count as known in an earlier one. The replay's search dots and the Prize check use the same rule.

@@ -2,7 +2,8 @@
 import { it, expect } from 'vitest';
 import { renderToString } from 'react-dom/server';
 import { analyze, type Analysis } from '../analyze';
-import { maybePrized, prizeFacts, wholeDeckSearches, type PrizeFacts } from '../prizeCheck';
+import { maybePrized, prizeFacts, type PrizeFacts } from '../prizeCheck';
+import { deckSearchEvents } from '../prizes';
 import { PrizeCheck } from '../../components/PrizeCheck';
 import { parseLog, detectUser } from '../parser';
 import { replay } from '../game';
@@ -71,10 +72,24 @@ it('names a Prize the user takes later, and stops once it is taken', () => {
 
 it('counts a search of the whole deck, not a card that only draws', () => {
   const a = game();
-  const names = wholeDeckSearches(a.parsed, a.user).map(i => a.parsed.events[i].card);
+  const names = deckSearchEvents(a.parsed, a.user).map(i => a.parsed.events[i].card);
   expect(names).toEqual(['Ultra Ball']);
   expect(prizeFacts(a, startOf(a, 2)).search).toBeUndefined();
   expect(prizeFacts(a, a.snaps.length - 1).search?.card).toBe('Ultra Ball');
+});
+
+it('reads from the card text whether a card searches the whole deck', () => {
+  const found = (lines: string) => {
+    const p = parseLog(LOG.replace("Me played Ultra Ball.\n- Me discarded 2 cards.\n   • Lunatone, Riolu\n- Me drew Mega Lucario ex.\n- Me shuffled their deck.\n", lines));
+    return deckSearchEvents(p, 'Me').length;
+  };
+  // Draws, and looks at the top of the deck, show no Prizes.
+  expect(found("Me's Teal Mask Ogerpon ex used Teal Dance.\n- Me attached Basic Grass Energy to Teal Mask Ogerpon ex on the Bench.\n- Me drew Judge.\n")).toBe(0);
+  expect(found("Me's Drakloak used Recon Directive.\n- Me drew Judge.\n")).toBe(0);
+  expect(found('Me played Bug Catching Set.\n- Me drew Basic Grass Energy.\n- Me shuffled their deck.\n')).toBe(0);
+  // Whole-deck searches, by a Supporter and by an Ability.
+  expect(found('Me played Cyrano.\n- Me drew Mega Lucario ex.\n- Me shuffled their deck.\n')).toBe(1);
+  expect(found("Me's Fan Rotom used Fan Call.\n- Me drew 3 cards.\n   • Dunsparce, Dunsparce, Buneary\n- Me shuffled their deck.\n")).toBe(1);
 });
 
 it('says so when the log does not name the Prize taken', () => {
