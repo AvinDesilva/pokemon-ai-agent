@@ -1451,7 +1451,7 @@ function blastVariants(me: SimSide, op: SimSide, k: Knowledge, stadium: Stadium,
         o2.prizesLeft -= prizeValue(b.name);
         text += ` (${b.name} is Knocked Out: they take ${prizeValue(b.name)} Prize card${prizeValue(b.name) > 1 ? 's' : ''})`;
       } else if (sb.discard) text += ` (discarding a Basic ${TYPE_NAME[sb.discard] ?? ''} Energy from your hand)`;
-      out.push({ me: m2, op: o2, steps: [{ text }], taken, target: tgt.name, users: [] });
+      out.push({ me: m2, op: o2, steps: [{ text, ...(sb.selfKO ? { discards: [...b.line, ...b.energy, ...b.tools] } : {}) }], taken, target: tgt.name, users: [] });
     }
   }
   return out;
@@ -1876,7 +1876,7 @@ function generate({ start, user, opp, res, k, seq, ownTurn, canAttack, canSuppor
           if (paid) {
             if (cost < cost0) { me.active.tools.push(bal!); uses.push(bal!); plan.push({ text: `Attach ${bal} to ${copyName(me, me.active)}` }); }
             for (const e of paid) me.active.energy.splice(me.active.energy.indexOf(e), 1);
-            plan.push({ text: `Retreat ${copyName(me, me.active)} for ${copyName(me, newA)}` });
+            plan.push({ text: `Retreat ${copyName(me, me.active)} for ${copyName(me, newA)}`, ...(paid.length ? { discards: paid } : {}) });
           } else if (supSwitch && !uses.some(isSupporter)) {
             plan.push({ text: `${supSwitch}: bring up ${copyName(me, newA)}` }); uses.push(supSwitch);
           } else continue;
@@ -2782,7 +2782,7 @@ export function reviewGame(parsed: ParsedLog, snaps: Snapshot[], k0: Knowledge, 
     const ownSupporter = (c: Candidate) => !c.uses.some(x => isSupporter(x) && !playedSupporters.includes(x));
     {
       const ordered = cands.flatMap(c => {
-        const o = orderLine(c.plan, [...startHand, ...extra], mons0, finds, !c.supporterFree && ownSupporter(c));
+        const o = orderLine(c.plan, [...startHand, ...extra], mons0, finds, !c.supporterFree && ownSupporter(c), start.sides[user].discard);
         if (!o) return [];
         return [o.plan === c.plan ? c : heldAfterShuffle({ ...c, plan: o.plan, ...(o.played.length ? { implicit: o.played } : {}) })];
       });
@@ -2833,6 +2833,7 @@ export function reviewGame(parsed: ParsedLog, snaps: Snapshot[], k0: Knowledge, 
       const prizes = gained.slice(0, Math.round(c.board.prizesTaken));
       const h = lineHand(c.plan, [...startHand, ...without(extra, notHeld)], mons0, finds, {
         supporter: ownSupporter(c) && !(d && isSupporter(d.card) && !playedSupporters.includes(d.card)), prizes, attack: sameAttack ? attackDrew : [],
+        discard: start.sides[user].discard,
       });
       // What the user's turn took from the deck or the Prizes and the line's didn't is still unseen after the line (but a card
       // they had worked out was a Prize never counted as unseen).

@@ -155,6 +155,48 @@ describe('lineHand', () => {
     const h = held(steps(['Ultra Ball; you get Mew ex (Unown, Iono went to the discard pile)', 'Bench Mew ex']), ['Ultra Ball', 'Unown'], [errand, ball], {}, ['Mega Kangaskhan ex']);
     expect(h.hand).toEqual(['Judge']);
   });
+
+  // realLog1 turn 2: the line's Petrel finds another card than the player's did, and they hold a second Petrel.
+  it('plays one Supporter: a second copy never makes the draw of the first', () => {
+    const petrel: Find = { by: "Team Rocket's Petrel", ability: false, gains: ["Lisia's Appeal"], lost: [] };
+    const start = ["Team Rocket's Petrel", "Team Rocket's Petrel"];
+    const search = "Team Rocket's Petrel: search your deck for Energy Switch";
+    expect(held(steps([search]), start, [petrel]).hand).toEqual(["Team Rocket's Petrel", 'Energy Switch']);
+    expect(orderLine(steps([search, "Lisia's Appeal on Mew ex"]), start, [], [petrel], true)).toBeNull();
+  });
+
+  // realLog3, the opponent's turn 4: they took back Energy they had paid to retreat.
+  it("takes a card back from the discard pile only when the line's own has it", () => {
+    const energy = 'Basic Fighting Energy';
+    const stretcher: Find = { by: 'Night Stretcher', ability: false, gains: [energy], lost: [], recovered: [energy], fromDiscard: [energy] };
+    const start = ['Night Stretcher', energy];
+    expect(held(steps(['Pass']), start, [stretcher]).hand).toEqual(start);
+    expect(held(steps(['Pass']), start, [stretcher], { discard: [energy] }).hand).toEqual([energy, energy]);
+    const retreat = { text: 'Retreat Riolu for Dunsparce', discards: [energy] };
+    expect(held([retreat], start, [stretcher]).hand).toEqual([energy, energy]);
+    // An Energy the line attaches from the discard pile isn't there to take back.
+    const patch = { text: `Wondrous Patch: Basic Psychic Energy to Dunsparce` };
+    const psychic: Find = { ...stretcher, gains: ['Basic Psychic Energy'], recovered: ['Basic Psychic Energy'], fromDiscard: ['Basic Psychic Energy'] };
+    expect(held([patch], ['Wondrous Patch', 'Night Stretcher'], [psychic], { discard: ['Basic Psychic Energy'] }).hand).toEqual(['Night Stretcher']);
+    // Nor can a line play what it couldn't take back.
+    const attach = { text: `Attach ${energy} to Dunsparce` };
+    expect(orderLine([attach], ['Night Stretcher'], ['Dunsparce'], [stretcher], true)).toBeNull();
+    expect(texts(orderLine([attach], ['Night Stretcher'], ['Dunsparce'], [stretcher], true, [energy]))).toEqual([`Night Stretcher; you get ${energy}`, attach.text]);
+    expect(texts(orderLine([retreat, attach], ['Night Stretcher'], ['Riolu', 'Dunsparce'], [stretcher], true))).toEqual([retreat.text, `Night Stretcher; you get ${energy}`, attach.text]);
+  });
+
+  // realLog3, the opponent's turn 9: a Fighting Gong before their Lillie's Determination, which drew another.
+  it("doesn't make a draw from before the player's hand shuffle again after it", () => {
+    const gong: Find = { by: 'Fighting Gong', ability: false, gains: ['Riolu'], lost: [] };
+    const draw: Find = { ...lillie, gains: ['Fighting Gong', 'Bulbasaur'], sent: ['Riolu'] };
+    const plan = steps(["Lillie's Determination; you get Fighting Gong, Bulbasaur (your hand went into your deck first)", 'Bench Bulbasaur']);
+    expect(held(plan, ["Lillie's Determination", 'Fighting Gong'], [gong, draw]).hand).toEqual(['Fighting Gong']);
+  });
+
+  it('takes out the Energy an Ability discards from the hand as its price', () => {
+    const plan = steps(['Mega Greninja ex: Mortal Shuriken puts 6 damage counters on Mew ex (discarding a Basic Water Energy from your hand)']);
+    expect(held(plan, ['Basic Water Energy', 'Iono'], [], {}, ['Mega Greninja ex']).hand).toEqual(['Iono']);
+  });
 });
 
 it('plays a written-in draw on the mat: the hand goes back, the named cards come in', () => {
@@ -188,6 +230,9 @@ it('reads which Supporters reset the hand before their draw', () => {
   };
   expect(run('Iono', ['Iono', 'Rare Candy'], ['A', 'Rare Candy'])).toMatchObject({ wipes: 'deck', gains: ['A', 'Rare Candy'] });
   expect(run("Professor's Research", ["Professor's Research", 'X'], ['A', 'B'])).toMatchObject({ wipes: 'discard' });
+  // Special Red Card shuffles the opponent's hand, not the player's.
+  expect(run('Special Red Card', ['Special Red Card', "N's Zekrom"], ["N's Zekrom"])).toMatchObject({ gains: [], lost: [] });
+  expect(run('Special Red Card', ['Special Red Card', "N's Zekrom"], ["N's Zekrom"]).wipes).toBeUndefined();
   // Amarys discards the hand only at the end of the turn, if it is still big: the cards held stay held.
   const amarys = run('Amarys', ['Amarys', 'Ivysaur'], ['Ivysaur', 'A', 'B', 'C', 'D']);
   expect(amarys.wipes).toBeUndefined();
