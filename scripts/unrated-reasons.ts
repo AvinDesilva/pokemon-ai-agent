@@ -1,14 +1,19 @@
-// Tallies why turns are Unrated on the fullbench engine test set:
-//   npx tsx scripts/unrated-reasons.ts <prepared dir> [--examples N]
+// Tallies why turns are Unrated on the fullbench games:
+//   npx tsx scripts/unrated-reasons.ts <prepared dir> [--set dev|test] [--examples N]
+//
+// --set dev (the default) is the training games outside the engine regression set: use it to find what to fix. --set
+// test is the regression set, for reports only (scripts/fullbench-set.ts).
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tryAnalyze } from '../src/engine/analyze';
 import { logHealth } from '../src/engine/health';
+import { setArg, setIds } from './fullbench-set';
 
 const args = process.argv.slice(2);
-const dir = args.find(a => !a.startsWith('--'))!;
+const set = setArg(args);
+const dir = args.find((a, i) => !a.startsWith('--') && args[i - 1] !== '--set' && args[i - 1] !== '--examples')!;
 const ex = args.includes('--examples') ? +args[args.indexOf('--examples') + 1] : 0;
-const ids = JSON.parse(readFileSync(join(dir, 'splits', 'engine-test.json'), 'utf8')) as string[];
+const ids = setIds(dir, set);
 const count = new Map<string, { n: number; at: string[] }>();
 let unrated = 0, turns = 0;
 for (const id of ids) {
@@ -22,5 +27,5 @@ for (const id of ids) {
     count.set(r, c);
   }
 }
-console.log(`unrated ${unrated} of ${turns} turns`);
+console.log(`${set}: unrated ${unrated} of ${turns} turns in ${ids.length} games`);
 for (const [r, c] of [...count].sort((x, y) => y[1].n - x[1].n)) console.log(String(c.n).padStart(4), r, c.at.length ? ` [${c.at.join(' ')}]` : '');
