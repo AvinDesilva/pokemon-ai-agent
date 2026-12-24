@@ -214,3 +214,47 @@ describe('getting a ready attacker into play', () => {
     expect(s.pending!.options[heuristicAgent(1)(s, s.pending!)[0]].label).toBe("Play N's Castle");
   });
 });
+
+describe('choices the bots used to answer at random', () => {
+  const ask = (s: ReturnType<typeof board>, kind: string, prompt: string, options: { label: string; v: number[] }[], min: number, max: number) => {
+    s.pending = { player: 0, kind, owner: 0, prompt, options, min, max, cont: { fn: 'noop' } } as never;
+    return heuristicAgent(1)(s, s.pending!).map(i => options[i].label);
+  };
+  const yesNo = [{ label: 'Yes', v: [1] }, { label: 'No', v: [0] }];
+
+  it('uses Psychic Draw and Last-Ditch Catch, but draws no more from a deck about to run out', () => {
+    const s = board({ deckA: DECKS.alakazam, a: ['me01-54'], b: ['me01-104'] });
+    for (let turn = 1; turn < 8; turn++) {
+      s.turn = turn;
+      expect(ask(s, 'yesno', 'Use Psychic Draw?', yesNo, 1, 1)).toEqual(['Yes']);
+      expect(ask(s, 'yesno', 'Use Last-Ditch Catch?', yesNo, 1, 1)).toEqual(['Yes']);
+    }
+    s.p[0].deck.splice(5);
+    expect(ask(s, 'yesno', 'Use Psychic Draw?', yesNo, 1, 1)).toEqual(['No']);
+  });
+
+  it('keeps Meowth ex off the opening Bench, for Last-Ditch Catch later', () => {
+    const s = board({ deckA: DECKS.kangaskhanOgerpon, a: ['me01-104'], b: ['me01-54'], hand: ['me03-62', 'sv06-25'] });
+    const options = s.p[0].hand.map(u => ({ label: s.keys[u], v: [u] }));
+    expect(ask(s, 'setupBench', 'Put up to 5 Basic Pokémon onto your Bench', options, 0, 2)).toEqual(['sv06-25']);
+  });
+});
+
+describe('cards the bots used to waste', () => {
+  const top = (s: ReturnType<typeof board>) => s.pending!.options[heuristicAgent(1)(s, s.pending!)[0]].label;
+
+  it("plays Lillie's Determination before an Ultra Ball that would discard it", () => {
+    const s = board({ deckA: DECKS.zoroark, a: ['me02.5-16'], b: ['me01-104'], benchA: [['sv09-97'], ['me02.5-155']], hand: ['me01-131', 'me02.5-196', 'me01-119'] });
+    expect(top(s)).toBe("Play Lillie's Determination");
+  });
+
+  it('keeps Mega Kangaskhan ex Active for Run Errand over an attack for 20', () => {
+    // Wellspring Mask Ogerpon ex can use Sob (20); Latias ex makes the retreat free.
+    const s = board({ deckA: DECKS.kangaskhanOgerpon, a: ['me01-104'], b: ['me05-65'], benchA: [['sv06-64'], ['sv08-76']] });
+    s.p[0].bench[0].energy.push(s.keys.push('mee-11') - 1);
+    const bot = heuristicAgent(1);
+    const seen: string[] = [];
+    for (let k = 0; k < 40 && s.pending && s.turn === 3; k++) { const picks = bot(s, s.pending); if (s.pending.kind === 'main') seen.push(s.pending.options[picks[0]].label); step(s, picks); }
+    expect(seen).not.toContain('Attack: Sob');
+  });
+});
