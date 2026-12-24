@@ -116,6 +116,8 @@ export interface AttackCtx {
   /** The attacker's side's Benched Pokemon: an Ability may lend it their attacks (Mew ex's Memory Helix), and their damage
    *  counters can raise its damage (Dusk Raid). */
   lenders?: Mon[];
+  /** The attacker's side's Active Pokemon. */
+  own?: Mon;
   /** What the top card of the attacker's deck may be: each Pokemon without a Rule Box, with its odds (Seek Inspiration). */
   topDeck?: { name: string; p: number }[];
   /** The Stadium in play: it can switch off the defender's Abilities (Team Rocket's Watchtower). */
@@ -183,6 +185,13 @@ function defended(k: Knowledge, mon: Mon, ctx: AttackCtx, d: number, hits = 1): 
 /** Damage used for an attack whose effect is a Knock Out (Terminal Period): large enough that koChance is 1. */
 export const KO_DAMAGE = 9999;
 
+/** The Bench `me` attacks beside: one still on it now will have moved up, and the Active will have taken its place. */
+function benchOf(me: Mon, ctx: AttackCtx): Mon[] {
+  const bench = ctx.lenders ?? [];
+  const others = bench.filter(m => m.uid !== me.uid);
+  return others.length < bench.length && ctx.own && ctx.own.uid !== me.uid ? [...others, ctx.own] : others;
+}
+
 /**
  * Damage of a database attack, handling the common "+N for each ..." patterns. Null if we can't tell. `extra`: a flat bonus
  * the attacker chose to pay for (Ninja Spinner).
@@ -221,7 +230,7 @@ function dbDamage(card: PokemonCard, a: Attack, me: Mon, ctx: AttackCtx, extra =
   }
   // "If your opponent's Active Pokémon is a Tera Pokémon, this attack does 230 more damage" (Jewel Breaker).
   if (!ctx.benched && isTera(ctx.defender?.name)) dmg += teraBonus(a.t);
-  dmg += benchBonus(a.t, ctx.lenders ?? []) + extra;
+  dmg += benchBonus(a.t, benchOf(me, ctx)) + extra;
   // Boosts from Tools, Special Energy and this turn's Trainer cards, before Weakness (rulebook p. 20: none if the damage is 0).
   if (dmg > 0) {
     const behind = (ctx.attackerTaken ?? 0) < (ctx.defenderTaken ?? 0);

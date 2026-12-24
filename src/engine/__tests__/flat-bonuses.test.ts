@@ -41,6 +41,7 @@ it('takes the Energy off Mega Greninja ex, in the line and on the mat', () => {
   const shown = playLine(start, line.plan, 'me', 'opp').at(-1)!;
   expect(shown.board.sides.me.active?.energy).toEqual([W]);
   expect(shown.board.sides.opp.active?.damage).toBe(200);
+  expect(shown.board.sides.me.handKnown).toEqual([W]);
 });
 
 it('Chrono Burst gives up all its Energy only for a better chance of a Knock Out', () => {
@@ -55,4 +56,12 @@ it('counts damage counters on the Bench once, and only when they are there', () 
   const at = (...bench: ReturnType<typeof mon>[]) => bestAttack(k, darkrai, { myBench: bench.length, lenders: bench })?.damage;
   expect(at(mon('Munkidori'), mon('Munkidori'))).toBe(110);
   expect(at(mon('Munkidori'), mon('Munkidori', [], 20))).toBe(220);
+});
+
+it('reads the Bench as it will be for an attacker still on it', () => {
+  // A damaged Darkrai doesn't count itself; the Active it swaps with does.
+  const darkrai = mon('Mega Darkrai ex', n(D, 4), 30);
+  const at = (own: ReturnType<typeof mon>) => bestAttack(k, darkrai, { own, lenders: [darkrai, mon('Munkidori')] })?.damage;
+  expect(at(mon('Munkidori'))).toBe(110);
+  expect(at(mon('Munkidori', [], 20))).toBe(220);
 });

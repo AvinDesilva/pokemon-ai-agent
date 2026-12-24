@@ -337,7 +337,7 @@ import {
 import {
   type Stadium, type Disruption, type DamageBoost, abilitiesOn, accelAbility, deckAttach, expectedDeckAttach, moveEnergy, energyMoveAbility, freeRetreat, boostedTypes,
   counterMove, exactCounterKO, abilitySwitch, healItem, handDisruption, attackDiscardsFromHand, energyUnits,
-  isRetreatTool, toolHelps, turnBoost, boostDamage, energySearchSupporter, returnsToHand, attacksTwice,
+  isRetreatTool, energyBackBonus, toolHelps, turnBoost, boostDamage, energySearchSupporter, returnsToHand, attacksTwice,
   accelFits, onEvolveAttach, attackLock, attackShield, snipeAttack, tutor, benchTutor, handOnly, energyAccel, accelTargets, type Accel,
   counterPlace, selfShuffleSwitch, evolveGust, megaFullHeal, effectAttack, evolveHeal, boardAttack, copiesAttack, devolveItem,
   spreadCounters, supporterDraws, evolvesSameTurn, retreatDiscard, attackSelf, defenderEffect, pushesOut, scoopsUp,
@@ -599,7 +599,7 @@ const shielded = (t: Mon, seq: number | undefined, exactKO = false) =>
 /** Attack context for `att` hitting `t` on `def`'s side. */
 function atkCtx(att: SimSide, def: SimSide, t: Mon, attBoost: TypeLetter[], defBoost: TypeLetter[], stadium: Stadium): AttackCtx {
   return {
-    defender: t, stadium, myBench: att.bench.length, oppBench: def.bench.length, myBoost: attBoost, oppBoost: defBoost, myHand: att.hand,
+    defender: t, own: att.active ?? undefined, stadium, myBench: att.bench.length, oppBench: def.bench.length, myBoost: attBoost, oppBoost: defBoost, myHand: att.hand,
     attackerTaken: Math.max(0, 6 - att.prizesLeft), defenderTaken: Math.max(0, 6 - def.prizesLeft), lenders: att.bench,
   };
 }
@@ -2827,7 +2827,13 @@ export function reviewGame(parsed: ParsedLog, snaps: Snapshot[], k0: Knowledge, 
     //   own Pokemon back to the hand says so in the line's step.)
     const attackEvent = Number.isFinite(attackAt) ? evs[attackAt] : undefined;
     const viaAttack = attackEvent ? without(without(inHand(endEvent + 1), inHand(attackAt)), without(gained, prizeCards)) : [];
-    const attackDrew = attackEvent && !returnsToHand(attackText(snaps[attackAt].sides[user], attackEvent.card!, attackEvent.attack!)) ? viaAttack : [];
+    //   Ninja Spinner's Energy isn't among them: a line that takes that bonus says so in its step too.
+    const usedText = attackEvent ? attackText(snaps[attackAt].sides[user], attackEvent.card!, attackEvent.attack!) : undefined;
+    const paid = energyBackBonus(usedText);
+    const attackDrew = attackEvent && !returnsToHand(usedText) && !paid ? viaAttack : [];
+    // - the Energy their attack shuffled into the deck (Chrono Burst): a line that doesn't, still has it attached.
+    const attacker = paid?.to === 'deck' ? snaps[attackAt].sides[user].active : null;
+    const shuffledIn = attacker ? without(attacker.energy, mons(snaps[endEvent + 1].sides[user]).find(m => m.uid === attacker.uid)?.energy ?? []) : [];
     // - what their cards, Abilities and attack attached or benched straight from the deck. (Buddy-Buddy Poffin's Pokemon are
     //   among its draws.)
     const deckAttached: { by: string; card: string }[] = [];
@@ -2857,7 +2863,7 @@ export function reviewGame(parsed: ParsedLog, snaps: Snapshot[], k0: Knowledge, 
       const unseen = [...(sameAttack ? [] : attackDrew), ...without(newPrizes, prizes),
         ...deckAttached.filter(a => !c.plan.some(p => p.text.includes(a.by))).map(a => a.card),
         ...without(deckBenched, c.plan.flatMap(p => /^Bench (.+)$/.exec(p.text)?.[1] ?? []))];
-      return { ...h, deckBack: [...h.deckBack, ...unseen] };
+      return { ...h, deckBack: [...h.deckBack, ...unseen], deckOut: [...h.deckOut, ...shuffledIn] };
     };
     const outsPool = deck.length ? poolEnd : withUnshown(poolEnd, snaps[snaps.length - 1].sides[user].seen, unknownEnd);
     const evoCards = Object.keys(outsPool).filter(c => !!evolvesFrom(k, c) || !!basicOf(k, c));
