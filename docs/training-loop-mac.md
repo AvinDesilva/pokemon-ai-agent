@@ -55,8 +55,9 @@ next fit. Stages 2 and 3 depend on the simulator rather than the review engine, 
 
 ## Stage 2 gate: does stage 2 beat stage 1?
 The owner's (Avin's) design decisions, made 2026-12-19 and 2026-12-20. Tags such as P1-Q4 point at the questions
-in handoff Packet 1 (2026-12-19); "Changes" at the end of this section lists what moved since that packet. None of
-this is in code yet.
+in handoff Packet 1 (2026-12-19); "Changes" at the end of this section lists what moved since that packet. As of
+2026-12-24, the held-out list and its hash are in code (`scripts/heldout.ts`, `docs/solver-aws.md`); the gate script
+and the daytime runner aren't.
 
 - **One held-out list (P1-Q1 to Q3, Q6).** The value net and the win chart are scored on the same games: an ids
   file, `heldout.json`, written by a new list-only script, `heldout.ts`, and passed to both. The list is the val

@@ -214,10 +214,24 @@ class FitTest(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as d:
             listed, bare = Path(d) / "h.json", Path(d) / "b.json"
-            listed.write_text(json.dumps({"hash": "abc", "engineVersion": 37, "ids": ["g1", 4, "fullbench-g5"]}))
+            ids, turns = ["g1", "4", "fullbench-g5"], {"g1": 3}
+            good = fit_value.list_hash(37, ids, turns)
+            listed.write_text(json.dumps({"hash": good, "engineVersion": 37, "ids": ids, "turns": turns}))
             bare.write_text(json.dumps(["g2"]))
             self.assertEqual(fit_value.load_heldout(str(listed)),
-                             {"ids": {"g1", "4", "g5"}, "hash": "abc", "engineVersion": 37, "simCommit": None})
+                             {"ids": {"g1", "4", "g5"}, "hash": good, "engineVersion": 37, "simCommit": None})
+            # The same text and hash as src/solver/heldout.ts (src/solver/__tests__/heldout.test.ts checks this value).
+            self.assertEqual(fit_value.list_hash(37, ["b", "a", "c"], {"c": 2, "a": 5}),
+                             "92128d036ffcc2c5d04c004edf504413d090794a4dcff8121a152ad9b764e145")
+            # A hash that doesn't match, or that can't be checked, stops the fit.
+            for bad in ({"hash": "abc", "engineVersion": 37, "ids": ids, "turns": turns},
+                        {"hash": good, "engineVersion": 38, "ids": ids, "turns": turns},
+                        {"hash": good, "engineVersion": 37, "ids": ids, "turns": {"g1": 4}},
+                        {"hash": good, "ids": ids, "turns": turns},
+                        {"hash": good, "engineVersion": 37, "ids": ids}):
+                listed.write_text(json.dumps(bad))
+                with self.assertRaises(SystemExit):
+                    fit_value.load_heldout(str(listed))
             self.assertEqual(fit_value.load_heldout(str(bare))["hash"], None)
             empty = Path(d) / "e.json"
             empty.write_text(json.dumps({"ids": []}))
@@ -242,19 +256,21 @@ class FitTest(unittest.TestCase):
                     f.write(json.dumps({"game": f"fullbench-g{g}", "date": "2026-11-01", "engineVersion": 37, "schema": MODEL["schema"], "features": MODEL["features"], "x": x, "won": won}) + "\n")
             # One date only: the date split would refuse, so the list alone decides the held-out games.
             # 20 games from the dataset plus 2 it doesn't have, spelled without the prefix as the split files do.
-            hl.write_text(json.dumps({"hash": "h1", "engineVersion": 37, "simCommit": "c0ffee",
-                                      "ids": [f"g{g}" for g in range(0, 80, 4)] + ["gone1", "gone2"]}))
+            listed = [f"g{g}" for g in range(0, 80, 4)] + ["gone1", "gone2"]
+            turns = {f"g{g}": 1 for g in range(0, 80, 8)}
+            h1 = fit_value.list_hash(37, listed, turns)
+            hl.write_text(json.dumps({"hash": h1, "engineVersion": 37, "simCommit": "c0ffee", "ids": listed, "turns": turns}))
             fit_value.main([str(data), "--out", str(out), "--steps", "400", "--heldout", str(hl), "--force"])
             m = json.loads(out.read_text())
-            self.assertIn("held-out list h1", m["note"])
-            self.assertEqual(m["heldout"], {"hash": "h1", "engineVersion": 37, "simCommit": "c0ffee", "listed": 22, "scored": 20})
+            self.assertIn(f"held-out list {h1}", m["note"])
+            self.assertEqual(m["heldout"], {"hash": h1, "engineVersion": 37, "simCommit": "c0ffee", "listed": 22, "scored": 20})
             handler.check_model(m)
             # A bare list records a null hash.
             hl.write_text(json.dumps([f"g{g}" for g in range(0, 80, 4)]))
             fit_value.main([str(data), "--out", str(out), "--steps", "50", "--heldout", str(hl), "--force"])
             self.assertIsNone(json.loads(out.read_text())["heldout"]["hash"])
             # A list for another engine version stops the fit.
-            hl.write_text(json.dumps({"hash": "h2", "engineVersion": 38, "ids": ["g0"]}))
+            hl.write_text(json.dumps({"hash": fit_value.list_hash(38, ["g0"], {}), "engineVersion": 38, "ids": ["g0"], "turns": {}}))
             with self.assertRaises(SystemExit):
                 fit_value.main([str(data), "--out", str(out), "--heldout", str(hl), "--force"])
             hl.write_text(json.dumps(["nope"]))
@@ -302,7 +318,8 @@ class FitTest(unittest.TestCase):
                         x = [rng.gauss(0, 1) for _ in range(WIDTH)]
                         f.write(json.dumps({"game": f"fullbench-g{g}", "date": "2026-11-01", "turn": t, "engineVersion": 37, "schema": MODEL["schema"], "features": MODEL["features"], "x": x, "won": g % 2}) + "\n")
             args = [str(data), "--out", str(out), "--steps", "50", "--force", "--scores", str(sc)]
-            listed = {"hash": "h1", "engineVersion": 37, "ids": ["g3", "g4", "g9"]}
+            # No hash: these lists test --scores, not the hash check (FitTest.test_heldout_list_is_never_fitted does).
+            listed = {"engineVersion": 37, "ids": ["g3", "g4", "g9"]}
             hl.write_text(json.dumps({**listed, "turns": {"g3": 1, "fullbench-g4": 3}}))
             fit_value.main([*args, "--heldout", str(hl)])
             s = json.loads(sc.read_text())

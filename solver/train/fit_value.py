@@ -11,10 +11,11 @@ held-out games; --force writes it anyway, for trying the pipeline end to end.
 
 With --heldout, the held-out games are the ids in that file instead (the shared list of docs/training-loop-mac.md,
 "Stage 2 gate"): every row of a listed game is left out of the fit, and the model is scored on those rows only. The
-file is a JSON list of game ids, or an object with an "ids" list and optional "hash", "engineVersion" and "simCommit".
+file is scripts/heldout.ts's heldout.json, or a bare JSON list of game ids for trying things out.
 A leading "fullbench-" is dropped from ids on both sides, since the dataset and the split files spell crawl games
-differently. When the list names an engine version, every row must carry that version, or the fit stops: a stale
-dataset never gets a current list's hash. The model gets a "heldout" record (hash, engine version, simulator commit,
+differently. A list with a hash must also carry "engineVersion" and "turns"; the hash is recomputed from them and
+the ids (src/solver/heldout.ts listHash), and every row must carry the list's engine version, or the fit stops: a
+stale dataset or an edited list never gets a current list's hash. The model gets a "heldout" record (hash, engine version, simulator commit,
 games listed and games found); a bare list records a null hash, so it can't pass for a checked list.
 
 --scores (with --heldout) also writes the model's log loss on each held-out game, turn by turn, for the stage 2 gate
@@ -28,6 +29,7 @@ Needs numpy only. A one-hidden-layer MLP (tanh) with a sigmoid output, full-batc
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import sys
 
@@ -68,10 +70,24 @@ def load_heldout(path: str):
     ids = data if isinstance(data, list) else data.get("ids")
     if not isinstance(ids, list) or not ids:
         sys.exit(f"{path} has no game ids: expected a list, or an object with an \"ids\" list.")
+    digest = meta.get("hash")
+    if digest is not None:
+        if meta.get("engineVersion") is None or not isinstance(meta.get("turns"), dict):
+            sys.exit(f"{path} has a hash but no \"engineVersion\" or \"turns\", so the hash can't be checked; "
+                     "rebuild it with scripts/heldout.ts.")
+        if list_hash(meta["engineVersion"], ids, meta["turns"]) != digest:
+            sys.exit(f"{path}'s hash doesn't match its engine version, ids and turns; rebuild it with scripts/heldout.ts.")
     return {
-        "ids": {game_id(i) for i in ids}, "hash": meta.get("hash"),
+        "ids": {game_id(i) for i in ids}, "hash": digest,
         "engineVersion": meta.get("engineVersion"), "simCommit": meta.get("simCommit"),
     }
+
+
+def list_hash(engine_version, ids, turns) -> str:
+    """SHA-256 hex of compact JSON [engineVersion, sorted ids, [id, clean turns] pairs by id], as heldout.ts writes it."""
+    text = json.dumps([engine_version, sorted(str(i) for i in ids), sorted([str(k), v] for k, v in turns.items())],
+                      separators=(",", ":"), ensure_ascii=False)
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 
 def check_engine(rows, engine_version):
