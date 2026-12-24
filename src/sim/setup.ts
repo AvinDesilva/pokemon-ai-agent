@@ -16,8 +16,9 @@ export interface SetupPlan {
   /** Extra Pokémon wanted against an opponent whose cards include one of `oppHas` (by name). */
   vs?: { oppHas: string[]; board: Record<string, number> }[];
   /**
-   * Pokémon kept in the Active Spot for an Ability (Mega Kangaskhan ex's Run Errand) and loaded only once no planned
-   * attacker still lacks Energy.
+   * Pokémon kept in the Active Spot for an Ability (Mega Kangaskhan ex's Run Errand): it leads, isn't retreated until a
+   * Benched attacker ranks higher, and takes its first Energy only when that Energy brings no planned attacker in play
+   * closer to its attack.
    */
   engine?: string[];
   /**
@@ -26,6 +27,10 @@ export interface SetupPlan {
    * hitter; an engine Pokémon, or any Pokémon the list leaves out, comes last among those that Knock Out.
    */
   attackers?: { name: string; from?: number; to?: number }[];
+  /** Lines, by the Basic's name, that take an Energy their last Stage's attack still needs before any other Pokémon does. */
+  load?: string[];
+  /** Evolutions searched for ahead of the board's other Basics once two of what they evolve from, or the last, is down. */
+  evolve?: string[];
   /** What the deck's players pick on winning the coin flip, where real games show a clear choice. */
   choose?: 'first' | 'second';
   /** Where the numbers come from. */
@@ -36,9 +41,13 @@ export const SETUP_PLANS: Record<string, SetupPlan> = {
   // Numbers: train-window sides of each deck (games 2026-10-14 to 12-13, train split, validation and engine-test games
   // left out), the board at the end of the player's second turn counted by line (a Drakloak counts as its Dreepy).
   // 434 sides. Turn 1: 2 to 3 Dreepy and Budew; turn 2: Drakloak on 82%, Dunsparce and Munkidori on about half.
+  // All real Dragapult sides (676): Drakloak in play by turn 2 on 82% and Dragapult ex by turn 3 on 45%; of the
+  // Energy put on the Dreepy line or Munkidori, Fire and Psychic go to the line (Munkidori mostly takes Darkness).
   dragapult: {
     match: ['Dragapult ex', 'Dreepy'],
     board: { Dreepy: 3, Budew: 1, Dunsparce: 1, Munkidori: 1 },
+    load: ['Dreepy'],
+    evolve: ['Drakloak', 'Dragapult ex'],
     source: 'train window, 434 sides',
   },
   // 228 sides. 2+ N's Zorua on turn 1, N's Zekrom (the attack Night Joker copies 463 of 520 times) on the Bench by turn
@@ -91,10 +100,13 @@ export const SETUP_PLANS: Record<string, SetupPlan> = {
     match: ['Teal Mask Ogerpon ex', 'Mega Kangaskhan ex'],
     board: { 'Teal Mask Ogerpon ex': 1, 'Mega Kangaskhan ex': 1, 'Latias ex': 1 },
     vs: [{ oppHas: ['Dragapult ex', 'Drakloak', 'Dreepy'], board: { "Lillie's Clefairy ex": 1 } }],
-    // Kangaskhan is a real attacker here (84 Rapid-Fire Combos in 712 turns, the most used attack), so it isn't an
-    // engine: starving it of Energy for the others took the bots from 44% to 32% pooled. Real players still attack
-    // with it only when its 200 Knocks Out or nothing else is ready (92%), and Full Moon Rondo Knocked Out on 91% of
-    // the turns it could (21 of 21 against Dragapult).
+    // Kangaskhan leads and walls here too (Active at the end of 74% of the turns before another Pokémon's first
+    // attack, 29% of that early Energy), but it is also a real attacker (84 Rapid-Fire Combos in 712 turns, the most
+    // used attack). Real players attack with it only when its 200 Knocks Out or nothing else is ready (92%), and Full
+    // Moon Rondo Knocked Out on 91% of the turns it could (21 of 21 against Dragapult). An earlier engine rule (no Energy
+    // while any planned attacker lacked some) took the bots from 44% to 32% pooled. Under the current rule, naming it
+    // costs about a point (43% against 44% without, heuristic bots, 300 games a pair, PR 100).
+    engine: ['Mega Kangaskhan ex'],
     attackers: [{ name: "Lillie's Clefairy ex" }, { name: 'Teal Mask Ogerpon ex' }, { name: 'Wellspring Mask Ogerpon ex' }, { name: 'Talonflame ex' }],
     source: 'train window, 145 sides',
   },
