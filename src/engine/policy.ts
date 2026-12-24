@@ -314,8 +314,15 @@
  *    card either. Special Red Card no longer counts as shuffling the player's own hand. A line can attach Energy that
  *    Wally's Compassion returned to the hand, and can't play a disruption card that only a draw it doesn't show would
  *    find.
+ * 41 (2026-12-24, PR #136): an attack with a flat bonus ("this attack does 80 more damage") no longer adds its printed
+ *    damage again for every Energy or Benched Pokémon its text mentions. Ninja Spinner did 360 with two Water Energy
+ *    and 480 with three; it does 120, or 200 when a Water Energy goes back to the hand, and a line that takes the bonus
+ *    loses that Energy. Chrono Burst and Jungle Whip give up all their Energy for theirs, so a line only does it for a
+ *    better chance of a Knock Out. Bonuses for damage counters on the attacker's own Bench (Dusk Raid, Proud Fangs,
+ *    Lightning Rampage, Revenge Buster, Raging Cannon) or an Energy there (Shadowy Whip) count only when they are
+ *    there.
  */
-export const ENGINE_VERSION = 40;
+export const ENGINE_VERSION = 41;
 import { deepCopy } from './copy';
 import { copyName, plainStep } from './copies';
 import { type ParsedLog, type LogEvent, isUnread, turnDraw } from './parser';
