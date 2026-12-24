@@ -121,8 +121,15 @@ describe("a card the player's own search found, sent away by the line's later dr
       .toEqual({ lost: ["Boss's Orders"], toDeck: [] });
   });
 
-  it('is not back in the deck when the line played it before the draw', () => {
-    expect(__test.searchedAway(line([pad, 'Bench Ralts', lillie], ['Judge', 'Iono']), kept, finds)).toEqual({ lost: ['Ralts'], toDeck: [] });
+  it('is back in the deck when the line played another copy, but not when the one it played left play', () => {
+    const c = line([pad, 'Bench Ralts', lillie], ['Judge', 'Iono']);
+    expect(__test.searchedAway(c, kept, finds)).toEqual({ lost: ['Ralts'], toDeck: ['Ralts'] });
+    expect(__test.searchedAway(c, kept, finds, [], ['Ralts'])).toEqual({ lost: ['Ralts'], toDeck: [] });
+  });
+
+  it('is kept when the copy in hand is a Prize card or came from the attack', () => {
+    const c = line(['Bench Meowth ex', catchBoss, lillie], ['Judge', 'Iono']);
+    expect(__test.searchedAway(c, kept, finds, ["Boss's Orders"])).toEqual({ lost: [], toDeck: [] });
   });
 
   it('is kept when the line searches after the draw, has no such draw, or was never reordered', () => {

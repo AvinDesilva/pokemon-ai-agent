@@ -2391,30 +2391,30 @@ function heldAfterShuffle(c: Candidate): Candidate {
  * The cards in `kept` (the hand a line keeps, worked out from the user's real end-of-turn hand) that the line itself
  * searched out and then shuffled or discarded away with its hand: the user made the same search after their own draw
  * Supporter, the line before it. Never more copies than the line's own last hand (Candidate.endHand) is short of, leaving
- * out those the user's draws the line doesn't show (`finds`) could have brought. `toDeck`: the ones that went into the deck,
- * so not those the line played first.
+ * out those that came some other way: the user's draws the line doesn't show (`finds`), and `late`, what reached their hand
+ * from Prizes and the attack, which endHand never has. `toDeck`: the lost ones that a shuffle put back into the deck, so not
+ * those in `discarded` (the line played them and they left play, a Knocked Out Dusclops's Duskull).
  */
-function searchedAway(c: Pick<Candidate, 'plan' | 'endHand'>, kept: string[], finds: Find[]): { lost: string[]; toDeck: string[] } {
+function searchedAway(c: Pick<Candidate, 'plan' | 'endHand'>, kept: string[], finds: Find[], late: string[] = [], discarded: string[] = []): { lost: string[]; toDeck: string[] } {
   const steps = c.plan.map(p => splitFound(p.text));
-  const lost: string[] = []; const toDeck: string[] = [];
-  if (!c.endHand || !steps.some(s => s.wipes)) return { lost, toDeck };
+  const { endHand } = c;
+  if (!endHand || !steps.some(s => s.wipes)) return { lost: [], toDeck: [] };
   const count = (xs: string[], x: string) => xs.filter(y => y === x).length;
   const shown = steps.flatMap(s => s.found);
   const drawn = finds.flatMap(f => f.gains);
-  // How far each found card went: the first hand shuffle after the step that found it.
-  const gone = steps.flatMap((s, i) => {
-    const at = steps.findIndex((t, j) => j > i && !!t.wipes);
-    if (at < 0) return [];
-    const plays = steps.slice(i + 1, at).flatMap(t => playsFromHand(t.text));
-    return s.found.map((x, n) => ({ x, back: steps[at].wipes === 'deck' && count(s.found.slice(0, n + 1), x) > count(plays, x) }));
+  const lost: string[] = []; const shuffled: string[] = [];
+  steps.forEach((s, i) => {
+    // Each found card went with the first hand shuffle after the step that found it.
+    const wipes = steps.slice(i + 1).find(t => t.wipes)?.wipes;
+    if (!wipes) return;
+    for (const x of s.found) {
+      const otherwise = Math.max(0, count(drawn, x) - count(shown, x)) + count(late, x);
+      if (count(kept, x) - count(lost, x) <= count(endHand, x) + otherwise) continue;
+      lost.push(x);
+      if (wipes === 'deck') shuffled.push(x);
+    }
   });
-  for (const { x, back } of gone) {
-    const unshown = Math.max(0, count(drawn, x) - count(shown, x));
-    if (count(kept, x) - count(lost, x) <= count(c.endHand, x) + unshown) continue;
-    lost.push(x);
-    if (back) toDeck.push(x);
-  }
-  return { lost, toDeck };
+  return { lost, toDeck: without(shuffled, discarded) };
 }
 
 /** A line that starts by searching the deck (Team Rocket's Transceiver, then Team Rocket's Petrel) for `target`.
@@ -2844,6 +2844,16 @@ export function reviewGame(parsed: ParsedLog, snaps: Snapshot[], k0: Knowledge, 
     const drew = (x: string) => !!tutor(x) || (!!trainer(x) && handOnly(trainer(x)!.t));
     const boardCards = (sd: SimSide) => mons(sd).flatMap(m => [...m.line, ...m.energy, ...m.tools]);
     const trainers = (xs: string[]) => xs.filter(x => !!trainer(x) && trainer(x)!.k !== 'Pokémon Tool');
+    // What reached the user's hand after the last card they could play: Prizes, and what the attack drew.
+    const late = Number.isFinite(attackAt) ? [...prizeCards, ...without(inHand(endEvent + 1), inHand(attackAt))] : gained;
+    // The Pokémon, Energy and Tools a line had in play that are gone at its end, among those keptFor takes for still in hand
+    // because the user's board has them.
+    const leftPlay = (c: Candidate) => {
+      const theirs = boardCards(c.board.me);
+      const had = [...boardCards(cloneSide(start.sides[user])), ...c.plan.flatMap(p => playsFromHand(splitFound(p.text).text))];
+      const extra = without(boardCards(actualBoard.me), theirs);
+      return without(extra, without(extra, without(had, theirs)));
+    };
     const keptFor = (c: Candidate) => {
       const mine = boardCards(actualBoard.me); const theirs = boardCards(c.board.me);
       const played = trainers([...c.uses, ...(c.implicit ?? []), ...c.plan.filter(p => /^Rare Candy /.test(p.text)).map(() => 'Rare Candy')]);
@@ -2961,7 +2971,7 @@ export function reviewGame(parsed: ParsedLog, snaps: Snapshot[], k0: Knowledge, 
       // A disruption card the line plays for its draw (its written-in Judge) is scored as played; any other must still be
       // in hand when the line ends, after any hand shuffle it wrote in.
       const own = disruptors.filter(d => c.implicit?.includes(d.card));
-      const away = searchedAway(c, keptFor(c), finds);
+      const away = searchedAway(c, keptFor(c), finds, late, leftPlay(c));
       const keeps = without(keptFor(c), away.lost);
       const asKept = away.toDeck.length ? { ...c, deckBack: [...(c.deckBack ?? []), ...away.toDeck] } : c;
       const canPlay = (d: Disruption) => left.includes(d.card) && (!c.endHand || c.endHand.includes(d.card)) && (!isSupporter(d.card)
