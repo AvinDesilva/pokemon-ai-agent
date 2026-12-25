@@ -503,7 +503,7 @@ export function TurnPage({ a, t, review, labelMode, mine, onSaveLabel, onNextUnl
               if (r.yours && !r.plan) { go(t.end); setView(r.key); } else openLine(r.key);
               setToBoard(n => n + 1);
             }}
-            onCompare={setComparing}
+            onCompare={key => { setPlaying(false); setComparing(key); }}
             onReplay={() => { setStep(-1); setPlaying(true); setToBoard(n => n + 1); }}
             onJumpEnd={() => go(t.end)} atTurnEnd={idx >= t.end} onNextUnlabeled={onNextUnlabeled} onResults={onResults} onPeek={onPeek} record={record} skillXp={skillXp} />
         ) : !t.mine ? (

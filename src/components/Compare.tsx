@@ -75,7 +75,12 @@ export function CompareView({ a, t, rows, own, engineKey, onClose }: {
     if (!d.open) d.showModal();
     root.classList.add('comparing');
     // Not closed here: its close event would come after React's development double run opened it again, and shut it.
-    return () => { root.classList.remove('comparing'); if (!d.contains(back)) back?.focus({ preventScroll: true }); };
+    return () => {
+      root.classList.remove('comparing');
+      // The reply that opened it is often gone by now (the talk moved on): the first of the replies showing, then.
+      const to = back?.isConnected && back !== document.body && !d.contains(back) ? back : document.querySelector<HTMLElement>('.turn-page .talk-reply');
+      to?.focus({ preventScroll: true });
+    };
   }, []);
 
   const [key, setKey] = useState(engineKey);
@@ -112,15 +117,20 @@ export function CompareView({ a, t, rows, own, engineKey, onClose }: {
     return () => clearTimeout(id);
   });
 
+  // On the window, not the dialog: a step button that disables itself at either end drops focus to the page's body.
+  useEffect(() => {
+    const h = (e: KeyboardEvent) => {
+      if ((e.target as Element)?.tagName === 'SELECT' || e.metaKey || e.ctrlKey || e.altKey) return;
+      const by = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
+      if (by) { e.preventDefault(); setPlaying(false); together(by); }
+    };
+    window.addEventListener('keydown', h);
+    return () => window.removeEventListener('keydown', h);
+  });
+
   if (!mine || !engine) return null;
   return (
-    // tabIndex: a click on a board keeps focus in here, so the arrow keys go on working.
-    <dialog ref={dialog} className="compare-view" tabIndex={-1} aria-label={`Your turn ${t.turn} next to the engine's line`} onClose={onClose}
-      onKeyDown={e => {
-        if ((e.target as HTMLElement).tagName === 'SELECT') return;
-        if (e.key === 'ArrowRight') { setPlaying(false); together(1); }
-        if (e.key === 'ArrowLeft') { setPlaying(false); together(-1); }
-      }}>
+    <dialog ref={dialog} className="compare-view" tabIndex={-1} aria-label={`Your turn ${t.turn} next to the engine's line`} onClose={onClose}>
       <div className="compare-halves">
         <Half a={a} line={mine} who="You" step={now.mine} onStep={i => byHand({ ...now, mine: i })} />
         <Half a={a} line={engine} who="Engine" step={now.engine} onStep={i => byHand({ ...now, engine: i })} />

@@ -1118,10 +1118,11 @@ html.comparing { overflow: hidden; }
   .compare-half { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); grid-template-rows: var(--cap) max(var(--floor), calc(100% - var(--cap))); }
   .compare-caption { grid-column: 1 / -1; }
   .compare-more { min-height: 0; overflow-y: auto; }
+  .compare-more .plan { flex: 1 1 0; min-height: 72px; overflow-y: auto; }
 }
-/* Stacked on a short phone (or under Safari's bars): the line's name goes, and its score runs into the step's text, so
-   the whole board still fits. */
-@media (max-aspect-ratio: 1/1) and (max-height: 740px) {
+/* Stacked on a short phone (or under Safari's bars), or a phone held sideways: the line's name goes, and its score runs
+   into the step's text, so the whole board still fits. */
+@media (max-aspect-ratio: 1/1) and (max-height: 740px), (min-aspect-ratio: 1/1) and (max-height: 420px) {
   .compare-half { --cap: 44px; --floor: 258px; }
   .compare-text { max-height: 37px; overflow: hidden; }
   .compare-name { display: inline-flex; gap: 6px; margin-right: 6px; vertical-align: top; }
@@ -1129,4 +1130,12 @@ html.comparing { overflow: hidden; }
   .compare-move { display: none; }
   .compare-step { display: inline; }
   .compare-board { padding: 0; }
+}
+/* Shorter still (a small phone under its browser's bars): the board gets exactly the room left under the caption, and is
+   drawn smaller to fit it, with the players' names and Prize cards cut down first. */
+@media (max-aspect-ratio: 1/1) and (max-height: 620px), (min-aspect-ratio: 1/1) and (max-height: 380px) {
+  .compare-half { --floor: 100% - var(--cap); }
+  .compare-board .mat { zoom: .8; }
+  .compare-board .counters .who { display: none; }
+  .compare-board .prizes { max-width: 48px; }
 }

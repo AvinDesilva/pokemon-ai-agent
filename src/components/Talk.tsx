@@ -200,6 +200,8 @@ export function TalkReplies({ replies: given, onPick, on, scene }: { replies: Re
   useEffect(() => {
     const h = (e: KeyboardEvent) => {
       const el = e.target as HTMLElement;
+      // The split screen over the page (Compare.tsx) has its own keys.
+      if (document.documentElement.classList.contains('comparing')) return;
       if (el?.tagName === 'TEXTAREA' || el?.tagName === 'INPUT' || el?.tagName === 'SELECT' || e.repeat || e.metaKey || e.ctrlKey || e.altKey) return;
       // Only with nothing focused or focus in Rotom's box: not on the pager's buttons or the site menu, which have their own keys.
       if (el && el !== document.body && !list.current?.closest('.rotom')?.contains(el)) return;
