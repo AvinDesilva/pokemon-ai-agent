@@ -1,6 +1,6 @@
 {
  "version": "stub-0",
- "schema": 2,
+ "schema": 3,
  "note": "Stub: the win chart's board weights plus the engine's own line score / 1000. Proves the plumbing; judges nothing the engine doesn't.",
  "features": [
   "board.prizeLead",
