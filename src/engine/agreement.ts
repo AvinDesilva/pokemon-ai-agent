@@ -166,10 +166,9 @@ export const instinctGrade = (x: number | null) => (x === null ? '–' : x >= 90
 export const TREND_WINDOW = 10;
 /**
  * How far a label was from the engine's when it was made, or null when it isn't a call (Unsure, or a turn the engine
- * couldn't rate, or one first rated after the engine's view was shown: engine.shown). A label changed after that view
- * counts as the call first made (engine.call).
+ * couldn't rate). A label changed after the engine's view was shown counts as the call first made (engine.call).
  */
-export const callDistance = (l: LabelRecord) => l.engine.shown ? null : distance({ human: l.engine.call ?? l.label, engine: l.engine.label });
+export const callDistance = (l: LabelRecord) => distance({ human: l.engine.call ?? l.label, engine: l.engine.label });
 /** A labeler's calls in the order they were made, each with the experience it earned (callXp). */
 function callsInOrder(labels: LabelRecord[]): { gameId: string; at: string; d: number; xp: number }[] {
   let sum = 0;

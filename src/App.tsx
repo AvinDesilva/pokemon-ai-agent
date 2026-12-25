@@ -529,7 +529,7 @@ export default function App() {
   }, [route.name, gameId]);
 
   // Turns the player had shown to them unrated ("Just tell me what you found", "Just show me everything"). Kept on this
-  // device: a rating given to one of them later is feedback, not a blind label, even after a reload.
+  // device, so they aren't asked for a "blind" rating of an answer they've seen, even after a reload.
   const [seen, setSeen] = useState<SeenTurns>(() => loadSeen(store));
   const peekKey = seenKey(gameId, swap, labeler);
 
@@ -557,10 +557,10 @@ export default function App() {
     if (!result || 'error' in result) return;
     // Labeling a game that isn't in the library yet saves it, as a game the user played.
     const g = games.some(x => x.id === gameId) ? games : upsertGame(games, gameRecord(result, log, deck, swap, 'manual', chooseDate(pendingDate)));
-    const { call, shown, ...given } = input;
+    const { call, ...given } = input;
     const rec: LabelRecord = {
       gameId, seq: r.seq, turn: r.turn, labeler, ...given, at: new Date().toISOString(),
-      engine: { label: r.label, gap: r.gap, version: ENGINE_VERSION, ...(shown ? { shown } : call ? { call } : {}) },
+      engine: { label: r.label, gap: r.gap, version: ENGINE_VERSION, ...(call ? { call } : {}) },
     };
     commit(g, upsertLabel(labels, rec));
   };

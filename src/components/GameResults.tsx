@@ -19,7 +19,7 @@ function said(matched: number, calls: number): { text: string; mood: Mood } {
 /**
  * `xp` is the player's experience now, and `gained` what this game's calls earned of it. Each turn is compared as the
  * track record does: the rating given before Rotom's answer, against the engine's label at that moment. A turn the
- * player skipped, rated only after that answer, was unsure of, or the engine couldn't rate is listed but not counted.
+ * player skipped, was unsure of, or the engine couldn't rate is listed but not counted.
  */
 export function GameResults({ a, labels, xp, gained, onOpen }: {
   a: Analysis; labels: Map<number, LabelRecord>; xp: number; gained: number; onOpen: (seq: number) => void;
@@ -29,7 +29,7 @@ export function GameResults({ a, labels, xp, gained, onOpen }: {
     const d = l ? callDistance(l) : null;
     const call = l && (l.engine.call ?? l.label);
     const engine = l ? l.engine.label : r.label;
-    const text = !l ? 'Skipped' : l.engine.shown ? 'Rated after' : call === 'Unsure' ? 'You were unsure' : d === null ? 'Not rated' : d === 0 ? 'Match' : `${d} step${d === 1 ? '' : 's'} off`;
+    const text = !l ? 'Skipped' : call === 'Unsure' ? 'You were unsure' : d === null ? 'Not rated' : d === 0 ? 'Match' : `${d} step${d === 1 ? '' : 's'} off`;
     return { r, d, call, engine, text };
   });
   const count = (f: (d: number | null) => boolean) => rows.filter(x => f(x.d)).length;
@@ -59,7 +59,7 @@ export function GameResults({ a, labels, xp, gained, onOpen }: {
         <a className="btn" {...linkProps(PATHS.stats)}>Your stats</a>
       </nav>
       <h2 className="section-title">Turn by turn</h2>
-      <p className="section-desc">The rating you gave before Rotom's answer, next to the engine's. “Rated after” means you had already seen it. Tap a turn to open it.</p>
+      <p className="section-desc">The rating you gave before Rotom's answer, next to the engine's. Tap a turn to open it.</p>
       <ul className="results-turns">
         {rows.map(({ r, d, call, engine, text }) => (
           <li key={r.seq}>

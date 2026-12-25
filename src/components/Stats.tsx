@@ -3,7 +3,7 @@ import { deckReadiness, TRUST_MAX_UNRATED } from '../engine/health';
 import { useSummaries } from '../useSummaries';
 import { ENGINE_VERSION, type Label } from '../engine/policy';
 import { agreement, busiestPair, callRecord, confusion, distance, ENGINE_COLS, HUMAN_ROWS, ORDINAL, raterAgreement, raterConfusion, raterPairs, type Pair } from '../engine/agreement';
-import { SOURCE_LABEL, afterVerdict, firstLabel, type GameRecord, type LabelRecord } from '../library';
+import { SOURCE_LABEL, changedAfterVerdict, firstLabel, type GameRecord, type LabelRecord } from '../library';
 import { HumanBadge, LabelBadge } from './Panels';
 import { SiteBar } from './SiteNav';
 import { Tuning } from './Tuning';
@@ -49,14 +49,14 @@ export function Stats({ games, labels, labeler, onOpenTurn, onBack, onDownload, 
   const byId = new Map(games.map(g => [g.id, g]));
   const rows: Row[] = labels.flatMap(l => {
     const g = byId.get(l.gameId);
-    // A label given or changed after seeing the engine's view isn't blind, so it doesn't count as agreement (callRecord keeps the call).
-    if (!g || (who !== 'all' && l.labeler !== who) || afterVerdict(l)) return [];
+    // A label changed after seeing the engine's view isn't blind, so it doesn't count as agreement (callRecord keeps the call).
+    if (!g || (who !== 'all' && l.labeler !== who) || changedAfterVerdict(l)) return [];
     const engine = basis === 'live' ? live.get(`${g.id}#${l.seq}`) ?? l.engine.label : l.engine.label;
     return [{ human: l.label, engine, l, g }];
   });
   const all = agreement(rows);
   const m = confusion(rows);
-  const changed = labels.filter(l => byId.has(l.gameId) && (who === 'all' || l.labeler === who) && afterVerdict(l)).length;
+  const changed = labels.filter(l => byId.has(l.gameId) && (who === 'all' || l.labeler === who) && changedAfterVerdict(l)).length;
   const stale = labels.filter(l => l.engine.version !== ENGINE_VERSION).length;
   // A group's rows sort by size, or by key (newest first) when byKey is set.
   const groups: [string, (r: Row) => string, boolean?][] = [
@@ -70,7 +70,7 @@ export function Stats({ games, labels, labeler, onOpenTurn, onBack, onDownload, 
     ['Confidence', r => ['Low', 'Medium', 'High'][r.l.confidence - 1]],
   ];
   const known = (n?: string) => !!n && labelers.includes(n);
-  const inLibrary = labels.filter(l => byId.has(l.gameId) && !afterVerdict(l));
+  const inLibrary = labels.filter(l => byId.has(l.gameId));
   const pair = pick && known(pick[0]) && known(pick[1]) ? pick : busiestPair(inLibrary);
   const shared = pair ? raterPairs(inLibrary, pair[0], pair[1]) : [];
   const ra = raterAgreement(shared);
@@ -114,7 +114,7 @@ export function Stats({ games, labels, labeler, onOpenTurn, onBack, onDownload, 
       {basis === 'live' && sums.unread + sums.updating > 0 && (
         <p className="muted small">Reviewing {sums.unread + sums.updating} game{sums.unread + sums.updating === 1 ? '' : 's'} with the current engine: until each is done, its turns show the engine's label from when they were labeled.</p>
       )}
-      {changed > 0 && <p className="muted small">{changed === 1 ? '1 label was' : `${changed} labels were`} given or changed after seeing the engine's view, so {changed === 1 ? "it isn't" : "they aren't"} counted here.</p>}
+      {changed > 0 && <p className="muted small">{changed === 1 ? '1 label was' : `${changed} labels were`} changed after seeing the engine's view, so {changed === 1 ? "it isn't" : "they aren't"} counted here.</p>}
       {stale > 0 && <p className="callout">{stale} labels were made with an older engine. “Current engine” re-runs the review on those games.</p>}
 
       <div className="card">

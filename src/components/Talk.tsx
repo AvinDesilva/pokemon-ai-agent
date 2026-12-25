@@ -61,7 +61,7 @@ export function TurnTalk({ review, head, rows, say, mood, labelMode, mine, onSav
   // tells of a run, once the saved label comes back as the latest call.
   const [saved, setSaved] = useState(0);
   const withBetter = opts.betterLine ?? true;
-  const ctx: TalkCtx = { rows, hasLabel: !!mine, labelMode, final: !!opts.final, atTurnEnd, canSkip: !!onNextUnlabeled, editing, canPeek: !!onPeek && !opts.final, canFeedback: !blind && !mine && !!onPeek && !opts.final, canFinish: !!onResults };
+  const ctx: TalkCtx = { rows, hasLabel: !!mine, labelMode, final: !!opts.final, atTurnEnd, canSkip: !!onNextUnlabeled, editing, canPeek: !!onPeek && !opts.final, canFinish: !!onResults };
   // Labeling blind keeps Rotom to the rating scenes: nothing the engine thinks shows until the label is saved.
   const shown: Scene = blind && scene.k !== 'sure' && scene.k !== 'lock' ? { k: 'rate' } : scene;
   // Turning labeling on or off starts the talk afresh: what the reader said last belongs to the talk before.
@@ -105,11 +105,11 @@ export function TurnTalk({ review, head, rows, say, mood, labelMode, mine, onSav
   let face: Mood = mood;
   let words: ReactNode;
   if (shown.k === 'rate') {
-    face = editing || !blind ? 'standard' : 'determined';
+    face = editing ? 'standard' : 'determined';
     words = <>
-      <p>{editing ? 'Changed your mind? How would you rate it now?' : !blind ? <>You've heard what I think. How would you rate turn {review.turn}?</> : <>Before I tell you what I found: how do you think you played turn {review.turn}?</>}</p>
+      <p>{editing ? 'Changed your mind? How would you rate it now?' : <>Before I tell you what I found: how do you think you played turn {review.turn}?</>}</p>
       {!atTurnEnd && <p className="muted">Step through the turn under the board first, or I can take you to its end.</p>}
-      <p className="muted">{ctx.canFeedback || mine?.engine.shown ? "You've seen my answer, so I'll keep this as feedback. It won't count toward your calls or your EXP." : opts.final ? 'Your answer is final once you lock it in.' : "I'll keep what I think to myself until you answer."}</p>
+      <p className="muted">{opts.final ? 'Your answer is final once you lock it in.' : "I'll keep what I think to myself until you answer."}</p>
     </>;
   } else if (shown.k === 'sure') {
     face = RATE_MOOD[shown.label];
@@ -158,14 +158,13 @@ export function TurnTalk({ review, head, rows, say, mood, labelMode, mine, onSav
   } else {
     // Rotom's verdict, after what the reader said, if they rated the turn.
     let compare: ReactNode = null;
-    // Rotom sets your label beside its own.
-    if (mine) {
+    // Rotom sets your label beside its own in label mode, where you gave it blind.
+    if (mine && labelMode) {
       const d = distance({ human: mine.label, engine: review.label });
       const after = mine.label === 'Unsure' ? 'Here’s how I see it.' : review.label === 'Unrated' ? "I couldn't rate it myself." : d === 0 ? 'We agree!' : d === 1 ? 'Close: one step apart.' : `We're ${d} steps apart. Let's look.`;
       face = mine.label === 'Unsure' || d === null ? mood : d === 0 ? 'joyous' : d === 1 ? 'grin' : 'surprised';
       words = <>
         <p className="talk-compare">You said <HumanBadge label={mine.label} small /> <b>{mine.label}</b>. I say <LabelBadge label={review.label} small /> <b>{review.label}</b>. {after}</p>
-        {mine.engine.shown && <p className="muted">You rated it after hearing my answer.</p>}
         {mine.betterLine && <p className="muted">Your better line: {mine.betterLine}</p>}
         {record && saved > 0 && record.lastAt === mine.at && <Streak r={record} agreed={d === 0} />}
       </>;

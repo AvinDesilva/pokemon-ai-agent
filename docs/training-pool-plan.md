@@ -24,11 +24,6 @@ Decisions made (2026-11-28):
 - Trust comes from **calibration games**: you label a fixed gold set once, and labelers rate those games blind.
 - **AI models' labels may be shared**, tagged by model, and pass the same calibration.
 
-A turn can also be rated after the engine's view of it was shown ("Just show me everything", "Just tell me what you
-found"). That label is feedback: it's saved with `engine.shown`, and `afterVerdict` (`library.ts`) keeps it out of
-shares, gold copies, the weight fit, the agreement stats and the player's calls. The turns shown unrated are remembered
-on the device (`tcgr.seen`), so a reload doesn't ask for a blind rating of them. Another device doesn't know about them.
-
 ## The loop
 ```
 player: play → upload → label blind → "Share for training" (consent)

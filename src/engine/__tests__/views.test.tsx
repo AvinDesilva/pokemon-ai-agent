@@ -51,7 +51,7 @@ it('leaves labels changed after seeing the engine\'s view out of You vs the engi
   const changed = { ...l, engine: { ...l.engine, call: l.label === 'Best' ? 'Mistake' as const : 'Best' as const } };
   const html = renderToString(<Stats games={[g]} labels={[changed]} onOpenTurn={noop} onBack={noop} />).replace(/<!-- -->/g, '');
   expect(html).toContain('0 labeled turns');
-  expect(html).toContain('1 label was given or changed after seeing the engine&#x27;s view');
+  expect(html).toContain('1 label was changed after seeing the engine&#x27;s view');
 });
 
 it('shows labeler x labeler agreement only once there are two labelers', () => {

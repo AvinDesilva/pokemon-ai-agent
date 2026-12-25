@@ -64,16 +64,3 @@ it('opens the results from the talk once every turn is rated or skipped, on the 
   expect(screen([], true, a.reviews.map(r => r.seq))).not.toContain(ask);
   expect(screen(all, false)).not.toContain(ask);
 });
-
-it('lists a turn rated after the engine\'s answer without counting it, and has no results when that is all there is', () => {
-  const late = a.reviews.map(r => { const l = label(r, 'Best', 'Best'); return { ...l, engine: { ...l.engine, shown: true as const } }; });
-  const html = results([label(a.reviews[0], 'Best', 'Best'), late[1]]);
-  expect(html).toContain('<b>1 of 1</b> turn.');
-  expect(gaps(html)[1]).toBe('Rated after');
-  const screen = clean(renderToString(
-    <GameScreen a={a} deck="" initial={{ page: 'turn', seq: late[0].seq }} footer={() => null} onDismiss={noop} labelMode labels={bySeq(late)}
-      record={callRecord(late)} canReveal peeked={new Set(late.map(l => l.seq))} onSaveLabel={noop} />,
-  ));
-  expect(screen).not.toContain('Results &amp; replay');
-  expect(screen).toContain('You rated it after hearing my answer.');
-});
