@@ -1206,6 +1206,8 @@ interface Candidate { board: SimBoard; plan: PlanStep[]; hl: Highlight; koP: num
 interface GenArgs {
   start: Snapshot; user: string; opp: string; res: string[]; k: Knowledge; seq: number; ownTurn: number;
   canAttack: boolean; canSupporter: boolean; stadium: Stadium;
+  /** One of the user's Pokemon was Knocked Out during the opponent's last turn. */
+  koLastTurn?: boolean;
   /** May the line play a Supporter gust (Boss's Orders)? False when it would be a second Supporter this turn. */
   supporterGust: boolean;
   /** Energy a search-and-attach attack actually fetched this turn (null: it wasn't used). */
@@ -1507,16 +1509,20 @@ function prizeChains(cv: CounterVariant, prizeCards: string[], k: Knowledge, sta
   return out;
 }
 
+/** What a line's attack may hang on beyond its board: the Active at the turn's start, a Knock Out last turn, the discard pile. */
+interface TurnFacts { from?: number; lost?: boolean; discard?: string[] }
+
 /** One attack in a line: the best attack the Active can pay for, with this turn's boosts. Mutates `op`. */
 interface Strike { koP: number; taken: number; claw: boolean; text: string; target: string; atkText?: string; atkName?: string; back?: PlannedAttack['back'] }
-function strike(k: Knowledge, me: SimSide, op: SimSide, stadium: Stadium, turn: DamageBoost[], takenSoFar: number, seq?: number, copied?: AttackCtx['copied']): Strike | null {
+function strike(k: Knowledge, me: SimSide, op: SimSide, stadium: Stadium, turn: DamageBoost[], takenSoFar: number, seq?: number, copied?: AttackCtx['copied'], facts?: TurnFacts): Strike | null {
   if (!me.active || !op.active) return null;
   const myB = boostedTypes(mons(me), stadium); const opB = boostedTypes(mons(op), stadium);
   const left = me.prizesLeft - takenSoFar;
   // The Active, or a Benched Pokemon a snipe can reach (Roaring Scream): whichever takes more Prize cards.
   const aim = (t: Mon, onBench: boolean) => {
     const ctx = atkCtx(me, op, t, myB, opB, stadium);
-    const atk = bestAttack(k, me.active!, { ...ctx, copied, attackerTaken: (ctx.attackerTaken ?? 0) + takenSoFar, turn, attackSeq: seq, ...(onBench ? { benched: true, snipeOnly: true } : {}) });
+    const movedUp = facts?.from !== undefined && me.active!.uid !== facts.from;
+    const atk = bestAttack(k, me.active!, { ...ctx, movedUp, lost: facts?.lost, discard: facts?.discard, copied, attackerTaken: (ctx.attackerTaken ?? 0) + takenSoFar, turn, attackSeq: seq, ...(onBench ? { benched: true, snipeOnly: true } : {}) });
     if (!atk) return null;
     // Chaos Crawler and the like: the attack does nothing to it this turn (a Knock Out by effect still works, unless the
     // shield stops effects too).
@@ -1537,7 +1543,8 @@ function strike(k: Knowledge, me: SimSide, op: SimSide, stadium: Stadium, turn: 
     : atk.ko === 'effect' ? `${atk.name}: Knocks Out ${tgt.name} (it has a Special Condition)`
     : atk.counters ? `${atk.name}: ${atk.damage / 10} damage counters on ${tgt.name}${koP >= 0.9 ? ', Knocking it Out' : koP >= 0.5 ? ', likely a KO' : ''}`
     : `${atk.name} for ${atk.fromDb ? '' : '~'}${atk.damage} on ${tgt.name}${where}${koP >= 0.9 ? ', Knocking it Out' : koP >= 0.5 ? ', likely a KO' : ''}`;
-  const paid = atk.back ? `, putting ${atk.back.cards.join(' and ')} back into your ${atk.back.to}` : '';
+  const paid = !atk.back ? '' : atk.back.to === 'discard' ? `, discarding ${atk.back.cards.join(' and ')}`
+    : `, putting ${atk.back.cards.join(' and ')} back into your ${atk.back.to}`;
   tgt.damage += atk.ko ? 0 : atk.damage;
   let taken = 0;
   if (koP >= 0.5) {
@@ -1681,7 +1688,7 @@ function oppPromote(k: Knowledge, me: SimSide, op: SimSide, stadium: Stadium, tu
 
 const BOOST_VS: Record<DamageBoost['vs'], string> = { any: '', ex: ' to Pokémon ex', V: ' to Pokémon V', exOrV: ' to Pokémon ex and V' };
 
-function generate({ start, user, opp, res, k, seq, ownTurn, canAttack, canSupporter, supporterGust, stadium, fetched, fetchedEvolve, defaultEnergy, supporterFree, played = [], myEnergy = [], prizeCards = [], usedNow = [], abilitiesUsed = [], handIfNothing, copied, attachDone = false, retreatDone = false }: GenArgs): Candidate[] {
+function generate({ start, user, opp, res, k, seq, ownTurn, canAttack, canSupporter, supporterGust, stadium, fetched, fetchedEvolve, defaultEnergy, supporterFree, played = [], myEnergy = [], prizeCards = [], usedNow = [], abilitiesUsed = [], handIfNothing, copied, attachDone = false, retreatDone = false, koLastTurn = false }: GenArgs): Candidate[] {
   const out: Candidate[] = [];
   const seenBoards = new Map<string, number>();
   const resCount = countOf(res);
@@ -2078,17 +2085,17 @@ function generate({ start, user, opp, res, k, seq, ownTurn, canAttack, canSuppor
             let koP = 0; let taken = cv.taken; let claw = false; let ret: 'must' | 'may' | null = null;
             // The chance no Pokemon of theirs is Knocked Out: the counters' Knock Outs are certain, an attack's by its odds.
             let noKo = cv.taken > 0 ? 0 : 1;
-            const first = canAtk ? strike(k, me4, op4, stadium, turn, taken, seq, copied) : null;
+            const first = canAtk ? strike(k, me4, op4, stadium, turn, taken, seq, copied, { from: start.sides[user].active?.uid, lost: koLastTurn, discard: start.sides[user].discard }) : null;
             if (!tb && first && first.koP >= 0.9) koWithout = true;
             if (first) {
               koP = first.koP; taken += first.taken; claw = first.claw; ret = returnsToHand(first.atkText);
               noKo *= 1 - first.koP;
               hl4.attacker = me4.active!.name; hl4.target = first.target;
-              plan4.push({ text: first.text, ...(first.back ? { returns: first.back } : {}) });
+              plan4.push({ text: first.text, ...(!first.back ? {} : first.back.to === 'discard' ? { discards: first.back.cards } : { returns: { to: first.back.to, cards: first.back.cards } }) });
               // Festival Lead: attack again, on a new Active the opponent picks if the first attack Knocked Out theirs.
               if (ret !== 'must' && attacksTwice(me4.active!.name, stadium) && me4.prizesLeft - taken > 0.01) {
                 oppPromote(k, me4, op4, stadium, turn);
-                const second = strike(k, me4, op4, stadium, turn, taken, seq, copied);
+                const second = strike(k, me4, op4, stadium, turn, taken, seq, copied, { from: start.sides[user].active?.uid, lost: koLastTurn, discard: start.sides[user].discard });
                 if (second) {
                   koP = Math.max(koP, second.koP); taken += second.taken; claw ||= second.claw;
                   noKo *= 1 - second.koP;
@@ -2716,7 +2723,7 @@ export function reviewGame(parsed: ParsedLog, snaps: Snapshot[], k0: Knowledge, 
       oppCtx({ k, stadium, oppSeen: oppView(endEvent + 1).seen, myEnergy, seq: h.seq }, oppStart, ds, claw, deckType, take);
     const prevH = headers[hi - 1];
     const koLastTurn = !!prevH && (snaps[prevH.idx]?.sides[opp]?.prizesLeft ?? 0) > oppStart.prizesLeft;
-    const gen = { start, user, opp, k, seq: h.seq, ownTurn: h.count ?? 1, canAttack: !first, canSupporter: !first, stadium, fetched, fetchedEvolve, defaultEnergy, myEnergy, prizeCards, usedNow: used, abilitiesUsed, copied,
+    const gen = { start, user, opp, k, seq: h.seq, koLastTurn, ownTurn: h.count ?? 1, canAttack: !first, canSupporter: !first, stadium, fetched, fetchedEvolve, defaultEnergy, myEnergy, prizeCards, usedNow: used, abilitiesUsed, copied,
       handIfNothing: end.sides[user].handKnown.length + end.sides[user].handUnknown + used.length };
     const playedSupporters = used.filter(isSupporter);
     const cands = generate({ ...gen, res, supporterGust: !playedSupporters.length || playedSupporters.some(isGust), supporterFree: !playedSupporters.length, played: playedSupporters });
