@@ -3,7 +3,7 @@
 import type { ParsedLog } from './parser';
 import type { Snapshot, Mon } from './game';
 import { pokemon, canPay, energyType, type CardIds, type PokemonCard, type Attack, type TypeLetter } from './cards';
-import { energyUnits, exactCounterKO, hpBonus, retreatTools, attachedBoosts, boostDamage, snipeAttack, effectAttack, copiesAttack, isTera, teraBonus, benchBonus, conditionalBonus, energyBackBonus, energyBackCost, discardAttack, discardable, boardCount, copiesTopDeckAttack, knocksOutBoth, attackDefence, type DamageBoost, type Snipe, type Stadium } from './effects';
+import { energyUnits, exactCounterKO, hpBonus, retreatTools, attachedBoosts, boostDamage, snipeAttack, effectAttack, copiesAttack, isTera, teraBonus, benchBonus, conditionalBonus, bonusDiscardsEnergy, energyBackBonus, energyBackCost, discardAttack, discardable, boardCount, copiesTopDeckAttack, knocksOutBoth, attackDefence, type DamageBoost, type Snipe, type Stadium } from './effects';
 
 /** `ats`: where in the log each damage was seen (the event index), so a turn is judged only on the ones before it. */
 export interface AttackInfo { name: string; damages: number[]; energyAtUse: number[]; ats?: number[] }
@@ -376,7 +376,12 @@ export function bestAttack(k: Knowledge, mon: Mon, ctx: AttackCtx = {}): Planned
       if (eb && cards) {
         const more = defended(k, mon, ctx, dbDamage(c, a, mon, ctx, eb.n) ?? 0, ctx.twice ? 2 : 1);
         const ko = (x: number) => (ctx.defender ? koChance(k, ctx.defender, x) : 0);
-        if (more > d && (ko(more) > ko(d) || (!eb.all && ko(d) < 0.9))) { d = more; back = { to: eb.to, cards }; }
+        // A discard for good (Metallic Hammer) is only for a better chance of one too.
+        if (more > d && (ko(more) > ko(d) || (eb.to !== 'discard' && !eb.all && ko(d) < 0.9))) { d = more; back = { to: eb.to, cards }; }
+      }
+      // A bonus that takes the Energy with it (Dynamic Blaze): no choice once its condition holds.
+      if (!back && mon.energy.length && bonusDiscardsEnergy(a.t) && conditionalBonus(a.t, { ...ctx, me: mon, bench: benchOf(mon, ctx), cost: a.c.length }) > 0) {
+        back = { to: 'discard', cards: [...mon.energy] };
       }
       // Energy discarded for the damage (Voltaic Hammer): the fewest cards that Knock Out as surely as all of them, or all of
       // them when none do.
