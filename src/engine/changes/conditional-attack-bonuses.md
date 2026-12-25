@@ -1,3 +1,0 @@
-# Flat attack bonuses that hang on the board
-
-"If <condition>, this attack does N more damage" is now counted when the board shows the condition: the defender (a Pokémon ex, an Evolution, a type, damage counters, a Special Condition, its Retreat Cost, Tool or Resistance), the attacker (damage, Tool, Energy, extra Energy, moved up from the Bench or evolved this turn), Prize cards, the attacker's Bench, a Stadium, the discard pile, and a Knock Out last turn. Gale Thrust, Maximum Drilling and Mortal Crunch now do their full damage, for both sides. Metallic Hammer and Riotous Blasting can discard their Energy for the bonus. An attack whose damage isn't affected by Weakness no longer doubles. Coin flips are still left at the printed damage.

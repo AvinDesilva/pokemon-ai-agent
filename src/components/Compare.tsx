@@ -1,7 +1,7 @@
 // Your turn and one of the engine's lines at the same time, each playing out on its own half of the screen: one above the
 // other when the screen is taller than wide, side by side when it's wider (the .compare-view rules in index.css). It
 // covers the page, bars included, so both boards get as much room as the screen has.
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import type { Analysis } from '../engine/analyze';
 import type { Snapshot } from '../engine/game';
 import type { HalfTurn } from '../engine/summary';
@@ -17,9 +17,29 @@ const reducedMotion = () => typeof matchMedia === 'function' && matchMedia('(pre
 /** One line as its half shows it: the board before its first step (and that board's place in the log), then its steps. */
 interface Line { row: Row; start: Snapshot; startAt: number; steps: PlayStep[]; intro: string }
 
+/**
+ * The line as a strip that slides as it plays: the step on the board in the middle, the ones before it to its left and the
+ * ones to come to its right. Tapping a neighbour moves this half alone there. The line's intro stands before step 1.
+ */
+function StepStrip({ who, intro, steps, step, onStep }: { who: string; intro: string; steps: PlayStep[]; step: number; onStep: (i: number) => void }) {
+  const items = [intro, ...steps.map(s => s.text)];
+  const at = step + 1;
+  return (
+    <div className="compare-strip" role="group" aria-label={`${who}: steps`}>
+      <ol style={{ '--at': at } as CSSProperties}>{items.map((text, i) => (
+        <li key={i} style={{ '--d': Math.max(-2, Math.min(2, i - at)) } as CSSProperties}>
+          {/* Only the step shown and its neighbours take focus: the rest are out of view. */}
+          <button type="button" className={`strip-step ${i < at ? 'past' : i > at ? 'next' : 'current'}`} aria-current={i === at ? 'step' : undefined}
+            tabIndex={Math.abs(i - at) <= 1 ? 0 : -1} onClick={() => onStep(i - 1)}><span>{text}</span></button>
+        </li>
+      ))}</ol>
+      <span className="sr-only" aria-live="polite">{items[at]}</span>
+    </div>
+  );
+}
+
 function Half({ a, line, who, step, onStep }: { a: Analysis; line: Line; who: string; step: number; onStep: (i: number) => void }) {
   const { row, steps, start } = line;
-  const last = steps.length - 1;
   const shown = step >= 0 ? steps[step] : null;
   const snap = shown?.board ?? start;
   // The current step stays in view in the list, without moving the board above it.
@@ -33,12 +53,12 @@ function Half({ a, line, who, step, onStep }: { a: Analysis; line: Line; who: st
   return (
     <section className={`compare-half ${row.yours ? 'yours' : 'engines'}`} aria-label={who}>
       <div className="compare-caption">
-        <button className="icon-btn" onClick={() => onStep(step - 1)} disabled={step < 0} aria-label={`${who}: previous step`}><PixelIcon name="prev" /></button>
-        <div className="compare-text">
-          <div className="compare-name"><b>{who}</b><span className="compare-move">{row.name}</span>{row.accuracy !== null && <span className="compare-score">{row.accuracy}</span>}<LabelBadge label={row.label} small /></div>
-          <div className="compare-step" aria-live="polite">{shown ? <><span className="step-count">{step + 1}/{steps.length}</span> {shown.text}</> : <span className="muted">{line.intro}</span>}</div>
+        <div className="compare-name">
+          <b>{who}</b><span className="compare-move">{row.name}</span>
+          {steps.length > 0 && <span className="step-count">{step + 1}/{steps.length}</span>}
+          {row.accuracy !== null && <span className="compare-score">{row.accuracy}</span>}<LabelBadge label={row.label} small />
         </div>
-        <button className="icon-btn" onClick={() => onStep(step + 1)} disabled={step >= last} aria-label={`${who}: next step`}><PixelIcon name="next" /></button>
+        <StepStrip who={who} intro={line.intro} steps={steps} step={step} onStep={onStep} />
       </div>
       <div className="compare-board">
         <Mat snap={snap} user={a.user} opponent={a.opponent} k={a.k} activeNames={[]} engine={shown ? null : row.hl ?? null}

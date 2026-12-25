@@ -53,6 +53,13 @@ describe('the split screen', () => {
     expect(yours.match(/step-btn/g)).toHaveLength(own.length);
     expect(engines.match(/step-btn/g)).toHaveLength(r.alternatives[0].plan.length);
   });
+  it('gives each half a strip of its intro and steps, to read back and ahead', () => {
+    const [yours] = draw(own).split('compare-half engines');
+    expect(yours.match(/class="strip-step /g)).toHaveLength(own.length + 1);
+    // Before the first step the intro is the current one, with the steps to come after it.
+    expect(yours).toContain('class="strip-step current"');
+    expect(yours.match(/class="strip-step next"/g)).toHaveLength(own.length);
+  });
   it('shows the board as you left it when you played nothing', () => {
     expect(draw([])).toContain('You didn&#x27;t play anything');
   });

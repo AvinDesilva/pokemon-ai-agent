@@ -327,8 +327,15 @@
  *    a Prize card does. It scored only its 10 damage before, so lines that retreated Budew looked free. The engine also
  *    plans Itchy Pollen when its damage is stopped, for example by Grass Resistance. A line no longer attacks with an
  *    Asleep or Paralyzed Pokémon.
+ * 43 (2026-12-25, PR #143): "If <condition>, this attack does N more damage" is now counted when the board shows the
+ *    condition: the defender (a Pokémon ex, an Evolution, a type, damage counters, a Special Condition, its Retreat
+ *    Cost, Tool or Resistance), the attacker (damage, Tool, Energy, extra Energy, moved up from the Bench or evolved
+ *    this turn), Prize cards, the attacker's Bench, a Stadium, the discard pile, and a Knock Out last turn. Gale
+ *    Thrust, Maximum Drilling and Mortal Crunch now do their full damage, for both sides. Metallic Hammer and Riotous
+ *    Blasting can discard their Energy for the bonus. An attack whose damage isn't affected by Weakness no longer
+ *    doubles. Coin flips are still left at the printed damage.
  */
-export const ENGINE_VERSION = 42;
+export const ENGINE_VERSION = 43;
 import { deepCopy } from './copy';
 import { copyName, plainStep } from './copies';
 import { type ParsedLog, type LogEvent, isUnread, turnDraw } from './parser';
