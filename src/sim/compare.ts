@@ -294,10 +294,11 @@ export function realTarget(deck: string, others: string[]): Target {
   return { rate, games: n, gap: Math.max(0.1, 1.96 * Math.sqrt(Math.max(rate * (1 - rate), 0.25 / n) / n)) };
 }
 /**
- * A second set of real records, beside REAL_RECORDS (Avin, 2026-12-24): matches at the Regional Championships in Stuttgart
- * (2026-11-28 to 11-29) and Las Vegas (2026-12-04 to 12-06), by the archetype labs.limitlesstcg.com gives each list (events
- * 0082 and 0083). `[wins, losses, ties]` for the first deck against the second; best of three. A sample of 26 of
- * those lists shares 48 to 59 of its 60 cards with the simulator's (docs/simulator.md, "Regionals as a second target").
+ * The real records the gate checks the bots against (`P2-Q5`, src/sim/gate.ts; Avin, 2026-12-24): matches at the Regional
+ * Championships in Stuttgart (2026-11-28 to 11-29) and Las Vegas (2026-12-04 to 12-06), by the archetype
+ * labs.limitlesstcg.com gives each list (events 0082 and 0083). `[wins, losses, ties]` for the first deck against the
+ * second; best of three. A sample of 26 of those lists shares 48 to 59 of its 60 cards with the simulator's
+ * (docs/simulator.md, "Regionals as a second target").
  */
 export const REGIONAL_RECORDS: Record<string, Record<string, [number, number, number]>> = {
   dragapult: { zoroark: [167, 214, 82], festival: [107, 37, 18], kangaskhanRayquaza: [149, 96, 45], alakazam: [146, 83, 58], excadrill: [180, 202, 76], kangaskhanOgerpon: [222, 305, 104] },

@@ -327,8 +327,37 @@
  *    a Prize card does. It scored only its 10 damage before, so lines that retreated Budew looked free. The engine also
  *    plans Itchy Pollen when its damage is stopped, for example by Grass Resistance. A line no longer attacks with an
  *    Asleep or Paralyzed Pokémon.
+ * 43 (2026-12-25, PR #143): "If <condition>, this attack does N more damage" is now counted when the board shows the
+ *    condition: the defender (a Pokémon ex, an Evolution, a type, damage counters, a Special Condition, its Retreat
+ *    Cost, Tool or Resistance), the attacker (damage, Tool, Energy, extra Energy, moved up from the Bench or evolved
+ *    this turn), Prize cards, the attacker's Bench, a Stadium, the discard pile, and a Knock Out last turn. Gale
+ *    Thrust, Maximum Drilling and Mortal Crunch now do their full damage, for both sides. Metallic Hammer and Riotous
+ *    Blasting can discard their Energy for the bonus. An attack whose damage isn't affected by Weakness no longer
+ *    doubles. Coin flips are still left at the printed damage.
+ * 44 (2026-12-25, PR #148): Dynamic Blaze's line now discards the attacker's Energy when its bonus applies. "Knocked
+ *    Out by damage from an attack" now needs an attack, so a Knock Out by damage counters, an Ability or a Pokémon
+ *    Checkup no longer turns Retaliate and its kin on. A line discards Metallic Hammer's Energy only for a better
+ *    chance of a Knock Out.
+ * 45 (2026-12-25, PR #147): an attack's damage seen later in the log no longer reaches back into earlier turns: a turn
+ *    reads only the hits made before it ended. Attacks whose damage counts cards in play or in a hand are worked out
+ *    from the board instead, for both sides: Energy discarded from the board (Voltaic Hammer, Bellowing Thunder,
+ *    Erasure Ball), where a line gives up the fewest cards that Knock Out, or all of them when none do; Energy across a
+ *    side (Storm Emerald); Pokémon in play (Rumbling Bees, Rocket Rush, Tenacious Tail); damage counters on the Bench
+ *    (Raging Curse); and the cards in a hand (Resentful Refrain). The opponent's next turn also counts Buddy Boost and
+ *    Pyro Dance (a Basic Energy of either type, or one of each, from the hand), by the odds they hold the cards, and
+ *    tries each number of Energy cards their Abilities could add, not just all or none.
+ * 46 (2026-12-25, PR #154): The opponent's reply and next-turn threats now count "Knocked Out by damage from an attack"
+ *    bonuses (Retaliate, Vengeful Fang) after a line Knocks Out their Pokémon by damage, and bonuses that read a
+ *    discard pile. Your own follow-up turn counts them the same way. Discard piles are read as they stood when the turn
+ *    started.
+ * 47 (2026-12-25, PR #153): without a saved deck list, the cards a line can search for and next turn's odds come from
+ *    the player's cards shown by the end of that turn, not from everything the whole game went on to show. A turn is no
+ *    longer marked down for not searching out a card that first appears later. With a saved deck list nothing changes.
+ *    Known limit: without a deck list, a line can search only for a copy that was shown by then and is now out of view
+ *    (a second copy of a Basic, when only the one in play was ever shown, can't be found), so some real missed searches
+ *    go unmarked.
  */
-export const ENGINE_VERSION = 42;
+export const ENGINE_VERSION = 47;
 import { deepCopy } from './copy';
 import { copyName, plainStep } from './copies';
 import { type ParsedLog, type LogEvent, isUnread, turnDraw } from './parser';
@@ -349,7 +378,7 @@ import {
   type OppCards, type DeckPrior, oppCards, deckTypeOf, gustChance, pAny, energyChance, energyKinds, refreshHand, discardFromHand, wantedEnergy, oddsKey, isEnergyCard,
 } from './decks';
 import {
-  type Stadium, type Disruption, type DamageBoost, abilitiesOn, accelAbility, deckAttach, expectedDeckAttach, moveEnergy, energyMoveAbility, freeRetreat, boostedTypes,
+  type Stadium, type Disruption, type DamageBoost, abilitiesOn, accelAbility, eachKindAbility, eachKindFits, deckAttach, expectedDeckAttach, moveEnergy, energyMoveAbility, freeRetreat, boostedTypes,
   counterMove, exactCounterKO, abilitySwitch, healItem, handDisruption, attackDiscardsFromHand, energyUnits,
   isRetreatTool, energyBackBonus, toolHelps, turnBoost, boostDamage, energySearchSupporter, returnsToHand, attacksTwice,
   accelFits, onEvolveAttach, attackLock, attackShield, snipeAttack, tutor, benchTutor, handOnly, energyAccel, accelTargets, type Accel,
@@ -562,7 +591,9 @@ const gustText = (c: string) => trainer(c)?.t ?? '';
 const isSwitch = (c: string) => /switch your active pok[eé]mon with 1 of your benched/i.test(trainer(c)?.t ?? '') || ['Switch', 'Switch Cart', 'Escape Rope'].includes(c);
 
 /** hand: cards in hand, where it matters (Powerful Hand) and is known. `promoted`: the uid of the Active this side put in after a Knock Out during the turn (it didn't stand in front). */
-interface SimSide { active: Mon | null; bench: Mon[]; prizesLeft: number; hand?: number; promoted?: number }
+/** `discard`: its discard pile at the turn's start. `lost`: an attack's damage Knocked Out one of its Pokémon on the other
+ *  side's last turn (Retaliate and discard-pile bonuses read both). */
+interface SimSide { active: Mon | null; bench: Mon[]; prizesLeft: number; hand?: number; promoted?: number; discard?: string[]; lost?: boolean }
 /** `koOdds`: the chance the line Knocked Out at least one of their Pokemon (prizesTaken is an expected value, so it can't
  *  tell); undefined on the actual board, where the Prize cards taken are real. */
 interface SimBoard { me: SimSide; opp: SimSide; prizesTaken: number; koOdds?: number; lostLast?: number; /** The odds the line's attack stops the opponent's Items next turn. */ itemLock?: number }
@@ -576,6 +607,8 @@ const koOddsOf = (b: SimBoard) => b.koOdds ?? (b.prizesTaken > 0 ? 1 : 0);
 const cloneSide = (s: Side | SimSide): SimSide => ({
   active: s.active ? deepCopy(s.active) : null, bench: deepCopy(s.bench), prizesLeft: s.prizesLeft,
   hand: 'handUnknown' in s ? s.handKnown.length + s.handUnknown : s.hand,
+  discard: s.discard,
+  ...('lost' in s && s.lost ? { lost: true } : {}),
   ...('promoted' in s && s.promoted !== undefined ? { promoted: s.promoted } : {}),
 });
 const mons = (s: SimSide) => (s.active ? [s.active, ...s.bench] : [...s.bench]);
@@ -621,6 +654,7 @@ function atkCtx(att: SimSide, def: SimSide, t: Mon, attBoost: TypeLetter[], defB
   return {
     defender: t, own: att.active ?? undefined, stadium, myBench: att.bench.length, oppBench: def.bench.length, myBoost: attBoost, oppBoost: defBoost, myHand: att.hand,
     attackerTaken: Math.max(0, 6 - att.prizesLeft), defenderTaken: Math.max(0, 6 - def.prizesLeft), lenders: att.bench,
+    theirs: mons(def), theirHand: def.hand, lost: att.lost, discard: att.discard,
   };
 }
 
@@ -685,13 +719,17 @@ const TYPE_NAME: Record<string, string> = { G: 'Grass', R: 'Fire', W: 'Water', L
  * hardest-hitting attack lacks, and `p` the odds they hold one: 0 attachments when they have no Energy left, in which case
  * only Abilities that take Energy from the discard pile still add any.
  */
-/** `alone`: with Abilities that attach from the hand, the attachment without them (it needs one Energy card fewer). */
-function withAttach(m: Mon, board: Mon[], stadium: Stadium, onBench: boolean, opp?: OppCards): { mon: Mon; p?: number; bare: Mon; alone?: { mon: Mon; p: number } } {
+/** `fewer`: with Abilities that attach from the hand, the attachment with fewer of their Energy cards, down to none, each
+ *  where they are likelier to hold what it takes. */
+function withAttach(m: Mon, board: Mon[], stadium: Stadium, onBench: boolean, opp?: OppCards): { mon: Mon; p?: number; bare: Mon; fewer?: { mon: Mon; p: number }[] } {
   const accel: { e: string; fromHand: boolean }[] = [];
   for (const o of board) {
     if (!abilitiesOn(o.name, stadium)) continue;
     const ab = accelAbility(o.name);
     if (ab && (ab.self ? o.uid === m.uid : accelFits(ab, m, onBench)) && TYPE_NAME[ab.type]) accel.push({ e: `Basic ${TYPE_NAME[ab.type]} Energy`, fromHand: ab.from === 'hand' });
+    // Buddy Boost: a Fire Energy, a Lightning Energy, or one of each.
+    const each = eachKindAbility(o.name);
+    if (each && eachKindFits(each, m)) accel.push(...each.types.filter(t => TYPE_NAME[t]).map(t => ({ e: `Basic ${TYPE_NAME[t]} Energy`, fromHand: true })));
   }
   if (!opp) {
     const t = pokemon(m.name)?.ty?.[0];
@@ -709,20 +747,34 @@ function withAttach(m: Mon, board: Mon[], stadium: Stadium, onBench: boolean, op
   const t = pokemon(m.name)?.ty?.[0];
   const own = t && TYPE_NAME[t] ? `Basic ${TYPE_NAME[t]} Energy` : '';
   const pick = want.kinds.includes(own) ? own : want.kinds[0];
-  // The odds they hold every Energy card this takes: the attachment's (one of want.kinds) together with the hand
-  // Abilities' of those kinds, then each other kind the Abilities take, as if independent.
-  let p = energyChance(opp, want.kinds, 1 + fromHand.filter(e => want.kinds.includes(e)).length);
-  const others = countOf(fromHand.filter(e => !want.kinds.includes(e)));
-  for (const [e, n] of Object.entries(others)) p *= energyChance(opp, [e], n);
+  // The odds they hold every Energy card this takes: each kind the hand Abilities take, as if independent, then one more
+  // for the attachment (one of `want`) on top of the Ability cards that are of those kinds too. Never likelier than holding
+  // that many Energy cards of all those kinds together. With no deck type, their Energy is split evenly between the kinds.
+  const odds = (want: string[], hand: string[]) => {
+    let p = 1;
+    const need = Object.entries(countOf(hand));
+    for (const [e, n] of need) p *= energyChance(opp, [e], n, 1 / need.length);
+    const shared = hand.filter(e => want.includes(e)).length;
+    const held = energyChance(opp, want, shared);
+    return held > 0 ? Math.min(p * energyChance(opp, want, shared + 1) / held, energyChance(opp, [...new Set([...want, ...hand])], hand.length + 1)) : 0;
+  };
+  const p = odds(want.kinds, fromHand);
   const mon = { ...m, energy: [...m.energy, pick, ...extra] };
   if (!fromHand.length) return { mon, p, bare };
-  const solo = wantedEnergy(m.name, m.energy, kinds, boostedTypes(board, stadium), fromDiscard);
-  const p1 = energyChance(opp, solo.kinds);
-  // The full variant has every Energy this one has, so it hits at least as hard: this one adds something only when they
-  // are likelier to manage it.
-  if (p1 <= p) return { mon, p, bare };
-  const pick1 = solo.kinds.includes(own) ? own : solo.kinds[0];
-  return { mon, p, bare, alone: { mon: { ...m, energy: [...m.energy, pick1, ...fromDiscard] }, p: p1 } };
+  // The full variant has every Energy the others have, so it hits at least as hard: one with fewer Ability cards adds
+  // something only when they are likelier to manage it. The kinds they likeliest hold stay longest.
+  const byOdds = [...fromHand].sort((a, b) => energyChance(opp, [b]) - energyChance(opp, [a]));
+  const fewer: { mon: Mon; p: number }[] = [];
+  let last = p;
+  for (let n = byOdds.length - 1; n >= 0; n--) {
+    const some = byOdds.slice(0, n);
+    const w = wantedEnergy(m.name, m.energy, kinds, boostedTypes(board, stadium), [...fromDiscard, ...some]);
+    const pn = odds(w.kinds, some);
+    if (pn <= last) continue;
+    last = pn;
+    fewer.push({ mon: { ...m, energy: [...m.energy, w.kinds.includes(own) ? own : w.kinds[0], ...fromDiscard, ...some] }, p: pn });
+  }
+  return { mon, p, bare, ...(fewer.length ? { fewer } : {}) };
 }
 
 /**
@@ -783,7 +835,7 @@ function lossFrom(opp: SimSide, me: SimSide, c: EvalCtx, when: 'now' | 'next' = 
       // A shield set on this turn holds during their next one.
       if (when === 'next' && shielded(t, c.seq === undefined ? undefined : c.seq + 1)) continue;
       const ctx = { ...atkCtx(opp, me, t, oppBoost, myBoost, c.stadium), twice: attacksTwice(a0.name, c.stadium), when, topDeck: oppTopDeck(c), attackSeq: when === 'next' && c.seq !== undefined ? c.seq + 1 : undefined };
-      for (const [m, pe] of [[a0, 1], [powered, pe1], ...(pw.alone ? [[pw.alone.mon, pw.alone.p]] : [])] as [Mon, number][]) {
+      for (const [m, pe] of [[a0, 1], [powered, pe1], ...(pw.fewer ?? []).map(f => [f.mon, f.p])] as [Mon, number][]) {
         for (const o of attackOptions(c.k, m, ctx, me.active?.uid === t.uid, c.pGust)) {
           // An attack that Knocks Out its own attacker too (Destined Fight) gives the user that Prize card back, unless the
           // Knock Out on `t` wins them the game.
@@ -909,7 +961,7 @@ export function ownGustOdds(gusts: number, unknown: number, draws = 1): number {
 
 /** `self`: the odds the attack Knocks Out its own attacker too (Destined Fight); `back`/`backWin`: the Prize cards the user
  *  takes for it, and the odds that wins them the game. All 0 when the attack wins the opponent the game. */
-interface Reply { q: number; prizes: number; pWin: number; self: number; back: number; backWin: number; a0?: Mon; attacker?: Mon; target?: Mon; dmg: number }
+interface Reply { q: number; prizes: number; pWin: number; self: number; back: number; backWin: number; a0?: Mon; attacker?: Mon; target?: Mon; dmg: number; /** Its Knock Out is by the attack's damage. */ byDamage?: boolean }
 
 /**
  * A trade (Destined Fight Knocks Out both Actives) that wins the user the game: the attacker's Prize cards are their last,
@@ -936,7 +988,7 @@ function bestReply(me: SimSide, opp: SimSide, c: EvalCtx): Reply {
       const ctx = { ...atkCtx(opp, me, t, oppBoost, myBoost, c.stadium), twice: attacksTwice(a0.name, c.stadium), when: 'next' as const, topDeck: oppTopDeck(c), attackSeq: c.seq === undefined ? undefined : c.seq + 1 };
       const onActive = me.active?.uid === t.uid;
       // The reply is one attack on one target, so it gusts at most once: well within the format's limits (format.ts).
-      for (const [m, pe] of [[a0, 1], [powered, pe1], ...(pw.alone ? [[pw.alone.mon, pw.alone.p]] : [])] as [Mon, number][]) for (const { atk, reach } of attackOptions(c.k, m, ctx, onActive, c.pGust)) {
+      for (const [m, pe] of [[a0, 1], [powered, pe1], ...(pw.fewer ?? []).map(f => [f.mon, f.p])] as [Mon, number][]) for (const { atk, reach } of attackOptions(c.k, m, ctx, onActive, c.pGust)) {
         const q = act * pe * reach * koOf(c.k, t, atk);
         const pv = prizeValue(t.name);
         const wins = pv >= opp.prizesLeft || lastInPlay(me, t);
@@ -947,7 +999,7 @@ function bestReply(me: SimSide, opp: SimSide, c: EvalCtx): Reply {
         const pvBack = Math.min(prizeValue(a0.name), me.prizesLeft);
         const backWin = !wins && userWinsTrade(a0, t, opp, me) ? self : 0;
         const score = (wins ? pWin * W.win / W.prizes : q * pv) - (backWin ? backWin * W.win / W.prizes : self * pvBack);
-        if (score > best.score) best = { score, q, prizes: q * Math.min(pv, opp.prizesLeft), pWin, self, back: self * pvBack, backWin, a0, attacker: m, target: t, dmg: atk.damage };
+        if (score > best.score) best = { score, q, prizes: q * Math.min(pv, opp.prizesLeft), pWin, self, back: self * pvBack, backWin, a0, attacker: m, target: t, dmg: atk.damage, byDamage: !atk.counters && !atk.ko };
       }
     }
   }
@@ -1046,7 +1098,7 @@ function bestFollowUp(me: SimSide, opp: SimSide, c: EvalCtx, next: NextOuts, esc
   const energyP = (e: string) => (outs.energy ? outs.energy[e] ?? (e === 'Colorless Energy' ? 1 : 0) : 1);
   // `pk`: the odds it Knocks Out, with what it needs (an Energy, an evolution) weighed by the odds the user has it; when
   // they don't, the same Pokemon's best attack without it.
-  type Opt = { m: Mon; pm: Mon; t: Mon; koP: number; pk: number; dmg: number; quick: number };
+  type Opt = { m: Mon; pm: Mon; t: Mon; koP: number; pk: number; dmg: number; quick: number; byDamage?: boolean };
   const opts: Opt[] = [];
   // Damage counters moved before that attack (Adrena-Brain): they add to the attack's target, or finish a Pokemon alone.
   const moved = followUpCounters(me, c);
@@ -1076,7 +1128,7 @@ function bestFollowUp(me: SimSide, opp: SimSide, c: EvalCtx, next: NextOuts, esc
             const wk = wm * reach * (atk.snipe ? 1 : stay) * koP;
             if (outs.energy && f.p === 1 && !a.e) bare = Math.max(bare, wk);
             const pk = need * wk + (1 - need) * bare;
-            opts.push({ m, pm, t, koP, pk, dmg, quick: quickOf(pk, t) });
+            opts.push({ m, pm, t, koP, pk, dmg, quick: quickOf(pk, t), byDamage: !atk.counters && !atk.ko });
           }
         }
       }
@@ -1113,6 +1165,7 @@ function bestFollowUp(me: SimSide, opp: SimSide, c: EvalCtx, next: NextOuts, esc
       const tgt = mons(opp2).find(x => x.uid === o.t.uid)!;
       if (o.koP >= 0.5) { if (opp2.active?.uid === tgt.uid) opp2.active = null; else opp2.bench = opp2.bench.filter(x => x.uid !== tgt.uid); }
       else tgt.damage += o.dmg;
+      if (o.koP >= 0.5 && o.byDamage) opp2.lost = true;
       loss3 = lossFrom(opp2, me2, c, 'now').loss;
     }
     const value = W.prizes * prizes + W.win * pWin + W.exposure * LOOK.later * loss3;
@@ -1140,6 +1193,7 @@ function lookAhead(b: SimBoard, c: EvalCtx, next: NextOuts): { reply: number; fo
       [o.active] = o.bench.splice(i, 1);
     }
     if (ko) o.prizesLeft -= r.prizes / Math.max(r.q, 1e-9);
+    delete o.lost; // what the line did to them is a turn old now
     return o;
   };
   // Branch 1: they Knock Out r.target.
@@ -1148,6 +1202,7 @@ function lookAhead(b: SimBoard, c: EvalCtx, next: NextOuts): { reply: number; fo
     const me1 = cloneSide(b.me);
     if (me1.active?.uid === r.target!.uid) me1.active = null; else me1.bench = me1.bench.filter(x => x.uid !== r.target!.uid);
     if (mons(me1).length) {
+      if (r.byDamage) me1.lost = true;
       const keep = bestFollowUp(me1, theirs(b.opp, true), c, next);
       // Destined Fight: by the odds it Knocked Out their attacker too, it is gone (they promote) and the user has taken its
       // Prize card; when that won the user the game, nothing follows (the reply counts the win).
@@ -1219,6 +1274,10 @@ interface Candidate { board: SimBoard; plan: PlanStep[]; hl: Highlight; koP: num
 interface GenArgs {
   start: Snapshot; user: string; opp: string; res: string[]; k: Knowledge; seq: number; ownTurn: number;
   canAttack: boolean; canSupporter: boolean; stadium: Stadium;
+  /** One of the user's Pokemon was Knocked Out during the opponent's last turn. */
+  koLastTurn?: boolean;
+  /** An attack's damage Knocked Out one of the user's Pokémon during the opponent's last turn (Retaliate). */
+  koByAttack?: boolean;
   /** May the line play a Supporter gust (Boss's Orders)? False when it would be a second Supporter this turn. */
   supporterGust: boolean;
   /** Energy a search-and-attach attack actually fetched this turn (null: it wasn't used). */
@@ -1531,16 +1590,34 @@ function prizeChains(cv: CounterVariant, prizeCards: string[], k: Knowledge, sta
   return out;
 }
 
+/** Did an attack's damage Knock Out one of `user`'s Pokémon in this turn's events (not counters, a Checkup or an Ability)? */
+function knockedOutByAttack(turn: LogEvent[], user: string): boolean {
+  const hit = new Set<string>();
+  for (const e of turn) {
+    if (e.kind === 'checkup') break;
+    if (e.kind === 'attack' && e.targetOwner === user && e.damage! > 0) hit.add(e.target!);
+    // Damage to a Pokémon the attack's line doesn't name: "- Me's Budew took 30 damage."
+    const took = e.sub ? /^(.+?)'s (.+?) took \d+ damage\.?$/.exec(e.raw.replace(/’/g, "'")) : null;
+    if (took && took[1] === user) hit.add(took[2]);
+    if (e.kind === 'ko' && e.owner === user && hit.has(e.card!)) return true;
+  }
+  return false;
+}
+
+/** What a line's attack may hang on beyond its board: the Active at the turn's start, a Knock Out by an attack last turn, the discard pile. */
+interface TurnFacts { from?: number; lost?: boolean; discard?: string[] }
+
 /** One attack in a line: the best attack the Active can pay for, with this turn's boosts. Mutates `op`. */
 interface Strike { koP: number; taken: number; claw: boolean; text: string; target: string; atkText?: string; atkName?: string; back?: PlannedAttack['back'] }
-function strike(k: Knowledge, me: SimSide, op: SimSide, stadium: Stadium, turn: DamageBoost[], takenSoFar: number, seq?: number, copied?: AttackCtx['copied']): Strike | null {
+function strike(k: Knowledge, me: SimSide, op: SimSide, stadium: Stadium, turn: DamageBoost[], takenSoFar: number, seq?: number, copied?: AttackCtx['copied'], facts?: TurnFacts): Strike | null {
   if (!me.active || !op.active || cantAttack(me.active)) return null;
   const myB = boostedTypes(mons(me), stadium); const opB = boostedTypes(mons(op), stadium);
   const left = me.prizesLeft - takenSoFar;
   // The Active, or a Benched Pokemon a snipe can reach (Roaring Scream): whichever takes more Prize cards.
   const aim = (t: Mon, onBench: boolean) => {
     const ctx = atkCtx(me, op, t, myB, opB, stadium);
-    const atk = bestAttack(k, me.active!, { ...ctx, copied, attackerTaken: (ctx.attackerTaken ?? 0) + takenSoFar, turn, attackSeq: seq, ...(onBench ? { benched: true, snipeOnly: true } : {}) });
+    const movedUp = facts?.from !== undefined && me.active!.uid !== facts.from;
+    const atk = bestAttack(k, me.active!, { ...ctx, movedUp, lost: facts?.lost, discard: facts?.discard, copied, attackerTaken: (ctx.attackerTaken ?? 0) + takenSoFar, turn, attackSeq: seq, ...(onBench ? { benched: true, snipeOnly: true } : {}) });
     if (!atk) return null;
     // Chaos Crawler and the like: the attack does nothing to it this turn (a Knock Out by effect still works, unless the
     // shield stops effects too).
@@ -1561,16 +1638,23 @@ function strike(k: Knowledge, me: SimSide, op: SimSide, stadium: Stadium, turn: 
     : atk.ko === 'effect' ? `${atk.name}: Knocks Out ${tgt.name} (it has a Special Condition)`
     : atk.counters ? `${atk.name}: ${atk.damage / 10} damage counters on ${tgt.name}${koP >= 0.9 ? ', Knocking it Out' : koP >= 0.5 ? ', likely a KO' : ''}`
     : `${atk.name} for ${atk.fromDb ? '' : '~'}${atk.damage} on ${tgt.name}${where}${koP >= 0.9 ? ', Knocking it Out' : koP >= 0.5 ? ', likely a KO' : ''}`;
-  const paid = atk.back ? `, putting ${atk.back.cards.join(' and ')} back into your ${atk.back.to}` : '';
+  const payers = (atk.back?.from ?? []).map(uid => mons(me).find(m => m.uid === uid));
+  const paid = !atk.back ? '' : atk.back.to === 'discard'
+    ? `, discarding ${atk.back.cards.map((e, i) => (!payers[i] || payers[i] === me.active ? e : `${e} from ${payers[i].name}`)).join(' and ')}`
+    : `, putting ${atk.back.cards.join(' and ')} back into your ${atk.back.to}`;
   tgt.damage += atk.ko ? 0 : atk.damage;
   let taken = 0;
   if (koP >= 0.5) {
+    if (!atk.ko && !atk.counters) op.lost = true;
     taken = koP * Math.min(prizeValue(tgt.name), left);
     if (onBench) op.bench = op.bench.filter(x => x.uid !== tgt.uid); else op.active = null;
   }
   // What the attack does to its user afterwards: Jungle Dump heals 30, Wood Hammer does 30 to itself.
-  // Ninja Spinner's bonus takes a Water Energy off it.
-  for (const e of atk.back?.cards ?? []) me.active.energy.splice(me.active.energy.indexOf(e), 1);
+  // Ninja Spinner's bonus takes a Water Energy off it; Bellowing Thunder's damage, Energy off any of its side's Pokemon.
+  atk.back?.cards.forEach((e, i) => {
+    const m = payers[i] ?? me.active!;
+    m.energy.splice(m.energy.indexOf(e), 1);
+  });
   const own = attackSelf(atk.text);
   if (own.heal || own.recoil) me.active.damage = Math.max(0, me.active.damage - own.heal) + own.recoil;
   // On a Defending Pokemon still standing: Growl, Bind Down for their next turn; Push Down sends it to the Bench (they
@@ -1705,7 +1789,7 @@ function oppPromote(k: Knowledge, me: SimSide, op: SimSide, stadium: Stadium, tu
 
 const BOOST_VS: Record<DamageBoost['vs'], string> = { any: '', ex: ' to Pokémon ex', V: ' to Pokémon V', exOrV: ' to Pokémon ex and V' };
 
-function generate({ start, user, opp, res, k, seq, ownTurn, canAttack, canSupporter, supporterGust, stadium, fetched, fetchedEvolve, defaultEnergy, supporterFree, played = [], myEnergy = [], prizeCards = [], usedNow = [], abilitiesUsed = [], handIfNothing, copied, attachDone = false, retreatDone = false }: GenArgs): Candidate[] {
+function generate({ start, user, opp, res, k, seq, ownTurn, canAttack, canSupporter, supporterGust, stadium, fetched, fetchedEvolve, defaultEnergy, supporterFree, played = [], myEnergy = [], prizeCards = [], usedNow = [], abilitiesUsed = [], handIfNothing, copied, attachDone = false, retreatDone = false, koByAttack = false }: GenArgs): Candidate[] {
   const out: Candidate[] = [];
   const seenBoards = new Map<string, number>();
   const resCount = countOf(res);
@@ -1749,7 +1833,7 @@ function generate({ start, user, opp, res, k, seq, ownTurn, canAttack, canSuppor
   const push = (me: SimSide, op: SimSide, plan: PlanStep[], hl: Highlight, koP: number, taken: number, uses: string[], claw = false, koOdds = taken > 0 ? 1 : 0, itemLock = 0) => {
     checkup(me); checkup(op);
     // (koOdds too: two lines can leave the same board with a different chance of a Knock Out, which Unfair Stamp reads.)
-    const key = `${boardKey(me, op, taken)}#${koOdds.toFixed(3)}#${itemLock}`;
+    const key = `${boardKey(me, op, taken)}#${koOdds.toFixed(3)}#${itemLock}${op.lost ? '#lost' : ''}`;
     const at = seenBoards.get(key);
     if (at !== undefined && (out[at].uses.length < uses.length || (out[at].uses.length === uses.length && out[at].plan.length <= plan.length))) return;
     me.prizesLeft -= taken;
@@ -2102,17 +2186,17 @@ function generate({ start, user, opp, res, k, seq, ownTurn, canAttack, canSuppor
             let koP = 0; let taken = cv.taken; let claw = false; let ret: 'must' | 'may' | null = null;
             // The chance no Pokemon of theirs is Knocked Out: the counters' Knock Outs are certain, an attack's by its odds.
             let noKo = cv.taken > 0 ? 0 : 1;
-            const first = canAtk ? strike(k, me4, op4, stadium, turn, taken, seq, copied) : null;
+            const first = canAtk ? strike(k, me4, op4, stadium, turn, taken, seq, copied, { from: start.sides[user].active?.uid, lost: koByAttack, discard: start.sides[user].discard }) : null;
             if (!tb && first && first.koP >= 0.9) koWithout = true;
             if (first) {
               koP = first.koP; taken += first.taken; claw = first.claw; ret = returnsToHand(first.atkText);
               noKo *= 1 - first.koP;
               hl4.attacker = me4.active!.name; hl4.target = first.target;
-              plan4.push({ text: first.text, ...(first.back ? { returns: first.back } : {}) });
+              plan4.push({ text: first.text, ...(!first.back ? {} : first.back.to === 'discard' ? { discards: first.back.cards } : { returns: { to: first.back.to, cards: first.back.cards } }) });
               // Festival Lead: attack again, on a new Active the opponent picks if the first attack Knocked Out theirs.
               if (ret !== 'must' && attacksTwice(me4.active!.name, stadium) && me4.prizesLeft - taken > 0.01) {
                 oppPromote(k, me4, op4, stadium, turn);
-                const second = strike(k, me4, op4, stadium, turn, taken, seq, copied);
+                const second = strike(k, me4, op4, stadium, turn, taken, seq, copied, { from: start.sides[user].active?.uid, lost: koByAttack, discard: start.sides[user].discard });
                 if (second) {
                   koP = Math.max(koP, second.koP); taken += second.taken; claw ||= second.claw;
                   noKo *= 1 - second.koP;
@@ -2518,7 +2602,7 @@ function missedKoFloor(a: { koP: number; prizesTaken: number; wins: boolean; onl
 /** Could this Pokemon attack next turn, after one more Energy (and the Energy Abilities on its board)? */
 function canAttackNext(k: Knowledge, m: Mon, side: SimSide, stadium: Stadium, opp?: OppCards): boolean {
   const pw = withAttach(m, mons(side), stadium, side.active?.uid !== m.uid, opp);
-  const p = pw.p !== 0 ? pw.mon : pw.alone && pw.alone.p > 0 ? pw.alone.mon : pw.bare;
+  const p = pw.p !== 0 ? pw.mon : pw.fewer?.find(f => f.p > 0)?.mon ?? pw.bare;
   const card = pokemon(m.name);
   if (!card) {
     const cost = attackCost(k, m.name);
@@ -2641,8 +2725,9 @@ export function reviewGame(parsed: ParsedLog, snaps: Snapshot[], k0: Knowledge, 
   const oppView = publicView(snaps, opp, oppExported);
   headers.forEach((h, hi) => {
     if (h.player !== user || (only && !only.has(h.idx))) return;
-    // What the log taught about cards (HP limits) only up to this turn: nothing learned later may judge it.
-    const k = knowledgeBefore(k0, h.idx);
+    // What the log taught about cards (HP limits, an attack's damage) only up to this turn: nothing learned later may judge
+    // it. What the user's own attack did this turn counts.
+    const k = knowledgeBefore(k0, h.idx, headers[hi + 1]?.idx ?? evs.length);
     const nextH = headers[hi + 1];
     // The turn ends before Pokemon Checkup: the review applies Checkup itself, to the actual board and the engine's.
     const nextIdx = nextH ? nextH.idx : evs.length;
@@ -2750,7 +2835,8 @@ export function reviewGame(parsed: ParsedLog, snaps: Snapshot[], k0: Knowledge, 
       oppCtx({ k, stadium, oppSeen: oppView(endEvent + 1).seen, myEnergy, seq: h.seq }, oppStart, ds, claw, deckType, take);
     const prevH = headers[hi - 1];
     const koLastTurn = !!prevH && (snaps[prevH.idx]?.sides[opp]?.prizesLeft ?? 0) > oppStart.prizesLeft;
-    const gen = { start, user, opp, k, seq: h.seq, ownTurn: h.count ?? 1, canAttack: !first, canSupporter: !first, stadium, fetched, fetchedEvolve, defaultEnergy, myEnergy, prizeCards, usedNow: used, abilitiesUsed, copied,
+    const koByAttack = !!prevH && knockedOutByAttack(parsed.events.slice(prevH.idx, h.idx), user);
+    const gen = { start, user, opp, k, seq: h.seq, koLastTurn, koByAttack, ownTurn: h.count ?? 1, canAttack: !first, canSupporter: !first, stadium, fetched, fetchedEvolve, defaultEnergy, myEnergy, prizeCards, usedNow: used, abilitiesUsed, copied,
       handIfNothing: end.sides[user].handKnown.length + end.sides[user].handUnknown + used.length };
     const playedSupporters = used.filter(isSupporter);
     const cands = generate({ ...gen, res, supporterGust: !playedSupporters.length || playedSupporters.some(isGust), supporterFree: !playedSupporters.length, played: playedSupporters });
@@ -2771,7 +2857,7 @@ export function reviewGame(parsed: ParsedLog, snaps: Snapshot[], k0: Knowledge, 
       return !!bt && !abilitiesUsed.includes(`${c}|${bt.ability}`) && !(lastDitchUsed && /^Last-Ditch/.test(bt.ability));
     });
     let pool0: Record<string, number> | undefined;
-    const startPool = () => pool0 ??= deckPool(deck, snaps[snaps.length - 1].sides[user].seen, start.sides[user], start.stadium, hidden[startEvent + 1] ?? [],
+    const startPool = () => pool0 ??= deckPool(deck, userSeen, start.sides[user], start.stadium, hidden[startEvent + 1] ?? [],
       without(res, [...start.sides[user].handKnown, ...(hidden[startEvent + 1] ?? [])]), knownPrizes(snaps, user, searches, startEvent + 1, newSets));
     const oppBench = start.sides[opp].bench.length > 0;
     const wanted = (c: string) => {
@@ -2850,11 +2936,11 @@ export function reviewGame(parsed: ParsedLog, snaps: Snapshot[], k0: Knowledge, 
     const prizesTaken = start.sides[user].prizesLeft - end.sides[user].prizesLeft;
     // Next turn's outs: 1 for a card the line keeps in hand, else the odds that one is among the cards the user can't name
     // at the end of the turn and reaches their hand: the hand cards the log never named, and the turn's draw (plus a draw
-    // Supporter's, for every out but the gust). The pool is their deck list (without one, the cards the game showed) less
-    // what they can see and their known Prizes.
+    // Supporter's, for every out but the gust). The pool is their deck list (without one, the cards shown by the turn's end:
+    // never later ones) less what they can see and their known Prizes.
     const meEnd = end.sides[user];
     const prizedEnd = knownPrizes(snaps, user, searches, endEvent + 1, newSets);
-    const poolEnd = deckPool(deck, snaps[snaps.length - 1].sides[user].seen, meEnd, end.stadium, inferredEnd, [], prizedEnd);
+    const poolEnd = deckPool(deck, userSeen, meEnd, end.stadium, inferredEnd, [], prizedEnd);
     const unnamedHand = Math.max(0, meEnd.handUnknown - inferredEnd.length);
     const unknownEnd = meEnd.deck + meEnd.prizesLeft - prizedEnd.length + unnamedHand;
     // Next turn's outs (Outs) for a line: the hand it keeps (`kept`), the deck it leaves (the user's end-of-turn pool, less
@@ -2906,7 +2992,7 @@ export function reviewGame(parsed: ParsedLog, snaps: Snapshot[], k0: Knowledge, 
         ...without(deckBenched, c.plan.flatMap(p => /^Bench (.+)$/.exec(p.text)?.[1] ?? []))];
       return { ...h, deckBack: [...h.deckBack, ...unseen], deckOut: [...h.deckOut, ...shuffledIn] };
     };
-    const outsPool = deck.length ? poolEnd : withUnshown(poolEnd, snaps[snaps.length - 1].sides[user].seen, unknownEnd);
+    const outsPool = deck.length ? poolEnd : withUnshown(poolEnd, userSeen, unknownEnd);
     const evoCards = Object.keys(outsPool).filter(c => !!evolvesFrom(k, c) || !!basicOf(k, c));
     // `deck`: the cards left to draw, where they aren't the real end of the turn's (the draw check's sampled hands).
     const outsFor = (kept: string[], board: SimBoard | undefined, o: OppCards | undefined, line?: Pick<LineHand, 'deckOut' | 'deckBack'>, shuffle?: Disruption, deck?: Record<string, number>): Outs => {
@@ -2984,6 +3070,9 @@ export function reviewGame(parsed: ParsedLog, snaps: Snapshot[], k0: Knowledge, 
       }
     }
     const actualBoard: SimBoard = { me: cloneSide(end.sides[user]), opp: cloneSide(end.sides[opp]), prizesTaken, lostLast, itemLock: actualLock };
+    // The piles as the engine's lines have them (at the turn's start), so both sides of the comparison read the same.
+    actualBoard.me.discard = start.sides[user].discard; actualBoard.opp.discard = start.sides[opp].discard;
+    if (knockedOutByAttack(parsed.events.slice(h.idx, endEvent + 1), opp)) actualBoard.opp.lost = true;
     actualBoard.opp.promoted = promotedAfterKo(snaps, opp, startEvent + 1, endEvent + 1);
     checkup(actualBoard.me); checkup(actualBoard.opp);
     const actualDis = used.map(handDisruption).filter((d): d is Disruption => !!d);

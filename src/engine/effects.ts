@@ -1,7 +1,7 @@
 // Card effects the policy can simulate, recognised from card text. Each helper returns null/false when the
 // card doesn't have the effect, so unknown cards fall through to "the engine can't simulate this".
 import type { Mon } from './game';
-import { pokemon, trainer, lookup, energyType, remembered, type TypeLetter, type PokemonCard } from './cards';
+import { pokemon, trainer, lookup, canPay, energyType, remembered, type TypeLetter, type PokemonCard } from './cards';
 
 const TYPE_LETTER: Record<string, TypeLetter> = {
   grass: 'G', fire: 'R', water: 'W', lightning: 'L', psychic: 'P', fighting: 'F', darkness: 'D', metal: 'M', fairy: 'Y', colorless: 'C',
@@ -57,6 +57,35 @@ export function accelAbility(name: string): AccelAbility | null {
     };
   }
   return null;
+}
+
+/**
+ * "Attach a Basic Fire Energy card, a Basic Lightning Energy card, or 1 of each from your hand to your Electivire and
+ * Magmortar in any way you like" (Buddy Boost, Pyro Dance): the two types, one card of each at most, and the Pokemon that
+ * can take them, by name or by type (none listed: any).
+ */
+export function eachKindAbility(name: string): { types: TypeLetter[]; names: string[]; targetTypes: TypeLetter[] } | null {
+  for (const a of pokemon(name)?.ab ?? []) {
+    const m = a.t.match(/attach a Basic (\w+) Energy card, a Basic (\w+) Energy card, or 1 of each from your hand to your (.+?) in any way you like/i);
+    if (!m) continue;
+    const types = [m[1], m[2]].map(w => TYPE_LETTER[w.toLowerCase()]);
+    if (types.some(t => !t)) continue;
+    const names: string[] = []; const targetTypes: TypeLetter[] = [];
+    for (const who of m[3].split(' and ')) {
+      const word = who.match(/^(?:(\w+) )?Pok[eé]mon$/i);
+      if (!word) names.push(who);
+      else if (word[1] && TYPE_LETTER[word[1].toLowerCase()]) targetTypes.push(TYPE_LETTER[word[1].toLowerCase()]);
+      else if (word[1]) return null; // a class this doesn't model
+    }
+    return { types, names, targetTypes };
+  }
+  return null;
+}
+
+/** Can `target` take Energy from that Ability? */
+export function eachKindFits(ab: { names: string[]; targetTypes: TypeLetter[] }, target: Mon): boolean {
+  if (!ab.names.length && !ab.targetTypes.length) return true;
+  return ab.names.includes(target.name) || ab.targetTypes.some(t => pokemon(target.name)?.ty.includes(t));
 }
 
 /** Can `target` take Energy from this Ability (its type, and the Bench if the Ability says so)? */
@@ -836,7 +865,13 @@ export function teraBonus(text: string | undefined): number {
  * Spinner), "You may shuffle all Energy attached to this Pokémon into your deck and have this attack do 80 more damage"
  * (Chrono Burst): the bonus, once, and the Energy it costs. No `type`: any Energy.
  */
-export function energyBackBonus(text: string | undefined): { n: number; all: boolean; type?: TypeLetter; to: 'hand' | 'deck' } | null {
+export function energyBackBonus(text: string | undefined): { n: number; all: boolean; count?: number; type?: TypeLetter; to: 'hand' | 'deck' | 'discard' } | null {
+  // "You may discard all Energy from this Pokémon ..." (Riotous Blasting), "... 3 Metal Energy from ..." (Metallic Hammer).
+  const d = (text ?? '').match(/^You may discard (?:(all)|(\d+) (\w+)) Energy from this Pok[eé]mon (?:and|to) have this attack do (\d+) more damage/i);
+  if (d) {
+    const type = d[3] ? TYPE_LETTER[d[3].toLowerCase()] : undefined;
+    return d[3] && !type ? null : { n: +d[4], all: !!d[1], ...(type ? { type, count: +d[2] } : {}), to: 'discard' };
+  }
   const m = (text ?? '').match(/^You may (?:put|shuffle) (?:an? (?:(\w+) )?|(all) )Energy attached to this Pok[eé]mon into your (hand|deck) (?:and|to) have this attack do (\d+) more damage/i);
   if (!m) return null;
   const type = m[1] ? TYPE_LETTER[m[1].toLowerCase()] : undefined;
@@ -844,11 +879,199 @@ export function energyBackBonus(text: string | undefined): { n: number; all: boo
   return { n: +m[4], all: !!m[2], ...(type ? { type } : {}), to: m[3].toLowerCase() as 'hand' | 'deck' };
 }
 
+/** "... this attack does 140 more damage, and discard all Energy from this Pokémon" (Dynamic Blaze): a price that isn't optional. */
+export const bonusDiscardsEnergy = (text: string | undefined) => /this attack does \d+ more damage, and discard all Energy from this Pok[eé]mon/i.test(text ?? '');
+
 /** The Energy `m` gives up for that bonus, or null when it has none to give. */
-export function energyBackCost(b: { all: boolean; type?: TypeLetter }, m: Mon): string[] | null {
+export function energyBackCost(b: { all: boolean; count?: number; type?: TypeLetter }, m: Mon): string[] | null {
   if (b.all) return m.energy.length ? [...m.energy] : null;
-  const e = m.energy.find(x => !b.type || energyType(x) === b.type);
-  return e ? [e] : null;
+  const fit = m.energy.filter(x => !b.type || energyType(x) === b.type).slice(0, b.count ?? 1);
+  return fit.length === (b.count ?? 1) ? fit : null;
+}
+
+/**
+ * "Discard any amount of Basic Energy from this Pokémon, and this attack does 60 damage for each card you discarded in
+ * this way" (Voltaic Hammer, Bellowing Thunder, Erasure Ball): the damage per card, and which Energy cards in play can be
+ * discarded. `all`: every one must be ("Discard all Lightning Energy"). Not for cards discarded from the hand.
+ */
+export interface DiscardAttack { each: number; max: number; all: boolean; basic: boolean; type?: TypeLetter; from: 'self' | 'any' | 'bench' }
+export function discardAttack(text: string | undefined): DiscardAttack | null {
+  const m = (text ?? '').match(/^(?:You may )?discard (?:any (?:amount|number) of|up to (\d+)|(all)) (Basic )?(?:(\w+) )?Energy(?: cards?)? from (this Pok[eé]mon|(?:among )?your (Benched )?Pok[eé]mon)(?:, and|\.) this attack does (\d+) (?:more )?damage for each card you discarded in this way/i);
+  if (!m) return null;
+  const type = m[4] ? TYPE_LETTER[m[4].toLowerCase()] : undefined;
+  if (m[4] && !type) return null;
+  return { each: +m[7], max: m[1] ? +m[1] : Infinity, all: !!m[2], basic: !!m[3], ...(type ? { type } : {}), from: /^this/i.test(m[5]) ? 'self' : m[6] ? 'bench' : 'any' };
+}
+
+/**
+ * The Energy cards that attack can discard, in the order to give them up: the attacker's it can lose and still pay `cost`
+ * with the rest, then the other Pokemon's, then the rest of the attacker's.
+ */
+export function discardable(d: DiscardAttack, me: Mon, others: Mon[], cost: string, boost?: TypeLetter[]): { uid: number; card: string }[] {
+  const fits = (m: Mon) => m.energy.filter(e => (!d.basic || /^Basic /.test(e)) && (!d.type || energyType(e) === d.type)).map(card => ({ uid: m.uid, card }));
+  const spare: { uid: number; card: string }[] = [];
+  const needed: typeof spare = [];
+  let left = me.energy;
+  for (const e of d.from === 'bench' ? [] : fits(me)) {
+    const i = left.indexOf(e.card);
+    const rest = left.filter((_, j) => j !== i);
+    if (canPay(cost, rest, boost)) { spare.push(e); left = rest; } else needed.push(e);
+  }
+  return [...spare, ...(d.from === 'self' ? [] : others.flatMap(fits)), ...needed].slice(0, d.max);
+}
+
+/** What an attack that counts cards on the board can see: every Pokemon of each side, and both hands. */
+export interface CountBoard { mine: Mon[]; myBench: Mon[]; theirs?: Mon[]; myHand?: number; theirHand?: number; myBoost?: TypeLetter[]; oppBoost?: TypeLetter[] }
+
+/**
+ * How many the board shows of what "this attack does N damage for each ..." counts, where that isn't about the two Active
+ * Pokemon or the Prize cards (dbDamage reads those): Energy across a side (Storm Emerald), Pokemon in play (Rumbling
+ * Bees, Rocket Rush, Tenacious Tail), damage counters across the Bench (Raging Curse), cards in a hand (Resentful
+ * Refrain). Null for a count the board can't tell: coin flips, cards revealed or discarded from a hand or deck.
+ */
+export function boardCount(text: string | undefined, b: CountBoard): number | null {
+  const what = (text ?? '').match(/damage for each (.+?)\.(?: |$)/i)?.[1];
+  if (!what) return null;
+  let m: RegExpMatchArray | null;
+  if ((m = what.match(/^(?:(\w+) Energy(?: and each (\w+) Energy)?|Energy) attached to all (?:(of your opponent['’]s)|(of your)|) ?Pok[eé]mon$/i))) {
+    const types = [m[1], m[2]].filter(Boolean).map(w => TYPE_LETTER[w.toLowerCase()]);
+    if (types.some(t => !t) || (!m[4] && !b.theirs)) return null;
+    const units = (side: Mon[], boost?: TypeLetter[]) => energyUnits(side.flatMap(x => x.energy).filter(e => !types.length || types.includes(energyType(e))), boost);
+    return (m[3] ? 0 : units(b.mine, b.myBoost)) + (m[4] ? 0 : units(b.theirs!, b.oppBoost));
+  }
+  if (/^card in your opponent['’]s hand$/i.test(what)) return b.theirHand ?? null;
+  if (/^card in your hand$/i.test(what)) return b.myHand ?? null;
+  if (/^of your opponent['’]s Pok[eé]mon ex in play$/i.test(what)) return b.theirs?.filter(x => / ex$/.test(x.name)).length ?? null;
+  if ((m = what.match(/^of your (?:([\w' ’]+) )?Pok[eé]mon in play$/i))) {
+    const stage = m[1]?.match(/^Stage (\d)$/i);
+    if (stage) return b.mine.filter(x => pokemon(x.name)?.st === +stage[1]).length;
+    const cls = m[1]?.replace(/’/g, "'");
+    return isClass(cls) ? b.mine.filter(x => inClass(cls ?? '', x)).length : null;
+  }
+  if ((m = what.match(/^of your ([\w' ]+?) and ([\w' ]+) in play$/i))) return b.mine.filter(x => x.name === m![1] || x.name === m![2]).length;
+  if ((m = what.match(/^damage counter on all of your Benched ([\w' ’]+?)( Pok[eé]mon)?$/i))) {
+    const cls = m[1].replace(/’/g, "'");
+    if (m[2] && !isClass(cls)) return null;
+    return b.myBench.filter(x => (m![2] ? inClass(cls, x) : x.name === cls)).reduce((n, x) => n + x.damage / 10, 0);
+  }
+  return null;
+}
+
+/** A class of Pokemon inClass can check for sure: a type, Basic, Ancient or Future, or an owner ("Team Rocket's"). */
+const isClass = (q: string | undefined) => !q || !!TYPE_LETTER[q.toLowerCase()] || /^(?:basic|ancient|future)$/i.test(q) || /'s$/.test(q);
+
+/** What a conditional flat bonus can read about the board. */
+export interface BonusBoard {
+  me: Mon; bench: Mon[]; defender?: Mon; benched?: boolean; oppBench?: number;
+  myBoost?: TypeLetter[]; attackerTaken?: number; defenderTaken?: number; stadium?: Stadium; myHand?: number;
+  /** Energy the attack costs ("at least 2 extra Energy attached"). */
+  cost: number;
+  /** It came from the Bench to the Active Spot this turn. */
+  movedUp?: boolean;
+  /** One of its side's Pokémon was Knocked Out during the opponent's last turn. */
+  lost?: boolean;
+  /** The attacker's side's discard pile. */
+  discard?: string[];
+  /** The half-turn the attack is made in ("evolved during this turn"). */
+  attackSeq?: number;
+}
+
+/** Whether the condition of "If <cond>, this attack does N more damage" holds; false for one the board can't tell. */
+function holds(cond: string, b: BonusBoard): boolean {
+  const { me, bench, defender } = b;
+  let m: RegExpMatchArray | null;
+  const type = (w: string) => TYPE_LETTER[w.toLowerCase()];
+  const has = (mon: Mon, letter: TypeLetter | undefined) => !!letter && mon.energy.some(e => energyType(e) === letter);
+
+  // The defender: only for an attack on their Active.
+  if ((m = cond.match(/^(?:your opponent['’]s Active Pok[eé]mon|the Retreat Cost of your opponent['’]s Active Pok[eé]mon)(.*)$/i))) {
+    if (!defender || b.benched) return false;
+    const t = pokemon(defender.name); const rest = m[1].trim();
+    const state = [defender.status, ...(defender.markers ?? [])];
+    if (/^is a Pok[eé]mon ex or Pok[eé]mon V$/i.test(rest)) return / (ex|V|VMAX|VSTAR)$/.test(defender.name);
+    if (/^is a Pok[eé]mon ex$/i.test(rest)) return / ex$/.test(defender.name);
+    if (/^is an Evolution Pok[eé]mon$/i.test(rest)) return (t?.st ?? 0) > 0;
+    let r = rest.match(/^is a Stage (\d) Pok[eé]mon$/i);
+    if (r) return t?.st === +r[1];
+    r = rest.match(/^is a (\w+) Pok[eé]mon$/i);
+    if (r) return !!t && !!type(r[1]) && t.ty.includes(type(r[1])!);
+    if (/^already has any damage counters on it$/i.test(rest)) return defender.damage > 0;
+    r = rest.match(/^is (Poisoned|Burned|Confused)$/i);
+    if (r) return state.includes(r[1]);
+    if (/^is affected by a Special Condition$/i.test(rest)) return state.some(Boolean);
+    if (/^has no Retreat Cost$/i.test(rest)) return t?.rc === 0;
+    if (/^is ColorlessColorless or more$/i.test(rest)) return (t?.rc ?? 0) >= 2;
+    if (/^has a Pok[eé]mon Tool attached$/i.test(rest)) return defender.tools.length > 0;
+    r = rest.match(/^has (\w+) Resistance$/i);
+    if (r) return !!t?.r && t.r[0] === type(r[1]);
+    return false;
+  }
+
+  // The attacker itself.
+  if (/^this Pok[eé]mon has no damage counters on it$/i.test(cond)) return me.damage === 0;
+  if (/^this Pok[eé]mon has any damage counters on it$/i.test(cond)) return me.damage > 0;
+  if ((m = cond.match(/^this Pok[eé]mon has (\d+) or more damage counters on it$/i))) return me.damage >= +m[1] * 10;
+  if (/^this Pok[eé]mon has a Pok[eé]mon Tool attached$/i.test(cond)) return me.tools.length > 0;
+  if (/^this Pok[eé]mon has any Special Energy attached$/i.test(cond)) return me.energy.some(e => !/^Basic /.test(e));
+  if (/^this Pok[eé]mon has any Team Rocket['’]s Energy attached$/i.test(cond)) return me.energy.some(e => /^Team Rocket['’]s .*Energy$/.test(e));
+  if ((m = cond.match(/^this Pok[eé]mon has any (\w+) Energy attached$/i))) return has(me, type(m[1]));
+  if ((m = cond.match(/^this Pok[eé]mon has (\d+) or more (\w+) Energy attached$/i))) {
+    return !!type(m[2]) && energyUnits(me.energy.filter(e => energyType(e) === type(m![2])), b.myBoost) >= +m[1];
+  }
+  if ((m = cond.match(/^this Pok[eé]mon has at least (\d+) extra Energy attached/i))) return energyUnits(me.energy, b.myBoost) - b.cost >= +m[1];
+  if ((m = cond.match(/^this Pok[eé]mon is (Poisoned|Burned|Burned or Poisoned)$/i))) return [me.status, ...(me.markers ?? [])].some(s => !!s && m![1].includes(s));
+  if (/^this Pok[eé]mon moved from your Bench to the Active Spot this turn$/i.test(cond)) return !!b.movedUp;
+  if ((m = cond.match(/^this Pok[eé]mon evolved from (.+?) during this turn$/i))) return b.attackSeq !== undefined && me.enteredTurn === b.attackSeq && me.line.at(-2) === m[1];
+  if (/^this Pok[eé]mon and your opponent['’]s Active Pok[eé]mon have the same amount of Energy attached$/i.test(cond)) {
+    return !b.benched && !!defender && energyUnits(me.energy, b.myBoost) === energyUnits(defender.energy);
+  }
+  if (/^this Pok[eé]mon has more Energy attached than your opponent['’]s Active Pok[eé]mon$/i.test(cond)) {
+    return !b.benched && !!defender && energyUnits(me.energy, b.myBoost) > energyUnits(defender.energy);
+  }
+
+  // Prize cards.
+  const theirs = b.defenderTaken === undefined ? undefined : 6 - b.defenderTaken;
+  const mine = b.attackerTaken === undefined ? undefined : 6 - b.attackerTaken;
+  if ((m = cond.match(/^your opponent has (\d+) or fewer Prize cards remaining$/i))) return theirs !== undefined && theirs <= +m[1];
+  if ((m = cond.match(/^your opponent has exactly (\d+)(?: or (\d+))? Prize cards? remaining$/i))) return theirs !== undefined && (theirs === +m[1] || theirs === +(m[2] ?? NaN));
+  if ((m = cond.match(/^you have exactly (\d+) Prize cards remaining$/i))) return mine === +m[1];
+  if (/^you have more Prize cards remaining than your opponent$/i.test(cond)) return mine !== undefined && theirs !== undefined && mine > theirs;
+
+  // Bench, Stadium, hand, discard pile, last turn.
+  if (/^your opponent has (\d+) or more Benched Pok[eé]mon$/i.test(cond)) return (b.oppBench ?? 0) >= +cond.match(/\d+/)![0];
+  if ((m = cond.match(/^you have any Stage 2 (\w+) Pok[eé]mon on your Bench$/i))) return bench.some(x => pokemon(x.name)?.st === 2 && !!pokemon(x.name)?.ty.includes(type(m![1])!));
+  if (/^you have any Tera Pok[eé]mon on your Bench$/i.test(cond)) return bench.some(x => isTera(x.name));
+  if ((m = cond.match(/^you have any (\w+) Pok[eé]mon on your Bench$/i))) return bench.some(x => !!pokemon(x.name)?.ty.includes(type(m![1])!));
+  if ((m = cond.match(/^a Pok[eé]mon that has ["“](.+?)["”] in its name is on your Bench$/i))) return bench.some(x => x.name.includes(m![1]));
+  if ((m = cond.match(/^(.+?) and (.+?) are on your Bench$/i))) return [m[1], m[2]].every(n => bench.some(x => x.name === n));
+  if ((m = cond.match(/^(.+?) is on your Bench$/i))) return bench.some(x => x.name === m![1]);
+  if ((m = cond.match(/^you have at least (\d+) (\w+) Energy in play$/i))) {
+    const letter = type(m[2]);
+    return !!letter && energyUnits([me, ...bench].flatMap(x => x.energy).filter(e => energyType(e) === letter), b.myBoost) >= +m[1];
+  }
+  if (/^a Stadium is in play$/i.test(cond)) return !!b.stadium;
+  if ((m = cond.match(/^a Stadium that has ["“](.+?)["”] in its name is in play$/i))) return !!b.stadium?.name.includes(m[1]);
+  if (/^you have no cards in your hand$/i.test(cond)) return b.myHand === 0;
+  if ((m = cond.match(/^you have (\d+) or more (?:Basic (\w+) Energy cards|Pok[eé]mon that have the (.+?) Ability) in your discard pile$/i))) {
+    const n = (b.discard ?? []).filter(c => (m![2] ? c === `Basic ${m![2]} Energy` : !!pokemon(c)?.ab?.some(a => a.n === m![3]))).length;
+    return n >= +m[1];
+  }
+  if (/^any of your (?:.+? )?Pok[eé]mon were Knocked Out by damage from an attack during your opponent['’]s last turn$/i.test(cond)) {
+    // A named owner ("your Hop's Pokémon") isn't known from the board.
+    return !!b.lost && /^any of your Pok[eé]mon /i.test(cond);
+  }
+  return false;
+}
+
+/**
+ * "If <condition>, this attack does N more damage": N when the board shows the condition holds. The attacker's-Bench
+ * damage counter bonuses (benchBonus) and the Tera one (teraBonus) have their own readers; coin flips and optional costs
+ * aren't read here.
+ */
+export function conditionalBonus(text: string | undefined, b: BonusBoard): number {
+  const m = (text ?? '').match(/(?:^|\. )If ([^.]+?), this attack does (\d+) more damage/i);
+  if (!m || /Tera Pok[eé]mon,|Benched .*damage counter/i.test(`${m[1]},`)) return 0;
+  return holds(m[1], b) ? +m[2] : 0;
 }
 
 /**

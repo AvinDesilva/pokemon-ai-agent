@@ -1,0 +1,302 @@
+Setup
+PlayerOne chose tails for the opening coin flip.
+PlayerTwo won the coin toss.
+PlayerTwo decided to go first.
+PlayerOne drew 7 cards for the opening hand.
+- 7 drawn cards.
+   • (me1_132) Wally's Compassion, (me4_20) Froakie, (sv6_106) Greninja ex, (sv6_155) Lana's Aid, (sv9_97) N's Zorua, (me4_22) Mega Greninja ex, (me1_125) Rare Candy
+PlayerTwo drew 7 cards for the opening hand.
+- 7 drawn cards.
+PlayerTwo took a mulligan.
+- Cards revealed from Mulligan 1
+   • (mee_4) Basic Lightning Energy, (me1_119_ph) Lillie's Determination, (rsv10-5_80) Brave Bangle, (rsv10-5_80) Brave Bangle, (me6_90_ph) Adventure Lantern, (sv1_171) Energy Retrieval, (me1_119_ph) Lillie's Determination
+PlayerOne drew 1 more card because PlayerTwo took at least 1 mulligan.
+- PlayerOne drew (sv1_196) Ultra Ball.
+PlayerOne played (me4_20) Froakie to the Active Spot.
+PlayerOne played (sv9_97) N's Zorua to the Bench.
+PlayerTwo played (me6_30_ph) Electabuzz to the Active Spot.
+PlayerTwo played (me6_30_ph) Electabuzz to the Bench.
+
+PlayerTwo's Turn
+PlayerTwo drew a card.
+PlayerTwo attached (mee_4) Basic Lightning Energy to (me6_30_ph) Electabuzz in the Active Spot.
+PlayerTwo ended their turn.
+
+PlayerOne's Turn
+PlayerOne drew (me2-5_288) Fezandipiti ex.
+PlayerOne played (me2-5_288) Fezandipiti ex to the Bench.
+PlayerOne ended their turn.
+
+PlayerTwo's Turn
+PlayerTwo drew a card.
+PlayerTwo evolved (me6_30_ph) Electabuzz to (me6_108) Electivire in the Active Spot.
+PlayerTwo attached (mee_2) Basic Fire Energy to (me6_108) Electivire in the Active Spot.
+PlayerTwo played (me1_119_ph) Lillie's Determination.
+- PlayerTwo shuffled 3 cards into their deck.
+- PlayerTwo drew 8 cards.
+PlayerTwo played (me6_20_ph) Magmar to the Bench.
+PlayerTwo played (me6_30_ph) Electabuzz to the Bench.
+PlayerTwo evolved (me6_30_ph) Electabuzz to (me6_108) Electivire on the Bench.
+PlayerTwo played (me3_81) Poké Pad.
+- PlayerTwo drew (me6_107) Magmortar.
+- PlayerTwo shuffled their deck.
+PlayerTwo attached (rsv10-5_80) Brave Bangle to (me6_108) Electivire in the Active Spot.
+PlayerTwo played (me6_90_ph) Adventure Lantern.
+- PlayerTwo drew 2 cards.
+   • (mee_2) Basic Fire Energy, (mee_4) Basic Lightning Energy
+- PlayerTwo shuffled their deck.
+PlayerTwo's (me6_108) Electivire used Body Slam on PlayerOne’s (me4_20) Froakie for 60 damage. PlayerOne's (me4_20) Froakie took 30 more damage because of Lightning Weakness.
+- Damage breakdown:
+   • Base damage: 30 damage
+   • Weakness to Lightning: 30 damage
+   • Total damage: 60 damage
+
+- PlayerTwo flipped a coin and it landed on heads.
+- PlayerOne's (me4_20) Froakie is now Paralyzed.
+
+PlayerOne's Turn
+PlayerOne drew (sv9_98) N's Zoroark ex.
+PlayerOne played (me1_125) Rare Candy.
+- PlayerOne evolved (me4_20) Froakie to (sv6_106) Greninja ex in the Active Spot.
+- PlayerOne's (sv6_106) Greninja ex is no longer Paralyzed.
+PlayerOne evolved (sv9_97) N's Zorua to (sv9_98) N's Zoroark ex on the Bench.
+PlayerOne's (sv9_98) N's Zoroark ex used Trade.
+- PlayerOne discarded (me4_22) Mega Greninja ex.
+- PlayerOne drew 2 cards.
+   • (mee_3) Basic Water Energy, (me1_167) Buddy-Buddy Poffin
+PlayerOne attached (mee_3) Basic Water Energy to (sv6_106) Greninja ex in the Active Spot.
+PlayerOne played (me1_167) Buddy-Buddy Poffin.
+- PlayerOne drew 2 cards and played them to the Bench.
+   • (sv9_97) N's Zorua, (sv9_97) N's Zorua
+- PlayerOne shuffled their deck.
+PlayerOne played (sv1_196) Ultra Ball.
+- PlayerOne discarded 2 cards.
+   • (me1_132) Wally's Compassion, (sv6_155) Lana's Aid
+- PlayerOne drew (me3_62) Meowth ex.
+- PlayerOne shuffled their deck.
+PlayerOne played (me3_62) Meowth ex to the Bench.
+PlayerOne's (me3_62) Meowth ex used Last-Ditch Catch.
+- PlayerOne drew (me1_119) Lillie's Determination.
+- PlayerOne shuffled their deck.
+PlayerOne played (me1_119) Lillie's Determination.
+- PlayerOne drew 8 cards.
+   • (mee_3) Basic Water Energy, (mee_3) Basic Water Energy, (sv8-5_4) Budew, (rsv10-5_164) Hilda, (mee_3) Basic Water Energy, (me4_100) Mega Greninja ex, (me1_166) Air Balloon, (me3_81) Poké Pad
+PlayerOne attached (me1_166) Air Balloon to (sv9_98) N's Zoroark ex on the Bench.
+PlayerOne played (me3_81) Poké Pad.
+- PlayerOne drew (me4_20) Froakie.
+- PlayerOne shuffled their deck.
+PlayerOne's (sv6_106) Greninja ex used Shinobi Blade on PlayerTwo’s (me6_108) Electivire for 340 damage. PlayerTwo's (me6_108) Electivire took 170 more damage because of Fighting Weakness.
+- Damage breakdown:
+   • Base damage: 170 damage
+   • Weakness to Fighting: 170 damage
+   • Total damage: 340 damage
+
+- PlayerOne drew (sv9_98) N's Zoroark ex.
+- PlayerOne shuffled their deck.
+PlayerTwo's (me6_108) Electivire was Knocked Out!
+- 4 cards were discarded from PlayerTwo's (me6_108) Electivire.
+   • (mee_4) Basic Lightning Energy, (mee_2) Basic Fire Energy, (me6_30_ph) Electabuzz, (rsv10-5_80) Brave Bangle
+PlayerOne took a Prize card.
+(me4_20) Froakie was added to PlayerOne's hand.
+PlayerTwo's (me6_30_ph) Electabuzz is now in the Active Spot.
+
+PlayerTwo's Turn
+PlayerTwo drew a card.
+PlayerTwo played (me6_30_ph) Electabuzz to the Bench.
+PlayerTwo evolved (me6_20_ph) Magmar to (me6_107) Magmortar on the Bench.
+PlayerTwo's (me6_107) Magmortar used Buddy Boost.
+- PlayerTwo attached (mee_2) Basic Fire Energy to (me6_108) Electivire on the Bench.
+- PlayerTwo attached (mee_4) Basic Lightning Energy to (me6_108) Electivire on the Bench.
+PlayerTwo played (me6_126) Adventure Lantern.
+- PlayerTwo drew 2 cards.
+   • (mee_2) Basic Fire Energy, (mee_4) Basic Lightning Energy
+- PlayerTwo shuffled their deck.
+PlayerTwo attached (mee_4) Basic Lightning Energy to (me6_108) Electivire on the Bench.
+PlayerTwo ended their turn.
+
+PlayerOne's Turn
+PlayerOne drew (me3_81) Poké Pad.
+PlayerOne evolved (sv9_97) N's Zorua to (sv9_98) N's Zoroark ex on the Bench.
+PlayerOne's (sv9_98) N's Zoroark ex used Trade.
+- PlayerOne discarded (sv8-5_4) Budew.
+- PlayerOne drew 2 cards.
+   • (me1_167) Buddy-Buddy Poffin, (me1_119) Lillie's Determination
+PlayerOne's (sv9_98) N's Zoroark ex used Trade.
+- PlayerOne discarded (me4_20) Froakie.
+- PlayerOne drew 2 cards.
+   • (me3_76) Judge, (me1_119) Lillie's Determination
+PlayerOne attached (mee_3) Basic Water Energy to (me2-5_288) Fezandipiti ex on the Bench.
+PlayerOne played (rsv10-5_164) Hilda.
+- PlayerOne drew 2 cards.
+   • (sv9_98) N's Zoroark ex, (mee_3) Basic Water Energy
+- PlayerOne shuffled their deck.
+PlayerOne evolved (sv9_97) N's Zorua to (sv9_98) N's Zoroark ex on the Bench.
+PlayerOne's (sv9_98) N's Zoroark ex used Trade.
+- PlayerOne discarded (me1_167) Buddy-Buddy Poffin.
+- PlayerOne drew 2 cards.
+   • (sv2_172) Boss's Orders, (rsv10-5_82) Energy Retrieval
+PlayerOne played (me3_81) Poké Pad.
+- PlayerOne drew (sv9_97) N's Zorua.
+- PlayerOne shuffled their deck.
+PlayerOne's (sv6_106) Greninja ex used Shinobi Blade on PlayerTwo’s (me6_30_ph) Electabuzz for 340 damage. PlayerTwo's (me6_30_ph) Electabuzz took 170 more damage because of Fighting Weakness.
+- Damage breakdown:
+   • Base damage: 170 damage
+   • Weakness to Fighting: 170 damage
+   • Total damage: 340 damage
+
+- PlayerOne drew (me4_76_ph) AZ's Tranquility.
+- PlayerOne shuffled their deck.
+PlayerTwo's (me6_30_ph) Electabuzz was Knocked Out!
+PlayerOne took a Prize card.
+(mee_3) Basic Water Energy was added to PlayerOne's hand.
+PlayerTwo's (me6_108) Electivire is now in the Active Spot.
+
+PlayerTwo's Turn
+PlayerTwo drew a card.
+PlayerTwo's (me6_107) Magmortar used Buddy Boost.
+- PlayerTwo attached (mee_2) Basic Fire Energy to (me6_108) Electivire in the Active Spot.
+PlayerTwo played (me1_119_ph) Lillie's Determination.
+- PlayerTwo shuffled a card into their deck.
+- PlayerTwo drew 8 cards.
+PlayerTwo evolved (me6_30_ph) Electabuzz to (me6_108) Electivire on the Bench.
+PlayerTwo played (me3_81) Poké Pad.
+- PlayerTwo drew (me6_20_ph) Magmar.
+- PlayerTwo shuffled their deck.
+PlayerTwo played (me6_20_ph) Magmar to the Bench.
+PlayerTwo attached (mee_4) Basic Lightning Energy to (me6_108) Electivire in the Active Spot.
+PlayerTwo's (me6_108) Electivire used Voltaic Hammer on PlayerOne’s (sv6_106) Greninja ex for 300 damage.
+- Damage breakdown:
+   • 5 selected Energy: 300 damage
+
+- 5 cards were discarded from PlayerTwo's (me6_108) Electivire.
+   • (mee_4) Basic Lightning Energy, (mee_4) Basic Lightning Energy, (mee_2) Basic Fire Energy, (mee_2) Basic Fire Energy, (mee_4) Basic Lightning Energy
+PlayerOne's (sv6_106) Greninja ex was Knocked Out!
+- 2 cards were discarded from PlayerOne's (sv6_106) Greninja ex.
+   • (mee_3) Basic Water Energy, (me4_20) Froakie
+PlayerTwo took 2 Prize cards.
+A card was added to PlayerTwo's hand.
+A card was added to PlayerTwo's hand.
+PlayerOne's (sv9_98) N's Zoroark ex is now in the Active Spot.
+
+PlayerOne's Turn
+PlayerOne drew (me1_129) Surfing Beach.
+PlayerOne played (me4_20) Froakie to the Bench.
+PlayerOne attached (mee_3) Basic Water Energy to (me2-5_288) Fezandipiti ex on the Bench.
+PlayerOne's (me2-5_288) Fezandipiti ex used Flip the Script.
+- PlayerOne drew 3 cards.
+   • (sv1_196) Ultra Ball, (me1_129) Surfing Beach, (me1_167) Buddy-Buddy Poffin
+PlayerOne played (me1_129) Surfing Beach to the Stadium spot.
+PlayerOne's (sv9_98) N's Zoroark ex used Trade.
+- PlayerOne discarded (sv9_97) N's Zorua.
+- PlayerOne drew 2 cards.
+   • (zsv10-5_79) Air Balloon, (sv5_162) Neo Upper Energy
+PlayerOne attached (zsv10-5_79) Air Balloon to (me2-5_288) Fezandipiti ex on the Bench.
+PlayerOne's (sv9_98) N's Zoroark ex used Trade.
+- PlayerOne discarded (me1_119) Lillie's Determination.
+- PlayerOne drew 2 cards.
+   • (sv1_196) Ultra Ball, (me1_125) Rare Candy
+PlayerOne's (sv9_98) N's Zoroark ex used Trade.
+- PlayerOne discarded (me1_119) Lillie's Determination.
+- PlayerOne drew 2 cards.
+   • (me4_22) Mega Greninja ex, (me4_21) Frogadier
+PlayerOne ended their turn.
+
+PlayerTwo's Turn
+PlayerTwo drew a card.
+PlayerTwo evolved (me6_20_ph) Magmar to (me6_107) Magmortar on the Bench.
+PlayerTwo played (sv8-5_116) Max Rod.
+- PlayerTwo moved PlayerTwo's 5 cards to their hand.
+   • (mee_2) Basic Fire Energy, (mee_4) Basic Lightning Energy, (mee_4) Basic Lightning Energy, (mee_4) Basic Lightning Energy, (mee_2) Basic Fire Energy
+PlayerTwo's (me6_107) Magmortar used Buddy Boost.
+- PlayerTwo attached (mee_2) Basic Fire Energy to (me6_108) Electivire in the Active Spot.
+- PlayerTwo attached (mee_4) Basic Lightning Energy to (me6_108) Electivire in the Active Spot.
+PlayerTwo's (me6_107) Magmortar used Buddy Boost.
+- PlayerTwo attached (mee_2) Basic Fire Energy to (me6_108) Electivire in the Active Spot.
+- PlayerTwo attached (mee_4) Basic Lightning Energy to (me6_108) Electivire in the Active Spot.
+PlayerTwo attached (mee_4) Basic Lightning Energy to (me6_108) Electivire in the Active Spot.
+PlayerTwo played (sv7_133) Crispin.
+- PlayerTwo drew (mee_2) Basic Fire Energy.
+- PlayerTwo attached (mee_4) Basic Lightning Energy to (me6_108) Electivire on the Bench.
+- PlayerTwo shuffled their deck.
+PlayerTwo's (me6_108) Electivire used Voltaic Hammer on PlayerOne’s (sv9_98) N's Zoroark ex for 300 damage.
+- Damage breakdown:
+   • 5 selected Energy: 300 damage
+
+- 5 cards were discarded from PlayerTwo's (me6_108) Electivire.
+   • (mee_4) Basic Lightning Energy, (mee_4) Basic Lightning Energy, (mee_2) Basic Fire Energy, (mee_2) Basic Fire Energy, (mee_4) Basic Lightning Energy
+PlayerOne's (sv9_98) N's Zoroark ex was Knocked Out!
+- 2 cards were discarded from PlayerOne's (sv9_98) N's Zoroark ex.
+   • (sv9_97) N's Zorua, (me1_166) Air Balloon
+PlayerTwo took 2 Prize cards.
+A card was added to PlayerTwo's hand.
+A card was added to PlayerTwo's hand.
+PlayerOne's (me4_20) Froakie is now in the Active Spot.
+
+PlayerOne's Turn
+PlayerOne drew (me1_119) Lillie's Determination.
+PlayerOne played (me1_125) Rare Candy.
+- PlayerOne evolved (me4_20) Froakie to (me4_22) Mega Greninja ex in the Active Spot.
+PlayerOne played (sv1_196) Ultra Ball.
+- PlayerOne discarded 2 cards.
+   • (me4_21) Frogadier, (me1_119) Lillie's Determination
+- PlayerOne drew (me4_21) Frogadier.
+- PlayerOne shuffled their deck.
+PlayerOne played (me1_167) Buddy-Buddy Poffin.
+- PlayerOne shuffled their deck.
+PlayerOne attached (sv5_162) Neo Upper Energy to (me4_22) Mega Greninja ex in the Active Spot.
+PlayerOne played (sv2_172) Boss's Orders.
+- PlayerTwo's (me6_108) Electivire was switched with PlayerTwo's (me6_108) Electivire to become the Active Pokémon.
+PlayerTwo's (me6_108) Electivire is now in the Active Spot.
+PlayerOne's (me4_22) Mega Greninja ex used Mortal Shuriken.
+- PlayerOne discarded (mee_3) Basic Water Energy.
+- PlayerOne put 6 damage counters on PlayerOne's (me6_108) Electivire.
+PlayerOne played (sv1_196) Ultra Ball.
+- PlayerOne discarded 2 cards.
+   • (me4_100) Mega Greninja ex, (me4_21) Frogadier
+- PlayerOne shuffled their deck.
+PlayerOne's (me4_22) Mega Greninja ex used Ninja Spinner on PlayerTwo’s (me6_108) Electivire for 200 damage.
+- Damage breakdown:
+   • Base damage: 120 damage
+   • Total damage: 200 damage
+
+- PlayerOne moved PlayerOne's (sv5_162) Neo Upper Energy to their hand.
+PlayerTwo's (me6_108) Electivire was Knocked Out!
+- 2 cards were discarded from PlayerTwo's (me6_108) Electivire.
+   • (mee_4) Basic Lightning Energy, (me6_30_ph) Electabuzz
+PlayerOne took a Prize card.
+(me4_88) Froakie was added to PlayerOne's hand.
+PlayerTwo's (me6_108) Electivire is now in the Active Spot.
+
+PlayerTwo's Turn
+PlayerTwo drew a card.
+PlayerTwo played (me6_126) Adventure Lantern.
+- PlayerTwo drew (mee_4) Basic Lightning Energy.
+- PlayerTwo shuffled their deck.
+PlayerTwo's (me6_107) Magmortar used Buddy Boost.
+- PlayerTwo attached (mee_2) Basic Fire Energy to (me6_108) Electivire in the Active Spot.
+- PlayerTwo attached (mee_4) Basic Lightning Energy to (me6_108) Electivire in the Active Spot.
+PlayerTwo attached (mee_2) Basic Fire Energy to (me6_108) Electivire in the Active Spot.
+PlayerTwo played (sv9_149) Iris's Fighting Spirit.
+- PlayerTwo discarded (me6_107) Magmortar.
+- PlayerTwo drew 2 cards.
+PlayerTwo played (sv9_150) Levincia to the Stadium spot.
+- PlayerOne discarded (me1_129) Surfing Beach.
+PlayerTwo played Levincia.
+- PlayerTwo moved PlayerTwo's 2 cards to their hand.
+   • (mee_4) Basic Lightning Energy, (mee_4) Basic Lightning Energy
+PlayerTwo's (me6_107) Magmortar used Buddy Boost.
+- PlayerTwo attached (mee_2) Basic Fire Energy to (me6_108) Electivire in the Active Spot.
+- PlayerTwo attached (mee_4) Basic Lightning Energy to (me6_108) Electivire in the Active Spot.
+PlayerTwo's (me6_108) Electivire used Voltaic Hammer on PlayerOne’s (me4_22) Mega Greninja ex for 600 damage. PlayerOne's (me4_22) Mega Greninja ex took 300 more damage because of Lightning Weakness.
+- Damage breakdown:
+   • 5 selected Energy: 300 damage
+   • Weakness to Lightning: 300 damage
+
+- 5 cards were discarded from PlayerTwo's (me6_108) Electivire.
+   • (mee_2) Basic Fire Energy, (mee_2) Basic Fire Energy, (mee_2) Basic Fire Energy, (mee_4) Basic Lightning Energy, (mee_4) Basic Lightning Energy
+PlayerOne's (me4_22) Mega Greninja ex was Knocked Out!
+(me4_20) Froakie was discarded from PlayerOne's (me4_22) Mega Greninja ex.
+PlayerTwo took 2 Prize cards.
+A card was added to PlayerTwo's hand.
+A card was added to PlayerTwo's hand.
+Opponent took all of their Prize cards. PlayerTwo wins.
