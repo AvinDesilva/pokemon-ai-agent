@@ -346,8 +346,12 @@
  *    (Raging Curse); and the cards in a hand (Resentful Refrain). The opponent's next turn also counts Buddy Boost and
  *    Pyro Dance (a Basic Energy of either type, or one of each, from the hand), by the odds they hold the cards, and
  *    tries each number of Energy cards their Abilities could add, not just all or none.
+ * 46 (2026-12-25, PR #154): The opponent's reply and next-turn threats now count "Knocked Out by damage from an attack"
+ *    bonuses (Retaliate, Vengeful Fang) after a line Knocks Out their Pokémon by damage, and bonuses that read a
+ *    discard pile. Your own follow-up turn counts them the same way. Discard piles are read as they stood when the turn
+ *    started.
  */
-export const ENGINE_VERSION = 45;
+export const ENGINE_VERSION = 46;
 import { deepCopy } from './copy';
 import { copyName, plainStep } from './copies';
 import { type ParsedLog, type LogEvent, isUnread, turnDraw } from './parser';
