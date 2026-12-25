@@ -1085,3 +1085,26 @@ caught (Ruler's Roar finding nothing, Terapagos ex as Tera).
 4. **Behaviour cloning** on the pool's games (stage 2), then MCTS over sampled worlds (`sampleWorlds`), then the
    league (stage 3).
 5. **More decks**, the ones the pool has the most games of, each adding its cards to `cards2.ts` or a new file.
+
+### Kangaskhan/Ogerpon holds back what it seldom uses (2026-12-25)
+
+First try of the tuning loop on Kangaskhan/Ogerpon, the deck with the most gap left. Its bot benched whatever Basic it drew:
+after its first turn it had each of Koraidon ex, Chien-Pao, Iron Leaves ex, Raging Bolt ex and Wellspring Mask Ogerpon ex in play
+on 14 to 17% of sides. By the end of turn 2 real players have the first three on 3% each (99 train-window sides of the same
+list). Each one is a Prize target, and takes a Bench spot and Energy. The plan now lists six Pokémon that wait (`wait` in
+`SETUP_PLANS`), and searches pass them over. They come down against an Active weak to their type or onto an empty Bench, and
+Fezandipiti ex also right after a Knock Out, to draw three. The opening set-up still benches them.
+
+Heuristic bots, 400 games a matchup, `--seed 12000001` (not used while tuning), before at 162171d:
+
+| | Regionals or limit | Before | Now |
+|---|---|---|---|
+| Kangaskhan/Ogerpon | 51% | 35% | 40% |
+| Mean gap over the 21 matchups | | 10.5 | 8.8 |
+| Pace marks more than 10 points off | 0 | 9 of 21 | 7 of 21 |
+
+Nothing got worse by more than noise can explain, so the change may go ahead. The gate still fails: Kangaskhan/Ogerpon and N's
+Zoroark are both 11 points under Regionals.
+
+Tried on other seeds and left out: attaching Energy only after the searches (sooner attacks, no more wins), keeping Grass
+Energy for Teal Dance, less Energy on Mega Kangaskhan ex, and holding back Area Zero Underdepths or Meowth ex (no gain).
