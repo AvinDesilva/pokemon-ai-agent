@@ -551,11 +551,12 @@ look-ahead; the heuristic bot wins 34% of the same 100. These runs used an earli
 
 Calibration with the new rule (heuristic bots, 300 games a pair): 2 of 16 pairs and 3 of 7 decks miss pooled, as before.
 Dragapult is at 58% (56% before; real 45 ±10), Kangaskhan/Rayquaza 64% and Kangaskhan/Ogerpon 39%, both unchanged. The
-search run is in the next section, against the new Kangaskhan/Ogerpon record.
+search run is in "Kangaskhan/Ogerpon's real record: the same list only" below, against that new record.
 
 ### Getting Dragapult ex ready sooner (2026-12-24)
 
-Measured on top of PR 122 at 7858d90. Real sides are the opening plans' 434 train-window Dragapult sides; the bots' are
+Before is PR 122 at 7858d90, after is PR 132 at 8962a25. Real sides are the opening plans' 434 train-window Dragapult
+sides; the bots' are
 480 games (80 against each other deck, heuristic bots). "Ready" is a Dragapult ex holding Fire and Psychic Energy at the
 end of the player's own turn.
 
@@ -596,7 +597,7 @@ real players and wins more than they do, so the decks across from it still play 
 
 ### N's Zoroark's opening (2026-12-24)
 
-Measured on top of "Getting Dragapult ex ready sooner". Real sides are the train-window N's Zoroark sides (233 with
+Before is PR 132 at 8962a25, after is PR 132 at 1922cba. Real sides are the train-window N's Zoroark sides (233 with
 mirror matches counted twice); the bots' are 360 games, 60 against each other deck. "Ready" is an N's Zoroark ex holding
 two Energy at the end of the player's own turn.
 
@@ -618,7 +619,8 @@ What changed, with the pooled N's Zoroark rate after each step (heuristic bots, 
 
 Tried and left out, since none raised the win rate or the ready rate clearly: holding Ultra Ball until turn 2, an order
 for the draw Supporters, and Subjugating Chains for Binding Mochi's 40 damage. The bots still hold fewer cards than real
-players (3.8 against 6.6 after turn 3), which is probably most of the gap that is left.
+players (3.8 against 6.6 after turn 3), which is probably most of the gap that is left. (Subjugating Chains for Binding
+Mochi went in later, with PR 133.)
 
 **The gate now passes**, with the changes above on top of PR 122 (search bots for Kangaskhan/Ogerpon and Excadrill, 100 games a
 pair). The first column recombines the earlier run with the Zoroark pairs replayed; the second is every pair on fresh
@@ -637,6 +639,7 @@ seeds (`--seed 500001`), run in parts and pooled from the rounded pair rates.
 
 It passes narrowly: on fresh seeds Kangaskhan/Rayquaza is within a point of its limit and Dragapult within two. With
 heuristic bots for every deck, three decks still miss.
+
 ### Kangaskhan/Ogerpon's real record: the same list only (2026-12-24)
 
 `REAL_RECORDS` had counted two builds of Kangaskhan/Ogerpon as one deck. The simulator plays the Crispin build. The other
@@ -773,7 +776,8 @@ play, not any deck list:
   the bot's own Abilities is replaced, and Bench size follows the real limit.
 - **Opening plans** for Excadrill and Kangaskhan/Ogerpon were tightened (`SETUP_PLANS`).
 
-Heuristic bots for every deck, against the Regionals rates; limit 10 points:
+Heuristic bots for every deck, against the Regionals rates; limit 10 points. Before is PR 132 at ea8cc09 (seed 300000),
+now is PR 133 at 09bb873 (seed 5000000):
 
 | Deck | Regionals | Before (200 a pair) | Now (600 a pair, fresh seeds) | Check |
 |---|---|---|---|---|
@@ -787,7 +791,8 @@ Heuristic bots for every deck, against the Regionals rates; limit 10 points:
 
 Pairs off by more than their limit: 13 of 21.
 
-With the look-ahead (search) bot for Kangaskhan/Ogerpon only, 100 games a pair, seed 700001, and the table's rates for the
+With the look-ahead (search) bot for Kangaskhan/Ogerpon only, also at 09bb873, 100 games a pair, seed 700001, and the table's
+rates for the
 other pairs, Kangaskhan/Ogerpon wins 41%, 10.3 points under Regionals, so a narrow miss. Kangaskhan/Rayquaza still misses
 (60%), and beating Kangaskhan/Ogerpon less often puts N's Zoroark (42%) and Festival (34%) 1 to 2 points outside too.
 Again 13 of 21 pairs miss. At 100 games a pair a pair's rate is good to about ±10 points.
@@ -811,13 +816,16 @@ against the train-window games (engine-test games left out):
   Talonflame ex and put Energy on Latias ex. Special Energy (Growing Grass, Telepathic Psychic) now counts toward a line
   too.
 
+In both tables, before is PR 133 at 09bb873 and now is PR 133 at cb7d522.
+
 | Attack on the second turn | Real | Before | Now |
 |---|---|---|---|
 | Festival | 61% | 33% | 49% |
 | Excadrill | 62% | 45% | 59% |
 | Kangaskhan/Ogerpon | 77% | 47% | 50% |
 
-Heuristic bots for every deck against Regionals, 600 games a pair, on seeds not used while tuning:
+Heuristic bots for every deck against Regionals, 600 games a pair, on seeds not used while tuning (before 5000000, now
+47000000):
 
 | Deck | Regionals | Before | Now | Check |
 |---|---|---|---|---|
@@ -830,7 +838,8 @@ Heuristic bots for every deck against Regionals, 600 games a pair, on seeds not 
 | Kangaskhan/Ogerpon | 51% | 32% | 35% | **miss** |
 | Pairs that miss | | 13 of 21 | 10 of 21 | |
 
-**Checked again the same day** (the four places PR 133's cross-review block names):
+**Checked again the same day** (the four places PR 133's cross-review block names). Before is PR 133 at b9e7bf6, which plays
+like cb7d522; now is PR 133 at a49c96e:
 
 - **Do real players hold Legendary Pyroduct, or just not have it?** They hold it. A log shows the hand of the player who
   exported it, so on 95 of those sides (train window, engine-test games left out) the card is known to be in the hand:
@@ -880,7 +889,9 @@ or `DECKS` (`src/sim/decks.ts`). The lists under test stay out of `DECKS`, so th
 (`coverage().unsupported`); effects played by another card's text (`ALIASES`) and simplifications that touch the list
 (`SIM_GAPS`) are listed; and the bots' games are measured against real ones (`REAL_GAMES`, from "Realism" above:
 deck-outs, median turns, first Knock Out). Deck-outs over 25% make the trust low; over 10%, or games 1.5 times as long
-as real ones, medium. Each matchup also splits wins and losses that came from a deck running out.
+as real ones, medium. Each matchup also splits wins and losses that came from a deck running out. One card is
+held back as average players do, not played for the most wins: Legendary Pyroduct in a list with Mega Kangaskhan ex and
+Mega Rayquaza ex (`stadium` in `SETUP_PLANS`), so such a list is rated as an average player would play it.
 
 **Calibration** (`calibrate`, default 100 games a pair in the script): the opponent decks play a round robin with the
 same bots, and each deck's bot win rate is checked against its real record against the other decks in the comparison

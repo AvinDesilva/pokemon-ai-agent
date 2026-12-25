@@ -54,7 +54,7 @@ export function AdminPage({ c, userId, admin, id, games, labels, labeler, librar
   const gold = useMemo(() => (goldGames ? readGold(goldGames) : []), [goldGames]);
 
   const shell = (body: ReactNode) => (
-    <main className="review-screen">
+    <main className="review-screen admin-screen">
       <SiteBar title={<b>Admin</b>} sub={<span className="muted"> · the gold set</span>} />
       <section className="page">{body}</section>
       {footer()}
@@ -150,16 +150,22 @@ export function AdminPage({ c, userId, admin, id, games, labels, labeler, librar
       )}
       <h2 className="section-title">Gold games</h2>
       {gold.length ? (
-        <ul className="library">
+        <table className="gold-table">
+          <thead>
+            <tr><th>Game</th><th>Decks</th><th>Progress</th><th>Added</th><th>Note <span className="muted">(admins only)</span></th><th>Actions</th></tr>
+          </thead>
+          <tbody>
           {gold.map(g => {
             const seqs = new Set('a' in g ? g.a.reviews.map(r => r.seq) : []);
             const here = goldLabels.filter(l => l.goldGameId === g.game.id && seqs.has(l.seq));
-            return <GoldRow key={g.game.id} g={g.game} title={<GoldTitle g={g} />} readError={'error' in g ? g.error : undefined}
-            state={goldState({ turns: seqs.size, labeled: here.length, rated: here.filter(l => l.label !== 'Unsure').length, active: g.game.active })}
-            onChange={async ch => { const err = await updateGoldGame(c, g.game.id, ch); if (!err) await reload(); return err; }}
-            onDelete={async () => { const err = await deleteGoldGame(c, g.game.id); if (!err) await reload(); return err; }} />;
+            return <GoldRow key={g.game.id} g={g.game}
+              decks={'a' in g ? `${g.a.userDeck || 'PlayerMe'} vs ${g.a.oppDeck || 'PlayerOpp'}` : '–'} readError={'error' in g ? g.error : undefined}
+              state={goldState({ turns: seqs.size, labeled: here.length, rated: here.filter(l => l.label !== 'Unsure').length, active: g.game.active })}
+              onChange={async ch => { const err = await updateGoldGame(c, g.game.id, ch); if (!err) await reload(); return err; }}
+              onDelete={async () => { const err = await deleteGoldGame(c, g.game.id); if (!err) await reload(); return err; }} />;
           })}
-        </ul>
+          </tbody>
+        </table>
       ) : <p className="muted">No gold games yet. Add one from your battle logs below.</p>}
       <AddGold games={games} labels={labels} labeler={labeler} ready={libraryReady} gold={mine.games}
         usedModels={async () => {
@@ -189,9 +195,9 @@ export function AdminPage({ c, userId, admin, id, games, labels, labeler, librar
   );
 }
 
-/** One gold game: its labels so far, its note, and Label, Retire (or Bring back) and Delete. */
-function GoldRow({ g, title, state, readError, onChange, onDelete }: {
-  g: AdminGoldGame; title: ReactNode; state: { done: boolean; text: string }; readError?: string;
+/** One gold game, a row of the table (a card on a narrow screen): its labels so far, its note, and Label, Retire (or Bring back) and Delete. */
+function GoldRow({ g, decks, state, readError, onChange, onDelete }: {
+  g: AdminGoldGame; decks: string; state: { done: boolean; text: string }; readError?: string;
   onChange: (ch: { note?: string | null; active?: boolean }) => Promise<string | null>; onDelete: () => Promise<string | null>;
 }) {
   const [note, setNote] = useState(g.note ?? '');
@@ -204,30 +210,31 @@ function GoldRow({ g, title, state, readError, onChange, onDelete }: {
     if (err) setError(err);
   };
   return (
-    <li className="library-row open">
-      <div className="lib-main">
-        <div>{title}{!g.active && <span className="muted"> · retired</span>}</div>
-        <div className="muted small">
-          {readError ? `Doesn't read: ${readError}` : state.text}
-          {' '}· added {localDate(new Date(g.createdAt))}
+    <tr className="gold-row">
+      <td className="gold-code">Gold game {goldCode(g.id)}{!g.active && <span className="muted"> · retired</span>}</td>
+      <td>{decks}</td>
+      <td className="muted">{readError ? `Doesn't read: ${readError}` : state.text}</td>
+      <td className="muted gold-added"><span className="gold-narrow">Added </span>{localDate(new Date(g.createdAt))}</td>
+      <td className="gold-note">
+        <label className="field small-field">
+          <span className="gold-narrow">Note <span className="muted">(admins only)</span></span>
+          <textarea rows={2} value={note} maxLength={2000} aria-label={`Note on gold game ${goldCode(g.id)}`} onChange={e => setNote(e.target.value)} />
+        </label>
+        {note !== (g.note ?? '') && (
+          <button className="btn small" disabled={busy} onClick={() => run(() => onChange({ note: note.trim() || null }))}>Save note</button>
+        )}
+      </td>
+      <td className="gold-actions">
+        <div className="row gap wrap">
+          {!readError && <a className={`btn small ${state.done ? 'ghost' : 'primary'}`} {...linkProps(goldPath(g.id))}>Label</a>}
+          <button className="btn small ghost" disabled={busy} onClick={() => run(() => onChange({ active: !g.active }))}>{g.active ? 'Retire' : 'Bring back'}</button>
+          <button className="btn small ghost" disabled={busy} onClick={() => {
+            if (confirm('Delete this gold game and your gold labels on it? This can\'t be undone.')) run(onDelete);
+          }}>Delete</button>
         </div>
-      </div>
-      <div className="row gap wrap">
-        {!readError && <a className={`btn small ${state.done ? 'ghost' : 'primary'}`} {...linkProps(goldPath(g.id))}>Label</a>}
-        <button className="btn small ghost" disabled={busy} onClick={() => run(() => onChange({ active: !g.active }))}>{g.active ? 'Retire' : 'Bring back'}</button>
-        <button className="btn small ghost" disabled={busy} onClick={() => {
-          if (confirm('Delete this gold game and your gold labels on it? This can\'t be undone.')) run(onDelete);
-        }}>Delete</button>
-      </div>
-      <label className="field small-field" style={{ flexBasis: '100%' }}>
-        <span>Note <span className="muted">(admins only)</span></span>
-        <textarea rows={2} value={note} maxLength={2000} onChange={e => setNote(e.target.value)} />
-      </label>
-      {note !== (g.note ?? '') && (
-        <button className="btn small" disabled={busy} onClick={() => run(() => onChange({ note: note.trim() || null }))}>Save note</button>
-      )}
-      {error && <p className="callout small" role="alert" style={{ flexBasis: '100%' }}>{error}</p>}
-    </li>
+        {error && <p className="callout small" role="alert">{error}</p>}
+      </td>
+    </tr>
   );
 }
 

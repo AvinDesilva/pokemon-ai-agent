@@ -109,7 +109,7 @@ function SearchFan() {
 const PARTS: { name: string; what: string; more: SectionId }[] = [
   { name: 'Summary', what: 'Three scores (Strategy, Luck and Prizes) and a chart of who was in control.', more: 'control' },
   { name: 'Key turns', what: 'Up to three of your strongest turns and up to three to learn from. The strong ones moved your chance of winning most; the others trailed the best line by most.', more: 'labels' },
-  { name: 'Turn pages', what: 'One page for each turn. On yours, I ask how you think you played, then show the lines I found, and play any of them on the board step by step.', more: 'other-turns' },
+  { name: 'Turn pages', what: 'One page for each turn. On yours, I ask how you think you played, then show the lines I found, and play any of them step by step next to yours.', more: 'other-turns' },
   { name: 'Replay', what: 'The whole game, move by move, with every card your opponent has shown and the odds for your Prize cards.', more: 'hidden-cards' },
   { name: 'Battle logs', what: 'Your saved games, with your record, your decks and matchups, and a skill chart.', more: 'profile' },
   { name: 'Stats', what: 'How often your ratings of your turns match mine.', more: 'getting-better' },

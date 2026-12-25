@@ -96,7 +96,7 @@ a.btn { text-decoration: none; }
 .pixel-icon.inline { display: inline-block; vertical-align: -1px; color: var(--cyan); }
 
 /* A framed panel, in the dialogue box's border. */
-.card, .library-row {
+.card, .library-row, .gold-row {
   background: var(--surface); border: 2px solid var(--b1); box-shadow: var(--frame); clip-path: var(--px-corners); border-radius: 0;
 }
 
@@ -307,6 +307,33 @@ select, .text-input { font-size: 13.5px; padding: 6px 10px; border-radius: 0; bo
 
 /* The training pool: a shared game's status, and the consent panel (Share.tsx). */
 .library-row.open { flex-wrap: wrap; }
+/* The admin's gold games (Admin.tsx): a card each on a narrow screen, a table on a wide one (below). */
+.gold-table, .gold-table tbody, .gold-table td { display: block; width: 100%; }
+.gold-table { margin: 0; border-spacing: 0; font-size: 12px; }
+.gold-table thead { display: none; }
+.gold-row { display: flex; flex-direction: column; gap: 6px; padding: 14px; margin-bottom: 10px; }
+.gold-table td { padding: 0; }
+.gold-code { color: var(--yellow); }
+.gold-note { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
+.gold-note .field { width: 100%; }
+.admin-screen .card select { width: 100%; }
+@media (min-width: 900px) {
+  #root:has(.admin-screen) { max-width: 1120px; }
+  .gold-table { display: table; width: 100%; table-layout: fixed; border-collapse: collapse; background: var(--surface); box-shadow: 0 0 0 2px var(--b1); }
+  .gold-table thead { display: table-header-group; }
+  .gold-table tbody { display: table-row-group; }
+  .gold-row { display: table-row; background: none; border: 0; box-shadow: none; clip-path: none; }
+  .gold-table th, .gold-table td, .gold-table .gold-note { display: table-cell; width: auto; vertical-align: top; text-align: left; padding: 10px; border-bottom: 2px solid var(--line); }
+  .gold-table th { color: var(--yellow); font-weight: 400; }
+  .gold-table th:nth-child(1) { width: 13%; }
+  .gold-table th:nth-child(2) { width: 21%; }
+  .gold-table th:nth-child(3) { width: 16%; }
+  .gold-table th:nth-child(4) { width: 10%; }
+  .gold-table th:nth-child(6) { width: 15%; }
+  .gold-table .gold-note .btn { margin-top: 6px; }
+  .gold-actions .row { flex-direction: column; align-items: stretch; }
+  .gold-narrow { display: none; }
+}
 .share-panel { flex-basis: 100%; }
 .share-status { margin-top: 6px; display: flex; flex-direction: column; gap: 4px; }
 .pool-chip { padding: 2px 8px; box-shadow: inset 0 0 0 2px var(--line); color: var(--muted); }
@@ -1001,7 +1028,7 @@ a { padding-block: 13px; }
   .p-head { grid-area: head; } .p-exp { grid-area: exp; } .p-results { grid-area: results; } .p-skill { grid-area: skill; }
   .p-ratings { grid-area: ratings; } .p-decks { grid-area: decks; } .p-matchups { grid-area: matchups; }
   .p-decks, .p-matchups { align-self: start; }
-  .library { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: var(--lib-gap); row-gap: 10px; align-items: stretch; }
+  .library-screen .library { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: var(--lib-gap); row-gap: 10px; align-items: stretch; }
 }
 /* Wide screens (not a dual screen, whose cards keep to one screen): the overview and the results chart span the page,
    the overview in one short band (name and rank beside the tiles). */
@@ -1017,4 +1044,98 @@ a { padding-block: 13px; }
 @media (horizontal-viewport-segments: 2) {
   .profile { grid-template-areas: "head results" "exp exp" "skill ratings" "decks matchups"; }
   .p-head { display: block; }
+}
+
+/* Your turn next to the engine's line (Compare.tsx), over the whole screen: two equal halves and a bar of controls. One
+   above the other while the screen is taller than wide, side by side once it's wider, so a board is never squeezed into
+   half a phone's width. */
+html.comparing { overflow: hidden; }
+.compare-view {
+  position: fixed; inset: 0; width: 100%; height: 100dvh; max-width: none; max-height: none; margin: 0; border: 0; color: var(--text); background: var(--bg);
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+}
+.compare-view:focus { outline: none; }
+.compare-view[open] { display: flex; flex-direction: column; }
+.compare-halves { flex: 1; min-height: 0; display: grid; grid-template-rows: repeat(2, minmax(0, 1fr)); grid-template-columns: minmax(0, 1fr); }
+/* A half: its name and step, its board, then its steps and hand, which it scrolls to when there's no room for them. */
+.compare-half { min-width: 0; min-height: 0; overflow-y: auto; overscroll-behavior: contain; height: 100%;
+  --cap: 64px; --floor: 272px; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: var(--cap) max(var(--floor), calc(100% - var(--cap))) auto; }
+.compare-half + .compare-half { border-top: 4px solid var(--b1); }
+.compare-caption { position: sticky; top: 0; z-index: 6; display: flex; align-items: center; background: var(--surface); }
+.compare-half.yours .compare-caption { box-shadow: inset 4px 0 0 var(--orange); }
+.compare-half.engines .compare-caption { box-shadow: inset 4px 0 0 var(--cyan); }
+.compare-text { flex: 1; min-width: 0; padding: 3px 0; line-height: 1.25; }
+.compare-name { display: flex; align-items: center; gap: 8px; }
+.compare-name b { font-weight: 400; color: var(--orange); }
+.engines .compare-name b { color: var(--cyan); }
+.compare-move { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.compare-score { margin-left: auto; color: var(--yellow); }
+/* Always two lines tall, so the board doesn't jump as steps of different lengths go by. */
+.compare-step { height: 2.5em; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.compare-bar { flex: none; display: flex; align-items: center; gap: 8px; padding: 4px 10px; background: var(--surface); border-top: 2px solid var(--b3); }
+.compare-bar select { flex: 1 1 0; min-width: 0; max-width: 420px; }
+.compare-steps { display: flex; margin: 0 auto; }
+/* The board fills what its half has left: cards give up height (never width or type size), down to what their stage, name
+   and Energy need, and up to their own 5:7 shape. */
+.compare-board { min-width: 0; min-height: 0; padding: 4px; }
+.page .compare-board .mat { height: 100%; margin: 0; padding: 5px; gap: 2px; justify-content: center; }
+.compare-board .half { flex: 0 1 calc((100cqw - 26px) * .28 + 160px); padding: 2px; gap: 3px; min-height: 0; }
+.compare-board .bench { flex: 44 1 0; min-height: 0; grid-auto-rows: minmax(0, 1fr); }
+/* More than five Benched Pokémon (Area Zero Underdepths) take a second row. */
+.compare-board .bench:has(> :nth-child(6)) { flex-grow: 88; }
+.compare-half:has(.bench > :nth-child(6)) { --floor: 324px; }
+.compare-board .active-row { flex: 56 1 0; min-height: 0; grid-template-columns: 66px minmax(0, 1fr) 74px; }
+.compare-board .mon { padding: 2px 4px; }
+.compare-board .active-wrap { height: 100%; min-height: 0; }
+.compare-board .bench > *, .compare-board .active-wrap > * { aspect-ratio: auto; height: 100%; min-height: 0; }
+.compare-board .mon.big, .compare-board .slot.big { max-width: 190px; padding: 3px 6px; }
+.compare-board .mon-top { line-height: 1.1; }
+.compare-board .mon-name { margin-top: 0; line-height: 1.15; }
+.compare-board .prizes { max-width: 66px; }
+/* A step's marker takes the stage's place (hidden meanwhile) instead of the middle, where it would cover the name on a
+   short card. Its own animation centres it, which this half-width shift undoes. */
+.compare-board .mon .fx-badge { left: 3px; top: 2px; translate: 50% 0; font-size: 9px; line-height: 11px; }
+.compare-board .half-label { display: none; }
+.compare-board .counters { gap: 0; line-height: 1.1; }
+.compare-board .counters .who { display: block; max-width: 100%; color: var(--yellow); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.compare-board .midline { padding: 0 8px; line-height: 1.25; }
+.compare-more { display: flex; flex-direction: column; gap: 8px; padding: 4px 8px 8px; }
+.compare-more .plan { position: relative; margin: 0; }
+.page .compare-more .card { padding: 10px 14px; }
+/* Side by side: wider than tall, as on a laptop, a tablet held sideways, or an opened foldable. */
+@media (min-aspect-ratio: 1/1) {
+  .compare-halves { grid-template-rows: minmax(0, 1fr); grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .compare-half + .compare-half { border-top: 0; border-left: 4px solid var(--b1); }
+}
+/* With height to spare, the steps and the hand sit under the board, in view, and the steps scroll by themselves. */
+@media (min-aspect-ratio: 1/1) and (min-height: 700px) {
+  .compare-half { overflow: hidden; grid-template-rows: var(--cap) minmax(var(--floor), 5fr) minmax(0, 3fr); }
+  .compare-more { min-height: 0; overflow-y: auto; }
+  .compare-more .plan { flex: 1 1 0; min-height: 72px; overflow-y: auto; }
+}
+/* A tall, wide screen (a tablet held upright): the halves are stacked, with the steps and the hand beside each board. */
+@media (max-aspect-ratio: 1/1) and (min-width: 700px) {
+  .compare-half { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); grid-template-rows: var(--cap) max(var(--floor), calc(100% - var(--cap))); }
+  .compare-caption { grid-column: 1 / -1; }
+  .compare-more { min-height: 0; overflow-y: auto; }
+  .compare-more .plan { flex: 1 1 0; min-height: 72px; overflow-y: auto; }
+}
+/* Stacked on a short phone (or under Safari's bars), or a phone held sideways: the line's name goes, and its score runs
+   into the step's text, so the whole board still fits. */
+@media (max-aspect-ratio: 1/1) and (max-height: 740px), (min-aspect-ratio: 1/1) and (max-height: 420px) {
+  .compare-half { --cap: 44px; --floor: 258px; }
+  .compare-text { max-height: 37px; overflow: hidden; }
+  .compare-name { display: inline-flex; gap: 6px; margin-right: 6px; vertical-align: top; }
+  .compare-name .badge.small { height: 16px; }
+  .compare-move { display: none; }
+  .compare-step { display: inline; }
+  .compare-board { padding: 0; }
+}
+/* Shorter still (a small phone under its browser's bars): the board gets exactly the room left under the caption, and is
+   drawn smaller to fit it, with the players' names and Prize cards cut down first. */
+@media (max-aspect-ratio: 1/1) and (max-height: 620px), (min-aspect-ratio: 1/1) and (max-height: 380px) {
+  .compare-half { --floor: 100% - var(--cap); }
+  .compare-board .mat { zoom: .8; }
+  .compare-board .counters .who { display: none; }
+  .compare-board .prizes { max-width: 48px; }
 }

@@ -11,6 +11,10 @@ import { retreatFor, type Knowledge } from '../engine/knowledge';
 import { findCopy, plainStep } from '../engine/copies';
 import { splitFound } from '../engine/drawOrder';
 
+/** How long each step of a line stays on the board while it plays, and the pause before the first. */
+export const STEP_MS = 1800;
+export const LEAD_MS = 700;
+
 export type StepKind = 'attach' | 'tool' | 'move' | 'evolve' | 'bench' | 'switch' | 'gust' | 'attack' | 'heal' | 'ability' | 'card' | 'pass';
 
 /** One step on the board: what kind it is, and the Pokémon it moves from and lands on (by uid on the board after it). */
@@ -192,6 +196,13 @@ export function applyStep(board: Snapshot, text: string, me: string, op: string,
     const dmg = Number(rest.match(/ for ~?(\d+) on /)?.[1] ?? 0) || 10 * Number(rest.match(/: (\d+) damage counters/)?.[1] ?? 0);
     const ko = /Knocks Out|Knocking it Out/.test(rest);
     if (target && dmg) target.damage += dmg;
+    // "..., putting Basic Water Energy back into your hand" (Ninja Spinner): it comes off the attacker.
+    for (const e of rest.match(/, putting (.+) back into your (?:hand|deck)$/)?.[1].split(' and ') ?? []) {
+      const i = attacker?.energy.indexOf(e) ?? -1;
+      if (i < 0) continue;
+      attacker!.energy.splice(i, 1);
+      if (/your hand$/.test(rest)) my.handKnown.push(e); else my.deck++;
+    }
     return { board: b, fx: { kind: 'attack', from: attacker?.uid, to: target?.uid, label: ko ? 'KO' : 'Attack', damage: dmg || undefined, ko } };
   }
 

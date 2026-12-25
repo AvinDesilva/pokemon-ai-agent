@@ -20,7 +20,7 @@
 <main>
   <p><a href="./">← Battle Review</a></p>
   <h1>Privacy policy</h1>
-  <p class="muted">Last updated 30 November 2026</p>
+  <p class="muted">Last updated 24 December 2026</p>
 
   <p>Battle Review reads Pokémon TCG Live battle logs and rates the turns in them. It's a personal project, run by one person, and not affiliated with The Pokémon Company.</p>
 
@@ -38,7 +38,7 @@
   <p>We use this only to show you your own games, labels and decks on any device you sign in on.</p>
 
   <h2>Who can see it</h2>
-  <p>Only you. The database only returns your games, labels and decks to your own signed-in account. As the person who runs the site, I can reach the database to maintain it, but I don't look at players' data for any other reason. The exceptions are a game you choose to share for training, and your calibration answers (both below).</p>
+  <p>Only you. The database only returns your games, labels and decks to your own signed-in account. As the person who runs the site, I can reach the database to maintain it, but I don't look at players' data for any other reason. The exceptions are a game you choose to share for training, your calibration answers and your hand-check answers (all below).</p>
 
   <h2>If you share a game for training</h2>
   <p>Signed in, you can share a game into a training pool used to tune the engine that rates everyone's games. Nothing is shared unless you choose <b>Share for training</b> on that game and agree. We then keep a copy of:</p>
@@ -58,13 +58,21 @@
   </ul>
   <p>Only you and the site's admins can see your answers and tiers. Answers are final once saved, so they can't be changed or deleted on their own. Deleting your account deletes them.</p>
 
+  <h2>If you do the hand-check</h2>
+  <p>Signed in, the <b>Hand-check</b> page asks you to rate chosen turns blind and then say whether you agree with the engine. The turns come from real games with both players' names taken out, and every signed-in player can see them. We keep:</p>
+  <ul>
+    <li><b>Your answers:</b> for each turn, your rating, whether you agree with the engine, any note you write, what the engine said at the time and when you answered.</li>
+    <li><b>The name or handle and the level you give</b> under About you, if you fill them in.</li>
+  </ul>
+  <p>They're saved to your account as you go. You and the site's admins can see them. Your rating of a turn is final once saved, and answers can't be deleted on their own. Deleting your account deletes them.</p>
+
   <h2>Services we use</h2>
   <ul>
-    <li><b>Supabase</b> stores accounts, games, labels, decks and shared games (in the United States) and handles sign-in.</li>
+    <li><b>Supabase</b> stores accounts, games, labels, decks, shared games and hand-check answers (in the United States) and handles sign-in.</li>
     <li><b>Amazon Web Services</b> hosts the site and sends sign-in emails. Like any web host, it logs requests, including IP addresses.</li>
     <li><b>Google</b>, only if you choose to sign in with Google.</li>
   </ul>
-  <p>We have no ads and no analytics, and we don't sell or share your data with anyone else. The only browser storage we use is what the site needs to work: your signed-in session, your library when you aren't signed in, a summary of each saved game's review (its turn ratings and log check, so the battle logs page doesn't review every game again on each visit; it's deleted with the game, or when you sign out), and the last battle log and deck list you pasted (signed in or not), so they're still there when you come back.</p>
+  <p>We have no ads and no analytics, and we don't sell or share your data with anyone else. The only browser storage we use is what the site needs to work: your signed-in session, your library when you aren't signed in, a summary of each saved game's review (its turn ratings and log check, so the battle logs page doesn't review every game again on each visit; it's deleted with the game, or when you sign out), the last battle log and deck list you pasted (signed in or not), so they're still there when you come back, which turns you were shown before rating them (so you aren't asked to rate them afterwards), and a copy of your hand-check answers, name and level.</p>
 
   <h2>Deleting your data</h2>
   <p>You can delete any saved game from your library at any time, which deletes its labels too, delete any saved deck from the home page, and withdraw any game you shared for training. To delete your account and everything in it, including the games you shared, email us at the address below, from the address you sign in with. We'll delete it within 30 days.</p>

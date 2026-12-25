@@ -823,6 +823,40 @@ export function teraBonus(text: string | undefined): number {
 }
 
 /**
+ * "You may put a Water Energy attached to this Pokémon into your hand and have this attack do 80 more damage" (Ninja
+ * Spinner), "You may shuffle all Energy attached to this Pokémon into your deck and have this attack do 80 more damage"
+ * (Chrono Burst): the bonus, once, and the Energy it costs. No `type`: any Energy.
+ */
+export function energyBackBonus(text: string | undefined): { n: number; all: boolean; type?: TypeLetter; to: 'hand' | 'deck' } | null {
+  const m = (text ?? '').match(/^You may (?:put|shuffle) (?:an? (?:(\w+) )?|(all) )Energy attached to this Pok[eé]mon into your (hand|deck) (?:and|to) have this attack do (\d+) more damage/i);
+  if (!m) return null;
+  const type = m[1] ? TYPE_LETTER[m[1].toLowerCase()] : undefined;
+  if (m[1] && !type) return null;
+  return { n: +m[4], all: !!m[2], ...(type ? { type } : {}), to: m[3].toLowerCase() as 'hand' | 'deck' };
+}
+
+/** The Energy `m` gives up for that bonus, or null when it has none to give. */
+export function energyBackCost(b: { all: boolean; type?: TypeLetter }, m: Mon): string[] | null {
+  if (b.all) return m.energy.length ? [...m.energy] : null;
+  const e = m.energy.find(x => !b.type || energyType(x) === b.type);
+  return e ? [e] : null;
+}
+
+/**
+ * A flat bonus that hangs on the attacker's Bench: "If your Benched Pokémon have any damage counters on them, this attack
+ * does 110 more damage" (Dusk Raid), all of them (Raging Cannon), or a named Energy on any of them (Shadowy Whip).
+ */
+export function benchBonus(text: string | undefined, bench: Mon[]): number {
+  const t = text ?? '';
+  let m = t.match(/If your Benched Pok[eé]mon have any damage counters on them, this attack does (\d+) more damage/i);
+  if (m) return bench.some(b => b.damage > 0) ? +m[1] : 0;
+  m = t.match(/If all of your Benched Pok[eé]mon have at least 1 damage counter on them, this attack does (\d+) more damage/i);
+  if (m) return bench.length && bench.every(b => b.damage > 0) ? +m[1] : 0;
+  m = t.match(/If your Benched Pok[eé]mon have any ([\w' ]+ Energy) attached, this attack does (\d+) more damage/i);
+  return m && bench.some(b => b.energy.includes(m![1])) ? +m[2] : 0;
+}
+
+/**
  * What an attack does to its own user after the damage: "Heal 30 damage from this Pokémon" (Jungle Dump) and "This
  * Pokémon also does 30 damage to itself" (Wood Hammer).
  */
