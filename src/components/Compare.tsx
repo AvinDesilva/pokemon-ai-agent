@@ -27,7 +27,7 @@ function StepStrip({ who, intro, steps, step, onStep }: { who: string; intro: st
   return (
     <div className="compare-strip" role="group" aria-label={`${who}: steps`}>
       <ol style={{ '--at': at } as CSSProperties}>{items.map((text, i) => (
-        <li key={i}>
+        <li key={i} style={{ '--d': Math.max(-2, Math.min(2, i - at)) } as CSSProperties}>
           {/* Only the step shown and its neighbours take focus: the rest are out of view. */}
           <button type="button" className={`strip-step ${i < at ? 'past' : i > at ? 'next' : 'current'}`} aria-current={i === at ? 'step' : undefined}
             tabIndex={Math.abs(i - at) <= 1 ? 0 : -1} onClick={() => onStep(i - 1)}><span>{text}</span></button>
