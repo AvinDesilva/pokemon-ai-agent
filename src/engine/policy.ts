@@ -573,7 +573,9 @@ const gustText = (c: string) => trainer(c)?.t ?? '';
 const isSwitch = (c: string) => /switch your active pok[eé]mon with 1 of your benched/i.test(trainer(c)?.t ?? '') || ['Switch', 'Switch Cart', 'Escape Rope'].includes(c);
 
 /** hand: cards in hand, where it matters (Powerful Hand) and is known. `promoted`: the uid of the Active this side put in after a Knock Out during the turn (it didn't stand in front). */
-interface SimSide { active: Mon | null; bench: Mon[]; prizesLeft: number; hand?: number; promoted?: number }
+/** `discard`: its discard pile at the turn's start. `lost`: an attack's damage Knocked Out one of its Pokémon on the other
+ *  side's last turn (Retaliate and discard-pile bonuses read both). */
+interface SimSide { active: Mon | null; bench: Mon[]; prizesLeft: number; hand?: number; promoted?: number; discard?: string[]; lost?: boolean }
 /** `koOdds`: the chance the line Knocked Out at least one of their Pokemon (prizesTaken is an expected value, so it can't
  *  tell); undefined on the actual board, where the Prize cards taken are real. */
 interface SimBoard { me: SimSide; opp: SimSide; prizesTaken: number; koOdds?: number; lostLast?: number; /** The odds the line's attack stops the opponent's Items next turn. */ itemLock?: number }
@@ -587,6 +589,8 @@ const koOddsOf = (b: SimBoard) => b.koOdds ?? (b.prizesTaken > 0 ? 1 : 0);
 const cloneSide = (s: Side | SimSide): SimSide => ({
   active: s.active ? deepCopy(s.active) : null, bench: deepCopy(s.bench), prizesLeft: s.prizesLeft,
   hand: 'handUnknown' in s ? s.handKnown.length + s.handUnknown : s.hand,
+  discard: s.discard,
+  ...('lost' in s && s.lost ? { lost: true } : {}),
   ...('promoted' in s && s.promoted !== undefined ? { promoted: s.promoted } : {}),
 });
 const mons = (s: SimSide) => (s.active ? [s.active, ...s.bench] : [...s.bench]);
@@ -632,7 +636,7 @@ function atkCtx(att: SimSide, def: SimSide, t: Mon, attBoost: TypeLetter[], defB
   return {
     defender: t, own: att.active ?? undefined, stadium, myBench: att.bench.length, oppBench: def.bench.length, myBoost: attBoost, oppBoost: defBoost, myHand: att.hand,
     attackerTaken: Math.max(0, 6 - att.prizesLeft), defenderTaken: Math.max(0, 6 - def.prizesLeft), lenders: att.bench,
-    theirs: mons(def), theirHand: def.hand,
+    theirs: mons(def), theirHand: def.hand, lost: att.lost, discard: att.discard,
   };
 }
 
@@ -939,7 +943,7 @@ export function ownGustOdds(gusts: number, unknown: number, draws = 1): number {
 
 /** `self`: the odds the attack Knocks Out its own attacker too (Destined Fight); `back`/`backWin`: the Prize cards the user
  *  takes for it, and the odds that wins them the game. All 0 when the attack wins the opponent the game. */
-interface Reply { q: number; prizes: number; pWin: number; self: number; back: number; backWin: number; a0?: Mon; attacker?: Mon; target?: Mon; dmg: number }
+interface Reply { q: number; prizes: number; pWin: number; self: number; back: number; backWin: number; a0?: Mon; attacker?: Mon; target?: Mon; dmg: number; /** Its Knock Out is by the attack's damage. */ byDamage?: boolean }
 
 /**
  * A trade (Destined Fight Knocks Out both Actives) that wins the user the game: the attacker's Prize cards are their last,
@@ -977,7 +981,7 @@ function bestReply(me: SimSide, opp: SimSide, c: EvalCtx): Reply {
         const pvBack = Math.min(prizeValue(a0.name), me.prizesLeft);
         const backWin = !wins && userWinsTrade(a0, t, opp, me) ? self : 0;
         const score = (wins ? pWin * W.win / W.prizes : q * pv) - (backWin ? backWin * W.win / W.prizes : self * pvBack);
-        if (score > best.score) best = { score, q, prizes: q * Math.min(pv, opp.prizesLeft), pWin, self, back: self * pvBack, backWin, a0, attacker: m, target: t, dmg: atk.damage };
+        if (score > best.score) best = { score, q, prizes: q * Math.min(pv, opp.prizesLeft), pWin, self, back: self * pvBack, backWin, a0, attacker: m, target: t, dmg: atk.damage, byDamage: !atk.counters && !atk.ko };
       }
     }
   }
@@ -1076,7 +1080,7 @@ function bestFollowUp(me: SimSide, opp: SimSide, c: EvalCtx, next: NextOuts, esc
   const energyP = (e: string) => (outs.energy ? outs.energy[e] ?? (e === 'Colorless Energy' ? 1 : 0) : 1);
   // `pk`: the odds it Knocks Out, with what it needs (an Energy, an evolution) weighed by the odds the user has it; when
   // they don't, the same Pokemon's best attack without it.
-  type Opt = { m: Mon; pm: Mon; t: Mon; koP: number; pk: number; dmg: number; quick: number };
+  type Opt = { m: Mon; pm: Mon; t: Mon; koP: number; pk: number; dmg: number; quick: number; byDamage?: boolean };
   const opts: Opt[] = [];
   // Damage counters moved before that attack (Adrena-Brain): they add to the attack's target, or finish a Pokemon alone.
   const moved = followUpCounters(me, c);
@@ -1106,7 +1110,7 @@ function bestFollowUp(me: SimSide, opp: SimSide, c: EvalCtx, next: NextOuts, esc
             const wk = wm * reach * (atk.snipe ? 1 : stay) * koP;
             if (outs.energy && f.p === 1 && !a.e) bare = Math.max(bare, wk);
             const pk = need * wk + (1 - need) * bare;
-            opts.push({ m, pm, t, koP, pk, dmg, quick: quickOf(pk, t) });
+            opts.push({ m, pm, t, koP, pk, dmg, quick: quickOf(pk, t), byDamage: !atk.counters && !atk.ko });
           }
         }
       }
@@ -1143,6 +1147,7 @@ function bestFollowUp(me: SimSide, opp: SimSide, c: EvalCtx, next: NextOuts, esc
       const tgt = mons(opp2).find(x => x.uid === o.t.uid)!;
       if (o.koP >= 0.5) { if (opp2.active?.uid === tgt.uid) opp2.active = null; else opp2.bench = opp2.bench.filter(x => x.uid !== tgt.uid); }
       else tgt.damage += o.dmg;
+      if (o.koP >= 0.5 && o.byDamage) opp2.lost = true;
       loss3 = lossFrom(opp2, me2, c, 'now').loss;
     }
     const value = W.prizes * prizes + W.win * pWin + W.exposure * LOOK.later * loss3;
@@ -1170,6 +1175,7 @@ function lookAhead(b: SimBoard, c: EvalCtx, next: NextOuts): { reply: number; fo
       [o.active] = o.bench.splice(i, 1);
     }
     if (ko) o.prizesLeft -= r.prizes / Math.max(r.q, 1e-9);
+    delete o.lost; // what the line did to them is a turn old now
     return o;
   };
   // Branch 1: they Knock Out r.target.
@@ -1178,6 +1184,7 @@ function lookAhead(b: SimBoard, c: EvalCtx, next: NextOuts): { reply: number; fo
     const me1 = cloneSide(b.me);
     if (me1.active?.uid === r.target!.uid) me1.active = null; else me1.bench = me1.bench.filter(x => x.uid !== r.target!.uid);
     if (mons(me1).length) {
+      if (r.byDamage) me1.lost = true;
       const keep = bestFollowUp(me1, theirs(b.opp, true), c, next);
       // Destined Fight: by the odds it Knocked Out their attacker too, it is gone (they promote) and the user has taken its
       // Prize card; when that won the user the game, nothing follows (the reply counts the win).
@@ -1620,6 +1627,7 @@ function strike(k: Knowledge, me: SimSide, op: SimSide, stadium: Stadium, turn: 
   tgt.damage += atk.ko ? 0 : atk.damage;
   let taken = 0;
   if (koP >= 0.5) {
+    if (!atk.ko && !atk.counters) op.lost = true;
     taken = koP * Math.min(prizeValue(tgt.name), left);
     if (onBench) op.bench = op.bench.filter(x => x.uid !== tgt.uid); else op.active = null;
   }
@@ -1807,7 +1815,7 @@ function generate({ start, user, opp, res, k, seq, ownTurn, canAttack, canSuppor
   const push = (me: SimSide, op: SimSide, plan: PlanStep[], hl: Highlight, koP: number, taken: number, uses: string[], claw = false, koOdds = taken > 0 ? 1 : 0, itemLock = 0) => {
     checkup(me); checkup(op);
     // (koOdds too: two lines can leave the same board with a different chance of a Knock Out, which Unfair Stamp reads.)
-    const key = `${boardKey(me, op, taken)}#${koOdds.toFixed(3)}#${itemLock}`;
+    const key = `${boardKey(me, op, taken)}#${koOdds.toFixed(3)}#${itemLock}${op.lost ? '#lost' : ''}`;
     const at = seenBoards.get(key);
     if (at !== undefined && (out[at].uses.length < uses.length || (out[at].uses.length === uses.length && out[at].plan.length <= plan.length))) return;
     me.prizesLeft -= taken;
@@ -3044,6 +3052,9 @@ export function reviewGame(parsed: ParsedLog, snaps: Snapshot[], k0: Knowledge, 
       }
     }
     const actualBoard: SimBoard = { me: cloneSide(end.sides[user]), opp: cloneSide(end.sides[opp]), prizesTaken, lostLast, itemLock: actualLock };
+    // The piles as the engine's lines have them (at the turn's start), so both sides of the comparison read the same.
+    actualBoard.me.discard = start.sides[user].discard; actualBoard.opp.discard = start.sides[opp].discard;
+    if (knockedOutByAttack(parsed.events.slice(h.idx, endEvent + 1), opp)) actualBoard.opp.lost = true;
     actualBoard.opp.promoted = promotedAfterKo(snaps, opp, startEvent + 1, endEvent + 1);
     checkup(actualBoard.me); checkup(actualBoard.opp);
     const actualDis = used.map(handDisruption).filter((d): d is Disruption => !!d);
