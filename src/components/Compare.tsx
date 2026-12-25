@@ -4,7 +4,7 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import type { Analysis } from '../engine/analyze';
 import type { Snapshot } from '../engine/game';
-import type { HalfTurn } from '../engine/summary';
+import type { HalfTurn, PlayedStep } from '../engine/summary';
 import { HandView, LabelBadge } from './Panels';
 import { Mat } from './Mat';
 import { PixelIcon } from './PixelIcon';
@@ -113,7 +113,7 @@ function Half({ a, line, who, step, onStep }: { a: Analysis; line: Line; who: st
  * `engineKey` the engine's line to open with; the bar at the bottom changes it, and steps both halves together.
  */
 export function CompareView({ a, t, rows, own, engineKey, onClose }: {
-  a: Analysis; t: HalfTurn; rows: Row[]; own: { text: string; idx: number }[]; engineKey: string; onClose: () => void;
+  a: Analysis; t: HalfTurn; rows: Row[]; own: PlayedStep[]; engineKey: string; onClose: () => void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   useEffect(() => {
@@ -147,8 +147,9 @@ export function CompareView({ a, t, rows, own, engineKey, onClose }: {
     const theirs = alts.find(r => r.key === key) ?? alts[0];
     if (!theirs) return null;
     // The start of the turn, after the draw, as on the turn's own page.
-    const at = Math.min(t.start + 2, a.snaps.length - 1);
-    return { row: theirs, start: a.snaps[at], startAt: at, steps: playLine(a.snaps[at], theirs.plan ?? [], a.user, a.opponent, theirs.hl, a.k), intro: 'The start of the turn' };
+    // The draw check's line can start later: at the moment the player played their draw Supporter.
+    const at = theirs.from ?? Math.min(t.start + 2, a.snaps.length - 1);
+    return { row: theirs, start: a.snaps[at], startAt: at, steps: playLine(a.snaps[at], theirs.plan ?? [], a.user, a.opponent, theirs.hl, a.k), intro: theirs.from === undefined ? 'The start of the turn' : 'Just before your draw Supporter' };
   }, [a, t, alts, key]);
 
   const lengths: Pair = { mine: mine?.steps.length ?? 0, engine: engine?.steps.length ?? 0 };

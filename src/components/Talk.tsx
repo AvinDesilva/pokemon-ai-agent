@@ -150,12 +150,14 @@ export function TurnTalk({ review, head, rows, say, mood, labelMode, mine, onSav
     </>;
   } else if (shown.k === 'why') {
     const g = gaps(review);
-    const hasNotes = review.notes.length > 0 || review.uncertain || review.order?.show === 'note' || review.liveBug;
+    // The draw check's sentence can be both the reason and a note: said once.
+    const notes = review.notes.filter(n => n !== review.reason);
+    const hasNotes = notes.length > 0 || review.uncertain || review.order?.show === 'note' || review.liveBug;
     face = review.engineBetter ? 'sigh' : 'grin';
     words = <>
       <p>{review.accuracy === null ? 'I could not score this turn.' : <>Your line scored <b>{review.actualScore}</b>; the best I found scored <b>{review.engineScore}</b>.</>} {review.reason}</p>
       {g.length > 0 && review.engineBetter && <p>Where it pulls ahead: {g.map((x, i) => <span key={x.k}>{i ? ', ' : ''}<b>{TERM_LABEL[x.k]}</b> ({x.e} vs your {x.y})</span>)}.</p>}
-      {hasNotes && <ul className="notes talk-notes">{review.notes.map((n, i) => <li key={i}>{n}</li>)}<OrderNote r={review} />{review.uncertain && <li className="muted">{uncertainNote(review)}</li>}{review.liveBug && <li className="muted">{liveBugNote(review.liveBug)}</li>}</ul>}
+      {hasNotes && <ul className="notes talk-notes">{notes.map((n, i) => <li key={i}>{n}</li>)}<OrderNote r={review} />{review.uncertain && <li className="muted">{uncertainNote(review)}</li>}{review.liveBug && <li className="muted">{liveBugNote(review.liveBug)}</li>}</ul>}
       <OrderDetail r={review} />
     </>;
   } else {

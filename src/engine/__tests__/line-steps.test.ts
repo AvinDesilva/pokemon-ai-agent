@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import type { Snapshot, Mon, Side } from '../game';
 import { applyStep, playLine, playOwnLine } from '../../components/lineSteps';
-import { halfTurns, playedEvents, playedSteps } from '../summary';
+import { halfTurns, playedEvents, playedSteps, stepText } from '../summary';
 import { reviewOk, realLog } from './reviewed';
 import type { LogEvent } from '../parser';
 
@@ -218,7 +218,7 @@ describe("playing the player's own line from the log", () => {
       // Every step of the summary row is one of these, repeats folded.
       expect(new Set(steps.map(s => s.text)).size).toBe(playedSteps(a, t).length);
       const line = playOwnLine(a.snaps, a.parsed.events, steps, a.user, a.opponent, t.end);
-      expect(line.map(s => s.text)).toEqual(steps.map(s => s.text));
+      expect(line.map(s => s.text)).toEqual(steps.map(stepText));
       for (const [i, s] of line.entries()) {
         total++;
         expect(s.fx, s.text).not.toBeNull();

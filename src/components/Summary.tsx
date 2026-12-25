@@ -5,7 +5,7 @@ import { useMedia } from '../useMedia';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { Analysis } from '../engine/analyze';
 import { ENGINE_VERSION, type TurnReview } from '../engine/policy';
-import { foldSteps, playedEvents, type Luck, type WinPoint, type HalfTurn, type KeyTurnItem } from '../engine/summary';
+import { foldSteps, playedEvents, stepText, type Luck, type WinPoint, type HalfTurn, type KeyTurnItem } from '../engine/summary';
 import type { LabelRecord } from '../library';
 import { HandView, type LabelInput, type LabelOpts } from './Panels';
 import { TurnTalk, TalkReplies } from './Talk';
@@ -17,6 +17,7 @@ import { scrollToElement } from '../viewport';
 import { RotomSays, type Mood } from './Rotom';
 import { PixelIcon } from './PixelIcon';
 import { useSolver } from '../solver/useSolver';
+import { drawRow, lineName } from './lineNames';
 import { playLine, playOwnLine, STEP_MS, LEAD_MS } from './lineSteps';
 import { CompareView } from './Compare';
 
@@ -341,18 +342,6 @@ export function KeyTurnsPage({ a, items, turns, hidden, labeled, onOpen }: {
 
 // ---------- One half-turn ----------
 
-// A line is named by its most telling step: the attack, then a gust, an evolution, a Trainer, Energy, a Benched Pokemon.
-const STEP_RANK: RegExp[] = [/ uses /, /Boss's Orders|Counter Catcher|Prime Catcher|on .* to the Active|gust/i, /Evolve|Rare Candy/i, /^[A-Z][^:]*:/, /^Attach/i, /^Bench/i];
-
-/** A line's short name (its most telling step) and the rest of its steps. */
-function lineName(plan: { text: string }[]): { name: string; rest: string } {
-  const steps = plan.length ? plan : [{ text: 'Pass' }];
-  const rank = (t: string) => { const i = STEP_RANK.findIndex(r => r.test(t)); return i < 0 ? STEP_RANK.length : i; };
-  const key = [...steps].sort((p, q) => rank(p.text) - rank(q.text))[0];
-  const m = key.text.match(/ uses (.+?)(?: \(| for | on |:|$)/);
-  return { name: m ? m[1] : key.text, rest: steps.filter(p => p !== key).map(p => p.text).join(' · ') };
-}
-
 export function TurnPage({ a, t, review, labelMode, mine, onSaveLabel, onNextUnlabeled, onResults, labelOpts, onPeek, record, skillXp }: {
   a: Analysis; t: HalfTurn; review?: TurnReview;
   labelMode: boolean; mine?: LabelRecord; onSaveLabel: (r: TurnReview, l: LabelInput) => void;
@@ -398,9 +387,12 @@ export function TurnPage({ a, t, review, labelMode, mine, onSaveLabel, onNextUnl
     const key = played.find(p => { const s = once(p.text); return s === `Play ${t.move}` || s.endsWith(`: ${t.move}`) || s.includes(` uses ${t.move}`); });
     const rest = played.filter(p => p !== key).map(p => p.text).join(' · ');
     // Its steps one by one, as played, for playing it back on the board.
-    const plan = ownAll.map(p => ({ text: p.text }));
+    const plan = ownAll.map(p => ({ text: stepText(p) }));
     const yours: Row = { key: 'you', name: t.move, rest, accuracy: review.accuracy, label: review.label, plan: plan.length ? plan : undefined, yours: true, solver: solver?.pWin.you };
-    return [yours, ...alts].sort((p, q) => (q.accuracy ?? -1) - (p.accuracy ?? -1) || (p.yours ? -1 : q.yours ? 1 : 0));
+    const sorted = [yours, ...alts].sort((p, q) => (q.accuracy ?? -1) - (p.accuracy ?? -1) || (p.yours ? -1 : q.yours ? 1 : 0));
+    // The line the draw check's words recommend comes first, so it's the one Rotom offers.
+    const better = drawRow(review);
+    return better ? [better, ...sorted] : sorted;
   }, [t, review, solver, ownAll]);
 
   // Only while there is an engine line to show: the background check can re-rate the turn under it.
@@ -408,18 +400,19 @@ export function TurnPage({ a, t, review, labelMode, mine, onSaveLabel, onNextUnl
   const viewing = rows.find(r => r.key === view);
   // An engine line shows on the board at the start of the turn, after the draw, with its targets marked.
   const engineAt = Math.min(t.start + 2, a.snaps.length - 1);
-  const snapIdx = viewing?.hl ? engineAt : idx + 1;
+  const engineStart = viewing?.from ?? engineAt;
+  const snapIdx = viewing?.hl ? engineStart : idx + 1;
   // The line played out step by step from that board: the board after each step and the step's marker on the mat.
   // Your own line plays from the log's real boards instead, from just before your first step.
   const linePlan = viewing?.plan;
   const lineHl = viewing?.hl;
   const ownLine = !!viewing?.yours;
   const ownSteps = useMemo(() => ownLine ? ownAll : [], [ownLine, ownAll]);
-  const lineStart = ownLine && ownSteps.length ? ownSteps[0].idx : engineAt;
+  const lineStart = ownLine && ownSteps.length ? ownSteps[0].idx : engineStart;
   const played = useMemo(() => ownLine
     ? (ownSteps.length ? playOwnLine(a.snaps, a.parsed.events, ownSteps, a.user, a.opponent, t.end) : null)
-    : linePlan && lineHl ? playLine(a.snaps[engineAt], linePlan, a.user, a.opponent, lineHl, a.k) : null,
-  [ownLine, ownSteps, linePlan, lineHl, a, t, engineAt]);
+    : linePlan && lineHl ? playLine(a.snaps[engineStart], linePlan, a.user, a.opponent, lineHl, a.k) : null,
+  [ownLine, ownSteps, linePlan, lineHl, a, t, engineStart]);
   const last = (played?.length ?? 0) - 1;
   // It stops by itself on the last step.
   const running = !!played && playing && step < last;
@@ -527,7 +520,7 @@ export function TurnPage({ a, t, review, labelMode, mine, onSaveLabel, onNextUnl
             <div className="event-text" aria-live="polite">
               {shown
                 ? <span><span className="step-count">Step {step + 1} of {played.length}</span> {shown.text}</span>
-                : <span className="engine-note">{ownLine ? 'Your line, from your first play' : "The engine's line from the start of the turn"}</span>}
+                : <span className="engine-note">{ownLine ? 'Your line, from your first play' : viewing?.from === undefined ? "The engine's line from the start of the turn" : "The engine's line from your draw Supporter on"}</span>}
             </div>
             <button className="icon-btn" onClick={() => { if (step >= last) { setStep(-1); setPlaying(true); } else setPlaying(!running); }}
               aria-label={running ? 'Pause' : step >= last ? 'Play the line again' : 'Play the line'}>
@@ -539,7 +532,7 @@ export function TurnPage({ a, t, review, labelMode, mine, onSaveLabel, onNextUnl
         <div className="controls">
           <button className="icon-btn" onClick={() => go(t.start)} aria-label="Start of turn"><PixelIcon name="first" /></button>
           <button className="icon-btn" onClick={() => go(idx - 1)} aria-label="Previous"><PixelIcon name="prev" /></button>
-          <div className="event-text" aria-live="polite">{viewing?.hl ? <span className="engine-note">The engine's line from the start of the turn</span> : ev?.raw}</div>
+          <div className="event-text" aria-live="polite">{viewing?.hl ? <span className="engine-note">{viewing.from === undefined ? "The engine's line from the start of the turn" : "The engine's line from your draw Supporter on"}</span> : ev?.raw}</div>
           <button className="icon-btn" onClick={() => go(idx + 1)} aria-label="Next"><PixelIcon name="next" /></button>
           <button className="icon-btn" onClick={() => go(t.end)} aria-label="End of turn"><PixelIcon name="last" /></button>
         </div>

@@ -4,7 +4,7 @@ import type { Label, Highlight } from '../engine/policy';
 import type { HumanLabel } from '../library';
 
 /** A line on the turn's page: the reader's own (yours) or one the engine scored. */
-export interface Row { key: string; name: string; rest: string; accuracy: number | null; label: Label; plan?: { text: string }[]; hl?: Highlight; yours?: boolean; solver?: number }
+export interface Row { key: string; name: string; rest: string; accuracy: number | null; label: Label; plan?: { text: string }[]; hl?: Highlight; yours?: boolean; solver?: number; from?: number }
 
 /** Where the talk is: Rotom's verdict, the list of lines, one line on the board, why, or the steps of rating the turn. */
 export type Scene =
