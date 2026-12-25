@@ -1,3 +1,0 @@
-# The player's own cards, as shown by the turn's end
-
-without a saved deck list, the cards a line can search for and next turn's odds come from the player's cards shown by the end of that turn, not from everything the whole game went on to show. A turn is no longer marked down for not searching out a card that first appears later. With a saved deck list nothing changes. Known limit: without a deck list, a line can search only for a copy that was shown by then and is now out of view (a second copy of a Basic, when only the one in play was ever shown, can't be found), so some real missed searches go unmarked.

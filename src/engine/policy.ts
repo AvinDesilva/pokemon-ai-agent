@@ -350,8 +350,14 @@
  *    bonuses (Retaliate, Vengeful Fang) after a line Knocks Out their Pokémon by damage, and bonuses that read a
  *    discard pile. Your own follow-up turn counts them the same way. Discard piles are read as they stood when the turn
  *    started.
+ * 47 (2026-12-25, PR #153): without a saved deck list, the cards a line can search for and next turn's odds come from
+ *    the player's cards shown by the end of that turn, not from everything the whole game went on to show. A turn is no
+ *    longer marked down for not searching out a card that first appears later. With a saved deck list nothing changes.
+ *    Known limit: without a deck list, a line can search only for a copy that was shown by then and is now out of view
+ *    (a second copy of a Basic, when only the one in play was ever shown, can't be found), so some real missed searches
+ *    go unmarked.
  */
-export const ENGINE_VERSION = 46;
+export const ENGINE_VERSION = 47;
 import { deepCopy } from './copy';
 import { copyName, plainStep } from './copies';
 import { type ParsedLog, type LogEvent, isUnread, turnDraw } from './parser';
