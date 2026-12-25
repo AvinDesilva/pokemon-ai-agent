@@ -334,8 +334,12 @@
  *    Thrust, Maximum Drilling and Mortal Crunch now do their full damage, for both sides. Metallic Hammer and Riotous
  *    Blasting can discard their Energy for the bonus. An attack whose damage isn't affected by Weakness no longer
  *    doubles. Coin flips are still left at the printed damage.
+ * 44 (2026-12-25, PR #148): Dynamic Blaze's line now discards the attacker's Energy when its bonus applies. "Knocked
+ *    Out by damage from an attack" now needs an attack, so a Knock Out by damage counters, an Ability or a Pokémon
+ *    Checkup no longer turns Retaliate and its kin on. A line discards Metallic Hammer's Energy only for a better
+ *    chance of a Knock Out.
  */
-export const ENGINE_VERSION = 43;
+export const ENGINE_VERSION = 44;
 import { deepCopy } from './copy';
 import { copyName, plainStep } from './copies';
 import { type ParsedLog, type LogEvent, isUnread, turnDraw } from './parser';
