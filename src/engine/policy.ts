@@ -1228,6 +1228,8 @@ interface GenArgs {
   canAttack: boolean; canSupporter: boolean; stadium: Stadium;
   /** One of the user's Pokemon was Knocked Out during the opponent's last turn. */
   koLastTurn?: boolean;
+  /** An attack's damage Knocked Out one of the user's Pokémon during the opponent's last turn (Retaliate). */
+  koByAttack?: boolean;
   /** May the line play a Supporter gust (Boss's Orders)? False when it would be a second Supporter this turn. */
   supporterGust: boolean;
   /** Energy a search-and-attach attack actually fetched this turn (null: it wasn't used). */
@@ -1540,7 +1542,21 @@ function prizeChains(cv: CounterVariant, prizeCards: string[], k: Knowledge, sta
   return out;
 }
 
-/** What a line's attack may hang on beyond its board: the Active at the turn's start, a Knock Out last turn, the discard pile. */
+/** Did an attack's damage Knock Out one of `user`'s Pokémon in this turn's events (not counters, a Checkup or an Ability)? */
+function knockedOutByAttack(turn: LogEvent[], user: string): boolean {
+  const hit = new Set<string>();
+  for (const e of turn) {
+    if (e.kind === 'checkup') break;
+    if (e.kind === 'attack' && e.targetOwner === user && e.damage! > 0) hit.add(e.target!);
+    // Damage to a Pokémon the attack's line doesn't name: "- Me's Budew took 30 damage."
+    const took = e.sub ? /^(.+?)'s (.+?) took \d+ damage\.?$/.exec(e.raw.replace(/’/g, "'")) : null;
+    if (took && took[1] === user) hit.add(took[2]);
+    if (e.kind === 'ko' && e.owner === user && hit.has(e.card!)) return true;
+  }
+  return false;
+}
+
+/** What a line's attack may hang on beyond its board: the Active at the turn's start, a Knock Out by an attack last turn, the discard pile. */
 interface TurnFacts { from?: number; lost?: boolean; discard?: string[] }
 
 /** One attack in a line: the best attack the Active can pay for, with this turn's boosts. Mutates `op`. */
@@ -1719,7 +1735,7 @@ function oppPromote(k: Knowledge, me: SimSide, op: SimSide, stadium: Stadium, tu
 
 const BOOST_VS: Record<DamageBoost['vs'], string> = { any: '', ex: ' to Pokémon ex', V: ' to Pokémon V', exOrV: ' to Pokémon ex and V' };
 
-function generate({ start, user, opp, res, k, seq, ownTurn, canAttack, canSupporter, supporterGust, stadium, fetched, fetchedEvolve, defaultEnergy, supporterFree, played = [], myEnergy = [], prizeCards = [], usedNow = [], abilitiesUsed = [], handIfNothing, copied, attachDone = false, retreatDone = false, koLastTurn = false }: GenArgs): Candidate[] {
+function generate({ start, user, opp, res, k, seq, ownTurn, canAttack, canSupporter, supporterGust, stadium, fetched, fetchedEvolve, defaultEnergy, supporterFree, played = [], myEnergy = [], prizeCards = [], usedNow = [], abilitiesUsed = [], handIfNothing, copied, attachDone = false, retreatDone = false, koByAttack = false }: GenArgs): Candidate[] {
   const out: Candidate[] = [];
   const seenBoards = new Map<string, number>();
   const resCount = countOf(res);
@@ -2116,7 +2132,7 @@ function generate({ start, user, opp, res, k, seq, ownTurn, canAttack, canSuppor
             let koP = 0; let taken = cv.taken; let claw = false; let ret: 'must' | 'may' | null = null;
             // The chance no Pokemon of theirs is Knocked Out: the counters' Knock Outs are certain, an attack's by its odds.
             let noKo = cv.taken > 0 ? 0 : 1;
-            const first = canAtk ? strike(k, me4, op4, stadium, turn, taken, seq, copied, { from: start.sides[user].active?.uid, lost: koLastTurn, discard: start.sides[user].discard }) : null;
+            const first = canAtk ? strike(k, me4, op4, stadium, turn, taken, seq, copied, { from: start.sides[user].active?.uid, lost: koByAttack, discard: start.sides[user].discard }) : null;
             if (!tb && first && first.koP >= 0.9) koWithout = true;
             if (first) {
               koP = first.koP; taken += first.taken; claw = first.claw; ret = returnsToHand(first.atkText);
@@ -2126,7 +2142,7 @@ function generate({ start, user, opp, res, k, seq, ownTurn, canAttack, canSuppor
               // Festival Lead: attack again, on a new Active the opponent picks if the first attack Knocked Out theirs.
               if (ret !== 'must' && attacksTwice(me4.active!.name, stadium) && me4.prizesLeft - taken > 0.01) {
                 oppPromote(k, me4, op4, stadium, turn);
-                const second = strike(k, me4, op4, stadium, turn, taken, seq, copied, { from: start.sides[user].active?.uid, lost: koLastTurn, discard: start.sides[user].discard });
+                const second = strike(k, me4, op4, stadium, turn, taken, seq, copied, { from: start.sides[user].active?.uid, lost: koByAttack, discard: start.sides[user].discard });
                 if (second) {
                   koP = Math.max(koP, second.koP); taken += second.taken; claw ||= second.claw;
                   noKo *= 1 - second.koP;
@@ -2764,7 +2780,8 @@ export function reviewGame(parsed: ParsedLog, snaps: Snapshot[], k0: Knowledge, 
       oppCtx({ k, stadium, oppSeen: oppView(endEvent + 1).seen, myEnergy, seq: h.seq }, oppStart, ds, claw, deckType, take);
     const prevH = headers[hi - 1];
     const koLastTurn = !!prevH && (snaps[prevH.idx]?.sides[opp]?.prizesLeft ?? 0) > oppStart.prizesLeft;
-    const gen = { start, user, opp, k, seq: h.seq, koLastTurn, ownTurn: h.count ?? 1, canAttack: !first, canSupporter: !first, stadium, fetched, fetchedEvolve, defaultEnergy, myEnergy, prizeCards, usedNow: used, abilitiesUsed, copied,
+    const koByAttack = !!prevH && knockedOutByAttack(parsed.events.slice(prevH.idx, h.idx), user);
+    const gen = { start, user, opp, k, seq: h.seq, koLastTurn, koByAttack, ownTurn: h.count ?? 1, canAttack: !first, canSupporter: !first, stadium, fetched, fetchedEvolve, defaultEnergy, myEnergy, prizeCards, usedNow: used, abilitiesUsed, copied,
       handIfNothing: end.sides[user].handKnown.length + end.sides[user].handUnknown + used.length };
     const playedSupporters = used.filter(isSupporter);
     const cands = generate({ ...gen, res, supporterGust: !playedSupporters.length || playedSupporters.some(isGust), supporterFree: !playedSupporters.length, played: playedSupporters });

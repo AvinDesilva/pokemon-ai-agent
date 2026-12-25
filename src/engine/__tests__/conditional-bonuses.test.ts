@@ -3,6 +3,7 @@ import { it, expect } from 'vitest';
 import { bestAttack, type AttackCtx } from '../knowledge';
 import { playLine } from '../../components/lineSteps';
 import type { Mon } from '../game';
+import { reviewOk } from './reviewed';
 import { D, k, mon, side, snap, generator, planText } from './board';
 
 const M = 'Basic Metal Energy';
@@ -52,7 +53,7 @@ it('counts Prize cards, a Stadium, the Bench and the discard pile', () => {
   expect(dmg(excadrill, { lenders: [mon('Mega Excadrill ex')] })! - dmg(excadrill, { lenders: [] })!).toBe(80);
 });
 
-it('Metallic Hammer discards 3 Metal Energy for +150, only for a better chance of a Knock Out or while 150 is short', () => {
+it('Metallic Hammer discards 3 Metal Energy for +150, only for a better chance of a Knock Out', () => {
   const metagross = mon('Metagross', n(M, 4));
   const atk = bestAttack(k, metagross, { defender: mon('Mega Zeraora ex') });
   expect(atk).toMatchObject({ damage: 300, back: { to: 'discard', cards: n(M, 3) } });
@@ -63,4 +64,56 @@ it('Metallic Hammer discards 3 Metal Energy for +150, only for a better chance o
   const shown = playLine(start, line.plan, 'me', 'opp').at(-1)!;
   expect(shown.board.sides.me.active?.energy).toEqual([M]);
   expect(shown.board.sides.me.discard).toEqual(n(M, 3));
+});
+
+it('Metallic Hammer keeps its Energy when 300 would not Knock Out either', () => {
+  const metagross = mon('Metagross', n(M, 4));
+  const tough = mon('Mega Venusaur ex'); // 380 HP
+  expect(bestAttack(k, metagross, { defender: tough })).toMatchObject({ damage: 150 });
+  expect(bestAttack(k, metagross, { defender: tough })!.back).toBeUndefined();
+});
+
+it('Dynamic Blaze takes all its Energy with the bonus, and keeps it without', () => {
+  const R = 'Basic Fire Energy';
+  const ogerpon = mon('Hearthflame Mask Ogerpon ex', n(R, 3));
+  expect(bestAttack(k, ogerpon, { defender: mon('Mega Venusaur ex') })).toMatchObject({ back: { to: 'discard', cards: n(R, 3) } });
+  expect(bestAttack(k, ogerpon, { defender: mon('Munkidori') })!.back).toBeUndefined();
+});
+
+/** Budew is Knocked Out on their first turn, then Krookodile attacks. `how`: the lines that Knock it Out. */
+const vengeful = (how: string) => `Setup
+Me chose tails for the opening coin flip.
+Opp won the coin toss.
+Opp decided to go first.
+Me drew 7 cards for the opening hand.
+- 7 drawn cards.
+   • Krookodile, Budew, Boss's Orders, Boss's Orders, Boss's Orders, Boss's Orders, Boss's Orders
+Opp drew 7 cards for the opening hand.
+- 7 drawn cards.
+Me played Krookodile to the Active Spot.
+Me played Budew to the Bench.
+Opp played Genesect ex to the Active Spot.
+Opp played Munkidori to the Bench.
+
+Turn # 1 - Opp's Turn
+Opp drew a card.
+${how}Me's Budew was Knocked Out!
+Opp took a Prize card.
+A card was added to Opp's hand.
+Opp ended their turn.
+
+Turn # 1 - Me's Turn
+Me drew Basic Darkness Energy.
+Me attached Basic Darkness Energy to Krookodile in the Active Spot.
+Me's Krookodile used Vengeful Fang on Opp's Genesect ex for 60 damage.
+
+Turn # 2 - Opp's Turn
+Opp drew a card.
+Opp ended their turn.
+`;
+const suggested = (log: string) => JSON.stringify(reviewOk(log).reviews.map(r => r.plan));
+
+it('"Knocked Out by damage from an attack" needs an attack, not just any Knock Out', () => {
+  expect(suggested(vengeful(''))).not.toContain('Vengeful Fang for 220');
+  expect(suggested(vengeful("Opp's Genesect ex used Protect Charge on Me's Budew for 150 damage.\n"))).toContain('Vengeful Fang for 220');
 });

@@ -850,6 +850,9 @@ export function energyBackBonus(text: string | undefined): { n: number; all: boo
   return { n: +m[4], all: !!m[2], ...(type ? { type } : {}), to: m[3].toLowerCase() as 'hand' | 'deck' };
 }
 
+/** "... this attack does 140 more damage, and discard all Energy from this Pokémon" (Dynamic Blaze): a price that isn't optional. */
+export const bonusDiscardsEnergy = (text: string | undefined) => /this attack does \d+ more damage, and discard all Energy from this Pok[eé]mon/i.test(text ?? '');
+
 /** The Energy `m` gives up for that bonus, or null when it has none to give. */
 export function energyBackCost(b: { all: boolean; count?: number; type?: TypeLetter }, m: Mon): string[] | null {
   if (b.all) return m.energy.length ? [...m.energy] : null;
