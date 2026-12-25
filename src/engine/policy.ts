@@ -2851,7 +2851,7 @@ export function reviewGame(parsed: ParsedLog, snaps: Snapshot[], k0: Knowledge, 
       return !!bt && !abilitiesUsed.includes(`${c}|${bt.ability}`) && !(lastDitchUsed && /^Last-Ditch/.test(bt.ability));
     });
     let pool0: Record<string, number> | undefined;
-    const startPool = () => pool0 ??= deckPool(deck, snaps[snaps.length - 1].sides[user].seen, start.sides[user], start.stadium, hidden[startEvent + 1] ?? [],
+    const startPool = () => pool0 ??= deckPool(deck, userSeen, start.sides[user], start.stadium, hidden[startEvent + 1] ?? [],
       without(res, [...start.sides[user].handKnown, ...(hidden[startEvent + 1] ?? [])]), knownPrizes(snaps, user, searches, startEvent + 1, newSets));
     const oppBench = start.sides[opp].bench.length > 0;
     const wanted = (c: string) => {
@@ -2930,11 +2930,11 @@ export function reviewGame(parsed: ParsedLog, snaps: Snapshot[], k0: Knowledge, 
     const prizesTaken = start.sides[user].prizesLeft - end.sides[user].prizesLeft;
     // Next turn's outs: 1 for a card the line keeps in hand, else the odds that one is among the cards the user can't name
     // at the end of the turn and reaches their hand: the hand cards the log never named, and the turn's draw (plus a draw
-    // Supporter's, for every out but the gust). The pool is their deck list (without one, the cards the game showed) less
-    // what they can see and their known Prizes.
+    // Supporter's, for every out but the gust). The pool is their deck list (without one, the cards shown by the turn's end:
+    // never later ones) less what they can see and their known Prizes.
     const meEnd = end.sides[user];
     const prizedEnd = knownPrizes(snaps, user, searches, endEvent + 1, newSets);
-    const poolEnd = deckPool(deck, snaps[snaps.length - 1].sides[user].seen, meEnd, end.stadium, inferredEnd, [], prizedEnd);
+    const poolEnd = deckPool(deck, userSeen, meEnd, end.stadium, inferredEnd, [], prizedEnd);
     const unnamedHand = Math.max(0, meEnd.handUnknown - inferredEnd.length);
     const unknownEnd = meEnd.deck + meEnd.prizesLeft - prizedEnd.length + unnamedHand;
     // Next turn's outs (Outs) for a line: the hand it keeps (`kept`), the deck it leaves (the user's end-of-turn pool, less
@@ -2986,7 +2986,7 @@ export function reviewGame(parsed: ParsedLog, snaps: Snapshot[], k0: Knowledge, 
         ...without(deckBenched, c.plan.flatMap(p => /^Bench (.+)$/.exec(p.text)?.[1] ?? []))];
       return { ...h, deckBack: [...h.deckBack, ...unseen], deckOut: [...h.deckOut, ...shuffledIn] };
     };
-    const outsPool = deck.length ? poolEnd : withUnshown(poolEnd, snaps[snaps.length - 1].sides[user].seen, unknownEnd);
+    const outsPool = deck.length ? poolEnd : withUnshown(poolEnd, userSeen, unknownEnd);
     const evoCards = Object.keys(outsPool).filter(c => !!evolvesFrom(k, c) || !!basicOf(k, c));
     // `deck`: the cards left to draw, where they aren't the real end of the turn's (the draw check's sampled hands).
     const outsFor = (kept: string[], board: SimBoard | undefined, o: OppCards | undefined, line?: Pick<LineHand, 'deckOut' | 'deckBack'>, shuffle?: Disruption, deck?: Record<string, number>): Outs => {

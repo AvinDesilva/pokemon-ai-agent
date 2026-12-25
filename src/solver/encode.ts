@@ -11,8 +11,9 @@ import { winFeatures, WIN_KEYS } from '../engine/summary';
  * Bump when SOLVER_FEATURES changes, or when what a feature is worked out from does, and fit a new model for it: until
  * then the server refuses the request, so an old model never gets inputs it wasn't fitted on.
  * 2: the look-ahead no longer reads their damage from later turns (docs/realistic-draws-plan.md, step 0).
+ * 3: without a deck list, nor the player's own cards that first show in later turns.
  */
-export const SOLVER_SCHEMA = 2;
+export const SOLVER_SCHEMA = 3;
 
 const BOARD = WIN_KEYS.filter(k => k !== 'intercept');
 const TERMS: (keyof Terms)[] = ['prizes', 'win', 'reply', 'followUp', 'exposure', 'readyNext', 'pressure', 'evolution', 'bench', 'energy', 'added'];

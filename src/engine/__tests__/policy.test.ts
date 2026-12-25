@@ -54,8 +54,10 @@ it('critiques the Kaleidowaltz game (realLog1)', () => {
   // Look-ahead: the Darkness Energy should go to Audino so it can Knock Out Ogerpon next turn.
   const t2 = a.reviews[1];
   expect(t2.plan.map(p => p.text).join(' > ')).toMatch(/Attach Basic Darkness Energy to Mega Audino ex/);
-  // Since version 10 it also finds Petrel for Energy Switch, so Mega Audino ex can Knock Out Meowth ex this turn.
-  expect(t2.plan.map(p => p.text).join(' > ')).toMatch(/Team Rocket's Petrel: search your deck for Energy Switch > .*Ear Force for \d+ on Meowth ex, Knocking it Out/);
+  // From version 10 it also found Petrel for Energy Switch here. That card first shows on a later turn and this game has no
+  // deck list, so since engine ENGINE_NEXT:own-cards-shown it isn't searched for: Mega Absol ex takes the Knock Out instead.
+  expect(t2.plan.map(p => p.text).join(' > ')).not.toMatch(/Energy Switch/);
+  expect(t2.plan.map(p => p.text).join(' > ')).toMatch(/Claw of Darkness for \d+ on Meowth ex, Knocking it Out/);
   // With them on 3 Prizes, leaving a Mega in the Active hands them the game; a 1-Prize Munkidori should take the hit.
   expect(t4.reason).toMatch(/win the game/);
   // (Its best line used to retreat Audino for Munkidori. Since engine 17 each Teal Dance's Energy stays on the Ogerpon
