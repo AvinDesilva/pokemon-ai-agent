@@ -313,7 +313,7 @@ bot's, and `heuristicAgent` is unchanged. Its notion of good play comes from gam
 from the review engine, so the calibration doesn't check the engine against itself.
 
 Cost: about 3.3 ms a playout, 137 ms a decision, 5 s a game for the searching side. `npx tsx
-scripts/planner-calibrate.ts --bot search` with K/O and Excadrill searching, 100 games a pair: 26 minutes on 4 cores.
+scripts/planner-calibrate.ts --bot search --planner kangaskhanOgerpon,excadrill`, 100 games a pair: 26 minutes on 4 cores.
 
 Calibration on `REAL_RECORDS` (the 2026-12-19 re-cut, PR 91), same seeds as the heuristic run (100 games a pair):
 
@@ -694,7 +694,7 @@ The target is the average Regionals player (`REGIONAL_RECORDS`; "Regionals as a 
 from). Our own real games are printed for context and decide nothing. With fewer games, missing matchups or no pace, the
 report gives no verdict.
 
-**The bots judged** are the heuristic bot for every deck (`GATE_BOTS`; `--planner none`). Runs with stronger bots get no
+**The bots judged** are the heuristic bot for every deck (`GATE_BOTS`), and what the script plays unless told otherwise. Runs with stronger bots get no
 verdict. Of the three setups tried with all seven decks alike, it is the closest to Regionals: at 400 games a matchup on
 `--seed 4000001`, the mean gap was 10.5 points with heuristic bots, 14.9 with every deck searching, and 14.1 with a search that
 checks each change on 16 fresh deals first (that check isn't in the code). The search runs were at 1e739ff, [on
