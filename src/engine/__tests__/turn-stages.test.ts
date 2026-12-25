@@ -4,6 +4,10 @@
 import { it, expect, describe } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { withCardIds } from '../cards';
+import { analyze } from '../analyze';
+import { attachSource } from '../game';
+import { isRandomReveal } from '../order';
+import type { LogEvent } from '../parser';
 import { splitFound } from '../drawOrder';
 import { playLine } from '../../components/lineSteps';
 import { realLog, reviewOk } from './reviewed';
@@ -70,7 +74,7 @@ it('plays such a line back on the board it starts from', () => {
 });
 
 /** A made-up game whose second turn is the user's: the board of both players, then the turn. */
-const turnOf = (mine: string, turn: string) => reviewOk(`Setup
+const turnLog = (mine: string, turn: string, theirs = '') => `Setup
 Player chose tails for the opening coin flip.
 Opponent won the coin toss.
 Opponent decided to go first.
@@ -79,7 +83,7 @@ Player drew 7 cards for the opening hand.
 Opponent drew 7 cards for the opening hand.
 - 7 drawn cards.
 ${mine}
-Opponent played Blaziken ex to the Active Spot.
+Opponent played Blaziken ex to the Active Spot.${theirs}
 
 Opponent's Turn
 Opponent drew a card.
@@ -92,7 +96,8 @@ Player ended their turn.
 Opponent's Turn
 Opponent drew a card.
 Opponent ended their turn.
-`).reviews[0];
+`;
+const turnOf = (mine: string, turn: string, theirs?: string) => reviewOk(turnLog(mine, turn, theirs)).reviews[0];
 
 it("opens a stage after an Ability's look at the top of the deck, and never holds the Energy it attached", () => {
   const r = turnOf('Player played Toxel to the Active Spot.', `Player drew Basic Lightning Energy.
@@ -126,4 +131,118 @@ Player's Teal Mask Ogerpon ex used Teal Dance.
   expect(after.length).toBeGreaterThan(0);
   expect(after[0]).toContain('Attach Basic Grass Energy to Teal Mask Ogerpon ex');
   for (const p of after) expect(p.slice(1).filter(t => /Teal Dance/.test(t))).toEqual([]);
+});
+
+it('counts the hand of its own moment for an attack that counts it (Powerful Hand)', () => {
+  // Scratchy's log (PR 157): 6 cards in hand once the Energy is attached, so 12 counters, before Lillie's or never.
+  const r = turnOf('Player played Alakazam to the Active Spot.', `Player drew Basic Psychic Energy.
+Player attached Basic Psychic Energy to Alakazam in the Active Spot.
+Player played Lillie's Determination.
+- Player shuffled 5 cards into their deck.
+   • Boss's Orders, Basic Grass Energy, Basic Grass Energy, Basic Grass Energy, Basic Grass Energy
+- Player drew 8 cards.
+   • Toxel, Toxel, Buneary, Buneary, Dunsparce, Dunsparce, Dunsparce, Dunsparce`, '\nOpponent played Alakazam to the Bench.');
+  const counters = (p: string[]) => +(p.join(' > ').match(/Powerful Hand: (\d+) damage counters/)?.[1] ?? 0);
+  const start = texts(r).filter(p => !/^After /.test(p[0]) && counters(p));
+  expect(start.length).toBeGreaterThan(0);
+  for (const p of start) expect(counters(p)).toBeLessThanOrEqual(12);
+  for (const p of texts(r)) expect(counters(p)).toBeLessThanOrEqual(16);
+  expect(r.label).not.toBe('Mistake');
+});
+
+it("finishes a draw Supporter's turn without the Ability used before it (the draw check)", () => {
+  const list = `4 Teal Mask Ogerpon ex\n4 Lillie's Determination\n4 Ultra Ball\n48 Basic Grass Energy`;
+  const a = analyze(turnLog('Player played Teal Mask Ogerpon ex to the Active Spot.', `Player drew Basic Grass Energy.
+Player's Teal Mask Ogerpon ex used Teal Dance.
+- Player attached Basic Grass Energy to Teal Mask Ogerpon ex in the Active Spot.
+- Player drew Lillie's Determination.
+Player played Lillie's Determination.
+- Player shuffled 5 cards into their deck.
+   • Basic Grass Energy, Basic Grass Energy, Basic Grass Energy, Basic Grass Energy, Ultra Ball
+- Player drew 8 cards.
+   • Basic Grass Energy, Basic Grass Energy, Basic Grass Energy, Basic Grass Energy, Basic Grass Energy, Basic Grass Energy, Ultra Ball, Ultra Ball`), list, false, { draw: {} });
+  if ('error' in a) throw new Error(a.error);
+  const r = a.reviews[0];
+  // 20 when a finish could Teal Dance again (one more Energy, for Myriad Leaf Shower).
+  expect(r.draw!.options.find(o => o.card === "Lillie's Determination")!.value).toBeLessThan(0);
+});
+
+it('takes a search a coin decides as a random reveal, and reads where Energy came from', () => {
+  const played = (card: string) => isRandomReveal({ kind: 'playTrainer', card } as LogEvent);
+  expect(played('Poké Ball')).toBe(true);
+  expect(played('Ultra Ball')).toBe(false);
+  const from = (card: string, attack: string) => attachSource({ kind: 'ability', card, attack } as LogEvent);
+  expect(from('Mega Rayquaza ex', "Ruler's Roar")).toBe('deck');
+  expect(from('Heliolisk', 'Frilled Generator')).toBe('deck');
+  expect(from('Bloodmoon Ursaluna', 'Battle-Hardened')).toBe('hand');
+  expect(from('Teal Mask Ogerpon ex', 'Teal Dance')).toBe('hand');
+});
+
+describe("the plan's scenarios", () => {
+  const board = `Player played Greninja ex to the Active Spot.
+Player played N's Zoroark ex to the Bench.`;
+  const bench = '\nOpponent played Meowth ex to the Bench.';
+  const trade = (discard: string, drew: string) => `Player's N's Zoroark ex used Trade.
+- Player discarded ${discard}.
+- Player drew 2 cards.
+   • ${drew}`;
+  const attack = "Player's Greninja ex used Shinobi Blade on Opponent's Blaziken ex for 170 damage.";
+
+  it("2: still offers the Knock Out with a Boss's Orders the Trade drew, and says it was held", () => {
+    const r = turnOf(board, `Player drew Basic Water Energy.
+Player attached Basic Water Energy to Greninja ex in the Active Spot.
+${trade('Buneary', "Boss's Orders, Toxel")}
+${attack}`, bench);
+    expect(texts(r)[0][0]).toMatch(/^After your Trade, holding Boss's Orders/);
+    expect(texts(r)[0].join(' > ')).toMatch(/Boss's Orders on Meowth ex > .*Knocking it Out/);
+    expect(['Inaccuracy', 'Mistake']).toContain(r.label);
+  });
+
+  it('4: does not mark down an attachment made before a better Energy was drawn', () => {
+    const r = turnOf(board, `Player drew Basic Darkness Energy.
+Player attached Basic Darkness Energy to N's Zoroark ex on the Bench.
+${trade('Buneary', 'Basic Water Energy, Toxel')}`, bench);
+    expect(texts(r).flat().filter(t => /^Attach Basic Water Energy/.test(t))).toEqual([]);
+  });
+
+  it('5: still calls a Knock Out with cards held from the start missed', () => {
+    const r = turnOf(board, `Player drew Boss's Orders.
+Player attached Basic Water Energy to Greninja ex in the Active Spot.
+${trade('Buneary', 'Dunsparce, Toxel')}
+${attack}`, bench);
+    expect(texts(r)[0].join(' > ')).toMatch(/Boss's Orders on Meowth ex > .*Knocking it Out/);
+    expect(['Inaccuracy', 'Mistake']).toContain(r.label);
+  });
+});
+
+it('never holds a Pokémon a Stadium evolved from the deck, nor pays the Stadium again to use it', () => {
+  const a = reviewOk(turnLog('Player played Totodile to the Active Spot.', `Player drew Basic Water Energy.
+Player played Grand Tree to the Stadium spot.
+Player played Grand Tree.
+- Player evolved Totodile to Croconaw in the Active Spot.
+- Player evolved Croconaw to Feraligatr in the Active Spot.
+- Player shuffled their deck.
+Player attached Basic Water Energy to Feraligatr in the Active Spot.`));
+  const r = a.reviews[0];
+  // 7 cards (Totodile is in play: 6), the turn's draw, less Grand Tree and the Energy.
+  const end = a.snaps[r.endEvent + 1].sides.Player;
+  expect(end.handKnown.length + end.handUnknown).toBe(5);
+  expect(end.discard).toEqual([]);
+  expect(a.hidden[r.startEvent + 1]).toEqual(['Grand Tree']);
+  expect(texts(r).flat().filter(t => /^(Evolve|Rare Candy)/.test(t))).toEqual([]);
+});
+
+it("holds a Prize card only once it was taken, when other lines come before it in the log", () => {
+  const r = turnOf(`Player played Dragapult ex to the Active Spot.
+Player played Munkidori to the Bench.`, `Player drew Basic Darkness Energy.
+Player attached Basic Darkness Energy to Munkidori on the Bench.
+Player's Munkidori used Adrena-Brain.
+- Player moved 3 damage counters from Player's Dragapult ex to Opponent's Fan Rotom.
+Opponent's Fan Rotom was Knocked Out!
+Player took a Prize card.
+Battle Cage was activated.
+- Damage to Blaziken ex was prevented.
+Toxel was added to Player's hand.
+Player played Toxel to the Bench.`, '\nOpponent played Fan Rotom to the Bench.');
+  for (const p of texts(r)) if (p.includes('Bench Toxel')) expect(p[0]).toMatch(/^After taking a Prize card/);
 });

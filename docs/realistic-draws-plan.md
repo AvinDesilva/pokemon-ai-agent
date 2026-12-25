@@ -152,6 +152,11 @@ over its stages, and every stage's line is compared with the player's whole turn
 turn's start. A bench Ability that looks at the top of the deck is still assumed to hit in a line that uses it, as
 before; step 3 can value it by odds.
 
+The hand a line attacks with (Powerful Hand) is its own stage's hand, less what it plays and with what its own searches
+bring (`handAfterFrom`); the hand their reply finds is the one `lineHand` ends with. A search a coin decides (Poké Ball)
+is a random reveal too. The draw check's and the order check's own lines also start with the Abilities and damage boosts
+already used gone (`spentBy`).
+
 ### Step 2: next turn counts draw Abilities
 
 In `outsFor`, add the cards that draw Abilities on the line's own board would draw next turn:

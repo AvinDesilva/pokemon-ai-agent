@@ -221,11 +221,17 @@ export function visibleCounts(side: Side, stadium?: Snapshot['stadium']): Record
   return out;
 }
 
+/** Does this action evolve a Pokémon with a card from the deck (Salvatore, Grand Tree), not from the hand (Rare Candy)? */
+export function evolvesFromDeck(parent: LogEvent | undefined): boolean {
+  return !!parent?.card && /search (?:your|their) deck/i.test(effectText(parent.card, parent.attack));
+}
+
 /** Where did an energy in an "attached" sub-line come from? Uses the card text of the parent action. */
 export function attachSource(parent: LogEvent | undefined): 'hand' | 'deck' | 'discard' | 'move' | 'unknown' {
   if (!parent?.card) return 'unknown';
-  // "When you play this Pokémon from your hand onto your Bench" (Ruler's Roar) says where the Pokémon came from, not the card.
-  const t = effectText(parent.card, parent.attack).toLowerCase().replace(/when you play this pok[eé]mon from your hand/, '');
+  // "When you play this Pokémon from your hand" (Ruler's Roar) and "if you played Canari from your hand" (Frilled Generator)
+  // say where another card came from, not the one attached.
+  const t = effectText(parent.card, parent.attack).toLowerCase().replace(/\b(?:when|if) you play(?:ed)? [^.,]*? from your hand/, '');
   if (/\bmove\b/.test(t)) return 'move';
   if (/from your discard pile/.test(t)) return 'discard';
   if (/from your hand/.test(t)) return 'hand';
@@ -683,7 +689,8 @@ function replayOnce(parsed: ParsedLog, hints: AttachHints, settled: Set<number> 
         }
         break;
       case 'playTrainer':
-        if (me && e.card) {
+        // ("X played Grand Tree." with it in play uses its effect: no card leaves the hand.)
+        if (me && e.card && s.stadium?.name !== e.card) {
           fromHand(me, e.card);
           me.discard.push(e.card);
           if (isSupporter(e.card)) me.supporterPlayed = true;
@@ -744,7 +751,9 @@ function replayOnce(parsed: ParsedLog, hints: AttachHints, settled: Set<number> 
       }
       case 'evolve':
         if (me && e.card && e.from) {
-          if (e.sub) removeFromHand(me, e.card); else fromHand(me, e.card);
+          if (e.sub && evolvesFromDeck(lastTop)) me.deck--;
+          else if (e.sub) removeFromHand(me, e.card);
+          else fromHand(me, e.card);
           // Only a copy that has been in play since before this turn can evolve: when one copy is, there is no choice.
           const pool = (e.spot === 'active' ? [me.active] : e.spot === 'bench' ? me.bench : allMons(me))
             .filter((m): m is Mon => !!m && m.name === e.from && (m.enteredTurn < s.seq || evolvesSameTurn(s.stadium, m.name, e.card!))).sort((x, y) => x.enteredTurn - y.enteredTurn);
@@ -1360,6 +1369,8 @@ export function inferHiddenHand(parsed: ParsedLog, snaps: Snapshot[], player: st
   const evs = parsed.events;
   const out: string[][] = new Array(snaps.length);
   let pending: string[] = [];
+  /** The action an indented line belongs to. */
+  const top = (i: number) => { while (i >= 0 && evs[i].sub) i--; return evs[i]; };
   out[snaps.length - 1] = [];
   for (let i = evs.length - 1; i >= 0; i--) {
     const e = evs[i];
@@ -1373,6 +1384,8 @@ export function inferHiddenHand(parsed: ParsedLog, snaps: Snapshot[], player: st
       const exits: string[] = [];
       // (Not a Pokemon shuffled in from the board, which leaves the hand as it was.)
       if (e.kind === 'shuffleN' && e.cards?.length && after.handKnown.length + after.handUnknown < handBefore) exits.push(...e.cards);
+      else if (e.kind === 'evolve' && e.sub && evolvesFromDeck(top(i))) { /* never in the hand */ }
+      else if (e.kind === 'playTrainer' && snaps[i].stadium?.name === e.card) { /* a Stadium in play, used */ }
       else if (['playTrainer', 'playToSpot', 'playStadium', 'evolve'].includes(e.kind) && e.card) exits.push(e.card);
       else if (e.kind === 'attach' && !e.sub && e.card) exits.push(e.card);
       else if (e.kind === 'discard' && e.cards?.length && after.handUnknown < before.handUnknown) exits.push(...e.cards);
