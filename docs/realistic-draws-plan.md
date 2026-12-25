@@ -102,7 +102,7 @@ One engine change per PR, each with its own `src/engine/changes/<slug>.md`.
 - A line that needs a card from a draw still to come can't set the turn's gap or be shown as the best line. Step 3 brings
   it back, valued by odds.
 - Mid-turn starts must know what is used up: Supporter, attachment, retreat, and **once-per-turn Abilities**, which
-  `generate` doesn't track today (`usedNow` and `abilitiesUsed` cover the whole turn).
+  `generate` doesn't track today (`abilitiesUsed` lists the whole turn's, not those used by a given moment).
 - Apply the same rule to the "finish" half of `checkDrawSupporters` and to `promoteCheck`.
 - **Wording:** a line starts at its stage: "After your second Trade, holding Boss's Orders: ...". The words "you get X"
   stay only for draws already made at that point.
@@ -131,7 +131,8 @@ Widen `checkDrawSupporters` into a check of every stage that ends in a random dr
 3. **Costs first:** Trade's discard is chosen before the draw. Try the player's discard and the engine's best two.
 4. **Draws in a row** with no choice between them (Trade, Trade) are sampled together.
 5. **Same samples for every choice**, seeded per turn, so luck cancels out in the comparison. Start with 16 hands. When
-   the gap is within two standard errors of a label boundary, go to 32, then 64. If it is still unclear, keep the milder label.
+   the gap is within two standard errors of a label boundary, go to 32, then 64. If it is still
+   unclear, keep the milder label.
 6. **Each hand's value** is the best finish from there (`generate`, then `evalDeep`). Later draws inside a finish follow the
    existing deepening rule (16, 8, 4).
 7. **The turn's gap** is the largest single stage gap, as `checkDrawSupporters` does with its two halves.
