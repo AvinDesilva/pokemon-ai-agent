@@ -1062,7 +1062,7 @@ html.comparing { overflow: hidden; }
 .compare-halves { flex: 1; min-height: 0; display: grid; grid-template-rows: repeat(2, minmax(0, 1fr)); grid-template-columns: minmax(0, 1fr); }
 /* A half: its name and step, its board, then its steps and hand, which it scrolls to when there's no room for them. */
 .compare-half { min-width: 0; min-height: 0; overflow-y: auto; overscroll-behavior: contain; height: 100%;
-  --cap: 64px; --floor: 272px; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: var(--cap) max(var(--floor), calc(100% - var(--cap))) auto; }
+  --cap: 52px; --floor: 272px; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: var(--cap) max(var(--floor), calc(100% - var(--cap))) auto; }
 .compare-half + .compare-half { border-top: 4px solid var(--b1); }
 .compare-caption { position: sticky; top: 0; z-index: 6; min-width: 0; display: flex; flex-direction: column; justify-content: center; line-height: 1.25; background: var(--surface); }
 .compare-half.yours .compare-caption { box-shadow: inset 4px 0 0 var(--orange); }
@@ -1075,9 +1075,9 @@ html.comparing { overflow: hidden; }
 .compare-score { color: var(--yellow); }
 .compare-name .step-count + .compare-score { margin-left: 0; }
 .compare-move + .compare-score { margin-left: auto; }
-/* The step strip (StepStrip): each step is 56% wide, so the current one sits in the middle with the last and next ones
+/* The step strip (StepStrip): each step is 40% wide, so the current one sits in the middle with the last and next ones
    showing either side. Always two lines tall, so the board doesn't jump as steps of different lengths go by. */
-.compare-strip { --w: 56%; overflow: hidden; overflow: clip; }
+.compare-strip { --w: 40%; overflow: hidden; overflow: clip; }
 .compare-strip ol { display: flex; margin: 0; padding: 0; list-style: none; transform: translateX(calc((100% - var(--w)) / 2 - var(--at) * var(--w))); transition: transform .3s ease; }
 .compare-strip li { flex: 0 0 var(--w); min-width: 0; padding: 0 3px; }
 .strip-step { display: flex; align-items: center; justify-content: center; width: 100%; height: calc(2.5em + 4px); padding: 2px 6px; border: 0; background: none; font: inherit; color: var(--muted); text-align: center; cursor: pointer; }
@@ -1086,7 +1086,7 @@ html.comparing { overflow: hidden; }
 .strip-step.past, .strip-step.next { padding: 2px 4px; text-align: left; }
 .strip-step.past { justify-content: flex-end; text-align: right; }
 .strip-step.next { justify-content: flex-start; }
-.strip-step.past span, .strip-step.next span { max-width: 37%; overflow-wrap: anywhere; }
+.strip-step.past span, .strip-step.next span { max-width: 72%; overflow-wrap: anywhere; }
 .strip-step.current { background: var(--accent-soft); color: var(--yellow); }
 /* The strip reads as the edge of a disk turning under the step shown: the neighbours tilt away round it (--d is how far
    round a step is), and the edges fall into shadow. Their text is a size smaller, so more of it shows. */
@@ -1099,7 +1099,7 @@ html.comparing { overflow: hidden; }
 /* Turned about the edge beside the current step, so a neighbour only ever falls away from the reader. */
 .compare-strip li:has(> .past) { transform-origin: right center; }
 .compare-strip li:has(> .next) { transform-origin: left center; }
-.strip-step.past, .strip-step.next { font-size: 9px; }
+.strip-step { font-size: 9px; }
 @media (prefers-reduced-motion: reduce) { .compare-strip ol, .compare-strip li { transition: none; } }
 .compare-bar { flex: none; display: flex; align-items: center; gap: 8px; padding: 4px 10px; background: var(--surface); border-top: 2px solid var(--b3); }
 .compare-bar select { flex: 1 1 0; min-width: 0; max-width: 420px; }
