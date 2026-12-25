@@ -117,3 +117,59 @@ it('"Knocked Out by damage from an attack" needs an attack, not just any Knock O
   expect(suggested(vengeful(''))).not.toContain('Vengeful Fang for 220');
   expect(suggested(vengeful("Opp's Genesect ex used Protect Charge on Me's Budew for 150 damage.\n"))).toContain('Vengeful Fang for 220');
 });
+
+/** Dynamic Blaze hits their Active; their Krookodile, with one Darkness Energy, is next. */
+const thenTheirs = (active: string, ko: boolean) => `Setup
+Me chose tails for the opening coin flip.
+Opp won the coin toss.
+Opp decided to go first.
+Me drew 7 cards for the opening hand.
+- 7 drawn cards.
+   • Hearthflame Mask Ogerpon ex, Budew, Basic Water Energy, Basic Water Energy, Basic Water Energy, Basic Water Energy, Basic Water Energy
+Opp drew 7 cards for the opening hand.
+- 7 drawn cards.
+Me played Hearthflame Mask Ogerpon ex to the Active Spot.
+Me played Budew to the Bench.
+Opp played ${active} to the Active Spot.
+Opp played Krookodile to the Bench.
+
+Turn # 1 - Opp's Turn
+Opp drew a card.
+Opp attached Basic Darkness Energy to Krookodile on the Bench.
+Opp ended their turn.
+
+Turn # 1 - Me's Turn
+Me drew Basic Fire Energy.
+Me attached Basic Fire Energy to Hearthflame Mask Ogerpon ex in the Active Spot.
+
+Turn # 2 - Opp's Turn
+Opp drew a card.
+Opp ended their turn.
+
+Turn # 2 - Me's Turn
+Me drew Basic Fire Energy.
+Me attached Basic Fire Energy to Hearthflame Mask Ogerpon ex in the Active Spot.
+
+Turn # 3 - Opp's Turn
+Opp drew a card.
+Opp ended their turn.
+
+Turn # 3 - Me's Turn
+Me drew Basic Fire Energy.
+Me attached Basic Fire Energy to Hearthflame Mask Ogerpon ex in the Active Spot.
+Me's Hearthflame Mask Ogerpon ex used Dynamic Blaze on Opp's ${active} for 140 damage.
+${ko ? `Opp's ${active} was Knocked Out!
+Me took a Prize card.
+A card was added to Me's hand.
+Opp's Krookodile is now in the Active Spot.
+` : ''}
+Turn # 4 - Opp's Turn
+Opp drew a card.
+Opp ended their turn.
+`;
+
+it('their reply counts Vengeful Fang after the turn Knocked Out their Pokémon', () => {
+  const replyPrizes = (log: string) => reviewOk(log).reviews.at(-1)!.actualLook!.replyPrizes;
+  expect(replyPrizes(thenTheirs('Budew', true))).toBeGreaterThan(1); // 220 takes Ogerpon's 2 Prize cards
+  expect(replyPrizes(thenTheirs('Mega Venusaur ex', false))).toBeLessThan(0.5); // 60 doesn't
+});
