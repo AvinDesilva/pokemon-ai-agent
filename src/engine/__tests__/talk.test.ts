@@ -11,12 +11,14 @@ it('opens on the engine\'s best line, your own line, the other lines and why', (
   expect(ids({})).toEqual(['line:e0', 'line:you', 'lines', 'why']);
   // With no other line to show, Rotom doesn't offer one.
   expect(ids({ rows: [yours] })).toEqual(['line:you', 'why']);
+  expect(ids({ rows: [yours] }, { k: 'line', key: 'you' })).toEqual(['replay', 'root']);
   // Every line can be picked from the list, best first as the page sorted them.
   expect(ids({}, { k: 'lines' })).toEqual(['line:e0', 'line:e1', 'line:you', 'root']);
-  // A line with steps plays again; your own isn't asked why it's better.
-  expect(ids({}, { k: 'line', key: 'e0' })).toEqual(['replay', 'lines', 'why', 'root']);
-  expect(ids({}, { k: 'line', key: 'you' })).toEqual(['replay', 'lines', 'root']);
-  expect(ids({}, { k: 'line', key: 'e1' })).toEqual(['lines', 'why', 'root']);
+  // A line can go next to yours on the split screen (yours, next to the best one), and one with steps plays again; your
+  // own isn't asked why it's better.
+  expect(ids({}, { k: 'line', key: 'e0' })).toEqual(['compare:e0', 'replay', 'lines', 'why', 'root']);
+  expect(ids({}, { k: 'line', key: 'you' })).toEqual(['compare:e0', 'replay', 'lines', 'root']);
+  expect(ids({}, { k: 'line', key: 'e1' })).toEqual(['compare:e1', 'lines', 'why', 'root']);
 });
 
 it('rates a turn in two picks, and keeps the label final where it must be', () => {

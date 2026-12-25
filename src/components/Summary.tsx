@@ -17,11 +17,9 @@ import { scrollToElement } from '../viewport';
 import { RotomSays, type Mood } from './Rotom';
 import { PixelIcon } from './PixelIcon';
 import { useSolver } from '../solver/useSolver';
-import { playLine, playOwnLine } from './lineSteps';
+import { playLine, playOwnLine, STEP_MS, LEAD_MS } from './lineSteps';
+import { CompareView } from './Compare';
 
-/** How long each step of a suggested line stays on the board while it plays, and the pause before the first. */
-const STEP_MS = 1800;
-const LEAD_MS = 700;
 const reducedMotion = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 const pct = (p: number) => `${Math.round(100 * p)}%`;
@@ -382,7 +380,9 @@ export function TurnPage({ a, t, review, labelMode, mine, onSaveLabel, onNextUnl
   // moves on by itself. Opening a line plays it from the start, unless the reader asked for less motion.
   const [step, setStep] = useState(-1);
   const [playing, setPlaying] = useState(false);
-  const openLine = (key: string | null) => { setView(key); setStep(-1); setPlaying(!!key && !reducedMotion()); };
+  const openLine = (key: string | null, play = true) => { setView(key); setStep(-1); setPlaying(!!key && play && !reducedMotion()); };
+  // The engine's line set against yours on a split screen (Compare.tsx), or null.
+  const [compareKey, setComparing] = useState<string | null>(null);
   // What you did this turn, step by step, with each step's log event: your line's row and its playback both read it.
   const ownAll = useMemo(() => playedEvents(a, t), [a, t]);
 
@@ -403,6 +403,8 @@ export function TurnPage({ a, t, review, labelMode, mine, onSaveLabel, onNextUnl
     return [yours, ...alts].sort((p, q) => (q.accuracy ?? -1) - (p.accuracy ?? -1) || (p.yours ? -1 : q.yours ? 1 : 0));
   }, [t, review, solver, ownAll]);
 
+  // Only while there is an engine line to show: the background check can re-rate the turn under it.
+  const comparing = rows.some(r => !r.yours) ? compareKey : null;
   const viewing = rows.find(r => r.key === view);
   // An engine line shows on the board at the start of the turn, after the draw, with its targets marked.
   const engineAt = Math.min(t.start + 2, a.snaps.length - 1);
@@ -431,6 +433,7 @@ export function TurnPage({ a, t, review, labelMode, mine, onSaveLabel, onNextUnl
   // The arrow keys step through the turn, or through the line while one plays on the board.
   useEffect(() => {
     const h = (e: KeyboardEvent) => {
+      if (comparing) return; // the split screen has its own steps
       const tag = (e.target as Element)?.tagName?.toLowerCase();
       if (['textarea', 'input', 'select', 'svg'].includes(tag)) return;
       if (played) {
@@ -493,11 +496,14 @@ export function TurnPage({ a, t, review, labelMode, mine, onSaveLabel, onNextUnl
             onView={key => {
               const r = rows.find(x => x.key === key);
               if (!r) { if (view === 'you') setIdx(t.end); openLine(null); return; }
+              // An engine line opens next to yours on the split screen; closing it leaves the line ready on this board.
+              if (!r.yours && rows.some(x => x.yours)) { openLine(r.key, false); setComparing(r.key); return; }
               // Your own line plays what you did; with no steps to play (you passed), it shows the board as you left it.
               if (r.yours) setIdx(t.end);
               if (r.yours && !r.plan) { go(t.end); setView(r.key); } else openLine(r.key);
               setToBoard(n => n + 1);
             }}
+            onCompare={key => { setPlaying(false); setComparing(key); }}
             onReplay={() => { setStep(-1); setPlaying(true); setToBoard(n => n + 1); }}
             onJumpEnd={() => go(t.end)} atTurnEnd={idx >= t.end} onNextUnlabeled={onNextUnlabeled} onResults={onResults} onPeek={onPeek} record={record} skillXp={skillXp} />
         ) : !t.mine ? (
@@ -539,6 +545,7 @@ export function TurnPage({ a, t, review, labelMode, mine, onSaveLabel, onNextUnl
         </div>
         )}
       </div>
+      {comparing && <CompareView a={a} t={t} rows={rows} own={ownAll} engineKey={comparing} onClose={() => setComparing(null)} />}
     </section>
   );
 }

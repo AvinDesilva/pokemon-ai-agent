@@ -51,7 +51,7 @@ it('opens the results from the talk once every turn is rated or skipped, on the 
   const all = a.reviews.map(r => label(r, 'Best', 'Best'));
   const screen = (ls: LabelRecord[], own = true, peeked: number[] = []) => clean(renderToString(
     <GameScreen a={a} deck="" initial={{ page: 'turn', seq: last.seq }} footer={() => null} onDismiss={noop} labelMode labels={bySeq(ls)}
-      record={own ? callRecord(ls) : undefined} onRevealAll={noop} peeked={new Set(peeked)} onSaveLabel={noop} />,
+      record={own ? callRecord(ls) : undefined} canReveal peeked={new Set(peeked)} onSaveLabel={noop} />,
   ));
   const ask = 'How did I do this game?';
   expect(screen(all)).toContain(ask);
