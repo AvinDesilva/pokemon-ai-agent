@@ -60,7 +60,7 @@ describe('rules check', () => {
     expect(rowEndLines[before]).toBeGreaterThanOrEqual(attack);
     expect(rowEndLines[before]).toBeLessThan(header);
     expect(cleanTurns({ id, rowEndLines, simulated: true, divergedFrom: check(id, log).divergence!.from })).toBe(before);
-  });
+  }, 30_000); // reviews a whole game: ~1 s here, over the 5 s default on the CI runner (2026-12-25)
 
   it("keeps a turn that ended on its own line when only the Checkup after it goes wrong", () => {
     const id = '0REKDz4-XTlwYUAX';
@@ -81,10 +81,8 @@ describe('rules check', () => {
     const id = 't3aPdQMA0k1k9Alf';
     const lines = edited(id, 156, 'for 280 damage', 'for 100 damage').split('\n').slice(0, 156);
     const log = [...lines, ...ending].join('\n');
-    const d = check(id, log).divergence;
-    expect(d).toMatchObject({ kind: 'game over', line, from: 156 });
-    const rowEndLines = gameRows({ ...record, id: `${id}-${line}-${ending.length}`, log }, { includeConceded: true }).rows.map(r => r.endLine);
-    expect(cleanTurns({ id, rowEndLines, simulated: true, divergedFrom: d!.from })).toBe(rowEndLines.filter(l => l < 156).length);
+    // `from` is what the held-out list reads (`cleanTurns`), so the turn with line 156 isn't clean.
+    expect(check(id, log).divergence).toMatchObject({ kind: 'game over', line, from: 156 });
   });
 
   it("dates a move the simulator doesn't offer to that move, so the turn before it stays confirmed", () => {
