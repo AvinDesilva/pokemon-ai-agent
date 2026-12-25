@@ -3,7 +3,7 @@
 import type { ParsedLog } from './parser';
 import type { Snapshot, Mon } from './game';
 import { pokemon, canPay, energyType, type CardIds, type PokemonCard, type Attack, type TypeLetter } from './cards';
-import { energyUnits, exactCounterKO, hpBonus, retreatTools, attachedBoosts, boostDamage, snipeAttack, effectAttack, copiesAttack, isTera, teraBonus, benchBonus, energyBackBonus, energyBackCost, copiesTopDeckAttack, knocksOutBoth, attackDefence, type DamageBoost, type Snipe, type Stadium } from './effects';
+import { energyUnits, exactCounterKO, hpBonus, retreatTools, attachedBoosts, boostDamage, snipeAttack, effectAttack, copiesAttack, isTera, teraBonus, benchBonus, conditionalBonus, energyBackBonus, energyBackCost, copiesTopDeckAttack, knocksOutBoth, attackDefence, type DamageBoost, type Snipe, type Stadium } from './effects';
 
 export interface AttackInfo { name: string; damages: number[]; energyAtUse: number[] }
 
@@ -118,6 +118,9 @@ export interface AttackCtx {
   lenders?: Mon[];
   /** The attacker's side's Active Pokemon. */
   own?: Mon;
+  /** This turn's facts a bonus may hang on (conditionalBonus). `movedUp` unset: an attacker still on the Bench would move up,
+   *  unless the Active Spot is empty (it was promoted on the other player's turn, which is not moving up on its own). */
+  movedUp?: boolean; lost?: boolean; discard?: string[];
   /** What the top card of the attacker's deck may be: each Pokemon without a Rule Box, with its odds (Seek Inspiration). */
   topDeck?: { name: string; p: number }[];
   /** The Stadium in play: it can switch off the defender's Abilities (Team Rocket's Watchtower). */
@@ -230,7 +233,9 @@ function dbDamage(card: PokemonCard, a: Attack, me: Mon, ctx: AttackCtx, extra =
   }
   // "If your opponent's Active Pokémon is a Tera Pokémon, this attack does 230 more damage" (Jewel Breaker).
   if (!ctx.benched && isTera(ctx.defender?.name)) dmg += teraBonus(a.t);
-  dmg += benchBonus(a.t, benchOf(me, ctx)) + extra;
+  const bench = benchOf(me, ctx);
+  const onBench = !!ctx.lenders?.some(m => m.uid === me.uid);
+  dmg += benchBonus(a.t, bench) + extra + conditionalBonus(a.t, { ...ctx, me, bench, cost: a.c.length, movedUp: ctx.movedUp ?? (onBench && !!ctx.own) });
   // Boosts from Tools, Special Energy and this turn's Trainer cards, before Weakness (rulebook p. 20: none if the damage is 0).
   if (dmg > 0) {
     const behind = (ctx.attackerTaken ?? 0) < (ctx.defenderTaken ?? 0);
@@ -239,7 +244,7 @@ function dbDamage(card: PokemonCard, a: Attack, me: Mon, ctx: AttackCtx, extra =
   dmg = weakened(me, ctx, dmg);
   // Weakness / resistance on the defender
   const def = ctx.defender ? pokemon(ctx.defender.name) : undefined;
-  if (def?.w && card.ty.includes(def.w)) dmg *= 2;
+  if (def?.w && card.ty.includes(def.w) && !/isn['’]t affected by Weakness/i.test(t)) dmg *= 2;
   if (def?.r && card.ty.includes(def.r[0])) dmg = Math.max(0, dmg - Math.abs(def.r[1])); // stored as -30
   return dmg;
 }
@@ -254,7 +259,7 @@ export interface PlannedAttack {
   name: string; damage: number; cost: number; fromDb: boolean; ko?: 'exact' | 'effect'; text?: string; snipe?: boolean; counters?: boolean;
   mix?: { p: number; damage: number; by: string; attack: string; both?: boolean }[];
   /** Energy the attacker takes off itself for the damage above (Ninja Spinner), and where it goes. */
-  back?: { to: 'hand' | 'deck'; cards: string[] };
+  back?: { to: 'hand' | 'deck' | 'discard'; cards: string[] };
 }
 
 /** Chance `atk` Knocks Out `t`: by the odds of each outcome for an attack drawn from the deck. */
