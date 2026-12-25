@@ -1109,6 +1109,11 @@ html.comparing { overflow: hidden; }
    and Energy need, and up to their own 5:7 shape. */
 .compare-board { min-width: 0; min-height: 0; padding: 4px; }
 .page .compare-board .mat { height: 100%; margin: 0; padding: 5px; gap: 2px; justify-content: center; }
+/* Each side's mat has its own felt, in the colour of its name above it, so the two boards can't be mixed up. */
+.compare-half.yours { --mat: #3a2116; --mat-2: #6b3d22; }
+.compare-half.engines { --mat: #0e2645; --mat-2: #17507a; }
+.page .compare-half.yours .mat { border-color: var(--orange); }
+.page .compare-half.engines .mat { border-color: var(--cyan); }
 .compare-board .half { flex: 0 1 calc((100cqw - 26px) * .28 + 160px); padding: 2px; gap: 3px; min-height: 0; }
 .compare-board .bench { flex: 44 1 0; min-height: 0; grid-auto-rows: minmax(0, 1fr); }
 /* More than five Benched Pokémon (Area Zero Underdepths) take a second row. */
