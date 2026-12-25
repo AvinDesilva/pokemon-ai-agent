@@ -52,7 +52,7 @@ export interface LabelRecord {
 }
 
 export interface Store { getItem(key: string): string | null; setItem(key: string, value: string): void }
-export const KEYS = { games: 'tcgr.games', labels: 'tcgr.labels', labeler: 'tcgr.labeler', aiModel: 'tcgr.aiModel' };
+export const KEYS = { seen: 'tcgr.seen', games: 'tcgr.games', labels: 'tcgr.labels', labeler: 'tcgr.labeler', aiModel: 'tcgr.aiModel' };
 
 /** FNV-1a (32-bit) of the log with line endings and outer whitespace normalised. */
 export function hashLog(log: string): string {
@@ -120,6 +120,31 @@ function read<T>(store: Store, key: string): T[] {
   } catch {
     return [];
   }
+}
+
+/**
+ * The turns whose engine view a labeler saw without rating them first, by seenKey. Kept on the device, so a reload
+ * doesn't ask for a "blind" rating of a turn whose answer was already shown.
+ */
+export type SeenTurns = Record<string, number[]>;
+/** Per game, who's who (a swap changes whose turns they are) and labeler (two people can label on one device). */
+export const seenKey = (gameId: string, swap: boolean, labeler: string) => `${gameId}-${swap}-${labeler}`;
+export function loadSeen(store: Store): SeenTurns {
+  try {
+    const v: unknown = JSON.parse(store.getItem(KEYS.seen) ?? '{}');
+    if (!v || typeof v !== 'object' || Array.isArray(v)) return {};
+    return Object.fromEntries(Object.entries(v).filter((e): e is [string, number[]] => Array.isArray(e[1]) && e[1].every(Number.isInteger)));
+  } catch {
+    return {};
+  }
+}
+/** Adds turns to the ones seen and saves them. If the browser refuses, they still hold until the page is reloaded. */
+export function addSeen(store: Store, seen: SeenTurns, key: string, seqs: number[]): SeenTurns {
+  // Another tab may have saved some since this one read them.
+  const saved = loadSeen(store);
+  const next = { ...seen, ...saved, [key]: [...new Set([...(seen[key] ?? []), ...(saved[key] ?? []), ...seqs])] };
+  try { store.setItem(KEYS.seen, JSON.stringify(next)); } catch { /* storage full or blocked */ }
+  return next;
 }
 
 export const loadGames = (store: Store) => read<GameRecord>(store, KEYS.games).map(normalizeGame);
