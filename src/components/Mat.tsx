@@ -180,7 +180,8 @@ export function Mat({ snap, user, opponent, k, activeNames, engine, fx = null, f
   const mat = useRef<HTMLDivElement>(null);
   return (
     <div className={fx ? 'mat playing' : 'mat'} ref={mat}>
-      {fx?.kind === 'card' && <div key={fxKey} className="fx-card" aria-hidden>{fx.card}</div>}
+      {/* Its own key: sharing one with the marker below left old cards behind on the mat as steps went by. */}
+      {fx?.kind === 'card' && <div key={`card-${fxKey}`} className="fx-card" aria-hidden>{fx.card}</div>}
       {fx && <FxLayer key={fxKey} fx={fx} mat={mat} />}
       <Half side={snap.sides[opponent]} k={k} mine={false} marks={marks} isTurn={snap.turnPlayer === opponent} before={before?.sides[opponent]} />
       <div className="midline">

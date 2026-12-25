@@ -11,6 +11,10 @@ import { retreatFor, type Knowledge } from '../engine/knowledge';
 import { findCopy, plainStep } from '../engine/copies';
 import { splitFound } from '../engine/drawOrder';
 
+/** How long each step of a line stays on the board while it plays, and the pause before the first. */
+export const STEP_MS = 1800;
+export const LEAD_MS = 700;
+
 export type StepKind = 'attach' | 'tool' | 'move' | 'evolve' | 'bench' | 'switch' | 'gust' | 'attack' | 'heal' | 'ability' | 'card' | 'pass';
 
 /** One step on the board: what kind it is, and the Pokémon it moves from and lands on (by uid on the board after it). */

@@ -31,7 +31,7 @@ function gaps(r: TurnReview) {
     .filter(x => x.e - x.y >= 1).sort((p, q) => (q.e - q.y) - (p.e - p.y)).slice(0, 3);
 }
 
-export function TurnTalk({ review, head, rows, say, mood, labelMode, mine, onSave, opts = {}, view, onView, onReplay, step, onStep,
+export function TurnTalk({ review, head, rows, say, mood, labelMode, mine, onSave, opts = {}, view, onView, onReplay, onCompare, step, onStep,
   onJumpEnd, atTurnEnd, onNextUnlabeled, onResults, onPeek, record, skillXp = 0 }: {
   review: TurnReview; head: ReactNode; rows: Row[];
   /** Rotom's verdict on the turn, and how it looks saying it. */
@@ -39,6 +39,8 @@ export function TurnTalk({ review, head, rows, say, mood, labelMode, mine, onSav
   labelMode: boolean; mine?: LabelRecord; onSave: (l: LabelInput) => void; opts?: LabelOpts;
   /** The line shown on the board, and showing one (null: none). onReplay plays the open line again from its start. */
   view: string | null; onView: (key: string | null) => void; onReplay: () => void;
+  /** Opens an engine line next to the reader's own on a split screen. */
+  onCompare: (key: string) => void;
   /** While the open line plays on the board: the step shown (-1 before the first), and a way to jump to a step. */
   step?: number; onStep: (i: number) => void;
   onJumpEnd: () => void; atTurnEnd: boolean; onNextUnlabeled?: () => void;
@@ -73,6 +75,7 @@ export function TurnTalk({ review, head, rows, say, mood, labelMode, mine, onSav
     const id = r.id;
     if (id === 'end') { onJumpEnd(); return; }
     if (id === 'replay') { onReplay(); return; }
+    if (id.startsWith('compare:')) { onCompare(id.slice(8)); return; }
     if (id === 'skip' || id === 'next') { onNextUnlabeled?.(); return; }
     if (id === 'results') { onResults?.(); return; }
     setSaid(r.text);
