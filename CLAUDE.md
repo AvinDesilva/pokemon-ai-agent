@@ -42,7 +42,8 @@ and `npm run build`. Put their summary lines in your final message.
   it on `main`. One engine change per PR; the Tests workflow checks both rules. Reports made on the branch record
   the version as `<main's number>+<slug>`; name report folders by the slug, not a number.
 - Judge a turn only on what the player could know at that moment. No feature may read a later part of the log.
-- New score terms start at weight 0 until `tuning.ts` fits them.
+- New score terms start at weight 0 until `tuning.ts` fits them. One exception (Avin, 2026-12-24): `itemLock` starts at
+  the 100 points measured with the simulator (`docs/item-lock-value.md`).
 - Rules the engine relies on are listed in `docs/rules-checklist.md`. Update it when you add or test one.
 - `docs/engine-evaluation-roadmap.md` sets the order of engine work (phases A to F).
 - The fullbench held-out set (`splits/test.bundle.json`) is never trained on or developed against. The only things

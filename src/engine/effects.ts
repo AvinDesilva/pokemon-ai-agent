@@ -365,6 +365,15 @@ export function handDisruption(card: string): Disruption | null {
 /** An attack that makes the opponent reveal their hand and lets you discard a card from it (Claw of Darkness). */
 export const attackDiscardsFromHand = (text: string | undefined) => /reveals their hand, and you discard (?:a|1) card/i.test(text ?? '');
 
+/**
+ * The odds that an attack stops the opponent playing Items on their next turn (Itchy Pollen: 1; Enveloping Shadow, on a
+ * coin flip: 0.5), else 0.
+ */
+export function itemLockOdds(text: string | undefined): number {
+  if (!/during your opponent's next turn, they can't play any Item cards/i.test(text ?? '')) return 0;
+  return /flip a coin\. if heads, during/i.test(text!) ? 0.5 : 1;
+}
+
 /** Energy this Pokemon provides, counting boosted Basic Energy twice. */
 export function energyUnits(energies: string[], boost: TypeLetter[] = []): number {
   let n = 0;
