@@ -1,7 +1,7 @@
 // Card effects the policy can simulate, recognised from card text. Each helper returns null/false when the
 // card doesn't have the effect, so unknown cards fall through to "the engine can't simulate this".
 import type { Mon } from './game';
-import { pokemon, trainer, lookup, energyType, remembered, type TypeLetter, type PokemonCard } from './cards';
+import { pokemon, trainer, lookup, canPay, energyType, remembered, type TypeLetter, type PokemonCard } from './cards';
 
 const TYPE_LETTER: Record<string, TypeLetter> = {
   grass: 'G', fire: 'R', water: 'W', lightning: 'L', psychic: 'P', fighting: 'F', darkness: 'D', metal: 'M', fairy: 'Y', colorless: 'C',
@@ -901,14 +901,20 @@ export function discardAttack(text: string | undefined): DiscardAttack | null {
 }
 
 /**
- * The Energy cards that attack can discard, in the order to give them up: the attacker's beyond the attack's cost, then
- * the other Pokemon's, then the rest of the attacker's.
+ * The Energy cards that attack can discard, in the order to give them up: the attacker's it can lose and still pay `cost`
+ * with the rest, then the other Pokemon's, then the rest of the attacker's.
  */
-export function discardable(d: DiscardAttack, me: Mon, others: Mon[], cost: number): { uid: number; card: string }[] {
+export function discardable(d: DiscardAttack, me: Mon, others: Mon[], cost: string, boost?: TypeLetter[]): { uid: number; card: string }[] {
   const fits = (m: Mon) => m.energy.filter(e => (!d.basic || /^Basic /.test(e)) && (!d.type || energyType(e) === d.type)).map(card => ({ uid: m.uid, card }));
-  const own = d.from === 'bench' ? [] : fits(me);
-  const spare = Math.min(own.length, Math.max(0, me.energy.length - cost));
-  return [...own.slice(0, spare), ...(d.from === 'self' ? [] : others.flatMap(fits)), ...own.slice(spare)].slice(0, d.max);
+  const spare: { uid: number; card: string }[] = [];
+  const needed: typeof spare = [];
+  let left = me.energy;
+  for (const e of d.from === 'bench' ? [] : fits(me)) {
+    const i = left.indexOf(e.card);
+    const rest = left.filter((_, j) => j !== i);
+    if (canPay(cost, rest, boost)) { spare.push(e); left = rest; } else needed.push(e);
+  }
+  return [...spare, ...(d.from === 'self' ? [] : others.flatMap(fits)), ...needed].slice(0, d.max);
 }
 
 /** What an attack that counts cards on the board can see: every Pokemon of each side, and both hands. */

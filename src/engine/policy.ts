@@ -721,12 +721,16 @@ function withAttach(m: Mon, board: Mon[], stadium: Stadium, onBench: boolean, op
   const t = pokemon(m.name)?.ty?.[0];
   const own = t && TYPE_NAME[t] ? `Basic ${TYPE_NAME[t]} Energy` : '';
   const pick = want.kinds.includes(own) ? own : want.kinds[0];
-  // The odds they hold every Energy card this takes: the attachment's (one of `want`) together with the hand Abilities'
-  // of those kinds, then each other kind the Abilities take, as if independent.
+  // The odds they hold every Energy card this takes: each kind the hand Abilities take, as if independent, then one more
+  // for the attachment (one of `want`) on top of the Ability cards that are of those kinds too. Never likelier than holding
+  // that many Energy cards of all those kinds together. With no deck type, their Energy is split evenly between the kinds.
   const odds = (want: string[], hand: string[]) => {
-    let p = energyChance(opp, want, 1 + hand.filter(e => want.includes(e)).length);
-    for (const [e, n] of Object.entries(countOf(hand.filter(x => !want.includes(x))))) p *= energyChance(opp, [e], n);
-    return p;
+    let p = 1;
+    const need = Object.entries(countOf(hand));
+    for (const [e, n] of need) p *= energyChance(opp, [e], n, 1 / need.length);
+    const shared = hand.filter(e => want.includes(e)).length;
+    const held = energyChance(opp, want, shared);
+    return held > 0 ? Math.min(p * energyChance(opp, want, shared + 1) / held, energyChance(opp, [...new Set([...want, ...hand])], hand.length + 1)) : 0;
   };
   const p = odds(want.kinds, fromHand);
   const mon = { ...m, energy: [...m.energy, pick, ...extra] };

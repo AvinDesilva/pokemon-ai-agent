@@ -183,13 +183,13 @@ export function energyKinds(o: OppCards): string[] {
 }
 
 /** Odds they hold `m` (1 by default) of these Energy cards next turn: known in hand, or among the unnamed hand cards and
- *  next draw. */
-export function energyChance(o: OppCards, kinds: string[], m = 1): number {
+ *  next draw. `share`: with no deck type, the part of their Energy taken to be of these kinds. */
+export function energyChance(o: OppCards, kinds: string[], m = 1, share = 1): number {
   const need = m - o.handKnown.filter(c => kinds.includes(c)).length;
   if (need <= 0) return 1;
   const e = o.deck
     ? kinds.reduce((n, c) => n + (o.left[c] ?? 0), 0)
-    : kinds.length ? Math.max(DEFAULT_COUNTS.energyMin, DEFAULT_COUNTS.energy - o.shownEnergy) : 0;
+    : kinds.length ? Math.max(DEFAULT_COUNTS.energyMin, DEFAULT_COUNTS.energy - o.shownEnergy) * share : 0;
   return pAtLeast(o.unknown, e, o.handUnknown + 1, need);
 }
 

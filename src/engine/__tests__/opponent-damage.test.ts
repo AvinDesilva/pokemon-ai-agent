@@ -56,6 +56,12 @@ describe('Energy discarded for damage', () => {
     expect(attack(five, { defender: mon('Dragapult ex') })).toMatchObject({ damage: 300, back: { to: 'discard', cards: [L, L, R, L, L] } });
   });
 
+  it('keeps the Energy the attack needs, whatever order it was attached in', () => {
+    for (const energy of [[L, F, G], [G, L, F], [L, G, F]]) {
+      expect(attack(mon('Raging Bolt ex', energy), { defender: mon('Greninja ex', [], 250) })).toMatchObject({ name: 'Bellowing Thunder', damage: 70, back: { cards: [G] } });
+    }
+  });
+
   it('a line that uses Bellowing Thunder takes the Energy off the Pokémon that gave it, and plays back the same', () => {
     const start = snap(side('me', mon('Raging Bolt ex', [L, F]), [mon('Teal Mask Ogerpon ex', [G, G])]), side('opp', mon('Greninja ex', [], 170)));
     const c = generator()(start).find(x => /Bellowing Thunder for 140 on Greninja ex, Knocking it Out/.test(planText(x)))!;
@@ -106,6 +112,16 @@ describe('Buddy Boost', () => {
     expect(pw.p!).toBeLessThan(pw.fewer![0].p);
     expect(pw.fewer![0].p).toBeLessThan(pw.fewer![1].p);
     expect(pw.fewer![1].p).toBeLessThanOrEqual(energyChance(opp, [R, L, W, G, P, F, D, 'Basic Metal Energy']));
+  });
+
+  it('needs the Fire and the Lightning Energy themselves, not any two', () => {
+    const four = mon('Electivire', [R, L, L, L]);
+    const p = (board: Mon[], o = opp) => { const w = __test.withAttach(four, board, undefined, false, o); return [w.p!, ...(w.fewer ?? []).map(f => f.p)]; };
+    expect(p([four, mag])[0]).toBeLessThan(energyChance(opp, [R, L, W, G, P, F, D, 'Basic Metal Energy'], 3));
+    // Two Magmortar: up to four Ability cards, each number of them likelier than the next.
+    const two = p([four, mag, mon('Magmortar')]);
+    expect(two).toHaveLength(5);
+    expect([...two].sort((a, b) => a - b)).toEqual(two);
   });
 
   it("doesn't reach a Pokémon it doesn't name", () => {

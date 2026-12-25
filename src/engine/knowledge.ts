@@ -201,7 +201,7 @@ function benchOf(me: Mon, ctx: AttackCtx): Mon[] {
 /** The Energy cards `a` can discard for its damage (Voltaic Hammer), in the order to give them up. */
 function discardsOf(a: Attack, me: Mon, ctx: AttackCtx): { uid: number; card: string }[] {
   const d = discardAttack(a.t);
-  return d ? discardable(d, me, benchOf(me, ctx), a.c.length) : [];
+  return d ? discardable(d, me, benchOf(me, ctx), a.c, ctx.myBoost) : [];
 }
 
 /**
