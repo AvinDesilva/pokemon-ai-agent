@@ -126,7 +126,7 @@ One engine change per PR, each with its own `src/engine/changes/<slug>.md`.
 
 These are two PRs: opponent damage (the first three points), then the player's own deck.
 
-As built in the first PR (`ENGINE_NEXT:opponent-damage-known`): other attacks that count what is in play or in a hand
+As built in the first PR (`45`): other attacks that count what is in play or in a hand
 (Storm Emerald, Rumbling Bees, Resentful Refrain) are read from the board too, since their threat also rested on damage
 seen later. Counts the board can't show (coins, cards from the hand or the deck) still use the damage seen so far.
 

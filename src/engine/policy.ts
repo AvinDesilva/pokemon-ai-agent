@@ -338,8 +338,16 @@
  *    Out by damage from an attack" now needs an attack, so a Knock Out by damage counters, an Ability or a Pokémon
  *    Checkup no longer turns Retaliate and its kin on. A line discards Metallic Hammer's Energy only for a better
  *    chance of a Knock Out.
+ * 45 (2026-12-25, PR #147): an attack's damage seen later in the log no longer reaches back into earlier turns: a turn
+ *    reads only the hits made before it ended. Attacks whose damage counts cards in play or in a hand are worked out
+ *    from the board instead, for both sides: Energy discarded from the board (Voltaic Hammer, Bellowing Thunder,
+ *    Erasure Ball), where a line gives up the fewest cards that Knock Out, or all of them when none do; Energy across a
+ *    side (Storm Emerald); Pokémon in play (Rumbling Bees, Rocket Rush, Tenacious Tail); damage counters on the Bench
+ *    (Raging Curse); and the cards in a hand (Resentful Refrain). The opponent's next turn also counts Buddy Boost and
+ *    Pyro Dance (a Basic Energy of either type, or one of each, from the hand), by the odds they hold the cards, and
+ *    tries each number of Energy cards their Abilities could add, not just all or none.
  */
-export const ENGINE_VERSION = 44;
+export const ENGINE_VERSION = 45;
 import { deepCopy } from './copy';
 import { copyName, plainStep } from './copies';
 import { type ParsedLog, type LogEvent, isUnread, turnDraw } from './parser';
