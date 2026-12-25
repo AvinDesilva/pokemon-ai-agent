@@ -642,6 +642,17 @@ class Replayer {
     }
   }
 
+  /**
+   * Once the simulator has ended the game: whether this log line fits that ending. The log must name the same winner,
+   * and not by a concession or a player running out of time, since nobody can do either after the game is over. Another
+   * turn may only start when its player then has no card to draw.
+   */
+  sameEnding(e: LogEvent): boolean {
+    if (e.kind === 'turn') return this.s.reason === 'no card to draw';
+    if (e.kind !== 'win' || /\b(conceded|inactive)\b/i.test(e.raw)) return false;
+    return this.s.result === (pid(e.player) === 0 ? 1 : 0);
+  }
+
   // ----- the loop -----
 
   /** Answers the pending question with these options (by index) and runs on. */
@@ -714,9 +725,9 @@ class Replayer {
     for (let guard = 0; guard < 20_000; guard++) {
       if (this.i >= this.ev.length) return;
       if (s.result !== null) {
-        const rest = this.ev.slice(this.i).find(e => !e.sub && !PASSIVE.has(e.kind) && !['win', 'concede', 'turn', 'endTurn'].includes(e.kind));
+        const rest = this.ev.slice(this.i).find(e => !e.sub && !PASSIVE.has(e.kind) && !this.sameEnding(e));
         this.res.reason = s.reason;
-        if (rest) this.stop('game over', rest, `the simulator ended the game (${s.reason}) but the log goes on`);
+        if (rest) this.stop('game over', rest, `the simulator ended the game (${s.reason}) but the log ${rest.kind === 'win' || rest.kind === 'concede' ? 'ends another way' : 'goes on'}`);
         return;
       }
       const ch = s.pending;

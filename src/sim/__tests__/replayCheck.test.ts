@@ -72,6 +72,21 @@ describe('rules check', () => {
     expect(d.from).toBeLessThanOrEqual(75);
   });
 
+  // Line 156 takes the last Prize cards in the simulator. In these logs it only does 100 damage, or the ending differs.
+  it.each([
+    ['the log goes on to another turn', ['', "Opponent's Turn", 'Opponent drew a card.', 'You conceded. Opponent wins.'], 158],
+    ['the log ends by a concession', ['Opponent conceded. Player wins.'], 157],
+    ['the log names another winner', ['Opponent took all of their Prize cards. Opponent wins.'], 157],
+  ])('stops when the simulator ends the game but %s', (_, ending, line) => {
+    const id = 't3aPdQMA0k1k9Alf';
+    const lines = edited(id, 156, 'for 280 damage', 'for 100 damage').split('\n').slice(0, 156);
+    const log = [...lines, ...ending].join('\n');
+    const d = check(id, log).divergence;
+    expect(d).toMatchObject({ kind: 'game over', line, from: 156 });
+    const rowEndLines = gameRows({ ...record, id: `${id}-${line}-${ending.length}`, log }, { includeConceded: true }).rows.map(r => r.endLine);
+    expect(cleanTurns({ id, rowEndLines, simulated: true, divergedFrom: d!.from })).toBe(rowEndLines.filter(l => l < 156).length);
+  });
+
   it("dates a move the simulator doesn't offer to that move, so the turn before it stays confirmed", () => {
     // The first action of the Opponent's turn after line 130's header, on a card in neither deck.
     const id = 't3aPdQMA0k1k9Alf';
