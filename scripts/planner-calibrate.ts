@@ -3,18 +3,18 @@
 // matches and real players' pace (src/sim/gate.ts). Prints the gate's verdict, each matchup's gap with its noise, the deck
 // to fix next, and, for context, the check against our own real games (REAL_RECORDS).
 //
-//   npx tsx scripts/planner-calibrate.ts [--bot planner|search] [--games 200] [--planner kangaskhanOgerpon,excadrill|all|none]
+//   npx tsx scripts/planner-calibrate.ts [--bot planner|search] [--games 200] [--planner none|all|kangaskhanOgerpon,...]
 //       [--worlds 8] [--moves 12] [--splits 12] [--top 12] [--pairs dragapult-excadrill,...] [--seed 1] [--jobs 4] [--records records.json]
 //       [--md out.md] [--json run.json] [--before earlier-run.json]
 //   npx tsx scripts/planner-calibrate.ts --merge run1.json,run2.json [--before ...] [--md out.md] [--json all.json]
 //
 // --bot: plannerAgent (the review engine's best line; --top is its look-ahead width) or searchAgent (plays moves out on sampled
 // copies; --worlds a move, --moves tried a decision and --splits of an attack's damage counters, 1 for the heuristic
-// bot's own). --planner: the decks that bot pilots; every other deck gets heuristicAgent. --pairs: only these pairs (no
+// bot's own). --planner: the decks that bot pilots (none unless named); every other deck gets heuristicAgent. --pairs: only these pairs (no
 // verdict then). --json saves the run, and --before compares with one saved earlier: whether a change may go ahead.
 // --merge plays nothing: it joins runs of the same bots on different seeds and reports on them together. --before takes a list too.
 // .github/workflows/bot-check.yml splits a check over machines this way.
-// The verdict needs --bot search with the default decks, --games 400 and a fresh --seed, at least 10,000 from any used to make the change: nearby seeds
+// The verdict needs the heuristic bot for every deck (no --planner), --games 400 and a fresh --seed, at least 10,000 from any used to make the change: nearby seeds
 // replay mostly the same games. To compare two versions of the bots, use the same seed for both, since seeds don't depend on
 // the bots. --records: a JSON file of REAL_RECORDS' shape for the context tables, where pairs with fewer than 5 real games
 // are checked only in the pooled line.
@@ -29,10 +29,16 @@ import { plannerAgent, type PlannerStats } from '../src/sim/plannerAgent';
 import { searchAgent, type SearchStats } from '../src/sim/searchAgent';
 
 const arg = (name: string, d: string) => { const i = process.argv.indexOf(`--${name}`); return i > 0 ? process.argv[i + 1] : d; };
+// A mistyped option would otherwise be ignored, and hours of games played with the wrong bots.
+const OPTIONS = ['bot', 'games', 'planner', 'worlds', 'moves', 'splits', 'top', 'pairs', 'seed', 'jobs', 'records', 'md', 'json', 'before', 'merge', 'worker'];
+for (let i = 2; i < process.argv.length; i += 2) {
+  if (!OPTIONS.some(o => `--${o}` === process.argv[i])) throw new Error(`Unknown option ${process.argv[i]}`);
+  if (process.argv[i + 1] === undefined || process.argv[i + 1].startsWith('--')) throw new Error(`${process.argv[i]} needs a value`);
+}
 const games = Number(arg('games', '200'));
 const seed0 = Number(arg('seed', '1'));
 const top = Number(arg('top', '12'));
-const plannerArg = arg('planner', 'kangaskhanOgerpon,excadrill');
+const plannerArg = arg('planner', 'none');
 const bot = arg('bot', 'planner');
 const worlds = Number(arg('worlds', '8'));
 const maxMoves = Number(arg('moves', '12'));
@@ -40,6 +46,11 @@ const maxSplits = Number(arg('splits', '12'));
 const only = arg('pairs', '');
 const names = Object.keys(DECKS);
 const planned = new Set(plannerArg === 'all' ? names : plannerArg === 'none' ? [] : plannerArg.split(','));
+for (const d of planned) if (!DECKS[d]) throw new Error(`--planner: no deck called ${d}`);
+if (process.argv.includes('--bot') && !process.argv.includes('--planner')) throw new Error('--bot needs --planner: the decks it plays');
+for (const x of only ? only.split(',') : []) if (!names.some(a => names.some(b => a !== b && x === `${a}-${b}`))) throw new Error(`--pairs: no matchup called ${x}`);
+if (bot !== 'planner' && bot !== 'search') throw new Error(`--bot: planner or search, not ${bot}`);
+for (const [k, v] of Object.entries({ jobs: Number(arg('jobs', '4')), games, seed: seed0, top, worlds, moves: maxMoves, splits: maxSplits })) if (!Number.isInteger(v) || (v < 1 && (k === 'jobs' || k === 'games'))) throw new Error(`--${k} needs a whole number`);
 const records: typeof REAL_RECORDS = process.argv.includes('--records') ? JSON.parse(readFileSync(arg('records', ''), 'utf8')) : REAL_RECORDS;
 const MIN_PAIR = 5;
 
