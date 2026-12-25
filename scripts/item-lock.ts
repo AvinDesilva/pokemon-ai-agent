@@ -163,9 +163,10 @@ function lockTurns(dir: string, k: number, jobs: number): LockTurn[] {
     return a.reviews.flatMap(r => {
       const last = a.parsed.events.filter(e => e.idx > r.startEvent && e.idx <= r.endEvent && e.kind === 'attack' && e.player === a.user).at(-1);
       if (a.user !== g.user || r.label === 'Unrated' || last?.attack !== 'Itchy Pollen') return [];
-      const lines = [{ score: r.engineScore, locks: locks(r.plan) }, ...r.alternatives.map(x => ({ score: x.score, locks: locks(x.plan) }))];
-      const gap = Math.max(0, Math.max(...lines.map(l => l.score)) - r.actualScore);
-      return [{ turn: r.turn, label: r.label, ruled: labelFor(gap) !== r.label, actual: r.actualScore, lines }];
+      // Without what the engine itself gives the lock, so the table's points are the lock's whole worth.
+      const lines = [{ score: r.engineScore - r.engineTerms.added, locks: locks(r.plan) }, ...r.alternatives.map(x => ({ score: x.score - x.terms.added, locks: locks(x.plan) }))];
+      const best = Math.max(r.engineScore, ...r.alternatives.map(x => x.score));
+      return [{ turn: r.turn, label: r.label, ruled: labelFor(Math.max(0, best - r.actualScore)) !== r.label, actual: r.actualScore - r.actualTerms.added, lines }];
     });
   });
 }
@@ -176,6 +177,7 @@ async function labels() {
   const turns = (await Promise.all(Array.from({ length: jobs }, (_, k) => run<LockTurn[]>(['labels', args[0], '--jobs', `${jobs}`, '--worker', `${k}`])))).flat();
   const kept = turns.filter(t => !t.ruled);
   console.log(`Engine ${ENGINE_VERSION}: ${turns.length} rated turns ended with Itchy Pollen; ${turns.length - kept.length} left out, whose label a rule set and not the gap.\n`);
+  console.log(`As the engine rates them: ${['Best', 'Good', 'Inaccuracy', 'Mistake'].map(l => `${l} ${Math.round(100 * kept.filter(t => t.label === l).length / kept.length)}%`).join(', ')}.\n`);
   row('Points for the lock', 'Turns', 'Best', 'Good', 'Inaccuracy', 'Mistake', "Engine's line locks too");
   row(...Array(7).fill('---'));
   for (const [name, f] of [['', () => true], [", player's 1st turn", (t: LockTurn) => t.turn === 1], [', 2nd turn', (t: LockTurn) => t.turn === 2], [', later', (t: LockTurn) => t.turn > 2]] as const) {

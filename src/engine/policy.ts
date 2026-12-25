@@ -321,8 +321,14 @@
  *    better chance of a Knock Out. Bonuses for damage counters on the attacker's own Bench (Dusk Raid, Proud Fangs,
  *    Lightning Rampage, Revenge Buster, Raging Cannon) or an Energy there (Shadowy Whip) count only when they are
  *    there.
+ * 42 (2026-12-25, PR #140): an attack that stops the opponent playing Items on their next turn (Budew's Itchy Pollen)
+ *    scores 100 points when that turn is their 4th or earlier, and nothing later; one that needs a coin flip scores
+ *    half. The value was measured with the simulator's bots (docs/item-lock-value.md): the lock adds about 0.4 of what
+ *    a Prize card does. It scored only its 10 damage before, so lines that retreated Budew looked free. The engine also
+ *    plans Itchy Pollen when its damage is stopped, for example by Grass Resistance. A line no longer attacks with an
+ *    Asleep or Paralyzed Pokémon.
  */
-export const ENGINE_VERSION = 41;
+export const ENGINE_VERSION = 42;
 import { deepCopy } from './copy';
 import { copyName, plainStep } from './copies';
 import { type ParsedLog, type LogEvent, isUnread, turnDraw } from './parser';
@@ -332,6 +338,7 @@ import { ORDER, MOVABLE, turnScript, rng, seedOf, sampleHands, poolWithout, gues
 import type { MetaModel } from '../meta/meta';
 import { trainer, pokemon, energyType, canPay, evolutionCost, type TypeLetter } from './cards';
 import {
+  borrowsBenchAttacks,
   type Knowledge, type AttackCtx, prizeValue, koChance, koOf, koSelfOf, hasRuleBox, bestAttack, attackCost, hpEstimate, maxHp,
   isBasicPokemon, evolvesFrom, basicOf, retreatFor, locked, knowledgeBefore, type PlannedAttack,
 } from './knowledge';
@@ -347,18 +354,18 @@ import {
   isRetreatTool, energyBackBonus, toolHelps, turnBoost, boostDamage, energySearchSupporter, returnsToHand, attacksTwice,
   accelFits, onEvolveAttach, attackLock, attackShield, snipeAttack, tutor, benchTutor, handOnly, energyAccel, accelTargets, type Accel,
   counterPlace, selfShuffleSwitch, evolveGust, megaFullHeal, effectAttack, evolveHeal, boardAttack, copiesAttack, devolveItem,
-  spreadCounters, supporterDraws, evolvesSameTurn, retreatDiscard, attackSelf, defenderEffect, pushesOut, scoopsUp,
+  spreadCounters, itemLockOdds, supporterDraws, evolvesSameTurn, retreatDiscard, attackSelf, defenderEffect, pushesOut, scoopsUp,
 } from './effects';
 
 export type Label = 'Best' | 'Good' | 'Inaccuracy' | 'Mistake' | 'Unrated';
 
-/** added: the terms in ADDED, weighted and summed (0 until one of them is given a weight). */
+/** added: the terms in ADDED, weighted and summed. Only itemLock has a weight, so it is shown as that (TERM_LABEL). */
 export interface Terms { prizes: number; win: number; reply: number; followUp: number; exposure: number; readyNext: number; pressure: number; evolution: number; bench: number; energy: number; added: number }
 export const TERM_LABEL: Record<keyof Terms, string> = {
   prizes: 'Prizes this turn', win: 'Winning now', reply: 'Their next attack', followUp: 'Your next attack',
   exposure: 'Risk after that', readyNext: 'Attackers ready',
   pressure: 'Damage on board', evolution: 'Evolutions', bench: 'Bench', energy: 'Energy that does something',
-  added: 'Newer terms',
+  added: 'Item lock',
 };
 
 export type PlanStep = Step;
@@ -521,7 +528,7 @@ export const W = { prizes: 250, win: 3000, exposure: -120, readyNext: 90, pressu
 
 /**
  * Terms added from Phase B on (docs/engine-evaluation-roadmap.md, Phases C-E). Each starts at weight 0, so it changes no
- * score or label until tuning.ts fits it and a person adopts the fitted weight here. A line keeps each term's unweighted
+ * score or label until tuning.ts fits it and a person adopts the fitted weight here (itemLock's was measured instead). A line keeps each term's unweighted
  * value in `raw`, and Terms.added is their weighted sum.
  *  - w: points per unit (0 to start).
  *  - unit: a guess at how many points one unit might be worth: the fit's step size and the scale of its prior.
@@ -530,11 +537,17 @@ export const W = { prizes: 250, win: 3000, exposure: -120, readyNext: 90, pressu
 export interface AddedTerm { label: string; w: number; unit: number; sign: -1 | 0 | 1 }
 /** The unweighted values of the ADDED terms for one line. */
 export type Raw = Record<string, number>;
+/** The opponent's last own turn on which stopping their Items is worth anything (docs/item-lock-value.md). */
+export const ITEM_LOCK_TURNS = 4;
 /** Each ADDED term's definition and how to read its value from a line's end-of-turn board. */
 const ADDED_TERMS: (AddedTerm & { key: string; value: (b: SimBoard, c: EvalCtx) => number })[] = [
   // Phase E retention (docs/turn-order-and-resources-plan.md, Part 2 item 4): minus the last copies the user could still
   // get of a card their game needs that the line discarded (SimBoard.lostLast). Only the user's own line discards today.
   { key: 'retention', label: 'Last copies discarded', w: 0, unit: 40, sign: 1, value: b => -(b.lostLast ?? 0) },
+  // An attack that stops the opponent's Items next turn (Itchy Pollen). Its weight was measured with the simulator
+  // (docs/item-lock-value.md) and adopted by Avin on 2026-12-24: 0.4 of a Prize card through the opponent's 4th turn,
+  // nothing from their 5th on.
+  { key: 'itemLock', label: 'Item lock', w: 100, unit: 100, sign: 1, value: (b, c) => (c.seq !== undefined && Math.ceil((c.seq + 1) / 2) <= ITEM_LOCK_TURNS ? b.itemLock ?? 0 : 0) },
 ];
 export const ADDED: Record<string, AddedTerm> = Object.fromEntries(ADDED_TERMS.map(({ key, label, w, unit, sign }) => [key, { label, w, unit, sign }]));
 
@@ -552,7 +565,7 @@ const isSwitch = (c: string) => /switch your active pok[eé]mon with 1 of your b
 interface SimSide { active: Mon | null; bench: Mon[]; prizesLeft: number; hand?: number; promoted?: number }
 /** `koOdds`: the chance the line Knocked Out at least one of their Pokemon (prizesTaken is an expected value, so it can't
  *  tell); undefined on the actual board, where the Prize cards taken are real. */
-interface SimBoard { me: SimSide; opp: SimSide; prizesTaken: number; koOdds?: number; lostLast?: number }
+interface SimBoard { me: SimSide; opp: SimSide; prizesTaken: number; koOdds?: number; lostLast?: number; /** The odds the line's attack stops the opponent's Items next turn. */ itemLock?: number }
 /** `t` is the only Pokemon `side` has in play: Knocking it Out wins the game, whatever the Prize cards. */
 const lastInPlay = (side: SimSide, t: Mon) => mons(side).every(m => m.uid === t.uid);
 /** The line won the game: its last Prize card, or a sure Knock Out (0.9 or more) that left them no Pokemon in play. */
@@ -1355,6 +1368,17 @@ function applyAccel(k: Knowledge, me: SimSide, a: Accel, pool: Record<string, nu
   return parts.length ? parts.join(', ') : null;
 }
 
+/** Asleep and Paralyzed Pokemon can't attack (rulebook p. 16). */
+const cantAttack = (m: Mon) => m.status === 'Asleep' || m.status === 'Paralyzed';
+
+/** An attack `me`'s Active can use now, its own or one a Benched Pokemon lends it, that stops the opponent's Items next turn. */
+function lockAttack(me: SimSide, stadium: Stadium) {
+  const m = me.active, c = m && pokemon(m.name);
+  if (!m || !c || cantAttack(m)) return undefined;
+  const lent = borrowsBenchAttacks(c) ? me.bench.flatMap(b => pokemon(b.name)?.at ?? []) : [];
+  return [...c.at, ...lent].find(a => itemLockOdds(a.t) > 0 && canPay(a.c, m.energy, boostedTypes(mons(me), stadium)) && !locked(m, a.n));
+}
+
 function boardKey(me: SimSide, op: SimSide, taken: number): string {
   const m = (x: Mon | null) => x ? `${x.name}:${[...x.energy].sort().join(',')}:${[...x.tools].sort().join(',')}:${x.damage}:${x.status ?? ''}${x.markers?.join('') ?? ''}` : '-';
   return [m(me.active), me.bench.map(m).sort().join('|'), m(op.active), op.bench.map(m).sort().join('|'), taken].join('#');
@@ -1510,7 +1534,7 @@ function prizeChains(cv: CounterVariant, prizeCards: string[], k: Knowledge, sta
 /** One attack in a line: the best attack the Active can pay for, with this turn's boosts. Mutates `op`. */
 interface Strike { koP: number; taken: number; claw: boolean; text: string; target: string; atkText?: string; atkName?: string; back?: PlannedAttack['back'] }
 function strike(k: Knowledge, me: SimSide, op: SimSide, stadium: Stadium, turn: DamageBoost[], takenSoFar: number, seq?: number, copied?: AttackCtx['copied']): Strike | null {
-  if (!me.active || !op.active) return null;
+  if (!me.active || !op.active || cantAttack(me.active)) return null;
   const myB = boostedTypes(mons(me), stadium); const opB = boostedTypes(mons(op), stadium);
   const left = me.prizesLeft - takenSoFar;
   // The Active, or a Benched Pokemon a snipe can reach (Roaring Scream): whichever takes more Prize cards.
@@ -1722,14 +1746,14 @@ function generate({ start, user, opp, res, k, seq, ownTurn, canAttack, canSuppor
   // Two lines that leave the same board: keep the one that spends fewer cards (attaching to Munkidori, not attaching to
   // Mega Audino ex and then moving it over with Energy Switch).
   /** `koOdds`: the chance the line Knocks Out at least one of their Pokemon (see SimBoard). */
-  const push = (me: SimSide, op: SimSide, plan: PlanStep[], hl: Highlight, koP: number, taken: number, uses: string[], claw = false, koOdds = taken > 0 ? 1 : 0) => {
+  const push = (me: SimSide, op: SimSide, plan: PlanStep[], hl: Highlight, koP: number, taken: number, uses: string[], claw = false, koOdds = taken > 0 ? 1 : 0, itemLock = 0) => {
     checkup(me); checkup(op);
     // (koOdds too: two lines can leave the same board with a different chance of a Knock Out, which Unfair Stamp reads.)
-    const key = `${boardKey(me, op, taken)}#${koOdds.toFixed(3)}`;
+    const key = `${boardKey(me, op, taken)}#${koOdds.toFixed(3)}#${itemLock}`;
     const at = seenBoards.get(key);
     if (at !== undefined && (out[at].uses.length < uses.length || (out[at].uses.length === uses.length && out[at].plan.length <= plan.length))) return;
     me.prizesLeft -= taken;
-    const c = { board: { me, opp: op, prizesTaken: taken, koOdds }, plan, hl, koP, uses, claw, supporterFree };
+    const c = { board: { me, opp: op, prizesTaken: taken, koOdds, itemLock }, plan, hl, koP, uses, claw, supporterFree };
     if (at !== undefined) out[at] = c; else { seenBoards.set(key, out.length); out.push(c); }
   };
 
@@ -2096,9 +2120,17 @@ function generate({ start, user, opp, res, k, seq, ownTurn, canAttack, canSuppor
                 }
               }
             } else if (tb) continue; // a boost with no attack does nothing
-            if (!(g === null || first || cv.steps.length)) continue;
+            let itemLock = itemLockOdds(first?.atkText);
+            // An attack that does no damage here (Itchy Pollen into Grass Resistance) can still stop their Items.
+            const bare = !first && canAtk && op4.active ? lockAttack(me4, stadium) : undefined;
+            if (bare) {
+              itemLock = itemLockOdds(bare.t);
+              hl4.attacker = me4.active!.name;
+              plan4.push({ text: `${me4.active!.name} uses ${bare.n}: they can't play Items next turn` });
+            }
+            if (!(g === null || first || bare || cv.steps.length)) continue;
             // Not attacking, so the switch gains nothing: don't hand them a bigger Prize to take.
-            if (exposed && !first && me4.active && !soon(me4.active, me4)) continue;
+            if (exposed && !first && !bare && me4.active && !soon(me4.active, me4)) continue;
             // Tuck Tail: the attacker goes back to the hand with its cards, and a Benched Pokemon moves up.
             if (ret && me4.active && me4.bench.length) {
               for (let i = 0; i < me4.bench.length; i++) {
@@ -2117,13 +2149,13 @@ function generate({ start, user, opp, res, k, seq, ownTurn, canAttack, canSuppor
               }
               continue;
             }
-            push(me4, op4, plan4, hl4, koP, taken, uses4, claw, 1 - noKo);
+            push(me4, op4, plan4, hl4, koP, taken, uses4, claw, 1 - noKo, itemLock);
           }
           }
         }
 
         // Option 3: an attack with no damage that changes their board (boardAttack: Slight Shift, Expelling Tornado, Matcha Spin).
-        if (canAtk && me2.active) {
+        if (canAtk && me2.active && !cantAttack(me2.active)) {
           const act = me2.active; const myBoost = boostedTypes(mons(me2), stadium);
           for (const x of pokemon(act.name)?.at ?? []) {
             const ba = !x.d ? boardAttack(x.t) : null;
@@ -2163,7 +2195,7 @@ function generate({ start, user, opp, res, k, seq, ownTurn, canAttack, canSuppor
         }
 
         // Option 2: an attack that fetches Energy from the deck and spreads it (Kaleidowaltz).
-        if (g !== null || !canAtk || !me2.active) continue;
+        if (g !== null || !canAtk || !me2.active || cantAttack(me2.active)) continue;
         const act = me2.active;
         const da = pokemon(act.name)?.at.map(x => deckAttach(act.name, x.n)).find(d => d?.isAttack);
         if (!da) continue;
@@ -2224,7 +2256,7 @@ function reasonFor(best: Terms, actual: Terms, mine?: LookDetail, theirs?: LookD
     case 'evolution': return 'It develops your evolution lines further.';
     case 'bench': return 'It builds a deeper Bench.';
     case 'energy': return 'It gets more Energy into play.';
-    case 'added': return 'It scores better on the newer terms.';
+    case 'added': return 'It stops their Item cards next turn.';
   }
 }
 
@@ -2636,6 +2668,7 @@ export function reviewGame(parsed: ParsedLog, snaps: Snapshot[], k0: Knowledge, 
     let actualClaw = false;
     let actualTake: string | undefined; // the card the user's hand-discarding attack took (Claw of Darkness)
     let clawName: string | undefined;
+    let actualLock = 0; // the odds the user's attack stops the opponent's Items next turn (Itchy Pollen)
     const tucked: Mon[] = []; // Pokemon whose attack must put them back in the hand (Tuck Tail)
     for (const e of evs.slice(startEvent + 1, endEvent + 1)) {
       if (!e.sub) lastTop = e;
@@ -2668,6 +2701,7 @@ export function reviewGame(parsed: ParsedLog, snaps: Snapshot[], k0: Knowledge, 
         if (da.isAttack) (fetched ??= []).push(e.card); else (fetchedEvolve ??= []).push(e.card);
       } else if (e.kind === 'attach' && e.card && (!e.sub || (lastTop?.kind === 'ability' && !['deck', 'move'].includes(attachSource(lastTop))))) { used.push(e.card); fromHand.push(e.card); }
       const atkText = e.kind === 'attack' && e.card ? pokemon(e.card)?.at.find(a => a.n === e.attack)?.t : undefined;
+      if (e.kind === 'attack' && !e.sub) actualLock = itemLockOdds(e.card && e.attack && snaps[e.idx]?.sides[user] ? attackText(snaps[e.idx].sides[user], e.card, e.attack) : undefined);
       if (attackDiscardsFromHand(atkText)) { actualClaw = true; clawName = e.attack; }
       const before = snaps[e.idx]?.sides[user]?.active;
       if (before && returnsToHand(atkText) === 'must' && before.name === e.card) tucked.push(before);
@@ -2949,7 +2983,7 @@ export function reviewGame(parsed: ParsedLog, snaps: Snapshot[], k0: Knowledge, 
         }
       }
     }
-    const actualBoard: SimBoard = { me: cloneSide(end.sides[user]), opp: cloneSide(end.sides[opp]), prizesTaken, lostLast };
+    const actualBoard: SimBoard = { me: cloneSide(end.sides[user]), opp: cloneSide(end.sides[opp]), prizesTaken, lostLast, itemLock: actualLock };
     actualBoard.opp.promoted = promotedAfterKo(snaps, opp, startEvent + 1, endEvent + 1);
     checkup(actualBoard.me); checkup(actualBoard.opp);
     const actualDis = used.map(handDisruption).filter((d): d is Disruption => !!d);

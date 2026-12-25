@@ -224,6 +224,6 @@ it('puts an added term\'s raw value after the W features, in units', () => {
   const f = features(t, look, { newTerm: 3 }, [NEW]);
   expect(f).toHaveLength(K + 1);
   expect(f[K]).toBe(150);
-  // Reviews carry the raw values (none are registered yet, so they're empty).
+  // Reviews carry the raw values.
   expect(turns.every(({ r }) => typeof r.engineRaw === 'object' && typeof r.actualRaw === 'object' && r.alternatives.every(x => typeof x.raw === 'object'))).toBe(true);
 });
