@@ -3,9 +3,10 @@
 import type { ParsedLog } from './parser';
 import type { Snapshot, Mon } from './game';
 import { pokemon, canPay, energyType, type CardIds, type PokemonCard, type Attack, type TypeLetter } from './cards';
-import { energyUnits, exactCounterKO, hpBonus, retreatTools, attachedBoosts, boostDamage, snipeAttack, effectAttack, copiesAttack, isTera, teraBonus, benchBonus, conditionalBonus, bonusDiscardsEnergy, energyBackBonus, energyBackCost, copiesTopDeckAttack, knocksOutBoth, attackDefence, type DamageBoost, type Snipe, type Stadium } from './effects';
+import { energyUnits, exactCounterKO, hpBonus, retreatTools, attachedBoosts, boostDamage, snipeAttack, effectAttack, copiesAttack, isTera, teraBonus, benchBonus, conditionalBonus, bonusDiscardsEnergy, energyBackBonus, energyBackCost, discardAttack, discardable, boardCount, copiesTopDeckAttack, knocksOutBoth, attackDefence, type DamageBoost, type Snipe, type Stadium } from './effects';
 
-export interface AttackInfo { name: string; damages: number[]; energyAtUse: number[] }
+/** `ats`: where in the log each damage was seen (the event index), so a turn is judged only on the ones before it. */
+export interface AttackInfo { name: string; damages: number[]; energyAtUse: number[]; ats?: number[] }
 
 export interface MonInfo {
   name: string;
@@ -111,6 +112,8 @@ export interface AttackCtx {
   turn?: DamageBoost[]; twice?: boolean; benched?: boolean; snipeOnly?: boolean; when?: 'now' | 'next';
   /** Cards in the attacker's hand when it attacks (Powerful Hand), if known. */
   myHand?: number;
+  /** Every Pokemon of the defender's side, and the cards in its hand (Tenacious Tail, Resentful Refrain). */
+  theirs?: Mon[]; theirHand?: number;
   /** What a copying attack (Seek Inspiration) did when the user used it this turn: engine lines get the same damage. */
   copied?: { attack: string; damage: number };
   /** The attacker's side's Benched Pokemon: an Ability may lend it their attacks (Mew ex's Memory Helix), and their damage
@@ -195,19 +198,28 @@ function benchOf(me: Mon, ctx: AttackCtx): Mon[] {
   return others.length < bench.length && ctx.own && ctx.own.uid !== me.uid ? [...others, ctx.own] : others;
 }
 
+/** The Energy cards `a` can discard for its damage (Voltaic Hammer), in the order to give them up. */
+function discardsOf(a: Attack, me: Mon, ctx: AttackCtx): { uid: number; card: string }[] {
+  const d = discardAttack(a.t);
+  return d ? discardable(d, me, benchOf(me, ctx), a.c, ctx.myBoost) : [];
+}
+
 /**
  * Damage of a database attack, handling the common "+N for each ..." patterns. Null if we can't tell. `extra`: a flat bonus
- * the attacker chose to pay for (Ninja Spinner).
+ * the attacker chose to pay for (Ninja Spinner). `discards`: how many Energy cards it discards, for an attack that counts
+ * them (Voltaic Hammer); as many as it can unless given.
  */
-function dbDamage(card: PokemonCard, a: Attack, me: Mon, ctx: AttackCtx, extra = 0): number | null {
+function dbDamage(card: PokemonCard, a: Attack, me: Mon, ctx: AttackCtx, extra = 0, discards?: number): number | null {
   const base = parseInt(a.d, 10);
   if (!a.d) return 0;
   if (Number.isNaN(base)) return null;
   let dmg = base;
   const t = (a.t ?? '').toLowerCase();
   const per = t.match(/(\d+) (?:more )?damage for each/);
+  const disc = discardAttack(a.t);
+  if (disc) dmg = (a.d.endsWith('+') ? base : 0) + disc.each * (discards ?? discardsOf(a, me, ctx).length);
   // A "+" attack without "for each" has a flat bonus, not one to count up (benchBonus, energyBackBonus, teraBonus).
-  if ((a.d.endsWith('+') && per) || a.d.endsWith('×') || a.d.endsWith('x')) {
+  else if ((a.d.endsWith('+') && per) || a.d.endsWith('×') || a.d.endsWith('x')) {
     const n = per ? +per[1] : base;
     const defE = energyUnits(ctx.defender?.energy ?? [], ctx.oppBoost);
     const myE = energyUnits(me.energy, ctx.myBoost);
@@ -227,7 +239,11 @@ function dbDamage(card: PokemonCard, a: Attack, me: Mon, ctx: AttackCtx, extra =
     else if (/prize cards? your opponent has taken/.test(t)) count = ctx.defenderTaken ?? null;
     else if (/prize cards? you have taken/.test(t)) count = ctx.attackerTaken ?? null;
     else if (/prize card/.test(t)) count = null;
-    if (count === null && !a.d.endsWith('+')) return null;
+    if (count === null && !a.d.endsWith('+')) {
+      const bench = benchOf(me, ctx);
+      count = boardCount(a.t, { ...ctx, mine: [me, ...bench], myBench: bench });
+      if (count === null) return null;
+    }
     // An unknown count on a "+" attack: assume the base damage (still apply Weakness below).
     dmg = count === null ? base : a.d.endsWith('+') ? base + n * count : n * count;
   }
@@ -258,8 +274,9 @@ function dbDamage(card: PokemonCard, a: Attack, me: Mon, ctx: AttackCtx, extra =
 export interface PlannedAttack {
   name: string; damage: number; cost: number; fromDb: boolean; ko?: 'exact' | 'effect'; text?: string; snipe?: boolean; counters?: boolean;
   mix?: { p: number; damage: number; by: string; attack: string; both?: boolean }[];
-  /** Energy the attacker takes off itself for the damage above (Ninja Spinner), and where it goes. */
-  back?: { to: 'hand' | 'deck' | 'discard'; cards: string[] };
+  /** Energy given up for the damage above (Ninja Spinner, Voltaic Hammer), and where it goes. `from`: the Pokemon each card
+   *  comes off, by uid; unset, the attacker. */
+  back?: { to: 'hand' | 'deck' | 'discard'; cards: string[]; from?: number[] };
 }
 
 /** Chance `atk` Knocks Out `t`: by the odds of each outcome for an attack drawn from the deck. */
@@ -366,6 +383,19 @@ export function bestAttack(k: Knowledge, mon: Mon, ctx: AttackCtx = {}): Planned
       if (!back && mon.energy.length && bonusDiscardsEnergy(a.t) && conditionalBonus(a.t, { ...ctx, me: mon, bench: benchOf(mon, ctx), cost: a.c.length }) > 0) {
         back = { to: 'discard', cards: [...mon.energy] };
       }
+      // Energy discarded for the damage (Voltaic Hammer): the fewest cards that Knock Out as surely as all of them, or all of
+      // them when none do.
+      const disc = discardAttack(a.t);
+      if (disc) {
+        let give = discardsOf(a, mon, ctx);
+        if (ctx.defender && !disc.all && koChance(k, ctx.defender, d) > 0) {
+          for (let n = 0; n < give.length; n++) {
+            const less = defended(k, mon, ctx, dbDamage(c, a, mon, ctx, 0, n) ?? 0, ctx.twice ? 2 : 1);
+            if (koChance(k, ctx.defender, less) >= koChance(k, ctx.defender, d)) { give = give.slice(0, n); d = less; break; }
+          }
+        }
+        if (give.length) back = { to: 'discard', cards: give.map(g => g.card), from: give.map(g => g.uid) };
+      }
       if (!best || d > best.damage) best = { name: a.n, damage: d, cost: a.c.length, fromDb: true, text: a.t, ...(back ? { back } : {}) };
     }
     return best;
@@ -442,9 +472,10 @@ export function buildKnowledge(parsed: ParsedLog, snaps: Snapshot[]): Knowledge 
         if (!e.card || !e.player || !e.attack) break;
         const sd = before?.sides[e.player];
         const atk = sd?.active?.name === e.card ? sd.active : sd?.bench.find(b => b.name === e.card);
-        const info = (get(e.card).attacks[e.attack] ??= { name: e.attack, damages: [], energyAtUse: [] });
+        const info = (get(e.card).attacks[e.attack] ??= { name: e.attack, damages: [], energyAtUse: [], ats: [] });
         info.damages.push(e.damage ?? 0);
         info.energyAtUse.push(atk?.energy.length ?? 0);
+        info.ats!.push(i);
         const next = evs.slice(i + 1).find(x => x.kind !== 'info' && x.kind !== 'discard');
         const koed = next?.kind === 'ko' && next.card === e.target;
         if (!koed && e.target && e.targetOwner) {
@@ -475,18 +506,37 @@ export function buildKnowledge(parsed: ParsedLog, snaps: Snapshot[]): Knowledge 
 
 /**
  * The knowledge as of event `before`: HP limits learned at or after it (a later attack or Knock Out) are left out, so a
- * turn is judged only on what was known when it started. Only cards missing from the card data have such limits.
+ * turn is judged only on what was known when it started. Only cards missing from the card data have such limits. An
+ * attack's damage is kept up to `until`, the turn's end: what the player's own attack did this turn is known.
  */
-export function knowledgeBefore(k: Knowledge, before: number): Knowledge {
+export function knowledgeBefore(k: Knowledge, before: number, until = before): Knowledge {
   let mons: Record<string, MonInfo> | undefined;
   for (const [n, m] of Object.entries(k.mons)) {
-    if (!m.hpFacts?.some(f => f.at >= before)) continue;
+    const lateHp = m.hpFacts?.some(f => f.at >= before);
+    const lateHits = Object.values(m.attacks).some(a => a.ats?.some(at => at >= until));
+    if (!lateHp && !lateHits) continue;
     mons ??= { ...k.mons };
-    const facts = m.hpFacts.filter(f => f.at < before);
-    const uppers = facts.flatMap(f => (f.upper === undefined ? [] : [f.upper]));
-    mons[n] = { ...m, hpFacts: facts, hpLower: Math.max(0, ...facts.map(f => f.lower ?? 0)), hpUpper: uppers.length ? Math.min(...uppers) : undefined };
+    const known = { ...m };
+    if (lateHp) {
+      const facts = m.hpFacts!.filter(f => f.at < before);
+      const uppers = facts.flatMap(f => (f.upper === undefined ? [] : [f.upper]));
+      Object.assign(known, { hpFacts: facts, hpLower: Math.max(0, ...facts.map(f => f.lower ?? 0)), hpUpper: uppers.length ? Math.min(...uppers) : undefined });
+    }
+    if (lateHits) known.attacks = attacksBefore(m.attacks, until);
+    mons[n] = known;
   }
   return mons ? { ...k, mons } : k;
+}
+
+/** The attacks seen before event `until`, each with only the uses before it. */
+function attacksBefore(attacks: Record<string, AttackInfo>, until: number): Record<string, AttackInfo> {
+  const out: Record<string, AttackInfo> = {};
+  for (const [n, a] of Object.entries(attacks)) {
+    const early = <T>(xs: T[]) => xs.filter((_, i) => !a.ats || a.ats[i] < until);
+    const damages = early(a.damages);
+    if (damages.length) out[n] = { ...a, damages, energyAtUse: early(a.energyAtUse), ...(a.ats ? { ats: early(a.ats) } : {}) };
+  }
+  return out;
 }
 
 /** Name a deck by its main attackers: most damage dealt, then the biggest Pokemon seen. */

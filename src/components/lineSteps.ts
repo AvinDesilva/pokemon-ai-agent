@@ -197,10 +197,13 @@ export function applyStep(board: Snapshot, text: string, me: string, op: string,
     const ko = /Knocks Out|Knocking it Out/.test(rest);
     if (target && dmg) target.damage += dmg;
     // "..., putting Basic Water Energy back into your hand" (Ninja Spinner): it comes off the attacker.
-    for (const e of rest.match(/, (?:putting (.+) back into your (?:hand|deck)|discarding (.+))$/)?.slice(1).find(Boolean)?.split(' and ') ?? []) {
-      const i = attacker?.energy.indexOf(e) ?? -1;
+    // "..., discarding Basic Grass Energy from Teal Mask Ogerpon ex" (Bellowing Thunder): that Pokémon's.
+    for (const part of rest.match(/, (?:putting (.+) back into your (?:hand|deck)|discarding (.+))$/)?.slice(1).find(Boolean)?.split(' and ') ?? []) {
+      const [e, holder] = part.split(' from ');
+      const giver = holder ? [my.active, ...my.bench].find(x => x?.name === holder && x.energy.includes(e)) : attacker;
+      const i = giver?.energy.indexOf(e) ?? -1;
       if (i < 0) continue;
-      attacker!.energy.splice(i, 1);
+      giver!.energy.splice(i, 1);
       if (/your hand$/.test(rest)) my.handKnown.push(e); else if (/your deck$/.test(rest)) my.deck++; else my.discard.push(e);
     }
     return { board: b, fx: { kind: 'attack', from: attacker?.uid, to: target?.uid, label: ko ? 'KO' : 'Attack', damage: dmg || undefined, ko } };

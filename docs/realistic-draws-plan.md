@@ -70,7 +70,7 @@ measured with throwaway counting code on `main` at b2902e5.
 | ... whose best line uses a card from a random draw | 1,283 (42%) |
 | ... whose best line has problem 1 or 2 | **477 (16%)** |
 | Turns that change rating band if lines with problem 1 or 2 are dropped | 463 (4.1% of all turns) |
-| Turns that end with a draw Ability in play that can be used again | 6,563 of 11,580 turn ends (57%) |
+| Turns that end with a draw Ability in play that can be used again | 6,349 (56%) |
 
 How to read these:
 - Problem 1 here means an earlier random draw was skipped. Problem 2 means a different Supporter, or a different Energy
@@ -80,7 +80,8 @@ How to read these:
   next draw isn't the same cards either.
 - Dropping a line is a stand-in for judging it by odds, so 463 is not a forecast. Some of these turns are real mistakes.
 - The last row includes Abilities with a condition (Flip the Script needs a Knock Out), so it's an upper bound.
-- That row covers all 11,580 turn ends in the logs, including turns the review skips (a concession partway through).
+- Every row counts the same 11,266 reviewed turns. The logs hold 314 more turns of the player's: the opponent conceded
+  during each, before the player attacked or ended the turn, so the review skips them.
 - Problem 5, on a quarter of the same games (547 games, 2,813 turns): leaving out damage seen after the turn changes 50
   labels (1.8%), 31 of them to a milder one. Problem 6 wasn't counted.
 - The bands come from the point gap alone, before the missed-Knock-Out rule.
@@ -124,6 +125,10 @@ One engine change per PR, each with its own `src/engine/changes/<slug>.md`.
 - Without a saved deck list, take the player's cards shown *up to the turn's end*, not the whole game's.
 
 These are two PRs: opponent damage (the first three points), then the player's own deck.
+
+As built in the first PR (`ENGINE_NEXT:opponent-damage-known`): other attacks that count what is in play or in a hand
+(Storm Emerald, Rumbling Bees, Resentful Refrain) are read from the board too, since their threat also rested on damage
+seen later. Counts the board can't show (coins, cards from the hand or the deck) still use the damage seen so far.
 
 ### Step 1: no impossible draws (first pass)
 
@@ -205,7 +210,8 @@ the draw check, and would skip this one, until those lists ship. Step 1's verdic
 7. Two lines that differ only in keeping a Zoroark in play: next turn's odds are higher for the one that keeps it.
 
 **The cut test (step 0).** Cut a log right after a turn. The opponent's threat against that turn must not change. Any
-difference is something read from later.
+difference is something read from later. Two differences are allowed, because both players could see the answer at the
+table: which printing a Pokémon in play is, and which of two same-named copies did something.
 
 **The re-deal test (step 3).** Swap a draw's cards for others from the unseen pool. The verdict on every stage *before*
 that draw must stay the same. In step 1 only the lines offered before the draw stay the same: the player's own score still
