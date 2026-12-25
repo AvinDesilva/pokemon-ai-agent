@@ -36,7 +36,14 @@ export type DivergenceKind =
 
 export interface Divergence {
   kind: DivergenceKind;
+  /** The log line the check stopped at. */
   line: number;
+  /**
+   * The log line of the first action the check hadn't confirmed: everything before it replayed and matched. An action is
+   * confirmed only when the next one starts, so when an attack's result is wrong, `line` is the next turn's header and
+   * `from` is the attack. Never after `line`.
+   */
+  from: number;
   raw: string;
   detail: string;
   /** The question the simulator was asking, and its options. */
@@ -247,7 +254,7 @@ export function checkGame(input: CheckInput): CheckResult {
       rp.run();
     } catch (err) {
       if (err instanceof Stop) r.divergence = err.d;
-      else r.divergence = { kind: 'error', line: 0, raw: '', detail: String((err as Error)?.stack ?? err).split('\n').slice(0, 4).join(' | ') };
+      else r.divergence = { kind: 'error', line: 0, from: 0, raw: '', detail: String((err as Error)?.stack ?? err).split('\n').slice(0, 4).join(' | ') };
     }
     return { r, picks: rp.picks };
   };
@@ -308,6 +315,8 @@ class Replayer {
   found: string[] = [];
   /** The last event the board has caught up with. */
   lastEvent = -1;
+  /** The log line of the first action replayed whose result hasn't been compared yet (Divergence.from). */
+  unconfirmed?: number;
   started = new Set<number>();
 
   snaps: Map<number, Snapshot>;
@@ -324,7 +333,8 @@ class Replayer {
   }
 
   stop(kind: DivergenceKind, e: LogEvent | undefined, detail: string, ch?: Choice | null): never {
-    throw new Stop({ kind, line: e?.line ?? 0, raw: e?.raw ?? '', detail, ...(ch ? { prompt: ch.prompt, options: ch.options.map(o => o.label) } : {}) });
+    const line = e?.line ?? 0;
+    throw new Stop({ kind, line, from: Math.min(line, this.unconfirmed ?? line), raw: e?.raw ?? '', detail, ...(ch ? { prompt: ch.prompt, options: ch.options.map(o => o.label) } : {}) });
   }
 
   // ----- hidden cards -----
@@ -587,9 +597,10 @@ class Replayer {
     }
   }
 
-  compare(at: LogEvent | undefined) {
+  /** Stops when the simulator's board differs from the reader's. Returns whether there was a board to compare. */
+  compare(at: LogEvent | undefined): boolean {
     const sn = this.snaps.get(this.lastEvent);
-    if (!sn) return;
+    if (!sn) return false;
     this.followRuleBreaks();
     this.alike.clear();
     this.syncCopies(sn);
@@ -612,6 +623,7 @@ class Replayer {
     if ((sn.stadium?.name ?? undefined) !== st) diffs.push(`Stadium: log ${sn.stadium?.name ?? 'none'} sim ${st ?? 'none'}`);
     if (diffs.length) this.stop('board', at ?? this.ev[this.lastEvent], diffs.join('; ') + (sn.unsure?.length ? ` (the reader is unsure of ${sn.unsure.join(', ')})` : ''));
     this.onBoard?.(this.s, sn);
+    return true;
   }
 
   /** The events followRuleBreaks has looked at: those before this index. */
@@ -648,6 +660,7 @@ class Replayer {
   /** Takes events [i, end) as the action's window and sets the coins they flip. */
   open(end: number) {
     this.window = this.ev.slice(this.i, end);
+    this.unconfirmed ??= (this.window[0] ?? this.ev[this.i])?.line;
     this.s.log?.push(`  log ${this.window[0]?.line}: ${this.window[0]?.raw}`);
     this.mentions = this.window.slice(1).flatMap(x => namesOf(x).map(name => ({ name, kind: x.kind, line: x.line })));
     this.counterAt = new Map();
@@ -760,7 +773,9 @@ class Replayer {
     if (this.i >= this.ev.length) return;
     const e = this.ev[this.i];
     this.checkCoins(e);
-    this.compare(e);
+    const compared = this.compare(e);
+    // The last action is confirmed once the board matches and the log goes on in the turn the simulator is in.
+    const confirm = () => { if (compared) this.unconfirmed = undefined; };
     const p = s.cur;
     const all = (pred: (label: string) => boolean) => ch.options.flatMap((o, k) => (pred(o.label) ? [k] : []));
     const refresh = () => { ch.options = mainOptions(s); };
@@ -806,8 +821,9 @@ class Replayer {
     };
     if (e.kind === 'turn') {
       // A turn that ended with no line ("didn't take an action in time").
-      if (this.started.has(s.turn)) { this.open(this.i); this.res.actions++; this.pick(all(l => l === 'End turn')); return; }
+      if (this.started.has(s.turn)) { confirm(); this.open(this.i); this.res.actions++; this.pick(all(l => l === 'End turn')); return; }
       if (pid(e.player) !== p) this.stop('turn', e, `the log starts ${e.player}'s turn but the simulator is in ${SIDES[p]}'s turn ${s.turn}`);
+      confirm();
       this.started.add(s.turn);
       this.i++; this.lastEvent = this.i - 1;
       return;
@@ -815,6 +831,7 @@ class Replayer {
     if (['win', 'concede'].includes(e.kind)) { this.i = this.ev.length; return; }
     const actor = pid(e.player);
     if (actor !== undefined && actor !== p) this.stop('turn', e, `${e.player} acts during ${SIDES[p]}'s turn`);
+    confirm();
     const spot = e.spot === 'active' ? '(Active)' : '(Bench';
     switch (e.kind) {
       case 'endTurn': {
