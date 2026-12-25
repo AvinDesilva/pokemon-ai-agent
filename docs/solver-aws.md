@@ -163,7 +163,8 @@ Keep the monthly budget alarm (`budgetEmail`, `monthlyBudgetUsd` in `infra/`) on
 - `scripts/heldout.ts`: writes the shared list, `heldout.json`, from a prepared crawl's val split (`--out`), or checks a
   saved one against a fresh build (`--check`, exit 1 with the reason when it's stale). It replays each val game in the
   simulator with the replay-only decks and counts the stage 1 rows (`gameRows` in `scripts/solver-dataset.ts`, with
-  conceded games) whose turn ends before the first divergence. The file holds `engineVersion` (always), `ids`,
+  conceded games) whose turn ends before the first action the simulator got wrong or couldn't replay (`from` in
+  `src/sim/replayCheck.ts`). The file holds `engineVersion` (always), `ids`,
   `turns`, `fullyReplayed`, `hash`, and beside the hash `registryDigest` and `simCommit`. The hash is SHA-256 of the
   compact JSON `[engineVersion, sorted ids, [id, clean turns] pairs sorted by id]` (`listHash` in
   `src/solver/heldout.ts`); `fit_value.py` recomputes it and refuses a list with a hash it can't check or that doesn't
