@@ -85,7 +85,9 @@ and the daytime runner aren't.
   for information only: it is not part of the verdict. It uses the same per-game gains as the verdict, restricted to
   those games, and gives their number `n`. No floor applies to it, since it never feeds the verdict.
 - **Deck coverage (P1-Q7, Q8).** The limit is decks, not divergence: as of 2026-12-21 only 32 of val's 314 games
-  have both decks in the simulator; 13 of them replay fully and 31 are scored games (counting conceded games). Add
+  have both decks in the simulator; 13 of them replay fully and 31 are scored games (counting conceded games). With
+  the replay-only decks of PR 106, as of 2026-12-25 (engine 41) 270 have both decks, 196 are scored games with 359 clean
+  turns, and 21 replay fully, so "What to expect" below is out of date on games per cut. Add
   simulator decks to a replay-only registry kept apart from `DECKS`, so the bots' meta model
   (`SIM_META_LISTS`) doesn't change, starting with val's most-missed uploader decks: Ogerpon Meganium Hydrapple,
   Mega Venusaur and Slowking (about 55 val games with both sides covered).
