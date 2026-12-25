@@ -6,7 +6,7 @@ import { analyze, type Analysis } from '../engine/analyze';
 import { INSTINCT_MIN_CALLS } from '../engine/agreement';
 import { DRAW } from '../engine/drawCheck';
 import { prizeCandidates } from '../engine/prizes';
-import { ACCURACY_SCALE, ENGINE_VERSION, LABEL_GAPS, LOOK, READY_FULL_DAMAGE, READY_MAX, TERM_LABEL, W, accuracyFor, labelFor, type Label } from '../engine/policy';
+import { ACCURACY_SCALE, ADDED, ENGINE_VERSION, ITEM_LOCK_TURNS, LABEL_GAPS, LOOK, READY_FULL_DAMAGE, READY_MAX, TERM_LABEL, W, accuracyFor, labelFor, type Label } from '../engine/policy';
 import { WIN_WEIGHTS } from '../engine/summary';
 import { AXES, INSTINCT } from '../profile';
 import { DEMO_LOG, DEMO_DECKLIST } from '../sample/demoGame';
@@ -164,6 +164,7 @@ function PrizeOdds() {
 function Weights() {
   const rows: { name: string; pts: number; per: string }[] = [
     { name: 'Prize cards taken this turn', pts: W.prizes, per: 'each' },
+    { name: "An attack that stops their Items next turn (Budew's Itchy Pollen)", pts: ADDED.itemLock.w, per: `through their turn ${ITEM_LOCK_TURNS}` },
     { name: 'Attackers ready for next turn (and Abilities their Energy switches on)', pts: W.readyNext, per: `each hitting for ${READY_FULL_DAMAGE}+ (less for weaker attacks; half for an Ability), up to ${READY_MAX}` },
     { name: 'Damage on their Pokémon', pts: W.pressure, per: 'per Prize card it is worth, by how close to a Knock Out' },
     { name: 'Evolutions in play', pts: W.evolution, per: 'each stage' },

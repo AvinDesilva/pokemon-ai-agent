@@ -150,7 +150,7 @@ Two more items:
    - play, hold or replace a Stadium, scored with the Stadium in place (today each line is scored with the turn-end Stadium, `end.stadium` in `policy.ts`);
    - no-retreat traps, read from card text in `effects.ts`;
    - KOing the opponent's draw engine, and the timing of hand disruption;
-   - Budew's Item lock (measured 2026-12-24: about 100 points through the opponent's 4th turn, `docs/item-lock-value.md`);
+   - Budew's Item lock (done in engine ENGINE_NEXT:item-lock: 100 points through the opponent's 4th turn, `docs/item-lock-value.md`);
    - searching for a gust or switch card to hold rather than play (`gustNext`, used by `lookAhead` and `bestFollowUp` in `policy.ts`).
 3. **Labels based on win-probability drops (#13):**
    - accuracy that weights volatile turns more heavily (today `analyze` takes a plain average of the turn accuracies);
