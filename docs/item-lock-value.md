@@ -1,7 +1,7 @@
 # What Budew's Item lock is worth
 
 Written 2026-12-24. Code: `src/sim/itemLock.ts`, `scripts/item-lock.ts`. The engine's score for it came after, in
-ENGINE_NEXT:item-lock (last section).
+42 (last section).
 
 Budew's Itchy Pollen stops the opponent from playing Items on their next turn. Engine 41 scored the attack's 10
 damage and nothing for the lock, so a line that retreated Budew instead gave up nothing for losing the lock. This
@@ -115,7 +115,7 @@ labels can get worse.
 
 ## In the engine
 
-Avin chose 100 points on 2026-12-24, so engine ENGINE_NEXT:item-lock scores it (`itemLock` in `ADDED_TERMS`,
+Avin chose 100 points on 2026-12-24, so engine 42 scores it (`itemLock` in `ADDED_TERMS`,
 `src/engine/policy.ts`): 100 for a line whose attack stops the opponent's Items, when their next turn is their 4th or
 earlier (`ITEM_LOCK_TURNS`), and half for an attack that needs a coin flip. It is an exception to the rule that new terms
 start at weight 0 until `tuning.ts` fits them, because this one was measured instead. The fit can still move it.
