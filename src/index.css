@@ -1061,17 +1061,31 @@ html.comparing { overflow: hidden; }
 .compare-half { min-width: 0; min-height: 0; overflow-y: auto; overscroll-behavior: contain; height: 100%;
   --cap: 64px; --floor: 272px; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: var(--cap) max(var(--floor), calc(100% - var(--cap))) auto; }
 .compare-half + .compare-half { border-top: 4px solid var(--b1); }
-.compare-caption { position: sticky; top: 0; z-index: 6; display: flex; align-items: center; background: var(--surface); }
+.compare-caption { position: sticky; top: 0; z-index: 6; min-width: 0; display: flex; flex-direction: column; justify-content: center; line-height: 1.25; background: var(--surface); }
 .compare-half.yours .compare-caption { box-shadow: inset 4px 0 0 var(--orange); }
 .compare-half.engines .compare-caption { box-shadow: inset 4px 0 0 var(--cyan); }
-.compare-text { flex: 1; min-width: 0; padding: 3px 0; line-height: 1.25; }
-.compare-name { display: flex; align-items: center; gap: 8px; }
+.compare-name { display: flex; align-items: center; gap: 8px; padding: 0 10px; }
 .compare-name b { font-weight: 400; color: var(--orange); }
 .engines .compare-name b { color: var(--cyan); }
 .compare-move { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.compare-score { margin-left: auto; color: var(--yellow); }
-/* Always two lines tall, so the board doesn't jump as steps of different lengths go by. */
-.compare-step { height: 2.5em; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.compare-name .step-count { margin-left: auto; }
+.compare-score { color: var(--yellow); }
+.compare-name .step-count + .compare-score { margin-left: 0; }
+.compare-move + .compare-score { margin-left: auto; }
+/* The step strip (StepStrip): each step is 56% wide, so the current one sits in the middle with the last and next ones
+   showing either side. Always two lines tall, so the board doesn't jump as steps of different lengths go by. */
+.compare-strip { --w: 56%; overflow: hidden; overflow: clip; }
+.compare-strip ol { display: flex; margin: 0; padding: 0; list-style: none; transform: translateX(calc((100% - var(--w)) / 2 - var(--at) * var(--w))); transition: transform .3s ease; }
+.compare-strip li { flex: 0 0 var(--w); min-width: 0; padding: 0 3px; }
+.strip-step { display: flex; align-items: center; justify-content: center; width: 100%; height: calc(2.5em + 4px); padding: 2px 6px; border: 0; background: none; font: inherit; color: var(--muted); text-align: center; cursor: pointer; }
+.strip-step span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+/* A neighbour shows only the part of its box inside the strip: its text is kept to that part, beside the current step. */
+.strip-step.past, .strip-step.next { padding: 2px 4px; text-align: left; }
+.strip-step.past { justify-content: flex-end; text-align: right; }
+.strip-step.next { justify-content: flex-start; }
+.strip-step.past span, .strip-step.next span { max-width: 37%; overflow-wrap: anywhere; }
+.strip-step.current { background: var(--accent-soft); color: var(--yellow); }
+@media (prefers-reduced-motion: reduce) { .compare-strip ol { transition: none; } }
 .compare-bar { flex: none; display: flex; align-items: center; gap: 8px; padding: 4px 10px; background: var(--surface); border-top: 2px solid var(--b3); }
 .compare-bar select { flex: 1 1 0; min-width: 0; max-width: 420px; }
 .compare-steps { display: flex; margin: 0 auto; }
@@ -1113,22 +1127,27 @@ html.comparing { overflow: hidden; }
   .compare-more { min-height: 0; overflow-y: auto; }
   .compare-more .plan { flex: 1 1 0; min-height: 72px; overflow-y: auto; }
 }
-/* A tall, wide screen (a tablet held upright): the halves are stacked, with the steps and the hand beside each board. */
-@media (max-aspect-ratio: 1/1) and (min-width: 700px) {
+/* Room for a column beside each board (stacked from 600px wide: a tablet or an opened foldable held upright; side by
+   side on a wide but short window, where the hand would otherwise be below the fold): the hand goes there, above the
+   steps. */
+@media (max-aspect-ratio: 1/1) and (min-width: 600px), (min-aspect-ratio: 1/1) and (min-width: 1200px) and (max-height: 699px) {
   .compare-half { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); grid-template-rows: var(--cap) max(var(--floor), calc(100% - var(--cap))); }
   .compare-caption { grid-column: 1 / -1; }
   .compare-more { min-height: 0; overflow-y: auto; }
+  .compare-more .card { order: -1; flex: none; }
   .compare-more .plan { flex: 1 1 0; min-height: 72px; overflow-y: auto; }
 }
 /* Stacked on a short phone (or under Safari's bars), or a phone held sideways: the line's name goes, and its score runs
    into the step's text, so the whole board still fits. */
 @media (max-aspect-ratio: 1/1) and (max-height: 740px), (min-aspect-ratio: 1/1) and (max-height: 420px) {
   .compare-half { --cap: 44px; --floor: 258px; }
-  .compare-text { max-height: 37px; overflow: hidden; }
-  .compare-name { display: inline-flex; gap: 6px; margin-right: 6px; vertical-align: top; }
+  .compare-name { line-height: 18px; }
   .compare-name .badge.small { height: 16px; }
   .compare-move { display: none; }
-  .compare-step { display: inline; }
+  .compare-name .step-count { margin-left: 0; }
+  .compare-name .compare-score { margin-left: auto; }
+  .strip-step { height: 22px; padding-block: 0; }
+  .strip-step span { -webkit-line-clamp: 1; }
   .compare-board { padding: 0; }
 }
 /* Shorter still (a small phone under its browser's bars): the board gets exactly the room left under the caption, and is
