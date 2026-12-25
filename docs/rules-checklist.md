@@ -18,10 +18,12 @@ rulebook, whose Mega Evolution section only covers the older XY-era Pokémon-EX.
 | Going to the Bench removes Special Conditions. | 12 | Status cleared on switch and retreat | Covered |
 | Damage order: base damage, then attack effects, then Weakness, then Resistance, then effects on the defender. | 20 | `dbDamage` | Tested (fixed: Resistance was stored as −30 and subtracted, so it *added* 30) |
 | A flat bonus ("this attack does N more damage") is added once, when its condition holds or its price is paid (Ninja Spinner's Water Energy comes off the attacker); only "for each" text is counted up. | card text | `dbDamage`, `benchBonus`, `energyBackBonus` | Tested (fixed: the printed damage was added again per Energy or Benched Pokémon) |
+| An attack that says "during your opponent's next turn, they can't play any Item cards" works even when its damage is stopped, since the effect is on the player. | card text | `itemLockOdds`, `lockAttack`, `itemLock` in `ADDED_TERMS` | Tested (`item-lock.test.ts`) |
 | Placed damage counters ignore Weakness and Resistance. | 20 | Adrena-Brain moves counters directly | Covered (`policy-absol.test.ts`) |
 | "Up to X" on Abilities and Trainers means at least 1. On attacks it can be 0. | 21 | Adrena-Brain always moves ≥ 1 when used | Covered |
 | Pokémon Checkup order is Poisoned, Burned, Asleep, Paralyzed. Poison places 1 counter. Burn places 2, then flip to recover. | 15–16 | `checkup()` on every simulated end-of-turn board | Tested. Not modelled: Knock Outs from Checkup damage. |
 | Poisoned and Burned stay beside Asleep, Confused or Paralyzed (only one of those three at a time). Paralysis ends at the Checkup after its owner's next turn; TCG Live writes no line for it (2026-12-11). | 15–16 | Reader: `Mon.markers` beside `Mon.status`; the `turn` event ends Paralysis (`endCondition` in `game.ts`) | Tested (`log-rules.test.ts`, engine 27; Paralysis used to wipe Poison and never end) |
+| Asleep and Paralyzed Pokémon can't attack. | 16 | `cantAttack` in `strike`, `lockAttack` and `generate` | Tested (fixed: the engine used to plan attacks for them) |
 | Confused: flip before attacking; on tails the attack fails and the Pokémon takes 3 counters. | 16 | `statusOdds` gives 0.5 | The 3 self-counters aren't modelled |
 | Mega Evolution Pokémon ex give up 3 Prize cards. They can be Basic, Stage 1 or Stage 2, with no special rules. | 24 | `prizeValue` uses the card data's `pv` (fallback: names `Mega … ex` count 3) | Tested |
 | Pokémon ex give up 2 Prize cards, including Tera Pokémon ex. | 28 | `pv` | Tested |

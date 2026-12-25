@@ -1,10 +1,11 @@
 # What Budew's Item lock is worth
 
-Written 2026-12-24. Code: `src/sim/itemLock.ts`, `scripts/item-lock.ts`. Nothing in the engine changes here.
+Written 2026-12-24. Code: `src/sim/itemLock.ts`, `scripts/item-lock.ts`. The engine's score for it came after, in
+ENGINE_NEXT:item-lock (last section).
 
-Budew's Itchy Pollen stops the opponent from playing Items on their next turn. The review engine (engine 41) scores the
-attack's 10 damage and nothing for the lock, so a line that retreats Budew instead gives up nothing for losing the lock. This measures what the lock
-is worth, on the engine's own scale.
+Budew's Itchy Pollen stops the opponent from playing Items on their next turn. Engine 41 scored the attack's 10
+damage and nothing for the lock, so a line that retreated Budew instead gave up nothing for losing the lock. This
+measures what the lock is worth, on the engine's own scale.
 
 ## Result
 
@@ -112,8 +113,20 @@ labels can get worse.
 - The cut after the opponent's 4th turn was chosen after seeing the table, not before.
 - The table by Items in hand uses a hand the locking player can't see, so the engine must not use it.
 
-## Using it in the engine
+## In the engine
 
-A separate PR, since it changes labels. It would add an entry to `ADDED_TERMS` (`src/engine/policy.ts`) that is 1 for a
-line ending in an attack that stops the opponent's Items, when their next turn is their 4th or earlier. Repo rules start
-new terms at weight 0 until `tuning.ts` fits them to labeled turns, so starting at 100 needs the owner's word.
+Avin chose 100 points on 2026-12-24, so engine ENGINE_NEXT:item-lock scores it (`itemLock` in `ADDED_TERMS`,
+`src/engine/policy.ts`): 100 for a line whose attack stops the opponent's Items, when their next turn is their 4th or
+earlier (`ITEM_LOCK_TURNS`), and half for an attack that needs a coin flip. It is an exception to the rule that new terms
+start at weight 0 until `tuning.ts` fits them, because this one was measured instead. The fit can still move it.
+
+- It covers every attack with Itchy Pollen's wording. Abilities that stop Items while their Pokémon is Active (Daunting
+  Gaze, Oceanic Curse) aren't scored yet.
+- The engine now also plans Itchy Pollen when it does no damage (into Grass Resistance), which it couldn't before.
+- An attack that locks is only planned when it is also the Active's hardest hitter, or when nothing else does damage. That
+  is always so for Budew, which has one attack.
+
+On 200 of the training games in which the uploader played Budew (1,059 turns), 118 labels got better, 20 got worse and
+6 Unrated turns got a label. On 18 of the 20 the engine's best line locks. Of the 601 turns that ended with Itchy
+Pollen (the table above), 31% are now an Inaccuracy or a Mistake, down from 45%: more than the 27% the table gives,
+because late locks score nothing and the engine now finds better lines that lock too.
