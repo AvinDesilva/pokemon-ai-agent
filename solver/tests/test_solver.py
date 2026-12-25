@@ -271,6 +271,9 @@ class FitTest(unittest.TestCase):
                 hl.write_text(json.dumps({"hash": fit_value.list_hash(37, listed, counts), "engineVersion": 37, "ids": listed, "turns": counts}))
                 with self.assertRaisesRegex(SystemExit, "--conceded"):
                     fit_value.main([str(data), "--out", str(out), "--steps", "50", "--heldout", str(hl), "--force"])
+            # A list with no scored games has no turns to check, and can still hold games out.
+            hl.write_text(json.dumps({"hash": fit_value.list_hash(37, listed, {}), "engineVersion": 37, "ids": listed, "turns": {}}))
+            fit_value.main([str(data), "--out", str(out), "--steps", "50", "--heldout", str(hl), "--force"])
             # A bare list records a null hash.
             hl.write_text(json.dumps([f"g{g}" for g in range(0, 80, 4)]))
             fit_value.main([str(data), "--out", str(out), "--steps", "50", "--heldout", str(hl), "--force"])

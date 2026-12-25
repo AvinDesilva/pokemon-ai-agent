@@ -109,15 +109,17 @@ def split_by_ids(rows, ids):
     return train, test
 
 
-def clean_turns(path: str):
+def clean_turns(path: str, allow_none_scored=False):
     """The list's clean turn count per scored game ({id: n}, one spelling per id), or None when it has no "turns"."""
     with open(path) as f:
         data = json.load(f)
     turns = data.get("turns") if isinstance(data, dict) else None
     if turns is None:
         return None
-    if not isinstance(turns, dict) or not turns or any(type(n) is not int or n < 1 for n in turns.values()):
+    if not isinstance(turns, dict) or any(type(n) is not int or n < 1 for n in turns.values()):
         sys.exit(f"{path}: \"turns\" must map each scored game's id to its number of clean turns (1 or more).")
+    if not turns and not allow_none_scored:
+        sys.exit(f"{path} has no scored games, so there is nothing to score.")
     counts = {game_id(g): n for g, n in turns.items()}
     if len(counts) < len(turns):
         sys.exit(f"{path}: \"turns\" names one game twice, with and without \"fullbench-\".")
@@ -238,7 +240,7 @@ def main(argv=None):
             sys.exit("Every game in the dataset is on the held-out list; nothing is left to fit.")
         # Also without --scores: a model that carries the list's hash must come from a dataset the list fits.
         if a.scores or listed["hash"]:
-            turns = clean_turns(a.heldout)
+            turns = clean_turns(a.heldout, allow_none_scored=not a.scores)
             to_score = scored_rows(test, turns)
     else:
         train, test = split_by_date(rows, a.test_share)

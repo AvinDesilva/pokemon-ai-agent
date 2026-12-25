@@ -62,6 +62,16 @@ describe('rules check', () => {
     expect(cleanTurns({ id, rowEndLines, simulated: true, divergedFrom: check(id, log).divergence!.from })).toBe(before);
   });
 
+  it("keeps a turn that ended on its own line when only the Checkup after it goes wrong", () => {
+    const id = '0REKDz4-XTlwYUAX';
+    const lines = logOf(id).split('\n');
+    expect(lines[72]).toBe('Opponent ended their turn.');
+    const d = check(id, edited(id, 75, '1 damage counter was', '2 damage counters were')).divergence!;
+    expect(d.kind).toBe('board');
+    expect(d.from).toBeGreaterThan(73);
+    expect(d.from).toBeLessThanOrEqual(75);
+  });
+
   it("dates a move the simulator doesn't offer to that move, so the turn before it stays confirmed", () => {
     // The first action of the Opponent's turn after line 130's header, on a card in neither deck.
     const id = 't3aPdQMA0k1k9Alf';

@@ -657,10 +657,13 @@ class Replayer {
     }
   }
 
-  /** Takes events [i, end) as the action's window and sets the coins they flip. */
-  open(end: number) {
+  /**
+   * Takes events [i, end) as the action's window and sets the coins they flip. `first` is the first event whose result
+   * is in doubt until the next compare: the action itself, unless it says otherwise.
+   */
+  open(end: number, first = this.i) {
     this.window = this.ev.slice(this.i, end);
-    this.unconfirmed ??= (this.window[0] ?? this.ev[this.i])?.line;
+    this.unconfirmed ??= this.ev[first]?.line;
     this.s.log?.push(`  log ${this.window[0]?.line}: ${this.window[0]?.raw}`);
     this.mentions = this.window.slice(1).flatMap(x => namesOf(x).map(name => ({ name, kind: x.kind, line: x.line })));
     this.counterAt = new Map();
@@ -842,7 +845,8 @@ class Replayer {
         // The next turn's draw, when the log names it, is on top of the deck.
         const d = end < this.ev.length ? turnDraw(this.ev, end, this.ev[end].player!) : undefined;
         if (d?.kind === 'draw' && d.card) this.stackTop(pid(d.player)!, [d.card]);
-        this.open(this.i + 1);
+        // Ending the turn changes nothing by itself: what may go wrong comes after its line (the Checkup).
+        this.open(this.i + 1, this.i + 1);
         this.s.coins = this.ev.slice(this.i - 1, end).flatMap(flipsOf);
         this.res.actions++;
         this.pick(k);

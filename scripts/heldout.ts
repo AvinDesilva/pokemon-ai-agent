@@ -36,6 +36,9 @@ const meta = new Map<string, { playerDeck: string; opponentDeck: string; playerS
 const floors = new Map<string, Record<string, number>>();
 for (const r of jsonl(join(dir, 'decks.jsonl'))) floors.set(`${r.game}|${r.side}`, r.floor);
 
+// Before the long replay, so a clone it can't work in stops at once. --check doesn't compare it.
+const commit = out ? simCommit() : '';
+
 const games = val.games.map(normalizeGame);
 const picked = max ? games.slice(0, Number(max)) : games;
 const checks: GameCheck[] = [];
@@ -56,7 +59,7 @@ for (const g of picked) {
   checks.push({ id, rowEndLines, simulated: true, divergedFrom: r.divergence?.from });
 }
 
-const git = (...a: string[]) => execFileSync('git', a, { encoding: 'utf8' }).trim();
+function git(...a: string[]): string { return execFileSync('git', a, { encoding: 'utf8' }).trim(); }
 /**
  * The last commit that changed what the replay runs on: the simulator, the engine's log reader and the card data. The
  * gate refuses scores whose simCommits differ (P1-Q5), so the repo's HEAD would refuse a good baseline after a docs merge.
@@ -73,7 +76,7 @@ function simCommit(): string {
 }
 const list = await buildList(ENGINE_VERSION, checks, {
   registryDigest: createHash('sha256').update(JSON.stringify(REPLAY_DECKS)).digest('hex'),
-  simCommit: simCommit(),
+  simCommit: commit,
 });
 
 const scored = Object.keys(list.turns).length;
