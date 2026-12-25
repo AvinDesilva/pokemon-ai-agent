@@ -67,6 +67,12 @@ it('keeps the call first made when a label is changed after the engine\'s view: 
   expect(callRecord([changed]).agreed).toBe(0);
 });
 
+it('leaves a turn first rated after the engine\'s view out of the calls, whatever it says', () => {
+  const late = { ...rec(2, 'Best', 'Best'), engine: { ...rec(2, 'Best', 'Best').engine, shown: true as const } };
+  const r = callRecord([rec(1, 'Best', 'Best'), late]);
+  expect(r).toEqual(callRecord([rec(1, 'Best', 'Best')]));
+});
+
 it('scores Instinct from calls: the average of exact and within-one matches, once there are ten', () => {
   const ls = Array.from({ length: 10 }, (_, i) => rec(i, i < 5 ? 'Best' : i < 8 ? 'Good' : 'Mistake', 'Best'));
   // 5 exact, 3 one step off, 2 further: (5 + 8) / 20.

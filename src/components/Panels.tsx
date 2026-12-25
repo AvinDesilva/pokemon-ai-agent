@@ -34,9 +34,11 @@ export interface LabelOpts {
 }
 
 /** Blind labeling: the user rates the turn before seeing anything the engine thinks. */
-export function LabelCard({ turn, initial, onSave, onCancel, onJumpEnd, onNextUnlabeled, atTurnEnd, opts = {} }: {
+export function LabelCard({ turn, initial, onSave, onCancel, onJumpEnd, onNextUnlabeled, atTurnEnd, opts = {}, seen }: {
   turn: number; initial?: LabelInput; onSave: (l: LabelInput) => void; onCancel?: () => void;
   onJumpEnd: () => void; onNextUnlabeled?: () => void; atTurnEnd: boolean; opts?: LabelOpts;
+  /** The engine's view of this turn was shown before it was first rated. */
+  seen?: boolean;
 }) {
   const withBetter = opts.betterLine ?? true;
   const [label, setLabel] = useState<HumanLabel | undefined>(initial?.label);
@@ -57,7 +59,7 @@ export function LabelCard({ turn, initial, onSave, onCancel, onJumpEnd, onNextUn
     <div className="card label-card">
       <div className="review-head">
         <b>Label turn {turn}</b>
-        <span className="muted small">{opts.final ? 'Your answer is final once saved.' : "The engine's view stays hidden until you save."}</span>
+        <span className="muted small">{opts.final ? 'Your answer is final once saved.' : seen ? "You've seen the engine's view, so this is kept as feedback and doesn't count as a call." : "The engine's view stays hidden until you save."}</span>
       </div>
       {!atTurnEnd && (
         <p className="callout small">Step through the whole turn first, or <button className="link" onClick={onJumpEnd}>jump to the end of the turn</button>.</p>
@@ -106,7 +108,7 @@ export function CompareCard({ mine, r, onEdit, onNextUnlabeled }: { mine: LabelR
         </div>
         {onEdit && <button className="btn small ghost" onClick={onEdit}>Edit</button>}
       </div>
-      <p className="reason">{verdict}</p>
+      <p className="reason">{verdict}{mine.engine.shown ? " You rated it after seeing the engine's view." : ''}</p>
       {mine.betterLine && <p className="small"><b>Your better line:</b> {mine.betterLine}</p>}
       {changed && (
         <p className="muted small">When you labeled it, the engine (v{mine.engine.version}) said {mine.engine.label}; the current engine (v{ENGINE_VERSION}) says {r.label}.</p>

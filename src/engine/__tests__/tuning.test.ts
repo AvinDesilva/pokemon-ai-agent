@@ -159,11 +159,13 @@ it('leaves out labels changed after seeing the engine\'s view, from the rows and
   // One of the user's own, changed after the reveal; an edit that kept the label stays.
   mine[0] = { ...mine[0], engine: { ...mine[0].engine, call: flip(mine[0].engine.label) } };
   mine[1] = { ...mine[1], engine: { ...mine[1].engine, call: mine[1].label } };
+  // And one first rated after the reveal.
+  mine[2] = { ...mine[2], engine: { ...mine[2].engine, shown: true } };
   const ds = buildDataset(games, [...mine, ...late], 'me');
-  const changed = late.filter(l => l.label !== l.engine.call).length + 1;
-  expect(ds.excluded["labels changed after seeing the engine's view"]).toBe(changed);
+  const changed = late.filter(l => l.label !== l.engine.call).length + 2;
+  expect(ds.excluded["labels given or changed after seeing the engine's view"]).toBe(changed);
   expect(ds.rows.some(r => r.labeler === 'late')).toBe(false);
-  expect(ds.rows.some(r => r.seq === mine[0].seq && r.gameId === mine[0].gameId && r.labeler === 'me')).toBe(false);
+  for (const x of [mine[0], mine[2]]) expect(ds.rows.some(r => r.seq === x.seq && r.gameId === x.gameId && r.labeler === 'me')).toBe(false);
   expect(ds.labelers.find(l => l.name === 'late')).toBeUndefined();
 });
 

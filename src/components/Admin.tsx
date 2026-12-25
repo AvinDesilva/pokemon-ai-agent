@@ -12,7 +12,7 @@ import {
 import { GOLD_TARGET, MAX_CALIBRATION_MODELS, TIERS } from '../engine/pool';
 import { tryAnalyze } from '../engine/analyze';
 import { anonymiseForPool, logKey, poolModel } from '../share';
-import { isAiLabeler, localDate, type GameRecord, type LabelRecord } from '../library';
+import { afterVerdict, isAiLabeler, localDate, type GameRecord, type LabelRecord } from '../library';
 import { PATHS, goldPath, linkProps, navigate } from '../router';
 import { GameScreen } from './Game';
 import { RotomSays } from './Rotom';
@@ -266,7 +266,7 @@ function AddGold({ games, labels, labeler, ready, gold, usedModels, onAdd }: {
   }, [gold]);
   const game = sorted.find(g => g.id === pick);
   const person = isAiLabeler(labeler) ? undefined : labeler;
-  const own = game && person ? labels.filter(l => l.gameId === game.id && l.labeler === person) : [];
+  const own = game && person ? labels.filter(l => l.gameId === game.id && l.labeler === person && !afterVerdict(l)) : [];
   // The game's AI labels, by labeler name, with the model name calibration files them under.
   const aiLabelers = game
     ? [...new Set(labels.filter(l => l.gameId === game.id && isAiLabeler(l.labeler)).map(l => l.labeler))].sort()

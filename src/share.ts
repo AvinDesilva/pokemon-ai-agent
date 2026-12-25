@@ -5,7 +5,7 @@ import { anonymiser, gameCardNames } from './engine/aiLabels';
 import { REVIEW_FAILED, tryAnalyze, type Analysis } from './engine/analyze';
 import { logHealth } from './engine/health';
 import { CHECK, type GameReading } from './engine/pool';
-import { changedAfterVerdict, isAiLabeler, type HumanLabel, type LabelRecord } from './library';
+import { afterVerdict, isAiLabeler, type HumanLabel, type LabelRecord } from './library';
 
 /** The two players' names in a pool log: the player who shares it, and their opponent. */
 export const POOL_ME = 'PlayerMe';
@@ -113,8 +113,8 @@ export function prepareShare(a: Analysis, game: { log: string; deck: string }, l
   const seqs = new Set(a.reviews.map(r => r.seq));
   const out: PoolLabel[] = [];
   const add = (l: LabelRecord, kind: 'person' | 'ai', model?: string) => {
-    // A label changed after the engine's view was shown isn't blind, so it stays out of the pool.
-    if (!seqs.has(l.seq) || changedAfterVerdict(l)) return;
+    // A label given or changed after the engine's view was shown isn't blind, so it stays out of the pool.
+    if (!seqs.has(l.seq) || afterVerdict(l)) return;
     const better = l.betterLine ? anon(l.betterLine).trim().slice(0, POOL_LIMITS.betterLineChars) : '';
     out.push({
       seq: l.seq, turn: l.turn, kind, ...(model ? { model } : {}), label: l.label, confidence: l.confidence,

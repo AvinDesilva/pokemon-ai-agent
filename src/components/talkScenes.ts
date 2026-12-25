@@ -18,6 +18,8 @@ export interface TalkCtx {
   rows: Row[]; hasLabel: boolean; labelMode: boolean; final: boolean; atTurnEnd: boolean; canSkip: boolean; editing: boolean;
   /** The reader can skip rating this turn and hear what Rotom found (their own games; never a gold game). */
   canPeek?: boolean;
+  /** The turn has no label and Rotom has already said what it found: the reader can still rate it, as feedback. */
+  canFeedback?: boolean;
   /** Every turn is rated or skipped, so the game's results are ready on the last page (their own games). */
   canFinish?: boolean;
 }
@@ -44,9 +46,10 @@ export function talkReplies(s: Scene, c: TalkCtx): Reply[] {
   switch (s.k) {
     case 'rate':
       out.push(...RATE.map(r => ({ id: `l:${r.label}`, text: r.text, key: r.key, tag: { label: r.label } })));
-      if (c.canPeek && !c.editing) out.push({ id: 'peek', text: 'Just tell me what you found.' });
+      if (c.canPeek && !c.editing && !c.canFeedback) out.push({ id: 'peek', text: 'Just tell me what you found.' });
       if (!c.atTurnEnd) out.push({ id: 'end', text: 'Take me to the end of the turn first.' });
       if (c.editing) out.push({ id: 'cancel', text: 'Never mind, keep my label.' });
+      else if (c.canFeedback) out.push({ id: 'cancel', text: 'Never mind.' });
       else if (c.canSkip) out.push({ id: 'skip', text: "Let's skip this one for now." });
       return out;
     case 'sure':
@@ -78,8 +81,9 @@ export function talkReplies(s: Scene, c: TalkCtx): Reply[] {
       if (yours) out.push({ id: `line:${yours.key}`, text: 'Show me what I did again.', tag: tag(yours) });
       if (alts.length > 1) out.push({ id: 'lines', text: 'What else could I have done?', tag: { text: `${alts.length} lines` } });
       out.push({ id: 'why', text: 'Why that rating?' });
-      // Labels are only made in label mode, where they're given blind: outside it Rotom has already said what it thinks.
-      if (c.labelMode && c.hasLabel && !c.final) out.push({ id: 'relabel', text: "I'd like to change my label." });
+      // A turn Rotom spoke about first can still be rated. The label is saved as feedback, not as a blind one.
+      if (c.canFeedback) out.push({ id: 'rate', text: "Here's how I'd rate it." });
+      if ((c.labelMode || c.canPeek) && c.hasLabel && !c.final) out.push({ id: 'relabel', text: "I'd like to change my label." });
       if (c.labelMode && c.canSkip) out.push({ id: 'next', text: 'On to the next turn to label.' });
       if (c.canFinish) out.push({ id: 'results', text: 'How did I do this game?' });
       break;

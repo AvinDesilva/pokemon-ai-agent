@@ -32,6 +32,8 @@ export interface LabelInput {
   label: HumanLabel; confidence: 1 | 2 | 3; betterLine?: string;
   /** Set when a label is changed after the engine's view was shown: the label given before it (the player's call). */
   call?: HumanLabel;
+  /** The turn was rated only after the engine's view of it was shown: kept as feedback, never as a blind label. */
+  shown?: boolean;
 }
 
 export interface LabelRecord {
@@ -46,13 +48,15 @@ export interface LabelRecord {
   /**
    * What the engine said when the label was made. `call` is only there on a label changed after the engine's view was
    * shown: the label first given, before it. That's the player's call against the engine (agreement.ts callRecord), kept
-   * so a change after seeing the answer neither earns nor loses anything. It rides in this JSON, which the database keeps whole.
+   * so a change after seeing the answer neither earns nor loses anything. `shown` marks a turn first rated after the
+   * engine's view was shown ("Just show me everything"): feedback, not a call. Both ride in this JSON, which the database
+   * keeps whole.
    */
-  engine: { label: Label; gap: number; version: number; call?: HumanLabel };
+  engine: { label: Label; gap: number; version: number; call?: HumanLabel; shown?: true };
 }
 
 export interface Store { getItem(key: string): string | null; setItem(key: string, value: string): void }
-export const KEYS = { games: 'tcgr.games', labels: 'tcgr.labels', labeler: 'tcgr.labeler', aiModel: 'tcgr.aiModel' };
+export const KEYS = { seen: 'tcgr.seen', games: 'tcgr.games', labels: 'tcgr.labels', labeler: 'tcgr.labeler', aiModel: 'tcgr.aiModel' };
 
 /** FNV-1a (32-bit) of the log with line endings and outer whitespace normalised. */
 export function hashLog(log: string): string {
@@ -69,11 +73,13 @@ export function hashLog(log: string): string {
 export const archetypeKey = (name: string) => name.split(' / ').map(s => s.trim()).filter(Boolean).sort().join(' / ');
 
 /**
- * Whether a label was changed after the engine's view was shown: it differs from the call first made (engine.call).
- * Such a label isn't blind, so the training pool, the weight fit and the blind agreement stats leave it out. The call
- * itself still counts in the player's track record (agreement.ts callRecord). An edit that kept the same label is blind.
+ * Whether a label was given or changed after the engine's view was shown: the turn was first rated then (engine.shown),
+ * or the label differs from the call first made (engine.call). Such a label isn't blind, so the training pool, the gold
+ * set, the weight fit and the agreement stats leave it out. A call made before the change still counts in the player's
+ * track record (agreement.ts callRecord). An edit that kept the same label is blind.
  */
-export const changedAfterVerdict = (l: Pick<LabelRecord, 'label' | 'engine'>) => l.engine.call !== undefined && l.engine.call !== l.label;
+export const afterVerdict = (l: Pick<LabelRecord, 'label' | 'engine'>) =>
+  !!l.engine.shown || (l.engine.call !== undefined && l.engine.call !== l.label);
 
 export const labelKey = (l: Pick<LabelRecord, 'gameId' | 'seq' | 'labeler'>) => `${l.gameId}#${l.seq}#${l.labeler}`;
 
@@ -120,6 +126,31 @@ function read<T>(store: Store, key: string): T[] {
   } catch {
     return [];
   }
+}
+
+/**
+ * The turns whose engine view a labeler saw without rating them first, by seenKey. Kept on the device, so a reload
+ * doesn't ask for a "blind" rating of a turn whose answer was already shown.
+ */
+export type SeenTurns = Record<string, number[]>;
+/** Per game, who's who (a swap changes whose turns they are) and labeler (two people can label on one device). */
+export const seenKey = (gameId: string, swap: boolean, labeler: string) => `${gameId}-${swap}-${labeler}`;
+export function loadSeen(store: Store): SeenTurns {
+  try {
+    const v: unknown = JSON.parse(store.getItem(KEYS.seen) ?? '{}');
+    if (!v || typeof v !== 'object' || Array.isArray(v)) return {};
+    return Object.fromEntries(Object.entries(v).filter((e): e is [string, number[]] => Array.isArray(e[1]) && e[1].every(Number.isInteger)));
+  } catch {
+    return {};
+  }
+}
+/** Adds turns to the ones seen and saves them. If the browser refuses, they still hold until the page is reloaded. */
+export function addSeen(store: Store, seen: SeenTurns, key: string, seqs: number[]): SeenTurns {
+  // Another tab may have saved some since this one read them.
+  const saved = loadSeen(store);
+  const next = { ...seen, ...saved, [key]: [...new Set([...(seen[key] ?? []), ...(saved[key] ?? []), ...seqs])] };
+  try { store.setItem(KEYS.seen, JSON.stringify(next)); } catch { /* storage full or blocked */ }
+  return next;
 }
 
 export const loadGames = (store: Store) => read<GameRecord>(store, KEYS.games).map(normalizeGame);

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { RotomSays } from './Rotom';
-import { isAiLabeler, type LabelRecord } from '../library';
+import { afterVerdict, isAiLabeler, type LabelRecord } from '../library';
 import { CONSENT_VERSION, POOL_LIMITS, STATUS_TEXT, type PoolShare } from '../share';
 
 /**
@@ -33,10 +33,13 @@ function ConsentText() {
  * The consent panel: who labeled this game, which AI models to include, and the share itself. `labels` are this game's
  * labels, `person` the player's own labeler name. onShare returns why the share failed, or null.
  */
-export function ShareConsent({ person, labels, onShare, onCancel }: {
+export function ShareConsent({ person, labels: all, onShare, onCancel }: {
   person: string; labels: LabelRecord[];
   onShare: (models: string[]) => Promise<string | null>; onCancel?: () => void;
 }) {
+  // Labels given or changed after the engine's view was shown aren't shared (share.ts prepareShare).
+  const labels = all.filter(l => !afterVerdict(l));
+  const late = all.filter(l => l.labeler === person && afterVerdict(l)).length;
   const models = [...new Set(labels.map(l => l.labeler).filter(n => n !== person && isAiLabeler(n)))].sort();
   const [ticked, setTicked] = useState<Set<string>>(() => new Set());
   const [busy, setBusy] = useState(false);
@@ -57,7 +60,8 @@ export function ShareConsent({ person, labels, onShare, onCancel }: {
       </RotomSays>
       <fieldset className="share-labels small">
         <legend>Labels to share</legend>
-        <div>{mine ? `Yours (“${person}”): ${mine} turn${mine === 1 ? '' : 's'}` : `You (“${person}”) haven't labeled this game yet.`}</div>
+        <div>{mine ? `Yours (“${person}”): ${mine} turn${mine === 1 ? '' : 's'}` : `You (“${person}”) ${late ? "didn't label any of this game's turns before seeing the engine's view" : "haven't labeled this game yet"}.`}</div>
+        {late > 0 && <div className="muted">{late} rating{late === 1 ? '' : 's'} you gave or changed after seeing the engine's view {late === 1 ? "isn't" : "aren't"} shared.</div>}
         {models.map(m => (
           <label key={m} className="row gap">
             <input type="checkbox" checked={ticked.has(m)} disabled={busy}

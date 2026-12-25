@@ -110,4 +110,10 @@ it('leaves a label changed after seeing the engine\'s view out of the pool', () 
   const s = prepareShare(a, { log: named, deck: '' }, labels, 'me', []);
   if ('error' in s) throw new Error(s.error);
   expect(s.labels.map(l => l.seq)).toEqual([r2.seq, r3.seq]);
+  // First rated after the reveal: never shared, so with nothing else there's nothing to share.
+  const late = label(r3.seq, 'me', { engine: { label: 'Best', gap: 0, version: 8, shown: true } });
+  const t = prepareShare(a, { log: named, deck: '' }, [labels[1], late], 'me', []);
+  if ('error' in t) throw new Error(t.error);
+  expect(t.labels.map(l => l.seq)).toEqual([r2.seq]);
+  expect(prepareShare(a, { log: named, deck: '' }, [late], 'me', [])).toHaveProperty('error');
 });

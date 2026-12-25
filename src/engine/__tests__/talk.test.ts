@@ -43,3 +43,11 @@ it('rates a turn in two picks, and keeps the label final where it must be', () =
   expect(ids({})).not.toContain('rate');
   expect(ids({ hasLabel: true })).not.toContain('relabel');
 });
+
+it('takes a rating as feedback on a turn Rotom already spoke about', () => {
+  expect(ids({ canPeek: true, canFeedback: true })).toContain('rate');
+  // Rating it then offers a way back, not the ways to skip a blind rating.
+  expect(ids({ canPeek: true, canFeedback: true, canSkip: true }, { k: 'rate' })).toEqual(['l:Best', 'l:Good', 'l:Inaccuracy', 'l:Mistake', 'l:Unsure', 'cancel']);
+  // Once given, it can be changed like any other.
+  expect(ids({ canPeek: true, hasLabel: true })).toContain('relabel');
+});

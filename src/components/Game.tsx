@@ -26,7 +26,7 @@ export interface Start { page: 'summary' | 'turn' | 'label'; seq?: number }
  * The guided review: Summary, Key turns, one page per half-turn, then the full replay. A fixed bar at the bottom moves
  * between them. `initial` picks the first page: the summary, the replay, or a turn (by its half-turn number).
  */
-export function GameScreen({ a: base, orderJob, deck, initial, onSwap, onEditDeck, labelMode, onRevealAll, labels, record, gameXp, skillXp, peeked: peekedProp, onPeek, onSaveLabel, message, onDismiss, footer, aiCard, shareCard, labelOpts, topNote }: {
+export function GameScreen({ a: base, orderJob, deck, initial, onSwap, onEditDeck, labelMode, canReveal, labels, record, gameXp, skillXp, peeked: peekedProp, onPeek, onSaveLabel: saveLabel, message, onDismiss, footer, aiCard, shareCard, labelOpts, topNote }: {
   a: Analysis; deck: string; initial: Start;
   /** The game's log, deck list and swap, for the background order check (useOrderCheck; off until ORDER.ship). */
   orderJob?: OrderJob;
@@ -37,10 +37,11 @@ export function GameScreen({ a: base, orderJob, deck, initial, onSwap, onEditDec
   /** A note about saving (for example a label that couldn't be saved), shown under the top bar. */
   message?: string; onDismiss: () => void;
   /**
-   * Whether Rotom asks for the user's rating of a turn before saying what it found (blind labeling). With onRevealAll, the
-   * user can stop the asking for the whole game, or skip it turn by turn; without it (a gold game) every turn is asked.
+   * Whether Rotom asks for the user's rating of a turn before saying what it found (blind labeling). With canReveal, the
+   * user can skip the asking for the whole game or turn by turn, and still rate those turns after seeing what it found
+   * (LabelInput.shown); without it (a gold game) every turn is asked.
    */
-  labelMode: boolean; onRevealAll?: () => void; labels: Map<number, LabelRecord>;
+  labelMode: boolean; canReveal?: boolean; labels: Map<number, LabelRecord>;
   /** The user's track record of calls against the engine, across their games (agreement.ts callRecord). */
   record?: CallRecord;
   /** The EXP this game's calls earned (agreement.ts gameCallXp), for the results on the last page. */
@@ -48,10 +49,10 @@ export function GameScreen({ a: base, orderJob, deck, initial, onSwap, onEditDec
   /** The user's EXP from the skill chart's other axes (profile.ts playerExp), for the level shown after a call. */
   skillXp?: number;
   /**
-   * Turns the user chose not to rate ("Just tell me what you found"): Rotom tells them, and they stay unlabeled. Kept by the
-   * caller where the screen is remounted by a change to the game (a deck edit); without it they're kept here.
+   * Turns the user was shown without rating them first ("Just tell me what you found", "Just show me everything"). Kept by
+   * the caller where they should outlast this screen; without it they're kept here.
    */
-  peeked?: Set<number>; onPeek?: (seq: number) => void;
+  peeked?: Set<number>; onPeek?: (seqs: number[]) => void;
   onSaveLabel: (r: TurnReview, l: LabelInput) => void;
   labelOpts?: LabelOpts;
   /** A note under the top bar on the summary page, above any message (what labeling this game is for). */
@@ -78,10 +79,15 @@ export function GameScreen({ a: base, orderJob, deck, initial, onSwap, onEditDec
   const mineLuck = useMemo(() => luck(a, deck), [a, deck]);
   const turns = useMemo(() => halfTurns(a), [a]);
   const keys = useMemo(() => keyTurnList(a, curve), [a, curve]);
-  // Turns the user chose not to rate ("Just tell me what you found"): Rotom tells them, and they stay unlabeled.
   const [ownPeeked, setOwnPeeked] = useState<Set<number>>(() => new Set());
   const peeked = peekedProp ?? ownPeeked;
-  const peek = (seq: number) => (onPeek ? onPeek(seq) : setOwnPeeked(p => new Set(p).add(seq)));
+  const peek = (seqs: number[]) => (onPeek ? onPeek(seqs) : setOwnPeeked(p => new Set([...p, ...seqs])));
+  // A turn first rated after the engine's view of it was shown is feedback, and stays so however it's changed later. One
+  // rated blind stays blind (Talk.tsx and the replay keep its first call when it's changed).
+  const onSaveLabel = (r: TurnReview, l: LabelInput) => {
+    const had = labels.get(r.seq);
+    saveLabel(r, (had ? had.engine.shown : peeked.has(r.seq)) ? { ...l, shown: true } : l);
+  };
   const asking = (seq: number) => labelMode && !labels.has(seq) && !peeked.has(seq);
   // What the engine thinks of the game stays hidden while any turn is still waiting for the user's rating.
   const hidden = a.reviews.some(r => asking(r.seq));
@@ -92,8 +98,8 @@ export function GameScreen({ a: base, orderJob, deck, initial, onSwap, onEditDec
     return { agreed: ds.filter(d => d === 0).length, total: ds.length };
   }, [a, labels]);
   // The last page opens with how the user did once every turn is rated or skipped: their own games only (the ones with a
-  // track record), and not when they skipped rating the whole game.
-  const results = !!record && !hidden && a.reviews.some(r => labels.has(r.seq));
+  // track record), and not when they rated none of it before seeing the engine's view.
+  const results = !!record && !hidden && a.reviews.some(r => { const l = labels.get(r.seq); return !!l && !l.engine.shown; });
   const keySeqs = new Set(hidden ? [] : keys.map(k => k.review.seq));
 
   const pages: PageRef[] = [
@@ -104,7 +110,7 @@ export function GameScreen({ a: base, orderJob, deck, initial, onSwap, onEditDec
   const pageOfSeq = (seq: number) => pages.findIndex(p => p.id === `t${seq}`);
   const [at, setAt] = useState(() => {
     // Labeling opens the first of the user's turns not labeled yet.
-    const seq = initial.page === 'label' ? (a.reviews.find(r => !labels.has(r.seq)) ?? a.reviews[0])?.seq : initial.seq;
+    const seq = initial.page === 'label' ? (a.reviews.find(r => asking(r.seq)) ?? a.reviews.find(r => !labels.has(r.seq)) ?? a.reviews[0])?.seq : initial.seq;
     return seq !== undefined ? Math.max(0, pageOfSeq(seq)) : 0;
   });
   // The full replay opens on a moment: the start of a turn, or a point picked on the chart.
@@ -161,7 +167,7 @@ export function GameScreen({ a: base, orderJob, deck, initial, onSwap, onEditDec
       {page.id === 'summary' && (
         <>
           <SummaryPage a={a} curve={curve} mine={mineLuck} hidden={hidden} labeled={labels.size} onOpen={p => go(p.seq ? pageOfSeq(p.seq) : 2)}
-            onStart={() => { const r = a.reviews.find(x => asking(x.seq)); go(r ? pageOfSeq(r.seq) : 2); }} onRevealAll={onRevealAll} calls={calls} />
+            onStart={() => { const r = a.reviews.find(x => asking(x.seq)); go(r ? pageOfSeq(r.seq) : 2); }} onRevealAll={canReveal ? () => peek(a.reviews.filter(r => asking(r.seq)).map(r => r.seq)) : undefined} calls={calls} />
           {aiCard && <section className="page">{aiCard}</section>}
           {shareCard && <section className="page">{shareCard}</section>}
         </>
@@ -171,13 +177,13 @@ export function GameScreen({ a: base, orderJob, deck, initial, onSwap, onEditDec
         <TurnPage key={turn.seq} a={a} t={turn} review={turn.mine ? a.reviews.find(r => r.seq === turn.seq) : undefined}
           labelMode={labelMode && !peeked.has(turn.seq)} mine={labels.get(turn.seq)} onSaveLabel={onSaveLabel} onNextUnlabeled={nextUnlabeled} labelOpts={labelOpts}
           onResults={results ? () => openReplay(pages.length - 1) : undefined}
-          onPeek={onRevealAll ? () => peek(turn.seq) : undefined} record={record} skillXp={skillXp} />
+          onPeek={canReveal ? () => peek([turn.seq]) : undefined} record={record} skillXp={skillXp} />
       )}
       {page.id === 'replay' && (
         <section className="page">
           {results && record && <GameResults a={a} labels={labels} xp={record.xp + (skillXp ?? 0)} gained={gameXp ?? 0} onOpen={seq => go(pageOfSeq(seq))} />}
           <RotomSays title={results ? <h2 className="page-title">Replay</h2> : <h1 className="page-title">Replay</h1>}><p>Step through the whole game, move by move, with <PixelIcon name="prev" inline /> <PixelIcon name="next" inline /> or your arrow keys. Tap a red or green marker to jump to a Knock Out.</p></RotomSays>
-          <ReviewScreen key={replayIdx.n} a={a} onEditDeck={onEditDeck} labelMode={labelMode} labels={labels} peeked={peeked} onSaveLabel={onSaveLabel} initialIdx={replayIdx.idx} labelOpts={labelOpts} />
+          <ReviewScreen key={replayIdx.n} a={a} onEditDeck={onEditDeck} labelMode={labelMode} labels={labels} peeked={peeked} canReveal={canReveal} onSaveLabel={onSaveLabel} initialIdx={replayIdx.idx} labelOpts={labelOpts} />
         </section>
       )}
       {/* The footer ends the summary only: scrolling to the end of a turn shouldn't turn up the same notes every time. */}
@@ -195,12 +201,14 @@ export function GameScreen({ a: base, orderJob, deck, initial, onSwap, onEditDec
   );
 }
 
-function ReviewScreen({ a, onEditDeck, labelMode, labels, peeked, onSaveLabel, initialIdx, labelOpts }: {
+function ReviewScreen({ a, onEditDeck, labelMode, labels, peeked, canReveal, onSaveLabel, initialIdx, labelOpts }: {
   a: Analysis; onEditDeck?: () => void;
   labelMode: boolean; labels: Map<number, LabelRecord>;
   onSaveLabel: (r: TurnReview, l: LabelInput) => void; initialIdx?: number; labelOpts?: LabelOpts;
   /** Turns the user chose not to rate: shown with the engine's view, like a labeled turn. */
   peeked: Set<number>;
+  /** Whether those turns can still be rated, as feedback. */
+  canReveal?: boolean;
 }) {
   const N = a.parsed.events.length;
   const [idx, setIdx] = useState(initialIdx ?? -1);
@@ -300,12 +308,16 @@ function ReviewScreen({ a, onEditDeck, labelMode, labels, peeked, onSaveLabel, i
           key={`${review.seq}-${editing}`} turn={review.turn}
           initial={editing === review.seq && mine ? { label: mine.label, confidence: mine.confidence, betterLine: mine.betterLine } : undefined}
           onSave={l => { onSaveLabel(review, editing === review.seq && mine ? { ...l, call: mine.engine.call ?? mine.label } : l); setEditing(null); }}
-          onCancel={editing === review.seq ? () => setEditing(null) : undefined}
+          onCancel={!blind(review.seq) && editing === review.seq ? () => setEditing(null) : undefined}
           onJumpEnd={() => go(review.endEvent)} onNextUnlabeled={nextUnlabeled()} atTurnEnd={idx >= review.endEvent} opts={labelOpts}
+          seen={mine ? mine.engine.shown : peeked.has(review.seq)}
         />
       )}
       {review && labelMode && mine && !labeling && <CompareCard mine={mine} r={review} onEdit={labelOpts?.final ? undefined : () => setEditing(review.seq)} onNextUnlabeled={nextUnlabeled()} />}
       {review && !labeling && <ReviewCard r={review} showEngine={showEngine} onToggle={() => setShowEngine(s => !s)} onJumpEnd={() => go(review.endEvent)} />}
+      {review && labelMode && canReveal && !mine && !labeling && (
+        <p><button className="btn small" onClick={() => setEditing(review.seq)}>Rate this turn yourself</button></p>
+      )}
       {!review && labelMode && (
         <p className="callout">Label mode: step into one of your turns (or tap a turn above), play it through, then rate it.{allLabeled ? ' Every turn is labeled.' : ''}</p>
       )}
