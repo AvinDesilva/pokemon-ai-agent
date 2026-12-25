@@ -337,11 +337,17 @@ export function applyStep(board: Snapshot, text: string, me: string, op: string,
 }
 
 /** The line played out from the board at the start of the turn: the board after each step, with that step's marker. */
-export function playLine(start: Snapshot, plan: PlanStep[], me: string, op: string, hl?: Highlight, k?: Knowledge): PlayStep[] {
+export function playLine(start: Snapshot, plan: PlanStep[], me: string, op: string, hl?: Highlight, k?: Knowledge, snaps: Snapshot[] = []): PlayStep[] {
   const out: PlayStep[] = [];
   let board = start;
   const used = new Set<string>();
   for (const p of plan) {
+    // A line that starts partway through the turn ("After your second Trade"): on the log's board at that moment.
+    if (p.from !== undefined) {
+      board = snaps[p.from] ?? board;
+      out.push({ text: p.text, board, fx: null });
+      continue;
+    }
     let r: { board: Snapshot; fx: StepFx | null };
     // A step that fails leaves the board, and the Abilities marked used, as they were.
     const tried = new Set(used);

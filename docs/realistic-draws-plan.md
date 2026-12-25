@@ -145,6 +145,13 @@ seen later. Counts the board can't show (coins, cards from the hand or the deck)
 - No extra rule is needed for a line that skips an earlier search: a later draw isn't there at its stage.
 - **Known gap until step 3:** some real mistakes made before a draw get a milder label.
 
+As built (`ENGINE_NEXT:no-early-draws`): the turn is cut at each random draw, each look at the top of the deck and each
+Prize card taken before the attack (`Stage` in `reviewGame`). Energy that such a look attached straight from the deck
+(Ruler's Roar) and draws set off by a card being attached (Enriching Energy) open a stage too. A turn's gap is the largest
+over its stages, and every stage's line is compared with the player's whole turn. The promote check looks only at the
+turn's start. A bench Ability that looks at the top of the deck is still assumed to hit in a line that uses it, as
+before; step 3 can value it by odds.
+
 ### Step 2: next turn counts draw Abilities
 
 In `outsFor`, add the cards that draw Abilities on the line's own board would draw next turn:

@@ -418,7 +418,7 @@ export function TurnPage({ a, t, review, labelMode, mine, onSaveLabel, onNextUnl
   const lineStart = ownLine && ownSteps.length ? ownSteps[0].idx : engineAt;
   const played = useMemo(() => ownLine
     ? (ownSteps.length ? playOwnLine(a.snaps, a.parsed.events, ownSteps, a.user, a.opponent, t.end) : null)
-    : linePlan && lineHl ? playLine(a.snaps[engineAt], linePlan, a.user, a.opponent, lineHl, a.k) : null,
+    : linePlan && lineHl ? playLine(a.snaps[engineAt], linePlan, a.user, a.opponent, lineHl, a.k, a.snaps) : null,
   [ownLine, ownSteps, linePlan, lineHl, a, t, engineAt]);
   const last = (played?.length ?? 0) - 1;
   // It stops by itself on the last step.

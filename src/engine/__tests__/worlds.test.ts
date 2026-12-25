@@ -77,14 +77,17 @@ describe('worlds: the Ogerpon game', () => {
     expect(r.uncertain).toEqual(['PlayerMe: Teal Mask Ogerpon ex']);
     expect(r.sameEitherWay).toBe('training');
   });
-  it("trains on turn 5: Myriad Leaf Shower's breakdown (11 attached Energy) rules out every board with less on the Active", () => {
+  it("trains on turn 5: Myriad Leaf Shower's breakdown (11 attached Energy) rules out every board with less on the Active at its start", () => {
     const r = a.reviews.find(x => x.turn === 5)!;
     const start = a.snaps[r.startEvent + 1];
     const others = otherWorlds(a.snaps, r.startEvent + 1)!;
     expect(others.length).toBeGreaterThan(0);
     expect(others.some(w => fitsBreakdowns(a.parsed.events, applyWorld(a.snaps, w, r.startEvent, r.endEvent + 1, r.startEvent + 1), r.startEvent, r.endEvent))).toBe(false);
     expect(start.sides.PlayerMe.active?.energy).toHaveLength(3);
-    expect(r.sameEitherWay).toBe('training');
+    // One more board fits, where the copies came to differ during the turn. It gives the same rating and best line, so the
+    // turn is trained on, though a line that starts after a draw can score a little differently on it.
+    expect(r.sameEitherWay).toBe('review');
+    expect(trainable(r)).toBe(true);
   });
 });
 

@@ -224,7 +224,8 @@ export function visibleCounts(side: Side, stadium?: Snapshot['stadium']): Record
 /** Where did an energy in an "attached" sub-line come from? Uses the card text of the parent action. */
 export function attachSource(parent: LogEvent | undefined): 'hand' | 'deck' | 'discard' | 'move' | 'unknown' {
   if (!parent?.card) return 'unknown';
-  const t = effectText(parent.card, parent.attack).toLowerCase();
+  // "When you play this Pokémon from your hand onto your Bench" (Ruler's Roar) says where the Pokémon came from, not the card.
+  const t = effectText(parent.card, parent.attack).toLowerCase().replace(/when you play this pok[eé]mon from your hand/, '');
   if (/\bmove\b/.test(t)) return 'move';
   if (/from your discard pile/.test(t)) return 'discard';
   if (/from your hand/.test(t)) return 'hand';
