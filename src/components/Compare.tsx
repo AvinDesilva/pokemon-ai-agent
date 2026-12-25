@@ -19,9 +19,12 @@ interface Line { row: Row; start: Snapshot; startAt: number; steps: PlayStep[]; 
 
 /**
  * The line as a strip that slides as it plays: the step on the board in the middle, the ones before it to its left and the
- * ones to come to its right. Tapping a neighbour moves this half alone there. The line's intro stands before step 1.
+ * ones to come to its right. Tapping a neighbour moves this half alone there, and tapping the middle one opens or hides the
+ * whole list. The line's intro stands before step 1.
  */
-function StepStrip({ who, intro, steps, step, onStep }: { who: string; intro: string; steps: PlayStep[]; step: number; onStep: (i: number) => void }) {
+function StepStrip({ who, intro, steps, step, onStep, listing, onList }: {
+  who: string; intro: string; steps: PlayStep[]; step: number; onStep: (i: number) => void; listing: boolean; onList: () => void;
+}) {
   const items = [intro, ...steps.map(s => s.text)];
   const at = step + 1;
   return (
@@ -30,7 +33,8 @@ function StepStrip({ who, intro, steps, step, onStep }: { who: string; intro: st
         <li key={i} style={{ '--d': Math.max(-2, Math.min(2, i - at)) } as CSSProperties}>
           {/* Only the step shown and its neighbours take focus: the rest are out of view. */}
           <button type="button" className={`strip-step ${i < at ? 'past' : i > at ? 'next' : 'current'}`} aria-current={i === at ? 'step' : undefined}
-            tabIndex={Math.abs(i - at) <= 1 ? 0 : -1} onClick={() => onStep(i - 1)}><span>{text}</span></button>
+            aria-expanded={i === at && steps.length > 0 ? listing : undefined}
+            tabIndex={Math.abs(i - at) <= 1 ? 0 : -1} onClick={() => i === at && steps.length > 0 ? onList() : onStep(i - 1)}><span>{text}</span></button>
         </li>
       ))}</ol>
       <span className="sr-only" aria-live="polite">{items[at]}</span>
@@ -42,38 +46,64 @@ function Half({ a, line, who, step, onStep }: { a: Analysis; line: Line; who: st
   const { row, steps, start } = line;
   const shown = step >= 0 ? steps[step] : null;
   const snap = shown?.board ?? start;
-  // The current step stays in view in the list, without moving the board above it.
-  const list = useRef<HTMLOListElement>(null);
+  // The whole list of steps is hidden until asked for, from the step count or the step in the middle of the strip.
+  const [listing, setListing] = useState(false);
+  const half = useRef<HTMLElement>(null);
+  const list = useRef<HTMLDivElement>(null);
+  const toggle = () => {
+    if (!listing) {
+      // Standing still while it's read; and a half scrolled down to the hand goes back up, where the list opens.
+      onStep(step);
+      if (half.current) half.current.scrollTop = 0;
+    }
+    setListing(!listing);
+  };
+  // The current step stays in view in the open list.
   useEffect(() => {
-    const ol = list.current;
-    const li = ol?.children[step] as HTMLElement | undefined;
-    if (ol && li && (li.offsetTop < ol.scrollTop || li.offsetTop + li.offsetHeight > ol.scrollTop + ol.clientHeight)) ol.scrollTop = li.offsetTop - ol.clientHeight / 2;
-  }, [step]);
+    const box = list.current;
+    const li = box?.querySelector('li.current') as HTMLElement | null | undefined;
+    if (listing && box && li && (li.offsetTop < box.scrollTop || li.offsetTop + li.offsetHeight > box.scrollTop + box.clientHeight)) box.scrollTop = li.offsetTop - box.clientHeight / 2;
+  }, [step, listing]);
+  // Escape hides the list first, and only the next one closes the split screen.
+  useEffect(() => {
+    if (!listing) return;
+    const h = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.preventDefault(); setListing(false); } };
+    window.addEventListener('keydown', h);
+    return () => window.removeEventListener('keydown', h);
+  }, [listing]);
   const hidden = shown ? (shown.at === undefined ? [] : a.hidden[shown.at]) : a.hidden[line.startAt];
   return (
-    <section className={`compare-half ${row.yours ? 'yours' : 'engines'}`} aria-label={who}>
+    <section ref={half} className={`compare-half ${row.yours ? 'yours' : 'engines'}`} aria-label={who}>
       <div className="compare-caption">
         <div className="compare-name">
           <b>{who}</b><span className="compare-move">{row.name}</span>
-          {steps.length > 0 && <span className="step-count">{step + 1}/{steps.length}</span>}
+          {steps.length > 0 && (
+            <button type="button" className="step-count list-toggle" aria-expanded={listing} aria-label={`${who}: all steps, at ${step + 1} of ${steps.length}`} onClick={toggle}>{step + 1}/{steps.length}</button>
+          )}
           {row.accuracy !== null && <span className="compare-score">{row.accuracy}</span>}<LabelBadge label={row.label} small />
         </div>
-        <StepStrip who={who} intro={line.intro} steps={steps} step={step} onStep={onStep} />
+        <StepStrip who={who} intro={line.intro} steps={steps} step={step} onStep={onStep} listing={listing} onList={toggle} />
       </div>
       <div className="compare-board">
         <Mat snap={snap} user={a.user} opponent={a.opponent} k={a.k} activeNames={[]} engine={shown ? null : row.hl ?? null}
           fx={shown?.fx ?? null} fxKey={`${row.key}-${step}`} before={shown ? (step > 0 ? steps[step - 1].board : start) : undefined} />
       </div>
       <div className="compare-more">
-        {steps.length > 0 && (
-          <ol className="plan playable" ref={list}>{steps.map((s, i) => (
-            <li key={i} className={i === step ? 'current' : i < step ? 'done' : ''} aria-current={i === step ? 'step' : undefined}>
-              <button type="button" className="step-btn" onClick={() => onStep(i)}>{s.text}</button>
-            </li>
-          ))}</ol>
-        )}
         {snap.sides[a.user] && <HandView side={snap.sides[a.user]} inferred={hidden ?? []} a={a} />}
       </div>
+      {steps.length > 0 && (
+        <div className="compare-list" ref={list} hidden={!listing}>
+          <div className="compare-list-head">
+            <span>All steps</span>
+            <button type="button" className="btn small" onClick={() => setListing(false)}>Hide list</button>
+          </div>
+          <ol className="plan playable">{steps.map((s, i) => (
+            <li key={i} className={i === step ? 'current' : i < step ? 'done' : ''} aria-current={i === step ? 'step' : undefined}>
+              <button type="button" className="step-btn" onClick={() => { onStep(i); setListing(false); }}>{s.text}</button>
+            </li>
+          ))}</ol>
+        </div>
+      )}
     </section>
   );
 }
