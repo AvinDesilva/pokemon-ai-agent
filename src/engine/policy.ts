@@ -332,6 +332,7 @@ import { ORDER, MOVABLE, turnScript, rng, seedOf, sampleHands, poolWithout, gues
 import type { MetaModel } from '../meta/meta';
 import { trainer, pokemon, energyType, canPay, evolutionCost, type TypeLetter } from './cards';
 import {
+  borrowsBenchAttacks,
   type Knowledge, type AttackCtx, prizeValue, koChance, koOf, koSelfOf, hasRuleBox, bestAttack, attackCost, hpEstimate, maxHp,
   isBasicPokemon, evolvesFrom, basicOf, retreatFor, locked, knowledgeBefore, type PlannedAttack,
 } from './knowledge';
@@ -1361,8 +1362,16 @@ function applyAccel(k: Knowledge, me: SimSide, a: Accel, pool: Record<string, nu
   return parts.length ? parts.join(', ') : null;
 }
 
-/** An attack `m` can use now that stops the opponent's Items next turn. */
-const lockAttack = (m: Mon, boost: TypeLetter[]) => pokemon(m.name)?.at.find(a => itemLockOdds(a.t) > 0 && canPay(a.c, m.energy, boost) && !locked(m, a.n));
+/** Asleep and Paralyzed Pokemon can't attack (rulebook p. 16). */
+const cantAttack = (m: Mon) => m.status === 'Asleep' || m.status === 'Paralyzed';
+
+/** An attack `me`'s Active can use now, its own or one a Benched Pokemon lends it, that stops the opponent's Items next turn. */
+function lockAttack(me: SimSide, stadium: Stadium) {
+  const m = me.active, c = m && pokemon(m.name);
+  if (!m || !c || cantAttack(m)) return undefined;
+  const lent = borrowsBenchAttacks(c) ? me.bench.flatMap(b => pokemon(b.name)?.at ?? []) : [];
+  return [...c.at, ...lent].find(a => itemLockOdds(a.t) > 0 && canPay(a.c, m.energy, boostedTypes(mons(me), stadium)) && !locked(m, a.n));
+}
 
 function boardKey(me: SimSide, op: SimSide, taken: number): string {
   const m = (x: Mon | null) => x ? `${x.name}:${[...x.energy].sort().join(',')}:${[...x.tools].sort().join(',')}:${x.damage}:${x.status ?? ''}${x.markers?.join('') ?? ''}` : '-';
@@ -1519,7 +1528,7 @@ function prizeChains(cv: CounterVariant, prizeCards: string[], k: Knowledge, sta
 /** One attack in a line: the best attack the Active can pay for, with this turn's boosts. Mutates `op`. */
 interface Strike { koP: number; taken: number; claw: boolean; text: string; target: string; atkText?: string; atkName?: string; back?: PlannedAttack['back'] }
 function strike(k: Knowledge, me: SimSide, op: SimSide, stadium: Stadium, turn: DamageBoost[], takenSoFar: number, seq?: number, copied?: AttackCtx['copied']): Strike | null {
-  if (!me.active || !op.active) return null;
+  if (!me.active || !op.active || cantAttack(me.active)) return null;
   const myB = boostedTypes(mons(me), stadium); const opB = boostedTypes(mons(op), stadium);
   const left = me.prizesLeft - takenSoFar;
   // The Active, or a Benched Pokemon a snipe can reach (Roaring Scream): whichever takes more Prize cards.
@@ -2107,7 +2116,7 @@ function generate({ start, user, opp, res, k, seq, ownTurn, canAttack, canSuppor
             } else if (tb) continue; // a boost with no attack does nothing
             let itemLock = itemLockOdds(first?.atkText);
             // An attack that does no damage here (Itchy Pollen into Grass Resistance) can still stop their Items.
-            const bare = !first && canAtk && me4.active && op4.active ? lockAttack(me4.active, boostedTypes(mons(me4), stadium)) : undefined;
+            const bare = !first && canAtk && op4.active ? lockAttack(me4, stadium) : undefined;
             if (bare) {
               itemLock = itemLockOdds(bare.t);
               hl4.attacker = me4.active!.name;
@@ -2140,7 +2149,7 @@ function generate({ start, user, opp, res, k, seq, ownTurn, canAttack, canSuppor
         }
 
         // Option 3: an attack with no damage that changes their board (boardAttack: Slight Shift, Expelling Tornado, Matcha Spin).
-        if (canAtk && me2.active) {
+        if (canAtk && me2.active && !cantAttack(me2.active)) {
           const act = me2.active; const myBoost = boostedTypes(mons(me2), stadium);
           for (const x of pokemon(act.name)?.at ?? []) {
             const ba = !x.d ? boardAttack(x.t) : null;
@@ -2180,7 +2189,7 @@ function generate({ start, user, opp, res, k, seq, ownTurn, canAttack, canSuppor
         }
 
         // Option 2: an attack that fetches Energy from the deck and spreads it (Kaleidowaltz).
-        if (g !== null || !canAtk || !me2.active) continue;
+        if (g !== null || !canAtk || !me2.active || cantAttack(me2.active)) continue;
         const act = me2.active;
         const da = pokemon(act.name)?.at.map(x => deckAttach(act.name, x.n)).find(d => d?.isAttack);
         if (!da) continue;
@@ -2686,7 +2695,7 @@ export function reviewGame(parsed: ParsedLog, snaps: Snapshot[], k0: Knowledge, 
         if (da.isAttack) (fetched ??= []).push(e.card); else (fetchedEvolve ??= []).push(e.card);
       } else if (e.kind === 'attach' && e.card && (!e.sub || (lastTop?.kind === 'ability' && !['deck', 'move'].includes(attachSource(lastTop))))) { used.push(e.card); fromHand.push(e.card); }
       const atkText = e.kind === 'attack' && e.card ? pokemon(e.card)?.at.find(a => a.n === e.attack)?.t : undefined;
-      if (e.kind === 'attack' && !e.sub) actualLock = itemLockOdds(atkText);
+      if (e.kind === 'attack' && !e.sub) actualLock = itemLockOdds(e.card && e.attack && snaps[e.idx]?.sides[user] ? attackText(snaps[e.idx].sides[user], e.card, e.attack) : undefined);
       if (attackDiscardsFromHand(atkText)) { actualClaw = true; clawName = e.attack; }
       const before = snaps[e.idx]?.sides[user]?.active;
       if (before && returnsToHand(atkText) === 'must' && before.name === e.card) tucked.push(before);

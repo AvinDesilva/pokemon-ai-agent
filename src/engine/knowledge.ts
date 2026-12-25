@@ -127,7 +127,7 @@ export interface AttackCtx {
 }
 
 /** "This Pokémon can use the attacks of any of your Benched Pokémon" (Mew ex's Memory Helix). */
-const borrowsBenchAttacks = (c: PokemonCard) => !!c.ab?.some(x => /can use the attacks of any of your Benched Pok[eé]mon/i.test(x.t));
+export const borrowsBenchAttacks = (c: PokemonCard) => !!c.ab?.some(x => /can use the attacks of any of your Benched Pok[eé]mon/i.test(x.t));
 
 /** Is this attack locked for the turn in question ("During your next turn, this Pokémon can't use Mega Brave")? */
 export function locked(mon: Mon, attack: string, when: 'now' | 'next' = 'now'): boolean {

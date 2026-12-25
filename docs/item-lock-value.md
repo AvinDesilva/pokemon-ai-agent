@@ -127,6 +127,6 @@ start at weight 0 until `tuning.ts` fits them, because this one was measured ins
   is always so for Budew, which has one attack.
 
 On 200 of the training games in which the uploader played Budew (1,059 turns), 118 labels got better, 20 got worse and
-6 Unrated turns got a label. On 15 of the 20 the engine's best line now locks. Of the 601 turns that ended with Itchy
+6 Unrated turns got a label. On 18 of the 20 the engine's best line locks. Of the 601 turns that ended with Itchy
 Pollen (the table above), 31% are now an Inaccuracy or a Mistake, down from 45%: more than the 27% the table gives,
 because late locks score nothing and the engine now finds better lines that lock too.

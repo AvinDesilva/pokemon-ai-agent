@@ -58,3 +58,40 @@ it("scores the user's own Itchy Pollen through the opponent's 4th turn, and noth
   const points = mine.reviews.map((r: TurnReview) => [r.turn, r.actualTerms.added, r.actualRaw.itemLock]);
   expect(points).toEqual([[1, 100, 1], [2, 100, 1], [3, 100, 1], [4, 0, 0], [5, 0, 0]]);
 });
+
+/** Me (second) with `active` in front and Budew or Munkidori behind, for one turn. */
+const oneTurn = (active: string, bench: string, theirs: string[], mine: string) => {
+  const a = [false, true].map(swap => analyze([
+    'Setup', 'Me chose tails for the opening coin flip.', 'Opp won the coin toss.', 'Opp decided to go first.',
+    'Me drew 7 cards for the opening hand.', '- 7 drawn cards.', `   • ${active.replace(/^\(.*?\) /, '')}, ${bench}, Boss's Orders, Boss's Orders, Boss's Orders, Boss's Orders, Boss's Orders`,
+    'Opp drew 7 cards for the opening hand.', '- 7 drawn cards.',
+    `Me played ${active} to the Active Spot.`, `Me played ${bench} to the Bench.`, 'Opp played Mega Kangaskhan ex to the Active Spot.', '',
+    "Turn # 1 - Opp's Turn", 'Opp drew a card.', ...theirs, 'Opp ended their turn.', '',
+    "Turn # 1 - Me's Turn", "Me drew Boss's Orders.", mine, '',
+    "Turn # 2 - Opp's Turn", 'Opp drew a card.', 'Opp ended their turn.',
+  ].join('\n'), '', swap)).find(x => 'user' in x && x.user === 'Me');
+  if (!a || 'error' in a) throw new Error('no review');
+  return a.reviews[0];
+};
+
+it("scores an Itchy Pollen the user's Active borrows from a Benched Budew (Memory Helix)", () => {
+  const r = oneTurn('(zz1_66) Mew ex', 'Budew', [], "Me's (zz1_66) Mew ex used Itchy Pollen on Opp's Mega Kangaskhan ex for 10 damage.");
+  expect(r.actualTerms.added).toBe(100);
+  expect([r.label, r.gap]).toEqual(['Best', 0]);
+  // Into Grass Resistance too, where the attack does no damage.
+  const lines = gen(snap(side('me', mon('Mew ex'), [mon('Budew')]), side('opp', mon('Genesect ex'))));
+  expect(lines.some(c => c.board.itemLock === 1)).toBe(true);
+});
+
+it("doesn't ask an Asleep or Paralyzed Pokémon to attack", () => {
+  const r = oneTurn('Budew', 'Munkidori', ["Me's Budew is now Paralyzed."], 'Me ended their turn.');
+  expect(r.label).toBe('Best');
+  expect(r.plan.some(s => /Itchy Pollen/.test(s.text))).toBe(false);
+  for (const status of ['Asleep', 'Paralyzed']) for (const theirs of ['Mega Kangaskhan ex', 'Genesect ex']) {
+    const lines = gen(snap(side('me', mon('Budew', [], 0, { status }), [mon('Munkidori')]), side('opp', mon(theirs))));
+    expect(lines.some(c => /uses/.test(planText(c)) || c.board.itemLock)).toBe(false);
+  }
+  // A switch brings up one that can attack.
+  const lines = gen(snap(side('me', mon('Munkidori', [], 0, { status: 'Paralyzed' }), [mon('Budew')]), side('opp', mon('Mega Kangaskhan ex'))), ['Switch']);
+  expect(lines.some(c => c.board.itemLock === 1)).toBe(true);
+});
