@@ -65,5 +65,6 @@ describe('searchAgent', () => {
     expect(a.stats.playouts).toBeLessThanOrEqual(a.stats.decisions * 4);
     expect(b.s.result).toBe(a.s.result);
     expect(b.s.turn).toBe(a.s.turn);
-  });
+    // Two whole games: about 3 s alone, over vitest's default 5 s on a busy CI runner.
+  }, 30_000);
 });
