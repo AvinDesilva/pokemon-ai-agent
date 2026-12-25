@@ -59,6 +59,35 @@ export function accelAbility(name: string): AccelAbility | null {
   return null;
 }
 
+/**
+ * "Attach a Basic Fire Energy card, a Basic Lightning Energy card, or 1 of each from your hand to your Electivire and
+ * Magmortar in any way you like" (Buddy Boost, Pyro Dance): the two types, one card of each at most, and the Pokemon that
+ * can take them, by name or by type (none listed: any).
+ */
+export function eachKindAbility(name: string): { types: TypeLetter[]; names: string[]; targetTypes: TypeLetter[] } | null {
+  for (const a of pokemon(name)?.ab ?? []) {
+    const m = a.t.match(/attach a Basic (\w+) Energy card, a Basic (\w+) Energy card, or 1 of each from your hand to your (.+?) in any way you like/i);
+    if (!m) continue;
+    const types = [m[1], m[2]].map(w => TYPE_LETTER[w.toLowerCase()]);
+    if (types.some(t => !t)) continue;
+    const names: string[] = []; const targetTypes: TypeLetter[] = [];
+    for (const who of m[3].split(' and ')) {
+      const word = who.match(/^(?:(\w+) )?Pok[eé]mon$/i);
+      if (!word) names.push(who);
+      else if (word[1] && TYPE_LETTER[word[1].toLowerCase()]) targetTypes.push(TYPE_LETTER[word[1].toLowerCase()]);
+      else if (word[1]) return null; // a class this doesn't model
+    }
+    return { types, names, targetTypes };
+  }
+  return null;
+}
+
+/** Can `target` take Energy from that Ability? */
+export function eachKindFits(ab: { names: string[]; targetTypes: TypeLetter[] }, target: Mon): boolean {
+  if (!ab.names.length && !ab.targetTypes.length) return true;
+  return ab.names.includes(target.name) || ab.targetTypes.some(t => pokemon(target.name)?.ty.includes(t));
+}
+
 /** Can `target` take Energy from this Ability (its type, and the Bench if the Ability says so)? */
 export function accelFits(ab: AccelAbility, target: Mon, onBench: boolean): boolean {
   if (ab.benchOnly && !onBench) return false;
@@ -856,6 +885,71 @@ export function energyBackCost(b: { all: boolean; count?: number; type?: TypeLet
   const fit = m.energy.filter(x => !b.type || energyType(x) === b.type).slice(0, b.count ?? 1);
   return fit.length === (b.count ?? 1) ? fit : null;
 }
+
+/**
+ * "Discard any amount of Basic Energy from this Pokémon, and this attack does 60 damage for each card you discarded in
+ * this way" (Voltaic Hammer, Bellowing Thunder, Erasure Ball): the damage per card, and which Energy cards in play can be
+ * discarded. `all`: every one must be ("Discard all Lightning Energy"). Not for cards discarded from the hand.
+ */
+export interface DiscardAttack { each: number; max: number; all: boolean; basic: boolean; type?: TypeLetter; from: 'self' | 'any' | 'bench' }
+export function discardAttack(text: string | undefined): DiscardAttack | null {
+  const m = (text ?? '').match(/^(?:You may )?discard (?:any (?:amount|number) of|up to (\d+)|(all)) (Basic )?(?:(\w+) )?Energy(?: cards?)? from (this Pok[eé]mon|(?:among )?your (Benched )?Pok[eé]mon)(?:, and|\.) this attack does (\d+) (?:more )?damage for each card you discarded in this way/i);
+  if (!m) return null;
+  const type = m[4] ? TYPE_LETTER[m[4].toLowerCase()] : undefined;
+  if (m[4] && !type) return null;
+  return { each: +m[7], max: m[1] ? +m[1] : Infinity, all: !!m[2], basic: !!m[3], ...(type ? { type } : {}), from: /^this/i.test(m[5]) ? 'self' : m[6] ? 'bench' : 'any' };
+}
+
+/**
+ * The Energy cards that attack can discard, in the order to give them up: the attacker's beyond the attack's cost, then
+ * the other Pokemon's, then the rest of the attacker's.
+ */
+export function discardable(d: DiscardAttack, me: Mon, others: Mon[], cost: number): { uid: number; card: string }[] {
+  const fits = (m: Mon) => m.energy.filter(e => (!d.basic || /^Basic /.test(e)) && (!d.type || energyType(e) === d.type)).map(card => ({ uid: m.uid, card }));
+  const own = d.from === 'bench' ? [] : fits(me);
+  const spare = Math.min(own.length, Math.max(0, me.energy.length - cost));
+  return [...own.slice(0, spare), ...(d.from === 'self' ? [] : others.flatMap(fits)), ...own.slice(spare)].slice(0, d.max);
+}
+
+/** What an attack that counts cards on the board can see: every Pokemon of each side, and both hands. */
+export interface CountBoard { mine: Mon[]; myBench: Mon[]; theirs?: Mon[]; myHand?: number; theirHand?: number; myBoost?: TypeLetter[]; oppBoost?: TypeLetter[] }
+
+/**
+ * How many the board shows of what "this attack does N damage for each ..." counts, where that isn't about the two Active
+ * Pokemon or the Prize cards (dbDamage reads those): Energy across a side (Storm Emerald), Pokemon in play (Rumbling
+ * Bees, Rocket Rush, Tenacious Tail), damage counters across the Bench (Raging Curse), cards in a hand (Resentful
+ * Refrain). Null for a count the board can't tell: coin flips, cards revealed or discarded from a hand or deck.
+ */
+export function boardCount(text: string | undefined, b: CountBoard): number | null {
+  const what = (text ?? '').match(/damage for each (.+?)\.(?: |$)/i)?.[1];
+  if (!what) return null;
+  let m: RegExpMatchArray | null;
+  if ((m = what.match(/^(?:(\w+) Energy(?: and each (\w+) Energy)?|Energy) attached to all (?:(of your opponent['’]s)|(of your)|) ?Pok[eé]mon$/i))) {
+    const types = [m[1], m[2]].filter(Boolean).map(w => TYPE_LETTER[w.toLowerCase()]);
+    if (types.some(t => !t) || (!m[4] && !b.theirs)) return null;
+    const units = (side: Mon[], boost?: TypeLetter[]) => energyUnits(side.flatMap(x => x.energy).filter(e => !types.length || types.includes(energyType(e))), boost);
+    return (m[3] ? 0 : units(b.mine, b.myBoost)) + (m[4] ? 0 : units(b.theirs!, b.oppBoost));
+  }
+  if (/^card in your opponent['’]s hand$/i.test(what)) return b.theirHand ?? null;
+  if (/^card in your hand$/i.test(what)) return b.myHand ?? null;
+  if (/^of your opponent['’]s Pok[eé]mon ex in play$/i.test(what)) return b.theirs?.filter(x => / ex$/.test(x.name)).length ?? null;
+  if ((m = what.match(/^of your (?:([\w' ’]+) )?Pok[eé]mon in play$/i))) {
+    const stage = m[1]?.match(/^Stage (\d)$/i);
+    if (stage) return b.mine.filter(x => pokemon(x.name)?.st === +stage[1]).length;
+    const cls = m[1]?.replace(/’/g, "'");
+    return isClass(cls) ? b.mine.filter(x => inClass(cls ?? '', x)).length : null;
+  }
+  if ((m = what.match(/^of your ([\w' ]+?) and ([\w' ]+) in play$/i))) return b.mine.filter(x => x.name === m![1] || x.name === m![2]).length;
+  if ((m = what.match(/^damage counter on all of your Benched ([\w' ’]+?)( Pok[eé]mon)?$/i))) {
+    const cls = m[1].replace(/’/g, "'");
+    if (m[2] && !isClass(cls)) return null;
+    return b.myBench.filter(x => (m![2] ? inClass(cls, x) : x.name === cls)).reduce((n, x) => n + x.damage / 10, 0);
+  }
+  return null;
+}
+
+/** A class of Pokemon inClass can check for sure: a type, Basic, Ancient or Future, or an owner ("Team Rocket's"). */
+const isClass = (q: string | undefined) => !q || !!TYPE_LETTER[q.toLowerCase()] || /^(?:basic|ancient|future)$/i.test(q) || /'s$/.test(q);
 
 /** What a conditional flat bonus can read about the board. */
 export interface BonusBoard {

@@ -282,8 +282,8 @@ describe('the Energy Abilities that attach from the hand', () => {
     const many = __test.withAttach(og, [og], undefined, false, opp(5));
     expect(one.p).toBe(0);
     // ...but the attachment alone still can, at the odds they hold that one.
-    expect(one.alone?.mon.energy).toEqual([G, G]);
-    expect(one.alone?.p).toBeCloseTo(energyChance(opp(12), [G]), 9);
+    expect(one.fewer?.[0].mon.energy).toEqual([G, G]);
+    expect(one.fewer?.[0].p).toBeCloseTo(energyChance(opp(12), [G]), 9);
     expect(many.mon.energy.filter(e => e === G).length).toBe(3);
     expect(many.p).toBeCloseTo(energyChance(opp(5), [G], 2), 9);
     expect(energyChance(opp(5), [G], 2)).toBeLessThan(energyChance(opp(5), [G], 1));

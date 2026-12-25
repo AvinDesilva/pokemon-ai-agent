@@ -9,10 +9,10 @@
 //   discarded or shuffled away. The cards they drew without the log naming them are the unknown part of the hand.
 // - Without a deck type, the counts are the engine's old defaults: about 3 gusts and 12 Energy, of whatever type helps.
 // Review this file at each rotation, and when a new Regional changes the lists.
-import { trainer, pokemon, canPay, type TypeLetter } from './cards';
+import { trainer, pokemon, canPay, energyType, type TypeLetter } from './cards';
 import { isGust } from './format';
 import { type Side, visibleCounts } from './game';
-import { type Stadium, exactCounterKO } from './effects';
+import { type Stadium, exactCounterKO, discardAttack } from './effects';
 
 export interface DeckPrior {
   key: string;
@@ -233,7 +233,15 @@ export function oddsKey(o: OppCards): string {
   return JSON.stringify([o.deck?.key ?? null, held, o.left, o.unknown, o.handUnknown, !!o.noHiddenGust, o.shownGusts, o.shownEnergy]);
 }
 
-const hit = (a: { d: string; t?: string }) => (exactCounterKO(a.t) ? 300 : parseInt(a.d, 10) || 0);
+/** An attack's printed damage; one that discards its own Energy for it (Voltaic Hammer), for all it could discard. */
+const hit = (a: { d: string; t?: string }, en: string[]) => {
+  if (exactCounterKO(a.t)) return 300;
+  const printed = parseInt(a.d, 10) || 0;
+  const d = discardAttack(a.t);
+  if (d?.from !== 'self') return printed;
+  const cards = en.filter(e => (!d.basic || /^Basic /.test(e)) && (!d.type || energyType(e) === d.type)).length;
+  return (a.d.endsWith('+') ? printed : 0) + d.each * Math.min(d.max, cards);
+};
 
 /**
  * The Energy a Pokemon of theirs wants next turn: of the kinds they could attach, those that let it pay for its
@@ -259,7 +267,7 @@ const wantCache = new WeakMap<object, Map<string, { kinds: string[]; matters: bo
 
 function wanted(at: { c: string; d: string; t?: string }[], energy: string[], kinds: string[], boost: TypeLetter[], extra: string[]): { kinds: string[]; matters: boolean } {
   if (!kinds.length || !at.length) return { kinds, matters: false };
-  const best = (en: string[]) => Math.max(0, ...at.filter(a => canPay(a.c, en, boost)).map(hit));
+  const best = (en: string[]) => Math.max(0, ...at.filter(a => canPay(a.c, en, boost)).map(a => hit(a, en)));
   const now = best([...energy, ...extra]);
   const by = kinds.map(k => [k, best([...energy, k, ...extra])] as const);
   const top = Math.max(...by.map(([, d]) => d));
