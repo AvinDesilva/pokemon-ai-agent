@@ -694,13 +694,16 @@ The target is the average Regionals player (`REGIONAL_RECORDS`; "Regionals as a 
 from). Our own real games are printed for context and decide nothing. With fewer games, missing matchups or no pace, the
 report gives no verdict.
 
+**The bots judged** are the search bot for Kangaskhan/Ogerpon and Excadrill, and the heuristic bot for the other five
+(`GATE_BOTS`), as before. Runs with other bots, such as the first run below, are for finding gaps and get no verdict.
+
 **Noise.** A gap's margin holds the luck of both sides: the bot games and the Regionals matches (through the best-of-three
 conversion). What is left is the gap less that 95% margin. A gap is worth fixing when it is 5 points or more, clears its
 own margin, and passes Benjamini-Hochberg over all matchups (about 1 in 10 flagged gaps is expected to be luck). The deck
 with the most left over its flagged matchups comes first. Noise can't show an unfair comparison, such as different lists.
 
-**A change to the bots may go ahead** when the mean gap shrinks and no deck or matchup gets worse by more than noise can
-explain. Save a run with `--json`, then give it to the next with `--before`, on the same seed. Anything else is Avin's call.
+**A change to the bots may go ahead** when the mean gap shrinks and no deck, matchup or pace mark gets worse by more than
+noise can explain. Save a run with `--json`, then give it to the next with `--before`, on the same seed. Anything else is Avin's call.
 A matchup counts as worse past 2.8 standard errors, which keeps false alarms over the 21 matchups to about 1 run in 20.
 
 **On GitHub.** The `Bot check` workflow (`.github/workflows/bot-check.yml`) plays a check on eight machines and joins the
@@ -710,7 +713,8 @@ parts (`--merge`), with a second version to compare with if asked. It is started
 
 **Pace.** `scripts/sim-pace.ts` counts real sides in the train window (2026-10-14 to 12-13), without the validation,
 held-out and engine-regression games. Only attacks with a deck's main attackers count (`PACE_ATTACKERS`), so chip damage and
-Itchy Pollen don't hide a slow start. Three limits: these are online games, not Regionals; fullbench keeps only games
+Itchy Pollen don't hide a slow start. Four limits: these are online games, not Regionals; real sides
+count against every opponent, the bots only against the simulator's six other decks; fullbench keeps only games
 of six turns or more, so only simulated games that long count too; and with 90 to 434 sides a deck, the real shares carry a margin of
 about ±5 to ±10 points, which the 10-point limit doesn't widen for.
 
@@ -723,7 +727,7 @@ First run (heuristic bots for every deck, 400 games a matchup, `--seed 2000001`)
 | Mean gap | 13.9 | 9.9 |
 | Pace marks more than 10 points off | 18 of 21 | 9 of 21 |
 
-Both fail. PR 133 closes most gaps but opens one by more than noise: N's Zoroark v Alakazam, 3 to 14 points.
+Both would fail (heuristic bots, so no verdict). PR 133 closes most gaps but opens one by more than noise: N's Zoroark v Alakazam, 3 to 14 points.
 
 Changes:
 

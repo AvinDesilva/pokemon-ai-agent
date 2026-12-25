@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { cardByKey } from '../../engine/cards';
 import { regionalTarget } from '../compare';
-import { compareRuns, discoveries, fixOrder, gate, gateReport, joinRuns, luck, pairGaps, type Rates, type Run } from '../gate';
+import { GATE_BOTS, botsOf, compareRuns, discoveries, fixOrder, gate, gateReport, joinRuns, luck, pairGaps, type Rates, type Run } from '../gate';
 import { DECKS, heuristicAgent, newGame, step } from '../index';
 import { PACE_ATTACKERS, PACE_MARKS, PaceGame, PaceSide, REAL_PACE, paysFor } from '../pace';
 
@@ -11,7 +11,7 @@ const names = Object.keys(DECKS);
 function run(off: Record<string, number> = {}, games = 400): Run {
   const vs: Rates = Object.fromEntries(names.map(n => [n, {}]));
   for (const a of names) for (const b of names) if (a !== b) vs[a][b] = regionalTarget(a, b)!.rate + (off[`${a}|${b}`] ?? 0) - (off[`${b}|${a}`] ?? 0);
-  return { games, vs, pace: structuredClone(REAL_PACE) };
+  return { games, vs, pace: structuredClone(REAL_PACE), bots: GATE_BOTS };
 }
 const find = (r: Run, a: string, b: string) => pairGaps(r, names).find(g => g.a === a && g.b === b)!;
 
@@ -64,6 +64,7 @@ describe('gate', () => {
   it('gives no verdict on a run that cannot decide', () => {
     expect(gate(run({}, 100), names).pass).toBeNull();
     expect(gate({ ...run(), pace: undefined }, names).pass).toBeNull();
+    expect(gate({ ...run(), bots: botsOf('search', []) }, names).why).toEqual([expect.stringContaining('heuristic for every deck')]);
     const some = run();
     delete some.vs.dragapult.zoroark;
     expect(gate(some, names).pass).toBeNull();
@@ -104,6 +105,15 @@ describe('before and after a change', () => {
     expect(c.ok).toBe(false);
   });
 
+  it("stops a change that closes the win rates but slows a deck down by more than noise", () => {
+    const slow = run({ 'festival|excadrill': -0.2 });
+    slow.pace!.excadrill.ready = Math.round(0.6 * slow.pace!.excadrill.sides);
+    const c = compareRuns(run(start), slow, names);
+    expect(c.after).toBeLessThan(c.before);
+    expect(c.worse).toEqual([expect.stringMatching(/excadrill's pace \(attacker ready\)/)]);
+    expect(c.ok).toBe(false);
+  });
+
   it('stops a change that leaves the total gap no smaller', () => {
     expect(compareRuns(run(start), run(start), names).ok).toBe(false);
   });
@@ -130,6 +140,7 @@ describe('joining runs', () => {
     const some = run();
     delete some.vs.dragapult.zoroark;
     expect(() => joinRuns([run(), some])).toThrow('different matchups');
+    expect(() => joinRuns([run(), { ...run(), bots: botsOf('search', []) }])).toThrow('different bots');
   });
 });
 

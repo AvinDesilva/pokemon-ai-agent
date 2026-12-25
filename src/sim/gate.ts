@@ -19,7 +19,15 @@ const Z_WORSE = 2.8;
 
 export type Rates = Record<string, Record<string, number>>;
 /** A calibration run: the bots' win rates, games a matchup, and pace by deck. */
-export interface Run { games: number; vs: Rates; pace?: Record<string, PaceCount> }
+export interface Run {
+  games: number; vs: Rates; pace?: Record<string, PaceCount>;
+  /** Which bot plays which decks (`botsOf`). */
+  bots?: string;
+}
+/** A stronger bot and the decks it plays, as `Run.bots` names them; the heuristic bot plays the rest. */
+export const botsOf = (bot: string, decks: Iterable<string>) => { const d = [...decks].sort(); return d.length ? `${bot} for ${d.join(', ')}` : 'heuristic for every deck'; };
+/** The bots the gate judges: the search bot, for the two decks it was built for. Other runs are for finding gaps. */
+export const GATE_BOTS = botsOf('search', ['kangaskhanOgerpon', 'excadrill']);
 
 /** Runs of the same bots on different seeds, as one run (each weighs by its games). */
 export function joinRuns(runs: Run[]): Run {
@@ -30,7 +38,8 @@ export function joinRuns(runs: Run[]): Run {
     for (const [a, o] of Object.entries(r.vs)) for (const [b, x] of Object.entries(o)) (vs[a] ??= {})[b] = (vs[a][b] ?? 0) + x * r.games / games;
     for (const [d, c] of Object.entries(r.pace ?? {})) addPace(pace[d] ??= noPace(), c);
   }
-  return { games, vs, ...(runs.every(r => r.pace) ? { pace } : {}) };
+  if (runs.some(r => r.bots !== runs[0].bots)) throw new Error('The runs were played by different bots');
+  return { games, vs, bots: runs[0].bots, ...(runs.every(r => r.pace) ? { pace } : {}) };
 }
 
 export interface PairGap {
@@ -121,6 +130,7 @@ export interface Verdict {
 /** The gate itself. `names`: every deck it covers. */
 export function gate(run: Run, names: string[]): Verdict {
   const gaps = pairGaps(run, names), short: string[] = [];
+  if (run.bots !== GATE_BOTS) short.push(`played by ${run.bots ?? 'unnamed bots'} (the gate judges ${GATE_BOTS})`);
   if (run.games < GATE_GAMES) short.push(`${run.games} games a matchup (the gate needs ${GATE_GAMES})`);
   if (gaps.length < names.length * (names.length - 1) / 2) short.push('some matchups were not played');
   if (paceGaps(run, names).length < names.length * PACE_MARKS.length) short.push('pace was not measured for every deck');
@@ -136,11 +146,11 @@ export function gate(run: Run, names: string[]): Verdict {
 export interface Change {
   /** Mean size of the matchups' gaps, before and after. */
   before: number; after: number;
-  /** Decks and matchups further from Regionals than before, by more than noise can explain. */
+  /** Decks and matchups further from Regionals than before, and pace further from real players', by more than noise can explain. */
   worse: string[];
   ok: boolean;
 }
-/** Whether a change to the bots may go ahead: the total gap shrinks and nothing gets worse by more than noise explains. */
+/** Whether a change to the bots may go ahead: the total gap shrinks and no deck, matchup or pace mark gets worse by more than noise explains. */
 export function compareRuns(before: Run, after: Run, names: string[]): Change {
   const was = new Map(pairGaps(before, names).map(g => [`${g.a}|${g.b}`, g])), now = pairGaps(after, names);
   if (now.length !== was.size || now.some(g => !was.has(`${g.a}|${g.b}`))) throw new Error('The two runs played different matchups');
@@ -162,6 +172,12 @@ export function compareRuns(before: Run, after: Run, names: string[]): Change {
   for (const d of deckGaps(after, names)) {
     const w = old.get(d.deck)!, x = Math.abs(w.bots - w.real), y = Math.abs(d.bots - d.real);
     if (y - x > Z_WORSE * Math.sqrt(deckSe2(d.deck, before) + deckSe2(d.deck, after))) worse.push(`${d.deck} overall: gap ${(100 * x).toFixed(0)} to ${(100 * y).toFixed(0)} points`);
+  }
+  const paceOld = new Map(paceGaps(before, names).map(p => [`${p.deck}|${p.mark}`, p])), paceNow = paceGaps(after, names);
+  if (paceNow.length !== paceOld.size) throw new Error('Only one of the two runs measured pace');
+  for (const p of paceNow) {
+    const w = paceOld.get(`${p.deck}|${p.mark}`)!, x = Math.abs(w.bots - w.real), y = Math.abs(p.bots - p.real);
+    if (y - x > Z_WORSE * Math.sqrt(variance(w.bots, before.pace![p.deck].sides) + variance(p.bots, after.pace![p.deck].sides))) worse.push(`${p.deck}'s pace (${MARK[p.mark]}): gap ${(100 * x).toFixed(0)} to ${(100 * y).toFixed(0)} points`);
   }
   const k = Math.max(1, now.length);
   return { before: b / k, after: a / k, worse, ok: a < b && worse.length === 0 };

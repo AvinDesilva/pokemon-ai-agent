@@ -14,7 +14,7 @@
 // verdict then). --json saves the run, and --before compares with one saved earlier: whether a change may go ahead.
 // --merge plays nothing: it joins runs of the same bots on different seeds and reports on them together. --before takes a list too.
 // .github/workflows/bot-check.yml splits a check over machines this way.
-// The verdict needs --games 400 and a fresh --seed, at least 10,000 from any used to make the change: nearby seeds
+// The verdict needs --bot search with the default decks, --games 400 and a fresh --seed, at least 10,000 from any used to make the change: nearby seeds
 // replay mostly the same games. To compare two versions of the bots, use the same seed for both, since seeds don't depend on
 // the bots. --records: a JSON file of REAL_RECORDS' shape for the context tables, where pairs with fewer than 5 real games
 // are checked only in the pooled line.
@@ -22,7 +22,7 @@ import { spawn } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { heuristicAgent, type Agent } from '../src/sim/agents';
 import { REAL_RECORDS, botRate, realTarget } from '../src/sim/compare';
-import { gateReport, joinRuns, type Run } from '../src/sim/gate';
+import { botsOf, gateReport, joinRuns, type Run } from '../src/sim/gate';
 import { DECKS, newGame, step } from '../src/sim/index';
 import { PaceGame, addPace, noPace, type PaceCount } from '../src/sim/pace';
 import { plannerAgent, type PlannerStats } from '../src/sim/plannerAgent';
@@ -89,7 +89,7 @@ function save(out: string[], run: Run) {
 const workerPairs = arg('worker', ''), merge = arg('merge', '');
 if (merge) {
   const run = readRuns(merge);
-  save([`${run.games} games a matchup, joined from ${merge.split(',').length} runs.`, '', ...gateReport(run, names, d => d, before)], run);
+  save([`Bots: ${run.bots}; ${run.games} games a matchup, joined from ${merge.split(',').length} runs.`, '', ...gateReport(run, names, d => d, before)], run);
 } else if (workerPairs) {
   const out = workerPairs.split(';').map(x => { const [i, j, g0, g1] = x.split(',').map(Number); return playPair(i, j, g0, g1); });
   process.stdout.write(JSON.stringify(out));
@@ -132,7 +132,7 @@ if (merge) {
   const out: string[] = [`Bots: ${bot === 'search' ? `search (${worlds} worlds a move)` : 'planner-guided'} for ${planned.size ? [...planned].join(', ') : 'no deck'}, heuristic for the rest; ${games} games a pair, seed ${seed0}.`, ''];
   const tag = (d: string) => (planned.has(d) ? `${d}*` : d);
   pairs.sort((x, y) => x[0] - y[0] || x[1] - y[1]);
-  const run: Run = { games, vs, pace };
+  const run: Run = { games, vs, pace, bots: botsOf(bot, planned) };
   out.push(...gateReport(run, names, tag, before));
   out.push('', 'For context, our own real games (not part of the gate):', '', '| Pair | Bots | Real | Games | Margin | Check |', '|---|---|---|---|---|---|');
   let misses = 0, checked = 0;

@@ -17,7 +17,7 @@ on:
         description: Options for scripts/planner-calibrate.ts
         default: --bot search
       base:
-        description: Also check this branch or commit and compare with it (empty for none)
+        description: Also check this branch or commit (PR 134 or later) and compare with it (empty for none)
         default: ''
       base_args:
         description: Options for that second check
