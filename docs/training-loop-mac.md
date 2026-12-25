@@ -109,10 +109,10 @@ and the daytime runner aren't.
 - **Standing go-ahead (P1-Q4, Q5).** The owner's approval of the runner hash is a go-ahead for queued stage 1
   baseline refits only, until that hash changes. The runner hash covers what decides what runs on the Mac and when,
   not which features a refit learns:
-  - **Files:** the runner itself, `solver/train/` (with its `requirements.txt`), `scripts/solver-dataset.ts` and
-    `package-lock.json`. The listed paths only, not what they import: `src/` (the engine, `src/solver/encode.ts`,
-    `src/library.ts`) is left out on purpose, so a refit follows engine and feature changes. A dependency bump
-    changes the hash and ends the go-ahead.
+  - **Files:** the runner itself, `solver/train/` (with its `requirements.txt`), `scripts/solver-dataset.ts`,
+    `scripts/heldout.ts` (it builds the held-out list) and `package-lock.json`. The listed paths only, not what they
+    import: `src/` (the engine, `src/solver/encode.ts`, `src/solver/heldout.ts`, `src/library.ts`) is left out on
+    purpose, so a refit follows engine and feature changes. A dependency bump changes the hash and ends the go-ahead.
   - **Computed as** SHA-256 over the listed files sorted by path, each as its path and its contents, so either
     side can recompute it from a commit and check a report.
   - **The approved value** lives in a file in `~/solver-runs/` that only the owner writes, never the runner or a
@@ -163,6 +163,8 @@ Changes since Packet 1 (2026-12-19):
 - 2026-12-23, P1-Q9 (Avin, ops issue 36 point 6): the gate record also gives the result on the scored games that
   replay fully, for information only. Was: the gain by turn bucket only, since PR 105 had left the full-replay result
   out.
+- 2026-12-25, P1-Q4/Q5 (Avin): the runner hash also covers `scripts/heldout.ts`, which builds the held-out list. Was:
+  the runner, `solver/train/`, `scripts/solver-dataset.ts` and `package-lock.json` only.
 
 ## Order
 1. **Stage 1 now.** No new code, no window needed: build the dataset from the fullbench bundle and a library export,
