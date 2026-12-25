@@ -118,7 +118,7 @@ describe('planTurn on sim boards', () => {
       expect(r).not.toBeNull();
       expect(Number.isFinite(r!.score)).toBe(true);
     }
-  });
+  }, 30_000); // a whole planned game: 2.7 to 5.4 s on the CI runner (2026-12-24), too close to the 5 s default
 
   it('finds a Knock Out with the printing the simulator plays', () => {
     // Dragapult ex with Fire and Psychic Energy against an Abra: Phantom Dive Knocks it Out.
