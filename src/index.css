@@ -1114,10 +1114,14 @@ html.comparing { overflow: hidden; }
 .compare-board .bench:has(> :nth-child(6)) { flex-grow: 88; }
 .compare-half:has(.bench > :nth-child(6)) { --floor: 324px; }
 .compare-board .active-row { flex: 56 1 0; min-height: 0; grid-template-columns: 66px minmax(0, 1fr) 74px; }
-.compare-board .mon { padding: 2px 4px; }
+.compare-board .mon { padding: 2px; }
 .compare-board .active-wrap { height: 100%; min-height: 0; }
-.compare-board .bench > *, .compare-board .active-wrap > * { aspect-ratio: auto; height: 100%; min-height: 0; }
-.compare-board .mon.big, .compare-board .slot.big { max-width: 190px; padding: 3px 6px; }
+/* Each card takes its row's height and stays near a card's shape: a little wider than a real one (5:7), so names still
+   read, and never stretched across its column. */
+.compare-board .bench > *, .compare-board .active-wrap > * { aspect-ratio: 6 / 7; width: auto; height: 100%; max-width: 100%; min-width: 0; min-height: 0; justify-self: center; }
+/* The Active has two rows of its own to hold (name, Energy, damage), so it is square. */
+.compare-board .active-wrap > * { aspect-ratio: 1; }
+.compare-board .mon.big, .compare-board .slot.big { max-width: 190px; padding: 3px; }
 .compare-board .mon-top { line-height: 1.1; }
 .compare-board .mon-name { margin-top: 0; line-height: 1.15; }
 .compare-board .prizes { max-width: 66px; }
@@ -1132,7 +1136,7 @@ html.comparing { overflow: hidden; }
 .compare-more .plan { position: relative; margin: 0; }
 .page .compare-more .card { padding: 10px 14px; }
 @container (max-width: 499px) {
-  .compare-board .counters, .compare-board .counters b, .compare-board .midline { font-size: 9px; }
+  .compare-board .counters, .compare-board .counters b, .compare-board .midline, .compare-board .mon.big .mon-name, .compare-board .mon.big .dmg { font-size: 9px; }
 }
 /* Side by side: wider than tall, as on a laptop, a tablet held sideways, or an opened foldable. */
 @media (min-aspect-ratio: 1/1) {
@@ -1175,6 +1179,8 @@ html.comparing { overflow: hidden; }
   .compare-board .mat { zoom: .8; }
   .compare-board .counters .who { display: none; }
   .compare-board .prizes { max-width: 48px; }
+  .compare-board .bench > * { aspect-ratio: 1; }
+  .compare-board .active-wrap > * { aspect-ratio: 3 / 2; }
 }
 
 /* Phones: the largest text on the review pages steps down one size, so more of a turn fits on the screen. */
