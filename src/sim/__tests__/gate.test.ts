@@ -64,7 +64,7 @@ describe('gate', () => {
   it('gives no verdict on a run that cannot decide', () => {
     expect(gate(run({}, 100), names).pass).toBeNull();
     expect(gate({ ...run(), pace: undefined }, names).pass).toBeNull();
-    expect(gate({ ...run(), bots: botsOf('search', []) }, names).why).toEqual([expect.stringContaining('heuristic for every deck')]);
+    expect(gate({ ...run(), bots: botsOf('search', ['excadrill']) }, names).why).toEqual([expect.stringContaining('search for excadrill')]);
     const some = run();
     delete some.vs.dragapult.zoroark;
     expect(gate(some, names).pass).toBeNull();
@@ -140,7 +140,7 @@ describe('joining runs', () => {
     const some = run();
     delete some.vs.dragapult.zoroark;
     expect(() => joinRuns([run(), some])).toThrow('different matchups');
-    expect(() => joinRuns([run(), { ...run(), bots: botsOf('search', []) }])).toThrow('different bots');
+    expect(() => joinRuns([run(), { ...run(), bots: botsOf('search', ['excadrill']) }])).toThrow('different bots');
   });
 });
 

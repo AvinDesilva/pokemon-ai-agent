@@ -694,8 +694,11 @@ The target is the average Regionals player (`REGIONAL_RECORDS`; "Regionals as a 
 from). Our own real games are printed for context and decide nothing. With fewer games, missing matchups or no pace, the
 report gives no verdict.
 
-**The bots judged** are the search bot for Kangaskhan/Ogerpon and Excadrill, and the heuristic bot for the other five
-(`GATE_BOTS`), as before. Runs with other bots, such as the first run below, are for finding gaps and get no verdict.
+**The bots judged** are the heuristic bot for every deck (`GATE_BOTS`; `--planner none`). Runs with stronger bots get no
+verdict. Of the three setups tried with all seven decks alike, it is the closest to Regionals: at 400 games a matchup on
+`--seed 4000001`, the mean gap was 10.5 points with heuristic bots, 14.9 with every deck searching, and 14.1 with a search that
+checks each change on 16 fresh deals first (that check isn't in the code). The search runs were at 1e739ff, [on
+GitHub](https://github.com/AvinDesilva/pokemon-ai-agent/actions/runs/51718951991).
 
 **Noise.** A gap's margin holds the luck of both sides: the bot games and the Regionals matches (through the best-of-three
 conversion). What is left is the gap less that 95% margin. A gap is worth fixing when it is 5 points or more, clears its
@@ -727,10 +730,12 @@ First run (heuristic bots for every deck, 400 games a matchup, `--seed 2000001`)
 | Mean gap | 13.9 | 9.9 |
 | Pace marks more than 10 points off | 18 of 21 | 9 of 21 |
 
-Both would fail (heuristic bots, so no verdict). PR 133 closes most gaps but opens one by more than noise: N's Zoroark v Alakazam, 3 to 14 points.
+Both fail. PR 133 closes most gaps but opens one by more than noise: N's Zoroark v Alakazam, 3 to 14 points.
 
 Changes:
 
+- 2026-12-25 (Avin, `P2-Q5`): the gate judges the heuristic bot for every deck. Before, it judged the search bot for
+  Kangaskhan/Ogerpon and Excadrill and the heuristic bot for the other five.
 - 2026-12-24 (Avin, `P2-Q5`): the gate is the three checks above. Before, it checked the bots against our own real games
   (`REAL_RECORDS`): every deck within 10 points or its record's margin, and at most as many of the pairs with 5 or more
   real games missing as chance allows 95% of the time (3 of 18). It counted only the real side's noise, had no set number

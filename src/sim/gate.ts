@@ -26,8 +26,8 @@ export interface Run {
 }
 /** A stronger bot and the decks it plays, as `Run.bots` names them; the heuristic bot plays the rest. */
 export const botsOf = (bot: string, decks: Iterable<string>) => { const d = [...decks].sort(); return d.length ? `${bot} for ${d.join(', ')}` : 'heuristic for every deck'; };
-/** The bots the gate judges: the search bot, for the two decks it was built for. Other runs are for finding gaps. */
-export const GATE_BOTS = botsOf('search', ['kangaskhanOgerpon', 'excadrill']);
+/** The bots the gate judges: the heuristic bot, for every deck (Avin, 2026-12-25). Runs with stronger bots get no verdict. */
+export const GATE_BOTS = botsOf('heuristic', []);
 
 /** Runs of the same bots on different seeds, as one run (each weighs by its games). */
 export function joinRuns(runs: Run[]): Run {
