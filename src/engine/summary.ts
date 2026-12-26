@@ -343,13 +343,8 @@ export function keyTurnList(a: Analysis, curve: WinPoint[]): KeyTurnItem[] {
   return items.sort((x, y) => x.review.seq - y.review.seq);
 }
 
-/** What sort of play a step is: the rows of the recap (recapRows), in the order it lists them. */
-export const PLAY_KINDS = ['Played', 'Benched', 'Evolved', 'Attached', 'Abilities', 'Retreated', 'To Active', 'Attacked'] as const;
-export type PlayKind = typeof PLAY_KINDS[number];
-
-/** One step the player took: its words, the log event it comes from, and the cards it moved (see abilityCards). `kind`
- * and `what` say the same step in short, for the recap. */
-export interface PlayedStep { text: string; idx: number; note?: string; kind: PlayKind; what: string }
+/** One step the player took: its words, the log event it comes from, and the cards it moved (see abilityCards). */
+export interface PlayedStep { text: string; idx: number; note?: string }
 
 /**
  * The cards an Ability discarded and drew, as far as the log names them ("discarded A; drew B, C"): the lines under the
@@ -368,7 +363,7 @@ function abilityCards(events: LogEvent[], ability: LogEvent, end: number): strin
 }
 
 /** A step as the player's own line shows it, with the cards it moved. */
-export const stepText = (s: Pick<PlayedStep, 'text' | 'note'>) => (s.note ? `${s.text} (${s.note})` : s.text);
+export const stepText = (s: PlayedStep) => (s.note ? `${s.text} (${s.note})` : s.text);
 
 /**
  * The steps of playedSteps one by one, as played (a repeated step shows each time), each with the index of the log
@@ -380,32 +375,23 @@ export function playedEvents(a: Analysis, t: HalfTurn): PlayedStep[] {
     for (const e of a.parsed.events.slice(t.start + 1, t.end + 1)) {
       if (e.player !== t.player) continue;
       if (e.sub && !['playToSpot', 'drawToBench', 'attach', 'evolve'].includes(e.kind)) continue;
-      const step = ((): Pick<PlayedStep, 'text' | 'kind' | 'what'> | undefined => {
-        const card = e.card ?? '';
+      const step = (() => {
         switch (e.kind) {
           case 'drawToBench':
-          case 'playToSpot': return e.spot === 'bench'
-            ? { text: `Bench ${e.card}`, kind: 'Benched', what: card }
-            : { text: `Put ${e.card} in the Active Spot`, kind: 'To Active', what: card };
-          case 'playStadium':
-          case 'playTrainer': return { text: `Play ${e.card}`, kind: 'Played', what: card };
-          case 'attach': {
-            const to = `${e.targetOwner && e.targetOwner !== t.player ? 'their ' : ''}${e.target}`;
-            return { text: `Attach ${e.card} to ${to}`, kind: 'Attached', what: `${card.replace(/^Basic (.+) Energy$/, '$1')} to ${to}` };
-          }
-          case 'evolve': return { text: `Evolve ${e.from} into ${e.card}`, kind: 'Evolved', what: card };
-          case 'retreat': return { text: `Retreat ${e.card}`, kind: 'Retreated', what: card };
-          // An attack that names no target reads like an Ability in the log: the card says which it is.
-          case 'ability': return pokemon(card)?.at.some(x => x.n === e.attack)
-            ? { text: `${e.card} uses ${e.attack}`, kind: 'Attacked', what: e.attack ?? '' }
-            : { text: `${e.card}: ${e.attack}`, kind: 'Abilities', what: e.attack ?? '' };
-          case 'attack': return { text: `${e.card} uses ${e.attack} on ${e.target} for ${e.damage} damage`, kind: 'Attacked', what: `${e.attack} for ${e.damage}` };
+          case 'playToSpot': return e.spot === 'bench' ? `Bench ${e.card}` : `Put ${e.card} in the Active Spot`;
+          case 'playStadium': return `Play ${e.card}`;
+          case 'playTrainer': return `Play ${e.card}`;
+          case 'attach': return `Attach ${e.card} to ${e.targetOwner && e.targetOwner !== t.player ? 'their ' : ''}${e.target}`;
+          case 'evolve': return `Evolve ${e.from} into ${e.card}`;
+          case 'retreat': return `Retreat ${e.card}`;
+          case 'ability': return pokemon(e.card ?? '')?.at.some(x => x.n === e.attack) ? `${e.card} uses ${e.attack}` : `${e.card}: ${e.attack}`;
+          case 'attack': return `${e.card} uses ${e.attack} on ${e.target} for ${e.damage} damage`;
           default: return undefined;
         }
       })();
       if (!step) continue;
       const note = e.kind === 'ability' ? abilityCards(a.parsed.events, e, t.end) : '';
-      out.push({ ...step, idx: e.idx, ...(note ? { note } : {}) });
+      out.push({ text: step, idx: e.idx, ...(note ? { note } : {}) });
     }
     return out;
   });
@@ -427,13 +413,4 @@ export function foldSteps(steps: { text: string }[]): { text: string }[] {
   const times = new Map<string, number>();
   for (const s of steps) times.set(s.text, (times.get(s.text) ?? 0) + 1);
   return [...times].map(([text, n]) => ({ text: n > 1 ? `${text} ×${n}` : text }));
-}
-
-/**
- * The turn in short, to jog the player's memory: one row for each sort of play they made, with what they played in the
- * order first played (a repeat shows once, with ×n). Only what the log says they did, so it can show before a blind rating.
- */
-export function recapRows(steps: PlayedStep[]): { kind: PlayKind; items: string[] }[] {
-  return PLAY_KINDS.map(kind => ({ kind, items: foldSteps(steps.filter(s => s.kind === kind).map(s => ({ text: s.what }))).map(s => s.text) }))
-    .filter(r => r.items.length > 0);
 }

@@ -6,7 +6,7 @@ import { ENGINE_VERSION, TERM_LABEL, uncertainNote, liveBugNote, type TurnReview
 import { distance, type CallRecord } from '../engine/agreement';
 import { ExpToast } from './ExpBar';
 import type { HumanLabel, LabelInput, LabelRecord } from '../library';
-import { recapRows, type PlayedStep } from '../engine/summary';
+import { stepText, type PlayedStep } from '../engine/summary';
 import { HumanBadge, LabelBadge, OrderNote, OrderDetail, type LabelOpts } from './Panels';
 import { RotomSays, type Mood } from './Rotom';
 import { talkReplies, SURE, type Reply, type Row, type Scene, type TalkCtx } from './talkScenes';
@@ -32,19 +32,27 @@ function gaps(r: TurnReview) {
     .filter(x => x.e - x.y >= 1).sort((p, q) => (q.e - q.y) - (p.e - p.y)).slice(0, 3);
 }
 
-/** What you did this turn, a row for each sort of play: shown while you rate it, so there's no need to replay it first. */
-function Recap({ steps }: { steps: PlayedStep[] }) {
-  const rows = recapRows(steps);
-  if (!rows.length) return <p className="muted">You didn't play anything this turn.</p>;
+/**
+ * Your steps this turn, listed as on the split screen, shown while you rate the turn. It's a short box that scrolls on a
+ * long turn, so the replies stay close. While the line plays on the board, the step shown is lit and a tap jumps to one.
+ */
+function Recap({ steps, step, onStep, onWatch }: { steps: PlayedStep[]; step?: number; onStep: (i: number) => void; onWatch: () => void }) {
+  const list = useRef<HTMLOListElement>(null);
+  useEffect(() => {
+    const box = list.current;
+    const li = box?.querySelector<HTMLElement>('li.current');
+    if (box && li && (li.offsetTop < box.scrollTop || li.offsetTop + li.offsetHeight > box.scrollTop + box.clientHeight)) box.scrollTop = li.offsetTop - box.clientHeight / 2;
+  }, [step]);
+  if (!steps.length) return <p className="muted">You didn't play anything this turn.</p>;
   return (
-    <dl className="recap" aria-label="What you did this turn">
-      {rows.map(r => (
-        <div key={r.kind} className={r.kind === 'Attacked' ? 'attacked' : undefined}>
-          <dt>{r.kind}</dt>
-          {r.items.map(x => <dd key={x}>{x}</dd>)}
-        </div>
-      ))}
-    </dl>
+    <div className="recap">
+      <ol ref={list} className={step !== undefined ? 'plan playable' : 'plan'} aria-label="What you did this turn">{steps.map((p, i) => step === undefined
+        ? <li key={i}>{stepText(p)}</li>
+        : <li key={i} className={i === step ? 'current' : i < step ? 'done' : ''} aria-current={i === step ? 'step' : undefined}>
+            <button type="button" className="step-btn" onClick={() => onStep(i)}>{stepText(p)}</button>
+          </li>)}</ol>
+      <button type="button" className="recap-watch" onClick={onWatch}>▶ Watch it on the board below</button>
+    </div>
   );
 }
 
@@ -123,6 +131,9 @@ export function TurnTalk({ review, head, rows, own, say, mood, labelMode, mine, 
 
   const sceneKey = JSON.stringify(shown);
 
+  // Your own line playing on the board, from its start: it shows only what you did, so a blind rating stays blind.
+  const recap = <Recap steps={own} step={view === 'you' ? step : undefined} onStep={onStep} onWatch={() => (view === 'you' ? onReplay() : onView('you'))} />;
+
   // What Rotom says, and how it looks, in each scene.
   let face: Mood = mood;
   let words: ReactNode;
@@ -130,14 +141,14 @@ export function TurnTalk({ review, head, rows, own, say, mood, labelMode, mine, 
     face = editing ? 'standard' : 'determined';
     words = <>
       <p>{editing ? 'Changed your mind? How would you rate it now?' : <>Before I tell you what I found: how do you think you played turn {review.turn}?</>}</p>
-      <Recap steps={own} />
+      {recap}
       {opts.final && <p className="muted">Your answer is final once you lock it in.</p>}
     </>;
   } else if (shown.k === 'sure') {
     face = RATE_MOOD[shown.label];
     words = <>
       <p>{RATE_SAY[shown.label]} How sure are you?</p>
-      <Recap steps={own} />
+      {recap}
       {withBetter && shown.label !== 'Best' && (
         <label className="talk-better">
           <span className="muted">If you'd play it differently, tell me how (optional).</span>
