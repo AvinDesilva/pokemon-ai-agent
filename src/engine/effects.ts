@@ -1,7 +1,7 @@
 // Card effects the policy can simulate, recognised from card text. Each helper returns null/false when the
 // card doesn't have the effect, so unknown cards fall through to "the engine can't simulate this".
 import type { Mon } from './game';
-import { pokemon, trainer, lookup, canPay, energyType, remembered, type TypeLetter, type PokemonCard } from './cards';
+import { pokemon, trainer, lookup, canPay, energyOn, energyType, remembered, type TypeLetter, type PokemonCard } from './cards';
 
 const TYPE_LETTER: Record<string, TypeLetter> = {
   grass: 'G', fire: 'R', water: 'W', lightning: 'L', psychic: 'P', fighting: 'F', darkness: 'D', metal: 'M', fairy: 'Y', colorless: 'C',
@@ -974,7 +974,7 @@ export function discardable(d: DiscardAttack, me: Mon, others: Mon[], cost: stri
   for (const e of d.from === 'bench' ? [] : fits(me)) {
     const i = left.indexOf(e.card);
     const rest = left.filter((_, j) => j !== i);
-    if (canPay(cost, rest, boost)) { spare.push(e); left = rest; } else needed.push(e);
+    if (canPay(cost, energyOn({ name: me.name, energy: rest }), boost)) { spare.push(e); left = rest; } else needed.push(e);
   }
   return [...spare, ...(d.from === 'self' ? [] : others.flatMap(fits)), ...needed].slice(0, d.max);
 }
@@ -995,7 +995,7 @@ export function boardCount(text: string | undefined, b: CountBoard): number | nu
   if ((m = what.match(/^(?:(\w+) Energy(?: and each (\w+) Energy)?|Energy) attached to all (?:(of your opponent['’]s)|(of your)|) ?Pok[eé]mon$/i))) {
     const types = [m[1], m[2]].filter(Boolean).map(w => TYPE_LETTER[w.toLowerCase()]);
     if (types.some(t => !t) || (!m[4] && !b.theirs)) return null;
-    const units = (side: Mon[], boost?: TypeLetter[]) => energyUnits(side.flatMap(x => x.energy).filter(e => !types.length || types.includes(energyType(e))), boost);
+    const units = (side: Mon[], boost?: TypeLetter[]) => energyUnits(side.flatMap(x => energyOn(x)).filter(e => !types.length || types.includes(energyType(e))), boost);
     return (m[3] ? 0 : units(b.mine, b.myBoost)) + (m[4] ? 0 : units(b.theirs!, b.oppBoost));
   }
   if (/^card in your opponent['’]s hand$/i.test(what)) return b.theirHand ?? null;
@@ -1077,15 +1077,15 @@ function holds(cond: string, b: BonusBoard): boolean {
   if ((m = cond.match(/^this Pok[eé]mon has (\d+) or more (\w+) Energy attached$/i))) {
     return !!type(m[2]) && energyUnits(me.energy.filter(e => energyType(e) === type(m![2])), b.myBoost) >= +m[1];
   }
-  if ((m = cond.match(/^this Pok[eé]mon has at least (\d+) extra Energy attached/i))) return energyUnits(me.energy, b.myBoost) - b.cost >= +m[1];
+  if ((m = cond.match(/^this Pok[eé]mon has at least (\d+) extra Energy attached/i))) return energyUnits(energyOn(me), b.myBoost) - b.cost >= +m[1];
   if ((m = cond.match(/^this Pok[eé]mon is (Poisoned|Burned|Burned or Poisoned)$/i))) return [me.status, ...(me.markers ?? [])].some(s => !!s && m![1].includes(s));
   if (/^this Pok[eé]mon moved from your Bench to the Active Spot this turn$/i.test(cond)) return !!b.movedUp;
   if ((m = cond.match(/^this Pok[eé]mon evolved from (.+?) during this turn$/i))) return b.attackSeq !== undefined && me.enteredTurn === b.attackSeq && me.line.at(-2) === m[1];
   if (/^this Pok[eé]mon and your opponent['’]s Active Pok[eé]mon have the same amount of Energy attached$/i.test(cond)) {
-    return !b.benched && !!defender && energyUnits(me.energy, b.myBoost) === energyUnits(defender.energy);
+    return !b.benched && !!defender && energyUnits(energyOn(me), b.myBoost) === energyUnits(energyOn(defender));
   }
   if (/^this Pok[eé]mon has more Energy attached than your opponent['’]s Active Pok[eé]mon$/i.test(cond)) {
-    return !b.benched && !!defender && energyUnits(me.energy, b.myBoost) > energyUnits(defender.energy);
+    return !b.benched && !!defender && energyUnits(energyOn(me), b.myBoost) > energyUnits(energyOn(defender));
   }
 
   // Prize cards.
@@ -1176,12 +1176,13 @@ export const pushesOut = (text: string | undefined) => /^Switch out your opponen
 
 /**
  * The Energy a Pokemon discards to retreat for `cost`: the set that pays it with the least Energy thrown away (then the
- * fewest cards), with boosted Basic Energy paying 2 (Wild Growth: each Basic Grass Energy provides GrassGrass). Null when
- * its Energy can't pay.
+ * fewest cards), with boosted Basic Energy paying 2 (Wild Growth: each Basic Grass Energy provides GrassGrass) and
+ * Ignition Energy 3 on an Evolution Pokémon. Null when its Energy can't pay.
  */
-export function retreatDiscard(energies: string[], cost: number, boost: TypeLetter[] = []): string[] | null {
+export function retreatDiscard(m: { name: string; energy: string[] }, cost: number, boost: TypeLetter[] = []): string[] | null {
   if (cost <= 0) return [];
-  const units = energies.map(e => energyUnits([e], boost));
+  const energies = m.energy;
+  const units = energies.map(e => energyUnits(energyOn({ name: m.name, energy: [e] }), boost));
   if (units.reduce((a, b) => a + b, 0) < cost) return null;
   if (energies.length > 10) return energies.slice(0, cost); // never seen; keep the search small
   let best: number | null = null, bestU = Infinity, bestN = Infinity;

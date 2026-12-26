@@ -390,7 +390,7 @@ import { type Snapshot, type Side, type Mon, attachSource, evolvesFromDeck, atta
 import { type DeckEntry, deckSearchEvents, newPrizeSets, prizeSetAround } from './prizes';
 import { ORDER, MOVABLE, turnScript, isRandomReveal, rng, seedOf, sampleHands, poolWithout, guessOwnList, valueOfWaiting, settled, orderText, type OrderCheck, type OrderLevel, type TurnStep } from './order';
 import type { MetaModel } from '../meta/meta';
-import { trainer, pokemon, energyType, canPay, evolutionCost, type TypeLetter } from './cards';
+import { trainer, pokemon, energyType, energyOn, lastsOneTurn, canPay, evolutionCost, type TypeLetter } from './cards';
 import {
   borrowsBenchAttacks,
   type Knowledge, type AttackCtx, prizeValue, koChance, koOf, koSelfOf, hasRuleBox, bestAttack, attackCost, hpEstimate, maxHp,
@@ -731,6 +731,11 @@ function oppTopDeck(c: EvalCtx): { name: string; p: number }[] | undefined {
   return out;
 }
 
+/** The end of this side's own turn, before Checkup: Energy that lasts one turn is discarded (Ignition Energy). */
+function endTurn(s: SimSide) {
+  for (const m of mons(s)) if (m.energy.some(lastsOneTurn)) m.energy = m.energy.filter(e => !lastsOneTurn(e));
+}
+
 /** Pokemon Checkup after the turn: Poison puts 1 damage counter, Burn 2, on the Active. */
 function checkup(s: SimSide) {
   if (!s.active) return;
@@ -909,7 +914,7 @@ function readyNextTurn(m: Mon, c: EvalCtx, boost: TypeLetter[]): number {
   const options = c.myEnergy.length ? c.myEnergy : ['Colorless Energy'];
   let best = 0;
   for (const a of card.at) {
-    if (!options.some(e => canPay(a.c, [...m.energy, e], boost))) continue;
+    if (!options.some(e => canPay(a.c, energyOn(m, e), boost))) continue;
     const dmg = exactCounterKO(a.t) ? READY_FULL_DAMAGE : parseInt(a.d, 10) || 0;
     best = Math.max(best, dmg > 0 ? Math.min(1, dmg / READY_FULL_DAMAGE) : deckAttach(m.name, a.n)?.isAttack ? 0.5 : 0);
   }
@@ -930,7 +935,7 @@ function usefulEnergy(m: Mon, stadium: Stadium): number {
   const card = pokemon(m.name);
   if (!card) return m.energy.length;
   const cost = Math.max(evolutionCost(m.name), ...card.at.map(a => a.c.length));
-  return Math.max(Math.min(m.energy.length, cost), abilityOn(m, stadium) ? 1 : 0);
+  return Math.max(Math.min(energyOn(m).length, cost), abilityOn(m, stadium) ? 1 : 0);
 }
 
 function evalBoard(b: SimBoard, c: EvalCtx): { total: number; terms: Terms; raw: Raw; threat: Threat } {
@@ -1057,7 +1062,7 @@ function escapeOdds(m: Mon, opp: SimSide, c: EvalCtx): number {
     const cost = retreatFor(c.k, m);
     // Wild Growth: a Basic Grass Energy pays 2 (and so does the one they attach, if it is one).
     const boost = boostedTypes(mons(opp), c.stadium);
-    const have = energyUnits(m.energy, boost);
+    const have = energyUnits(energyOn(m), boost);
     if (have >= cost || freeRetreat(mons(opp), m, c.stadium)) retreat = 1;
     else if (have + (boost.length ? 2 : 1) >= cost) retreat = c.pAttach;
   }
@@ -1149,7 +1154,7 @@ function bestFollowUp(me: SimSide, opp: SimSide, c: EvalCtx, next: NextOuts, esc
       const sw = abilitiesOn(x.name, c.stadium) ? abilitySwitch(x.name) : null;
       return !!sw && (!sw.type || !!pokemon(m.name)?.ty?.includes(sw.type)) && (!sw.except || m.name !== sw.except);
     })) return 1;
-    const retreat = energyUnits(me.active.energy, boostedTypes(mons(me), c.stadium)) >= retreatFor(c.k, me.active) ? 0.9 : 0;
+    const retreat = energyUnits(energyOn(me.active), boostedTypes(mons(me), c.stadium)) >= retreatFor(c.k, me.active) ? 0.9 : 0;
     // Without switch odds (the old look-ahead): half a chance when the Active can't pay its Retreat Cost.
     if (outs.switch === undefined) return retreat || 0.5;
     return 1 - (1 - retreat) * (1 - outs.switch);
@@ -1421,7 +1426,7 @@ function placements(me: SimSide, pool: string[], to: 'any' | 'bench' | 'self' | 
     }
     for (const m of all ? attackers : attackers.slice(0, 1)) {
       const cost = (pokemon(m.name)?.at ?? []).reduce((c, a) => (a.c.length > c.length ? a.c : c), '');
-      for (let guard = 0; left.length && !canPay(cost, have(m), boost) && guard < 8; guard++) {
+      for (let guard = 0; left.length && !canPay(cost, energyOn({ name: m.name, energy: have(m) }), boost) && guard < 8; guard++) {
         // An Energy of a type the cost still needs, else any (for Colorless).
         const unmet = [...cost].filter(c => c !== 'C');
         for (const t of have(m).map(energyType)) { const i = unmet.indexOf(t); if (i >= 0) unmet.splice(i, 1); }
@@ -1451,9 +1456,9 @@ function applyAccel(k: Knowledge, me: SimSide, a: Accel, pool: Record<string, nu
   };
   const gain = (m: Mon, e: string) => {
     const atks = (pokemon(m.name)?.at ?? []).filter(x => x.d || snipeAttack(x.t) || exactCounterKO(x.t));
-    if (atks.some(x => !canPay(x.c, m.energy, boost) && canPay(x.c, [...m.energy, e], boost))) return 3;
-    if (atks.some(x => !canPay(x.c, m.energy, boost) && x.c.includes(energyType(e)))) return 2;
-    return evolutionCost(m.name) > m.energy.length ? 1 : 0;
+    if (atks.some(x => !canPay(x.c, energyOn(m), boost) && canPay(x.c, energyOn(m, e), boost))) return 3;
+    if (atks.some(x => !canPay(x.c, energyOn(m), boost) && x.c.includes(energyType(e)))) return 2;
+    return evolutionCost(m.name) > energyOn(m).length ? 1 : 0;
   };
   const room = (m: Mon) => !a.counters || m.damage + 10 * a.counters < maxHp(k, m);
   const parts: string[] = [];
@@ -1500,7 +1505,7 @@ function lockAttack(me: SimSide, stadium: Stadium) {
   const m = me.active, c = m && pokemon(m.name);
   if (!m || !c || cantAttack(m)) return undefined;
   const lent = borrowsBenchAttacks(c) ? me.bench.flatMap(b => pokemon(b.name)?.at ?? []) : [];
-  return [...c.at, ...lent].find(a => itemLockOdds(a.t) > 0 && canPay(a.c, m.energy, boostedTypes(mons(me), stadium)) && !locked(m, a.n));
+  return [...c.at, ...lent].find(a => itemLockOdds(a.t) > 0 && canPay(a.c, energyOn(m), boostedTypes(mons(me), stadium)) && !locked(m, a.n));
 }
 
 function boardKey(me: SimSide, op: SimSide, taken: number): string {
@@ -1545,7 +1550,7 @@ function counterVariants(me: SimSide, op: SimSide, k: Knowledge, stadium: Stadiu
     const boost = boostedTypes(mons(me), stadium);
     for (const a of pokemon(me.active.name)?.at ?? []) {
       const x = exactCounterKO(a.t);
-      if (x && canPay(a.c, me.active.energy, boost)) goal = x.n;
+      if (x && canPay(a.c, energyOn(me.active), boost)) goal = x.n;
     }
   }
   const left = (m: Mon) => maxHp(k, m) - m.damage;
@@ -1701,7 +1706,7 @@ function strike(k: Knowledge, me: SimSide, op: SimSide, stadium: Stadium, turn: 
     }
     if (pushesOut(atk.text) && op.bench.length) {
       const oppB = boostedTypes(mons(op), stadium);
-      const i = op.bench.reduce((bi, b, j) => (energyUnits(b.energy, oppB) > energyUnits(op.bench[bi].energy, oppB) ? j : bi), 0);
+      const i = op.bench.reduce((bi, b, j) => (energyUnits(energyOn(b), oppB) > energyUnits(energyOn(op.bench[bi]), oppB) ? j : bi), 0);
       const up = op.bench[i];
       clearConditions(tgt); tgt.lock = undefined; tgt.shield = undefined;
       op.bench.splice(i, 1, tgt); op.active = up;
@@ -1858,14 +1863,14 @@ function generate({ start, user, opp, res, k, seq, ownTurn, canAttack, canSuppor
   /** Could this Pokemon attack now, or next turn after one more Energy of a kind the user plays? */
   const soon = (m: Mon, side: SimSide) => {
     const boost = boostedTypes(mons(side), stadium);
-    return !!pokemon(m.name)?.at.some(x => (x.d || exactCounterKO(x.t)) && [null, ...kinds].some(e => canPay(x.c, e ? [...m.energy, e] : m.energy, boost)));
+    return !!pokemon(m.name)?.at.some(x => (x.d || exactCounterKO(x.t)) && [null, ...kinds].some(e => canPay(x.c, e ? energyOn(m, e) : energyOn(m), boost)));
   };
 
   // Two lines that leave the same board: keep the one that spends fewer cards (attaching to Munkidori, not attaching to
   // Mega Audino ex and then moving it over with Energy Switch).
   /** `koOdds`: the chance the line Knocks Out at least one of their Pokemon (see SimBoard). */
   const push = (me: SimSide, op: SimSide, plan: PlanStep[], hl: Highlight, koP: number, taken: number, uses: string[], claw = false, koOdds = taken > 0 ? 1 : 0, itemLock = 0) => {
-    checkup(me); checkup(op);
+    endTurn(me); checkup(me); checkup(op);
     // (koOdds too: two lines can leave the same board with a different chance of a Knock Out, which Unfair Stamp reads.)
     const key = `${boardKey(me, op, taken)}#${koOdds.toFixed(3)}#${itemLock}${op.lost ? '#lost' : ''}`;
     const at = seenBoards.get(key);
@@ -1930,7 +1935,7 @@ function generate({ start, user, opp, res, k, seq, ownTurn, canAttack, canSuppor
     if (crispin) {
       const fresh = !played.includes(crispin);
       const boost = boostedTypes(mons(me0), stadium);
-      const powers = (m: Mon, e: string) => !!pokemon(m.name)?.at.some(a => a.d && !canPay(a.c, m.energy, boost) && canPay(a.c, [...m.energy, e], boost));
+      const powers = (m: Mon, e: string) => !!pokemon(m.name)?.at.some(a => a.d && !canPay(a.c, energyOn(m), boost) && canPay(a.c, energyOn(m, e), boost));
       if (kinds.length >= 2) {
         for (const [i, e] of kinds.entries()) {
           const up = mons(me0).filter(m => powers(m, e)).slice(0, 2);
@@ -2044,7 +2049,7 @@ function generate({ start, user, opp, res, k, seq, ownTurn, canAttack, canSuppor
           const bal = retreatTool && !me.active.tools.length ? retreatTool : undefined;
           const cost = bal ? Math.min(cost0, retreatFor(k, { ...me.active, tools: [bal] })) : cost0;
           // Wild Growth: a Basic Grass Energy pays 2 toward the cost.
-          const paid = canRetreat ? retreatDiscard(me.active.energy, cost, boostedTypes(mons(me), stadium)) : null;
+          const paid = canRetreat ? retreatDiscard(me.active, cost, boostedTypes(mons(me), stadium)) : null;
           if (paid) {
             if (cost < cost0) { me.active.tools.push(bal!); uses.push(bal!); plan.push({ text: `Attach ${bal} to ${copyName(me, me.active)}` }); }
             for (const e of paid) me.active.energy.splice(me.active.energy.indexOf(e), 1);
@@ -2078,7 +2083,7 @@ function generate({ start, user, opp, res, k, seq, ownTurn, canAttack, canSuppor
         const en = Object.keys(pool).find(n => pool[n] > 0 && energyType(n) === ab.type);
         const boost = boostedTypes(mons(me1), stadium);
         const scales = !!pokemon(tgt.name)?.at.some(x => /damage counter on this pok/i.test(x.t ?? '') && (!x.d || /[+×x]$/.test(x.d)));
-        const ready = () => !!pokemon(tgt.name)?.at.some(x => (x.d || snipeAttack(x.t)) && canPay(x.c, tgt.energy, boost));
+        const ready = () => !!pokemon(tgt.name)?.at.some(x => (x.d || snipeAttack(x.t)) && canPay(x.c, energyOn(tgt), boost));
         let n = 0;
         while (en && pool[en] > 0 && n < 8 && tgt.damage + 10 * ab.counters < maxHp(k, tgt) && (scales || !ready())) {
           tgt.energy.push(en); tgt.damage += 10 * ab.counters; pool[en]--; n++;
@@ -2105,7 +2110,7 @@ function generate({ start, user, opp, res, k, seq, ownTurn, canAttack, canSuppor
         if (need && energyType(e) === need && !r.energy.some(x => energyType(x) === need)) return true;
         // An attack it can't pay for yet that needs this type: the Energy pays it now, or with this turn's attachment or
         // a Kaleidowaltz.
-        return !!pokemon(r.name)?.at.some(x => (x.d || exactCounterKO(x.t)) && !canPay(x.c, r.energy, boost) && (canPay(x.c, [...r.energy, e], boost) || x.c.includes(energyType(e))));
+        return !!pokemon(r.name)?.at.some(x => (x.d || exactCounterKO(x.t)) && !canPay(x.c, energyOn(r), boost) && (canPay(x.c, energyOn(r, e), boost) || x.c.includes(energyType(e))));
       };
       for (const u of mons(me)) {
         const ab = abilitiesOn(u.name, stadium) ? energyMoveAbility(u.name) : null;
@@ -2124,7 +2129,7 @@ function generate({ start, user, opp, res, k, seq, ownTurn, canAttack, canSuppor
           if (toActive) {
             const got = [...r.energy]; const some: AbilityMove['parts'] = [];
             for (const p of pool) {
-              if (pokemon(r.name)?.at.some(x => x.d && canPay(x.c, got, boost))) break;
+              if (pokemon(r.name)?.at.some(x => x.d && canPay(x.c, energyOn({ name: r.name, energy: got }), boost))) break;
               got.push(p.e); some.push(p);
             }
             if (some.length && some.length < pool.length) moveOpts.push({ user: u.uid, ability: ab.ability, to: r.uid, parts: some });
@@ -2205,7 +2210,7 @@ function generate({ start, user, opp, res, k, seq, ownTurn, canAttack, canSuppor
           if (!op2.active && me3.prizesLeft - cv.taken > 0.01) oppPromote(k, me3, op2, stadium, []);
           if (cv.target) hl2.target = cv.target;
           const heal = healCard && healItem(healCard)!;
-          if (heal && me3.active && me3.active.damage > 0 && energyUnits(me3.active.energy, boostedTypes(mons(me3), stadium)) >= heal.minEnergy) {
+          if (heal && me3.active && me3.active.damage > 0 && energyUnits(energyOn(me3.active), boostedTypes(mons(me3), stadium)) >= heal.minEnergy) {
             const healed = Math.min(heal.amount, me3.active.damage);
             me3.active.damage -= healed; uses3.push(healCard!);
             plan3.push({ text: `${healCard}: heal ${healed} from ${me3.active.name}` });
@@ -2282,7 +2287,7 @@ function generate({ start, user, opp, res, k, seq, ownTurn, canAttack, canSuppor
           const act = me2.active; const myBoost = boostedTypes(mons(me2), stadium);
           for (const x of pokemon(act.name)?.at ?? []) {
             const ba = !x.d ? boardAttack(x.t) : null;
-            if (!ba || !canPay(x.c, act.energy, myBoost) || locked(act, x.n)) continue;
+            if (!ba || !canPay(x.c, energyOn(act), myBoost) || locked(act, x.n)) continue;
             if ((ba.kind === 'spread' || ba.kind === 'multiply') && ba.conditional && !abilitiesUsed.includes(`${act.name}|${x.n}`)) continue;
             const o3 = cloneSide(op);
             let taken = 0; let text = '';
@@ -2323,7 +2328,7 @@ function generate({ start, user, opp, res, k, seq, ownTurn, canAttack, canSuppor
         const da = pokemon(act.name)?.at.map(x => deckAttach(act.name, x.n)).find(d => d?.isAttack);
         if (!da) continue;
         const myBoost = boostedTypes(mons(me2), stadium);
-        if (!canPay(da.cost, act.energy, myBoost) || locked(act, da.name)) continue;
+        if (!canPay(da.cost, energyOn(act), myBoost) || locked(act, da.name)) continue;
         const pool = fetched ?? Array(da.to === 'eachBench' ? me2.bench.length : expectedDeckAttach(da)).fill(da.type ? `Basic ${TYPE_NAME[da.type]} Energy` : defaultEnergy);
         for (const p of placements(me2, pool, da.to, stadium)) {
           const hl3 = { ...hl, attacker: act.name };
@@ -2636,7 +2641,7 @@ function canAttackNext(k: Knowledge, m: Mon, side: SimSide, stadium: Stadium, op
     return cost !== null && p.energy.length >= cost;
   }
   const boost = boostedTypes(mons(side), stadium);
-  return card.at.some(a => ((parseInt(a.d, 10) || 0) > 0 || !!exactCounterKO(a.t) || !!snipeAttack(a.t)) && canPay(a.c, p.energy, boost) && !locked(m, a.n, 'next'));
+  return card.at.some(a => ((parseInt(a.d, 10) || 0) > 0 || !!exactCounterKO(a.t) || !!snipeAttack(a.t)) && canPay(a.c, energyOn(p), boost) && !locked(m, a.n, 'next'));
 }
 
 /** The opponent's only Pokemon that could attack next turn, if exactly one could. */
@@ -3267,7 +3272,7 @@ export function reviewGame(parsed: ParsedLog, snaps: Snapshot[], k0: Knowledge, 
     actualBoard.me.discard = start.sides[user].discard; actualBoard.opp.discard = start.sides[opp].discard;
     if (knockedOutByAttack(parsed.events.slice(h.idx, endEvent + 1), opp)) actualBoard.opp.lost = true;
     actualBoard.opp.promoted = promotedAfterKo(snaps, opp, startEvent + 1, endEvent + 1);
-    checkup(actualBoard.me); checkup(actualBoard.opp);
+    endTurn(actualBoard.me); checkup(actualBoard.me); checkup(actualBoard.opp);
     const actualDis = used.map(handDisruption).filter((d): d is Disruption => !!d);
     const actualGust = outsFor(endHand, actualBoard, ctxFor(actualDis, actualClaw, actualTake).opp);
     const userTookNamed = actualTake !== undefined && oppStart.handKnown.includes(actualTake);

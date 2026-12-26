@@ -2,7 +2,7 @@
 // (observed damage, KO thresholds) as a fallback for cards outside the database.
 import type { ParsedLog } from './parser';
 import type { Snapshot, Mon } from './game';
-import { pokemon, canPay, energyType, type CardIds, type PokemonCard, type Attack, type TypeLetter } from './cards';
+import { pokemon, canPay, energyOn, energyType, type CardIds, type PokemonCard, type Attack, type TypeLetter } from './cards';
 import { energyUnits, exactCounterKO, hpBonus, retreatTools, attachedBoosts, boostDamage, snipeAttack, effectAttack, copiesAttack, isTera, teraBonus, benchBonus, conditionalBonus, bonusDiscardsEnergy, energyBackBonus, energyBackCost, discardAttack, discardable, boardCount, copiesTopDeckAttack, knocksOutBoth, attackDefence, type DamageBoost, type Snipe, type Stadium } from './effects';
 
 /** `ats`: where in the log each damage was seen (the event index), so a turn is judged only on the ones before it. */
@@ -158,7 +158,7 @@ function snipeDamage(card: PokemonCard, s: Snipe, me: Mon, ctx: AttackCtx): numb
   else if (s.per === 'target counters') count = (ctx.defender?.damage ?? 0) / 10;
   else if (s.per === 'prizes taken') count = ctx.defenderTaken ?? 0;
   // Boosted Energy counts twice: under Wild Growth a Basic Grass Energy is 2 Grass Energy (Bug's Cannon).
-  else if (s.per === 'own energy') count = energyUnits(s.energyType ? me.energy.filter(e => energyType(e) === s.energyType) : me.energy, ctx.myBoost);
+  else if (s.per === 'own energy') count = energyUnits(s.energyType ? me.energy.filter(e => energyType(e) === s.energyType) : energyOn(me), ctx.myBoost);
   let dmg = s.n * count;
   if (dmg <= 0) return 0;
   if (ctx.benched) return weakened(me, ctx, dmg); // no Weakness or Resistance on the Bench, and boosts count only against the Active
@@ -221,8 +221,8 @@ function dbDamage(card: PokemonCard, a: Attack, me: Mon, ctx: AttackCtx, extra =
   // A "+" attack without "for each" has a flat bonus, not one to count up (benchBonus, energyBackBonus, teraBonus).
   else if ((a.d.endsWith('+') && per) || a.d.endsWith('×') || a.d.endsWith('x')) {
     const n = per ? +per[1] : base;
-    const defE = energyUnits(ctx.defender?.energy ?? [], ctx.oppBoost);
-    const myE = energyUnits(me.energy, ctx.myBoost);
+    const defE = energyUnits(ctx.defender ? energyOn(ctx.defender) : [], ctx.oppBoost);
+    const myE = energyUnits(energyOn(me), ctx.myBoost);
     let count: number | null = null;
     if (/energy attached to both active/.test(t)) count = myE + defE;
     else if (/energy attached to your opponent's active/.test(t)) count = defE;
@@ -324,7 +324,7 @@ export function bestAttack(k: Knowledge, mon: Mon, ctx: AttackCtx = {}): Planned
     // Its own attacks, and its Benched Pokemon's when an Ability lends them (still paid with its own Energy).
     const lent = borrowsBenchAttacks(c) ? (ctx.lenders ?? []).filter(l => l.uid !== mon.uid).flatMap(l => pokemon(l.name)?.at ?? []) : [];
     for (const a of [...c.at, ...lent]) {
-      if (!canPay(a.c, mon.energy, ctx.myBoost) || locked(mon, a.n, ctx.when)) continue;
+      if (!canPay(a.c, energyOn(mon), ctx.myBoost) || locked(mon, a.n, ctx.when)) continue;
       const sn = !a.d ? snipeAttack(a.t) : null;
       if (sn) {
         const d = snipeDamage(c, sn, mon, ctx);
@@ -405,7 +405,7 @@ export function bestAttack(k: Knowledge, mon: Mon, ctx: AttackCtx = {}): Planned
   for (const a of Object.values(m.attacks)) {
     if (!a.damages.length) continue;
     const cost = Math.min(...a.energyAtUse);
-    if (energyUnits(mon.energy, ctx.myBoost) < cost) continue;
+    if (energyUnits(energyOn(mon), ctx.myBoost) < cost) continue;
     const sorted = [...a.damages].sort((x, y) => x - y);
     const dmg = defended(k, mon, ctx, sorted[Math.floor(sorted.length / 2)]);
     if (dmg <= 0) continue;

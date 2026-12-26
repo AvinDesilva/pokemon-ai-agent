@@ -219,13 +219,32 @@ export const trainer = (name: string, ids?: CardIds): TrainerCard | undefined =>
   return c?.s === 'T' ? c : undefined;
 };
 
-/** Energy type a card provides. Special energy counts as Colorless (approximation). */
+/** Energy type a card provides. Special energy counts as Colorless (approximation); energyOn says how many it provides. */
 export const energyType: (name: string) => TypeLetter = remembered(energyTypeOnce);
 
 function energyTypeOnce(name: string): TypeLetter {
   const m = name.toLowerCase().match(/(grass|fire|water|lightning|psychic|fighting|darkness|metal|fairy)/);
   if (m && /^(basic )?\w+ energy$/i.test(name)) return ENERGY_NAMES[m[1]];
   return 'C';
+}
+
+/** Special Energy that provides this many Colorless Energy on an Evolution Pokémon (Ignition Energy: 3), else 1. */
+const onEvolution = remembered((name: string): number =>
+  lookup(name)?.s === 'E' ? effectText(name).match(/attached to an Evolution Pok[eé]mon, it provides ((?:Colorless)+) Energy instead/)?.[1].match(/Colorless/g)!.length ?? 1 : 1);
+
+/** Special Energy discarded at the end of its owner's turn (Ignition Energy). */
+export const lastsOneTurn = remembered((name: string): boolean =>
+  lookup(name)?.s === 'E' && /^If this card is attached to 1 of your Pok[eé]mon, discard it at the end of your turn\./.test(effectText(name)));
+
+/**
+ * The Energy a Pokémon's attached cards provide, as the names `canPay` and `energyUnits` read, with `more` attached too:
+ * one per card, or 3 for an Ignition Energy on an Evolution Pokémon. For what the cards themselves are (what to discard
+ * or move), read `m.energy`.
+ */
+export function energyOn(m: { name: string; energy: string[] }, ...more: string[]): string[] {
+  const cards = more.length ? [...m.energy, ...more] : m.energy;
+  if (!cards.some(e => onEvolution(e) > 1) || !pokemon(m.name)?.st) return cards;
+  return cards.flatMap(e => Array<string>(onEvolution(e)).fill(e));
 }
 
 /** Can these attached energies pay this cost string (e.g. "GGC")? Basic Energy of a boosted type provides 2 of that type. */
