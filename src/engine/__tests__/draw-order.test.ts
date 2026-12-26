@@ -19,18 +19,13 @@ describe('the Judge turn (realLogJudgeDraws, turn 4)', () => {
   const t4 = a.reviews.find(r => r.turn === 4)!;
   const lines = [t4.plan, ...t4.alternatives.map(x => x.plan)];
 
-  it('plays the drawn Ogerpon only after the draws that found them', () => {
-    const plan = t4.plan.map(p => p.text);
-    const judge = plan.findIndex(p => /^Judge.*; you get .*Teal Mask Ogerpon ex/.test(p));
-    const benchEx = plan.indexOf('Bench Teal Mask Ogerpon ex');
-    const dance = plan.findIndex(p => /Teal Dance .*; you get Teal Mask Ogerpon$/.test(p));
-    const benchOgerpon = plan.indexOf('Bench Teal Mask Ogerpon');
-    expect(judge, plan.join('\n')).toBeGreaterThanOrEqual(0);
-    expect(benchEx).toBeGreaterThan(judge);
-    expect(dance).toBeGreaterThan(benchEx);
-    expect(benchOgerpon).toBeGreaterThan(dance);
-    // Bulbasaur goes to the Bench before Judge shuffles the hand away.
-    expect(plan.indexOf('Bench Bulbasaur')).toBeLessThan(judge);
+  it('plays a card the turn drew only on lines that start after that draw', () => {
+    const drawn = ['Genesect', 'Teal Mask Ogerpon ex', 'Teal Mask Ogerpon', 'Night Stretcher'];
+    const late = lines.map(plan => plan.map(p => p.text)).filter(l => l.some(t => drawn.some(c => t === `Bench ${c}`)));
+    expect(late.length).toBeGreaterThan(0);
+    for (const l of late) expect(l[0]).toMatch(/^After your (first|second) Teal Dance, holding |^After your Judge, holding /);
+    // The draw itself is never handed to a line that comes before it.
+    expect(lines.flat().filter(p => /^(Judge|Bug Catching Set)|Teal Dance/.test(p.text) && /; you get /.test(p.text))).toEqual([]);
   });
 
   it('shows on the mat a hand that holds every card each step plays', () => {
@@ -39,7 +34,7 @@ describe('the Judge turn (realLogJudgeDraws, turn 4)', () => {
       const start = a.snaps[t4.startEvent + 2];
       for (const plan of lines) {
         let before: Snapshot = start;
-        for (const s of playLine(start, plan, a.user, a.opponent)) {
+        for (const s of playLine(start, plan, a.user, a.opponent, undefined, a.k, a.snaps)) {
           const hand = before.sides[a.user].handKnown;
           const card = s.text.match(/^Bench (.+)$/)?.[1] ?? s.text.match(/^Evolve .+ into (.+)$/)?.[1] ?? s.text.match(/^Attach (.+?) to /)?.[1];
           if (card) expect(hand, `${s.text}\n${plan.map(p => p.text).join('\n')}`).toContain(card);

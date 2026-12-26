@@ -73,40 +73,6 @@ it("does not hand the user's Last-Ditch Catch to a Meowth ex already in play", (
     .toEqual(['Bench Meowth ex', "Meowth ex: Last-Ditch Catch; you get Boss's Orders", "Boss's Orders on Dragapult ex"]);
 });
 
-describe('a card found to hold, then a draw that takes the hand (heldAfterShuffle)', () => {
-  const step = "Meowth ex: Last-Ditch Catch; you get Boss's Orders";
-  const lillie = "Lillie's Determination; you get Judge, Meowth ex (your hand went into your deck first)";
-  const line = (texts: string[]) => ({
-    plan: steps(texts), uses: [],
-    benchFind: { by: 'Meowth ex', card: "Boss's Orders", step },
-  }) as unknown as Parameters<typeof __test.heldAfterShuffle>[0];
-
-  const held = (c: { plan: { text: string }[] }) => lineHand(c.plan, ['Meowth ex', 'Ralts', "Lillie's Determination"], [], [], { supporter: true });
-
-  it('makes no search, and holds nothing, when the hand goes after it', () => {
-    const c = __test.heldAfterShuffle(line(['Bench Meowth ex', step, lillie, 'Bench Ralts']));
-    expect(c.plan.map(p => p.text)).toEqual(['Bench Meowth ex', lillie, 'Bench Ralts']);
-    expect(c).toMatchObject({ lostFind: true });
-    expect(held(c).hand).not.toContain("Boss's Orders");
-    expect(held(c).deckOut).not.toContain("Boss's Orders");
-  });
-
-  it('searches with a Meowth ex benched after the draw instead, and holds the card', () => {
-    const c = __test.heldAfterShuffle(line(['Bench Meowth ex', step, lillie, 'Bench Meowth ex', 'Bench Ralts']));
-    expect(c.plan.map(p => p.text)).toEqual(['Bench Meowth ex', lillie, 'Bench Meowth ex', step, 'Bench Ralts']);
-    expect(c.lostFind).toBeUndefined();
-    expect(held(c).hand).toEqual(['Judge', "Boss's Orders"]);
-    expect(held(c).deckOut).toContain("Boss's Orders");
-  });
-
-  it('leaves a line alone when the search comes after the draw, or no draw takes the hand', () => {
-    for (const texts of [[lillie, 'Bench Meowth ex', step], ['Bench Meowth ex', step, 'Ultra Ball; you get Ralts (Judge, Iono went to the discard pile)']]) {
-      const c = line(texts);
-      expect(__test.heldAfterShuffle(c)).toBe(c);
-    }
-  });
-});
-
 describe("a card the player's own search found, sent away by the line's later draw (lineHand)", () => {
   const catchBoss = "Meowth ex: Last-Ditch Catch; you get Boss's Orders";
   const pad = 'Poké Pad; you get Ralts';
@@ -187,8 +153,8 @@ Opponent ended their turn.
     expect(line).toBeDefined();
     return line!.terms.followUp;
   };
-  // Last-Ditch Catch finds Boss's Orders, Lillie's Determination shuffles it away.
-  const catchThenLillie = /Last-Ditch Catch; you get Boss's Orders > .*Lillie's Determination; you get .*Knocking it Out/;
+  // Last-Ditch Catch finds Boss's Orders, Lillie's Determination shuffles it away: the lines after it don't hold it.
+  const catchThenLillie = /^After your Lillie's Determination, holding .*Knocking it Out/;
   const caught = (drew: string) => `Player drew Meowth ex.
 Player played Meowth ex to the Bench.
 Player's Meowth ex used Last-Ditch Catch.
@@ -237,8 +203,8 @@ Opponent's Fezandipiti ex is now in the Active Spot.`);
   });
 
   it("puts a found card that the line played and lost in neither the hand nor the deck", () => {
-    // The line finds Duskull and Dusclops, Knocks Out its Dusclops with Cursed Blast, then shuffles its hand away. The
-    // hand and deck it leaves are the same whether the player used Cursed Blast too or kept Dusclops on the Bench.
+    // The line plays the Duskull and Dusclops it drew, and Knocks Out its Dusclops with Cursed Blast. The hand
+    // and deck it leaves are the same whether the player used Cursed Blast too or kept Dusclops on the Bench.
     const log = (blast: boolean) => game(
       { active: 'Mega Kangaskhan ex', bench: ['Latias ex', 'Duskull'], opp: 'Tatsugiri', first: 'Player drew Talonflame ex.\nPlayer played Talonflame ex to the Bench.' },
       `Player drew Ignition Energy.
@@ -254,14 +220,8 @@ Player's Dusclops was Knocked Out!
 - 2 cards were discarded from Player's Dusclops.
    • Duskull, Dusclops
 Opponent took a Prize card.
-` : ''}Player played Lillie's Determination.
-- Player shuffled 3 cards into their deck.
-   • Night Stretcher, Switch, Special Red Card
-- Player drew 8 cards.
-   • Dusclops, Dusknoir, Fezandipiti ex, Jamming Tower, Meowth ex, Dawn, Ignition Energy, Boss's Orders
-Player played Fezandipiti ex to the Bench.
-Player ended their turn.`);
-    const line = /Run Errand; you get Duskull, Dusclops > .*Cursed Blast .*Dusclops is Knocked Out.* > Lillie's Determination; you get /;
+` : ''}Player ended their turn.`);
+    const line = /^After your Run Errand, holding Duskull and Dusclops > .*Cursed Blast .*Dusclops is Knocked Out/;
     expect(followUp(log(false), line)).toBeCloseTo(followUp(log(true), line), 6);
   });
 
@@ -287,10 +247,10 @@ Opponent took a Prize card.
 });
 
 describe('real games', () => {
-  it('a line that benches Meowth ex uses Last-Ditch Catch (realLog3 turn 7)', () => {
+  it('a line that benches Meowth ex uses Last-Ditch Catch (realLog3 turn 8)', () => {
     // The user had Meowth ex in hand; every engine line that benches it searches with it, here for Boss's Orders to hold.
-    const t7 = reviewOk(realLog(3)).reviews.find(r => r.turn === 7)!;
-    const lines = [t7.plan, ...t7.alternatives.map(x => x.plan)].map(p => p.map(s => s.text));
+    const t8 = reviewOk(realLog(3)).reviews.find(r => r.turn === 8)!;
+    const lines = [t8.plan, ...t8.alternatives.map(x => x.plan)].map(p => p.map(s => s.text));
     const benching = lines.filter(l => l.includes('Bench Meowth ex'));
     expect(benching.length).toBeGreaterThan(0);
     for (const l of benching) expect(l[l.indexOf('Bench Meowth ex') + 1]).toMatch(/^Meowth ex: Last-Ditch Catch; you get /);

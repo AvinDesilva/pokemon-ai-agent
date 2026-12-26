@@ -148,7 +148,7 @@ export function CompareView({ a, t, rows, own, engineKey, onClose }: {
     if (!theirs) return null;
     // The start of the turn, after the draw, as on the turn's own page.
     const at = Math.min(t.start + 2, a.snaps.length - 1);
-    return { row: theirs, start: a.snaps[at], startAt: at, steps: playLine(a.snaps[at], theirs.plan ?? [], a.user, a.opponent, theirs.hl, a.k), intro: 'The start of the turn' };
+    return { row: theirs, start: a.snaps[at], startAt: at, steps: playLine(a.snaps[at], theirs.plan ?? [], a.user, a.opponent, theirs.hl, a.k, a.snaps), intro: 'The start of the turn' };
   }, [a, t, alts, key]);
 
   const lengths: Pair = { mine: mine?.steps.length ?? 0, engine: engine?.steps.length ?? 0 };

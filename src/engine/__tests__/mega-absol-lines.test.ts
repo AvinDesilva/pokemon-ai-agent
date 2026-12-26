@@ -86,16 +86,21 @@ it('takes the Knock Out and uses the free Adrena-Brain too (787451b6 turn 4)', (
   expect(b.board.prizesTaken).toBe(3);
 });
 
-it('uses a Darkness Energy from the Prize card just taken for a second Adrena-Brain (787451b6 turn 5)', () => {
+it('uses a Darkness Energy a Prize card brought for a second Adrena-Brain, once each (787451b6 turn 5)', () => {
+  // After the first Munkidori's Knock Out on the Bench: the Prize card taken is in hand, and that Munkidori is spent.
+  const first = mon('Munkidori', [D, D]);
   const start = snap(
-    side('me', mon('Mega Absol ex', [D, D, P], 90), [mon('Munkidori', [D, D]), mon('Latias ex'), mon('Mega Absol ex', [D]), mon('Mega Audino ex')]),
-    side('opp', mon('Mega Kangaskhan ex'), [mon('Snorunt', [], 50), mon('Froakie', [W_], 20)]),
+    side('me', mon('Mega Absol ex', [D, D, P], 60), [first, mon('Latias ex'), mon('Mega Absol ex', [D]), mon('Munkidori')]),
+    side('opp', mon('Mega Kangaskhan ex'), [mon('Froakie', [W_], 20)]),
   );
-  const cands = gen(start, ['Munkidori'], { prizeCards: [D] });
-  const chain = cands.find(c => /Snorunt, Knocking it Out > Attach Basic Darkness Energy \(from the Prize card just taken\) to Munkidori > Munkidori: Adrena-Brain moves 3/.test(planText(c)));
-  expect(chain, cands.filter(c => /Prize card/.test(planText(c))).map(planText).join('\n')).toBeDefined();
-  // Without the Prize card the second Munkidori has no Darkness, so no line uses Adrena-Brain twice.
-  expect(gen(start, ['Munkidori']).some(c => (planText(c).match(/Adrena-Brain/g) ?? []).length > 1)).toBe(false);
+  const spent = new Map([[first.uid, new Set(['Adrena-Brain'])]]);
+  const uses = (c: { plan: { text: string }[] }) => (planText(c as never).match(/Adrena-Brain/g) ?? []).length;
+  const cands = gen(start, [D], { spent });
+  expect(cands.some(c => /Attach Basic Darkness Energy to .*Munkidori > .*Adrena-Brain moves 3/.test(planText(c)))).toBe(true);
+  expect(Math.max(...cands.map(uses))).toBe(1);
+  // Without the Prize card the second Munkidori has no Darkness, so no line uses Adrena-Brain at all.
+  expect(gen(start, [], { spent }).some(c => uses(c) > 0)).toBe(false);
+  expect(Math.max(...gen(start, [D]).map(uses))).toBe(2);
 });
 
 const TP = 'Telepathic Psychic Energy';
@@ -173,16 +178,6 @@ PlayerMe ended their turn.
   if ('error' in a) throw new Error(a.error);
   const t2 = a.reviews.find(r => r.turn === 2)!;
   expect(t2.notes).toContain("Lillie's Determination shuffled Special Red Card back into your deck. Playing Special Red Card first would have cost nothing.");
-});
-
-it('never chains a second Adrena-Brain Knock Out past the Prize cards left', () => {
-  const start = snap(
-    side('me', mon('Mega Absol ex', [D, D, P], 90), [mon('Munkidori', [D, D]), mon('Latias ex')], { prizesLeft: 1 }),
-    side('opp', mon('Mega Kangaskhan ex'), [mon('Snorunt', [], 50), mon('Froakie', [W_], 50)]),
-  );
-  const cands = gen(start, ['Munkidori'], { prizeCards: [D] });
-  expect(cands.some(c => /Prize card just taken/.test(planText(c)))).toBe(false);
-  expect(Math.max(...cands.map(c => c.board.prizesTaken))).toBeLessThanOrEqual(1);
 });
 
 it('still switches out of a Special Condition into a bigger, unready Pokemon', () => {
