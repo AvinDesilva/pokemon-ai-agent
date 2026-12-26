@@ -247,6 +247,26 @@ describe("N's Zoroark ex's Knock Outs", () => {
     expect(loads(1, 100)).toBe("N's Zoroark ex");
   });
 
+  it("gets N's PP Up played: discards even the only Energy for it, and plays it before a Supporter shuffles it back", () => {
+    const s = board({ deckA: DECKS.zoroark, a: ['sv09-97', 'sv09-98'], b: ['me01-104'], benchA: [['sv09-97']], hand: ['sv09-153', 'me01-114', 'mee-15'] });
+    pick(s, /^Use Trade/);
+    const card = s.pending!.options[heuristicAgent(1)(s, s.pending!)[0]].label;
+    expect(card).toBe('Basic Darkness Energy');
+    const next = (hand: string[]) => {
+      const t = board({ deckA: DECKS.zoroark, a: ['sv09-97', 'sv09-98'], b: ['me01-104'], benchA: [['sv09-97']], hand });
+      t.p[0].discard.push(t.keys.push('mee-15') - 1);
+      traded(t);
+      return t.pending!.options[heuristicAgent(1)(t, t.pending!)[0]].label;
+    };
+    expect(next(['sv09-153', 'me01-119'])).toBe("Play N's PP Up");
+  });
+
+  it("draws with Lillie's Determination before it searches with Cyrano", () => {
+    const s = board({ deckA: DECKS.zoroark, a: ['sv09-97', 'sv09-98'], b: ['me01-104'], benchA: [['sv09-97'], ['me02.5-155']], hand: ['sv08-170', 'me01-119', 'me01-114', 'me01-114', 'me01-114'] });
+    traded(s);
+    for (let seed = 1; seed <= 8; seed++) expect(s.pending!.options[heuristicAgent(seed)(s, s.pending!)[0]].label).toBe("Play Lillie's Determination");
+  });
+
   it('keeps Binding Mochi in the hand until it makes a Knock Out', () => {
     const plays = (poisoned: boolean, left: number) => {
       const s = board({ deckA: DECKS.zoroark, a: ['sv09-97', 'sv09-98'], b: ['me01-104'], benchA: [['me02.5-155']], energyA: ['mee-15', 'mee-15'], hand: ['sv08.5-95'] });

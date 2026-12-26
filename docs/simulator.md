@@ -1150,3 +1150,34 @@ shuffle-draw Supporter with up to 7 cards in the hand, Budew holding the Active 
 Munkidori in the opening plan. Worse: three N's Zorua in the plan, attaching the Energy before Trade so N's PP Up finds one in the
 discard pile (1.5 points), and holding back N's Reshiram (6 points). Holding back Fezandipiti ex added about half a point, which
 could be luck.
+
+### N's Zoroark plays N's PP Up sooner (2026-12-26)
+
+Second try on N's Zoroark. From turn 2 on, with N's Zekrom or N's Reshiram on the Bench, the bots had no N's Zoroark ex holding
+two Energy on 29% of turns, real players on 19%. Attachments from the hand were the same; N's PP Up made the difference. It
+attaches from the discard pile, and the bots often held it with no Energy there. Three rules, for this deck only:
+
+- **Trade and Ultra Ball discard an Energy for N's PP Up** even when it is the only one in the hand.
+- **N's PP Up is played before a Supporter** that could shuffle it back.
+- **Lillie's Determination comes before Cyrano** when both are in the hand.
+
+| End of the player's own turn | Real (233 sides) | Bots before (480) | Bots after (480) |
+|---|---|---|---|
+| Energy on the N's Zorua line, turn 2 | 1.46 | 1.28 | 1.36 |
+| Turn 3 | 2.30 | 1.77 | 1.94 |
+| N's PP Up played on turn 2 | 28% | 8% | 16% |
+| Turn 3 | 45% | 22% | 31% |
+
+Heuristic bots on seeds not used while tuning, before at b0aa951:
+
+| Seed | | Regionals | Before | Now |
+|---|---|---|---|---|
+| 30000001, 1,500 games a matchup, its six only | N's Zoroark | 53% | 44.2% | 45.6% |
+| 28000001, 400 games a matchup | N's Zoroark | 53% | 46% | 47% |
+| | Mean gap over the 21 matchups | | 8.1 | 8.0 |
+
+The gain is small again. Nothing got worse by more than noise can explain, and the gate still fails for 16 reasons, as before.
+
+Tried on seed 24010001 and left out, with no clear gain: Night Stretcher only for a Pokémon worth taking, Lillie's Determination with
+up to 7 cards in the hand, Ultra Ball only from turn 2, `counterScore` (Phantom Dive's counters) for Adrena-Brain's targets, and
+Rampaging Thunder without counting the turn it costs.

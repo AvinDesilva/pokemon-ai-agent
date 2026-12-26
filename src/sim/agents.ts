@@ -612,6 +612,8 @@ export const heuristicAgent = (seed: number): Agent => {
         if (BOOSTS[nameOf(s, o.v[1])]) return nameOf(s, o.v[1]) === 'Kieran' && (switchFirst || !canAttack) && pl.bench.some(m => ready(s, m, def) > 0) ? 51 : -1;
         // Binding Mochi works only on a Poisoned Pokémon: it waits for the Knock Out it makes (`koPlan`).
         if (nameOf(s, o.v[1]) === 'Binding Mochi') return -1;
+        // N's PP Up before a Supporter shuffles it back.
+        if (label === "Play N's PP Up") return 61.2;
         const stad = card(s, o.v[1]);
         if (stad.s === 'T' && stad.k === 'Stadium') {
           const hold = planOf(s, p)?.stadium;
@@ -633,6 +635,8 @@ export const heuristicAgent = (seed: number): Agent => {
           && pl.hand.filter(u => !['Ultra Ball', "Lillie's Determination"].includes(nameOf(s, u))).length < 2) return 59.95;
         // A full new hand before a Supporter that finds less (Judge draws 4), unless one readies an attacker.
         if (/^Play Lillie/.test(label) && pl.hand.length <= 4) return 60.3;
+        // N's Zoroark draws a new hand (Lillie's Determination) before it searches for Pokémon ex: it needs Energy and N's PP Up.
+        if (label === 'Play Cyrano' && planOf(s, p)?.load?.includes("N's Zorua") && pl.hand.some(u => nameOf(s, u) === "Lillie's Determination")) return 59.9;
         if (label === 'Play Judge' && s.p[opp(p)].hand.length < 6 && pl.hand.length > 2) return 59.9;
         if (label === 'Play Ultra Ball' && Math.max(0, ...pl.deck.filter(u => card(s, u).s === 'P').map(u => cardValue(s, p, u))) < 3) return -1;
         if (/^Play Energy Switch/.test(label)) return switchPlan(s, p, def)?.score ?? -1;
@@ -928,12 +932,12 @@ function cardValue(s: GameState, p: PlayerId, uid: number): number {
     if (/ ex$/.test(pc.n) && !/for each .*Energy/.test(pc.at.map(a => a.t).join(' ')) && (inPlayNames.has(pc.n) || inHand(x => x.n === pc.n) || picking[pc.n])) return 2.2;
     return pl.bench.length < benchMax(s, p) ? 3 + linePotential(s, p, pc.n, Math.max(0, ...pc.at.map(printed))) / 1000 : 0.5;
   }
-  // N's Zoroark ex's discards (Trade): real players keep N's Zoroark ex and N's PP Up, and discard an Energy for N's PP Up
-  // to attach (18% of discards in turns 1 to 3) or a Buddy-Buddy Poffin the Bench has no room for (17%).
+  // N's Zoroark ex's discards (Trade): real players keep N's Zoroark ex and N's PP Up, and discard an Energy, even the only
+  // one, for N's PP Up to attach (18% of discards in turns 1 to 3) or a Buddy-Buddy Poffin the Bench has no room for (17%).
   if (planOf(s, p)?.load?.includes("N's Zorua")) {
     if (c.n === "N's Zoroark ex" && !inPlayNames.has("N's Zorua") && inHand(x => x.n === "N's Zorua")) return 4.2;
     if (c.n === "N's PP Up") return 4.1;
-    if (c.s === 'E' && inHand(x => x.n === "N's PP Up") && inHand(x => x.s === 'E') && !pl.discard.some(u => card(s, u).s === 'E')) return 1;
+    if (c.s === 'E' && inHand(x => x.n === "N's PP Up") && !pl.discard.some(u => card(s, u).s === 'E')) return 1;
     if (c.n === 'Buddy-Buddy Poffin' && pl.bench.length >= 3) return 1.2;
   }
   if (c.s === 'E' && !inHand(x => x.n === c.n) && !picking[c.n] && loadNeeds(s, p).includes(energyType(gives(c.n)))) return 5.85;
