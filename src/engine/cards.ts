@@ -267,7 +267,7 @@ const provides = remembered((name: string): Provides | null => {
 });
 
 /** The Energy that one of a Pokémon's attached cards provides (energyOn). */
-function unitsOf(m: { name: string; energy: string[] }, card: string): string[] {
+export function unitsOf(m: { name: string; energy: string[] }, card: string): string[] {
   const p = provides(card);
   if (!p) return [card];
   if (p.alone && m.energy.filter(e => !/^basic /i.test(e)).length > 1) return [card];

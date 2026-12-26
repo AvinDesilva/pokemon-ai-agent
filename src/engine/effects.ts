@@ -1,7 +1,7 @@
 // Card effects the policy can simulate, recognised from card text. Each helper returns null/false when the
 // card doesn't have the effect, so unknown cards fall through to "the engine can't simulate this".
 import type { Mon } from './game';
-import { pokemon, trainer, lookup, canPay, energyOn, energyOfType, givesType, isOfType, energyType, remembered, type TypeLetter, type PokemonCard } from './cards';
+import { pokemon, trainer, lookup, canPay, energyOn, energyOfType, givesType, isOfType, unitsOf, energyType, remembered, type TypeLetter, type PokemonCard } from './cards';
 
 const TYPE_LETTER: Record<string, TypeLetter> = {
   grass: 'G', fire: 'R', water: 'W', lightning: 'L', psychic: 'P', fighting: 'F', darkness: 'D', metal: 'M', fairy: 'Y', colorless: 'C',
@@ -941,10 +941,12 @@ export function energyBackBonus(text: string | undefined): { n: number; all: boo
 /** "... this attack does 140 more damage, and discard all Energy from this Pokémon" (Dynamic Blaze): a price that isn't optional. */
 export const bonusDiscardsEnergy = (text: string | undefined) => /this attack does \d+ more damage, and discard all Energy from this Pok[eé]mon/i.test(text ?? '');
 
-/** The Energy `m` gives up for that bonus, or null when it has none to give. */
+/** The Energy `m` gives up for that bonus, the cards that provide least first (a Basic before a Neo Upper Energy), or null
+ *  when it has none to give. */
 export function energyBackCost(b: { all: boolean; count?: number; type?: TypeLetter }, m: Mon): string[] | null {
   if (b.all) return m.energy.length ? [...m.energy] : null;
-  const fit = m.energy.filter(x => !b.type || givesType(m, x, b.type)).slice(0, b.count ?? 1);
+  const fit = m.energy.filter(x => !b.type || givesType(m, x, b.type))
+    .sort((x, y) => unitsOf(m, x).length - unitsOf(m, y).length).slice(0, b.count ?? 1);
   return fit.length === (b.count ?? 1) ? fit : null;
 }
 

@@ -731,6 +731,9 @@ function oppTopDeck(c: EvalCtx): { name: string; p: number }[] | undefined {
   return out;
 }
 
+/** Does the Energy attached to this Pokémon pay its Retreat Cost? */
+const paysRetreat = (k: Knowledge, m: Mon, boost: TypeLetter[]) => retreatDiscard(m, retreatFor(k, m), boost) !== null;
+
 /** The end of this side's own turn, before Checkup: Energy that lasts one turn is discarded (Ignition Energy). */
 function endTurn(s: SimSide) {
   for (const m of mons(s)) if (m.energy.some(lastsOneTurn)) m.energy = m.energy.filter(e => !lastsOneTurn(e));
@@ -2106,11 +2109,13 @@ function generate({ start, user, opp, res, k, seq, ownTurn, canAttack, canSuppor
       const moveOpts: (EnergyMove | AbilityMove | null)[] = [null];
       const boost = boostedTypes(mons(me), stadium);
       const switchesOn = (r: Mon, e: string) => {
+        // `e` by what it gives on `r`, where it would be attached (a Neo Upper Energy is any type only on a Stage 2).
+        const moved = { name: r.name, energy: [...r.energy, e] };
         const need = counterMove(r.name)?.needType;
-        if (need && energyType(e) === need && !energyOfType(r, need).length) return true;
+        if (need && givesType(moved, e, need) && !energyOfType(r, need).length) return true;
         // An attack it can't pay for yet that needs this type: the Energy pays it now, or with this turn's attachment or
         // a Kaleidowaltz.
-        return !!pokemon(r.name)?.at.some(x => (x.d || exactCounterKO(x.t)) && !canPay(x.c, energyOn(r), boost) && (canPay(x.c, energyOn(r, e), boost) || x.c.includes(energyType(e))));
+        return !!pokemon(r.name)?.at.some(x => (x.d || exactCounterKO(x.t)) && !canPay(x.c, energyOn(r), boost) && (canPay(x.c, energyOn(moved), boost) || [...x.c].some(t => givesType(moved, e, t as TypeLetter))));
       };
       for (const u of mons(me)) {
         const ab = abilitiesOn(u.name, stadium) ? energyMoveAbility(u.name) : null;
@@ -3910,7 +3915,7 @@ function promoteCheck(r: TurnReview, parsed: ParsedLog, snaps: Snapshot[], k0: K
   const cards = d?.kind === 'draw' && d.card ? without(r.resources, [d.card]) : r.resources;
   if (!act) return undefined;
   const stuck = act.status === 'Asleep' || act.status === 'Paralyzed';
-  const payable = (m: Mon) => retreatFor(k, m) <= m.energy.length;
+  const payable = (m: Mon) => paysRetreat(k, m, boostedTypes(mons(mine), stadium));
   const escapes = cards.some(isSwitch) || (!stuck && (freeRetreat(mons(mine), act, stadium) || payable(act)
     || (!act.tools.length && cards.some(c => isRetreatTool(c) && payable({ ...act, tools: [c] })))));
   if (escapes) return undefined;
@@ -4004,5 +4009,5 @@ export function planTurn(inp: PlanInput): PlanResult | null {
 export const __test = {
   generate, evalDeep, evalBoard, spreadVariants, escapeOdds, switchOdds, oppDisruption, oppTopDeck, bestFollowUp, gustOdds, energyOdds, oppCtx, counterVariants, checkup, bestReply, missedKoFloor, onlyAttacker,
   abilityDraws, knownPrizes, neededBy, copiesLeft, prizesAfter, withUnshown, withAttach, lossFrom, clawTakes, bestTake, publicView, cloneSide, promotedAfterKo,
-  searchVariants, afterBench,
+  searchVariants, afterBench, paysRetreat,
 };

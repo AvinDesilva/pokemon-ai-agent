@@ -2,9 +2,10 @@
 import { it, expect } from 'vitest';
 import { bestAttack } from '../knowledge';
 import { canPay, energyOn, energyOfType, givesType } from '../cards';
-import { retreatDiscard } from '../effects';
+import { energyBackCost, retreatDiscard } from '../effects';
+import { __test } from '../policy';
 import { wantedEnergy } from '../decks';
-import { D, k, mon, side, snap, generator, planText } from './board';
+import { D, P, k, mon, side, snap, generator, planText } from './board';
 
 const NEO = 'Neo Upper Energy';
 const gen = generator();
@@ -60,4 +61,24 @@ it("reads the opponent's Energy the same way", () => {
   // Miraidon ex's Hadron Spark (LLC): with Voltaic Lightning and one more, a Lightning Energy is the one it wants.
   const w = wantedEnergy('Miraidon ex', ['Voltaic Lightning Energy', D], ['Basic Lightning Energy', 'Basic Fire Energy']);
   expect(w).toEqual({ kinds: ['Basic Lightning Energy'], matters: true });
+});
+
+// Scratchy's review of PR 163.
+it('gives up the Energy that provides least when an attack takes one back', () => {
+  const water = { all: false, count: 1, type: 'W' } as const;
+  expect(energyBackCost(water, mon('Mega Greninja ex', [NEO, 'Basic Water Energy']))).toEqual(['Basic Water Energy']);
+  expect(energyBackCost(water, mon('Mega Greninja ex', [NEO]))).toEqual([NEO]);
+});
+
+it('the promote check counts what the Energy provides towards the Retreat Cost', () => {
+  // Mega Venusaur ex: Retreat Cost 4.
+  expect(__test.paysRetreat(k, mon('Mega Venusaur ex', [NEO, NEO]), [])).toBe(true);
+  expect(__test.paysRetreat(k, mon('Mega Venusaur ex', [NEO, D]), [])).toBe(false);
+});
+
+it('moves a typed Special Energy to the Pokémon whose Ability needs that type', () => {
+  // Munkidori can already attack: only its Ability is missing its Darkness Energy.
+  const start = snap(side('me', mon('Dragapult ex'), [mon('Munkidori', [P, P]), mon('Mega Absol ex', ['Shadowy Darkness Energy'])]), side('opp', mon('Mega Kangaskhan ex')));
+  const lines = gen(start, ['Poppy']).map(planText);
+  expect(lines.some(l => /Poppy: move Shadowy Darkness Energy .*to (?:Benched )?Munkidori/.test(l)), lines.join('\n')).toBe(true);
 });
