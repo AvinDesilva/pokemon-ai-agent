@@ -1,0 +1,289 @@
+Setup
+PlayerOne chose tails for the opening coin flip.
+PlayerTwo won the coin toss.
+PlayerTwo decided to go first.
+PlayerOne drew 7 cards for the opening hand.
+- 7 drawn cards.
+   • (me1_129) Surfing Beach, (me1_167) Buddy-Buddy Poffin, (me1_125) Rare Candy, (zsv10-5_79) Air Balloon, (me1_167) Buddy-Buddy Poffin, (mee_3) Basic Water Energy, (sv2_172) Boss's Orders
+PlayerTwo drew 7 cards for the opening hand.
+- 7 drawn cards.
+PlayerOne took a mulligan.
+- Cards revealed from Mulligan 1
+   • (me1_129) Surfing Beach, (me1_167) Buddy-Buddy Poffin, (me1_125) Rare Candy, (zsv10-5_79) Air Balloon, (me1_167) Buddy-Buddy Poffin, (mee_3) Basic Water Energy, (sv2_172) Boss's Orders
+PlayerTwo took a mulligan.
+- Cards revealed from Mulligan 1
+   • (sv5_144) Buddy-Buddy Poffin, (sv6_130) Dragapult ex, (rsv10-5_84) Hilda, (me1_119) Lillie's Determination, (me1_125) Rare Candy, (me1_125) Rare Candy, (me2_87) Dawn
+PlayerOne played (me3_62) Meowth ex to the Active Spot.
+PlayerTwo played (sv6_128) Dreepy to the Active Spot.
+PlayerTwo played (sv6_128) Dreepy to the Bench.
+PlayerTwo played (sv6-5_18) Duskull to the Bench.
+
+PlayerTwo's Turn
+PlayerTwo drew a card.
+PlayerTwo played (sv5_144) Buddy-Buddy Poffin.
+- PlayerTwo drew 2 cards and played them to the Bench.
+   • (sv6_128) Dreepy, (sv6-5_18) Duskull
+- PlayerTwo shuffled their deck.
+PlayerTwo played (sv5_144) Buddy-Buddy Poffin.
+- PlayerTwo drew (sv6_128) Dreepy and played it to the Bench.
+- PlayerTwo shuffled their deck.
+PlayerTwo attached (mee_5) Basic Psychic Energy to (sv6_128) Dreepy in the Active Spot.
+PlayerTwo ended their turn.
+
+PlayerOne's Turn
+PlayerOne drew (me1_167) Buddy-Buddy Poffin.
+PlayerOne played (me1_167) Buddy-Buddy Poffin.
+- PlayerOne drew 2 cards and played them to the Bench.
+   • (me4_88) Froakie, (sv9_97) N's Zorua
+- PlayerOne shuffled their deck.
+PlayerOne attached (mee_3) Basic Water Energy to (me4_88) Froakie on the Bench.
+PlayerOne played (me3_81) Poké Pad.
+- PlayerOne drew (sv9_97) N's Zorua.
+- PlayerOne shuffled their deck.
+PlayerOne played (sv9_97) N's Zorua to the Bench.
+PlayerOne ended their turn.
+
+PlayerTwo's Turn
+PlayerTwo drew a card.
+PlayerTwo evolved (sv6_128) Dreepy to (sv6_129) Drakloak in the Active Spot.
+PlayerTwo's (sv6_129) Drakloak used Recon Directive.
+- PlayerTwo drew a card.
+PlayerTwo played (me3_81) Poké Pad.
+- PlayerTwo drew (sv6_129) Drakloak.
+- PlayerTwo shuffled their deck.
+PlayerTwo evolved (sv6_128) Dreepy to (sv6_129) Drakloak on the Bench.
+PlayerTwo's (sv6_129) Drakloak used Recon Directive.
+- PlayerTwo drew a card.
+PlayerTwo played (sv7_133) Crispin.
+- PlayerTwo drew (mee_5) Basic Psychic Energy.
+- PlayerTwo attached (mee_2) Basic Fire Energy to (sv6_129) Drakloak in the Active Spot.
+- PlayerTwo shuffled their deck.
+PlayerTwo attached (mee_5) Basic Psychic Energy to (sv6_129) Drakloak on the Bench.
+PlayerTwo's (sv6_129) Drakloak used Dragon Headbutt on PlayerOne’s (me3_62) Meowth ex for 70 damage.
+
+PlayerOne's Turn
+PlayerOne drew (me1_119) Lillie's Determination.
+PlayerOne played (sv1_196) Ultra Ball.
+- PlayerOne discarded 2 cards.
+   • (sv6_155) Lana's Aid, (me4_82_ph) Special Red Card
+- PlayerOne drew (sv9_98) N's Zoroark ex.
+- PlayerOne shuffled their deck.
+PlayerOne evolved (sv9_97) N's Zorua to (sv9_98) N's Zoroark ex on the Bench.
+PlayerOne played (me1_119) Lillie's Determination.
+- PlayerOne shuffled (sv6_106) Greninja ex into their deck.
+- PlayerOne drew 8 cards.
+   • (me4_20) Froakie, (me1_119) Lillie's Determination, (me1_166) Air Balloon, (mee_3) Basic Water Energy, (me1_167) Buddy-Buddy Poffin, (rsv10-5_164) Hilda, (me1_125) Rare Candy, (me3_76) Judge
+PlayerOne played (me1_167) Buddy-Buddy Poffin.
+- PlayerOne drew 2 cards and played them to the Bench.
+   • (sv8-5_4) Budew, (me4_20) Froakie
+- PlayerOne shuffled their deck.
+PlayerOne's (sv9_98) N's Zoroark ex used Trade.
+- PlayerOne discarded (me4_20) Froakie.
+- PlayerOne drew 2 cards.
+   • (me1_167) Buddy-Buddy Poffin, (sv9_98) N's Zoroark ex
+PlayerOne evolved (sv9_97) N's Zorua to (sv9_98) N's Zoroark ex on the Bench.
+PlayerOne's (sv9_98) N's Zoroark ex used Trade.
+- PlayerOne discarded (me1_167) Buddy-Buddy Poffin.
+- PlayerOne drew 2 cards.
+   • (me4_20) Froakie, (me4_21) Frogadier
+PlayerOne evolved (me4_88) Froakie to (me4_21) Frogadier on the Bench.
+PlayerOne attached (mee_3) Basic Water Energy to (me4_21) Frogadier on the Bench.
+PlayerOne attached (me1_166) Air Balloon to (me3_62) Meowth ex in the Active Spot.
+PlayerOne retreated (me3_62) Meowth ex to the Bench.
+PlayerOne's (sv8-5_4) Budew is now in the Active Spot.
+PlayerOne's (sv8-5_4) Budew used Itchy Pollen on PlayerTwo’s (sv6_129) Drakloak for 10 damage.
+
+PlayerTwo's Turn
+PlayerTwo drew a card.
+PlayerTwo's (sv6_129) Drakloak used Recon Directive.
+- PlayerTwo drew a card.
+PlayerTwo's (sv6_129) Drakloak used Recon Directive.
+- PlayerTwo drew a card.
+PlayerTwo played (me1_119) Lillie's Determination.
+- PlayerTwo shuffled 4 cards into their deck.
+- PlayerTwo drew 8 cards.
+PlayerTwo evolved (sv6_128) Dreepy to (sv6_129) Drakloak on the Bench.
+PlayerTwo's (sv6_129) Drakloak used Recon Directive.
+- PlayerTwo drew a card.
+PlayerTwo evolved (sv6-5_18) Duskull to (sv6-5_19) Dusclops on the Bench.
+PlayerTwo's (sv6-5_19) Dusclops used Cursed Blast.
+- PlayerTwo put 5 damage counters on PlayerTwo's (sv8-5_4) Budew.
+PlayerOne's (sv8-5_4) Budew was Knocked Out!
+PlayerTwo's (sv6-5_19) Dusclops was Knocked Out!
+(sv6-5_18) Duskull was discarded from PlayerTwo's (sv6-5_19) Dusclops.
+PlayerOne took a Prize card.
+(sv9_97) N's Zorua was added to PlayerOne's hand.
+PlayerTwo took a Prize card.
+A card was added to PlayerTwo's hand.
+PlayerOne's (sv9_98) N's Zoroark ex is now in the Active Spot.
+PlayerTwo evolved (sv6_128) Dreepy to (sv6_129) Drakloak on the Bench.
+PlayerTwo's (sv6_129) Drakloak used Recon Directive.
+- PlayerTwo drew a card.
+PlayerTwo evolved (sv6_129) Drakloak to (sv6_130) Dragapult ex in the Active Spot.
+PlayerTwo attached (mee_2) Basic Fire Energy to (sv6_129) Drakloak on the Bench.
+PlayerTwo's (sv6_130) Dragapult ex used Phantom Dive on PlayerOne’s (sv9_98) N's Zoroark ex for 200 damage.
+- PlayerTwo put 6 damage counters on PlayerTwo's (me3_62) Meowth ex.
+
+PlayerOne's Turn
+PlayerOne drew (sv9_98) N's Zoroark ex.
+PlayerOne's (sv9_98) N's Zoroark ex used Trade.
+- PlayerOne discarded (me4_20) Froakie.
+- PlayerOne drew 2 cards.
+   • (me1_167) Buddy-Buddy Poffin, (sv5_162) Neo Upper Energy
+PlayerOne attached (sv5_162) Neo Upper Energy to (me4_20) Froakie on the Bench.
+PlayerOne's (sv9_98) N's Zoroark ex used Trade.
+- PlayerOne discarded (me1_167) Buddy-Buddy Poffin.
+- PlayerOne drew 2 cards.
+   • (me4_22) Mega Greninja ex, (me4_100) Mega Greninja ex
+PlayerOne evolved (me4_21) Frogadier to (me4_100) Mega Greninja ex on the Bench.
+PlayerOne played (me1_125) Rare Candy.
+- PlayerOne evolved (me4_20) Froakie to (me4_22) Mega Greninja ex on the Bench.
+PlayerOne played (me1_119) Lillie's Determination.
+- PlayerOne shuffled 4 cards into their deck.
+   • (rsv10-5_164) Hilda, (me3_76) Judge, (sv9_97) N's Zorua, (sv9_98) N's Zoroark ex
+- PlayerOne drew 6 cards.
+   • (sv6_106) Greninja ex, (mee_3) Basic Water Energy, (sv9_97) N's Zorua, (rsv10-5_82) Energy Retrieval, (me3_76) Judge, (me1_129) Surfing Beach
+PlayerOne played (me1_129) Surfing Beach to the Stadium spot.
+PlayerOne ended their turn.
+
+PlayerTwo's Turn
+PlayerTwo drew a card.
+PlayerTwo evolved (sv6-5_18) Duskull to (sv6-5_19) Dusclops on the Bench.
+PlayerTwo's (sv6_129) Drakloak used Recon Directive.
+- PlayerTwo drew a card.
+PlayerTwo's (sv6_129) Drakloak used Recon Directive.
+- PlayerTwo drew a card.
+PlayerTwo's (sv6_129) Drakloak used Recon Directive.
+- PlayerTwo drew a card.
+PlayerTwo attached (mee_2) Basic Fire Energy to (sv6_129) Drakloak on the Bench.
+PlayerTwo played (me3_81) Poké Pad.
+- PlayerTwo drew (sv6-5_20) Dusknoir.
+- PlayerTwo shuffled their deck.
+PlayerTwo played (me2_87) Dawn.
+- PlayerTwo drew (sv6_130) Dragapult ex.
+- PlayerTwo shuffled their deck.
+PlayerTwo evolved (sv6_129) Drakloak to (sv6_130) Dragapult ex on the Bench.
+PlayerTwo played (me1_131) Ultra Ball.
+- PlayerTwo discarded 2 cards.
+   • (sv6-5_20) Dusknoir, (me3_76) Judge
+- PlayerTwo drew (sv6_130) Dragapult ex.
+- PlayerTwo shuffled their deck.
+PlayerTwo evolved (sv6_129) Drakloak to (sv6_130) Dragapult ex on the Bench.
+PlayerTwo's (sv6-5_19) Dusclops used Cursed Blast.
+- PlayerTwo put 5 damage counters on PlayerTwo's (me3_62) Meowth ex.
+PlayerOne's (me3_62) Meowth ex was Knocked Out!
+(me1_166) Air Balloon was discarded from PlayerOne's (me3_62) Meowth ex.
+PlayerTwo's (sv6-5_19) Dusclops was Knocked Out!
+(sv6-5_18) Duskull was discarded from PlayerTwo's (sv6-5_19) Dusclops.
+PlayerOne took a Prize card.
+(sv1_196) Ultra Ball was added to PlayerOne's hand.
+PlayerTwo took 2 Prize cards.
+A card was added to PlayerTwo's hand.
+A card was added to PlayerTwo's hand.
+PlayerTwo's (sv6_130) Dragapult ex used Phantom Dive on PlayerOne’s (sv9_98) N's Zoroark ex for 200 damage.
+- PlayerTwo put 6 damage counters on PlayerTwo's (me4_100) Mega Greninja ex.
+PlayerOne's (sv9_98) N's Zoroark ex was Knocked Out!
+(sv9_97) N's Zorua was discarded from PlayerOne's (sv9_98) N's Zoroark ex.
+PlayerTwo took 2 Prize cards.
+A card was added to PlayerTwo's hand.
+A card was added to PlayerTwo's hand.
+PlayerOne's (me4_100) Mega Greninja ex is now in the Active Spot.
+
+PlayerOne's Turn
+PlayerOne drew (sv9_97) N's Zorua.
+PlayerOne's (sv9_98) N's Zoroark ex used Trade.
+- PlayerOne discarded (sv9_97) N's Zorua.
+- PlayerOne drew 2 cards.
+   • (mee_3) Basic Water Energy, (me3_81) Poké Pad
+PlayerOne's (me4_100) Mega Greninja ex used Mortal Shuriken.
+- PlayerOne discarded (mee_3) Basic Water Energy.
+- PlayerOne put 6 damage counters on PlayerOne's (sv6_130) Dragapult ex.
+PlayerOne played Surfing Beach.
+- PlayerOne's (me4_22) Mega Greninja ex was switched with PlayerOne's (me4_100) Mega Greninja ex to become the Active Pokémon.
+PlayerOne's (me4_22) Mega Greninja ex is now in the Active Spot.
+PlayerOne's (me4_22) Mega Greninja ex used Mortal Shuriken.
+- PlayerOne discarded (mee_3) Basic Water Energy.
+- PlayerOne put 6 damage counters on PlayerOne's (sv6_130) Dragapult ex.
+PlayerOne played (me3_76) Judge.
+- PlayerOne shuffled 5 cards into their deck.
+   • (sv6_106) Greninja ex, (sv9_97) N's Zorua, (rsv10-5_82) Energy Retrieval, (sv1_196) Ultra Ball, (me3_81) Poké Pad
+- PlayerTwo shuffled 8 cards into their deck.
+- PlayerOne drew 4 cards.
+   • (rsv10-5_82) Energy Retrieval, (zsv10-5_79) Air Balloon, (sv1_196) Ultra Ball, (me4_108) Energy Retrieval
+- PlayerTwo drew 4 cards.
+PlayerOne attached (zsv10-5_79) Air Balloon to (sv9_98) N's Zoroark ex on the Bench.
+PlayerOne played (sv1_196) Ultra Ball.
+- PlayerOne discarded 2 cards.
+   • (rsv10-5_82) Energy Retrieval, (me4_108) Energy Retrieval
+- PlayerOne drew (me2-5_288) Fezandipiti ex.
+- PlayerOne shuffled their deck.
+PlayerOne played (me2-5_288) Fezandipiti ex to the Bench.
+PlayerOne's (me2-5_288) Fezandipiti ex used Flip the Script.
+- PlayerOne drew 3 cards.
+   • (sv2_172) Boss's Orders, (mee_3) Basic Water Energy, (me1_119) Lillie's Determination
+PlayerOne's (me4_22) Mega Greninja ex used Ninja Spinner on PlayerTwo’s (sv6_130) Dragapult ex for 200 damage.
+- Damage breakdown:
+   • Base damage: 120 damage
+   • Total damage: 200 damage
+
+- PlayerOne moved PlayerOne's (sv5_162) Neo Upper Energy to their hand.
+PlayerTwo's (sv6_130) Dragapult ex was Knocked Out!
+- 4 cards were discarded from PlayerTwo's (sv6_130) Dragapult ex.
+   • (mee_5) Basic Psychic Energy, (mee_2) Basic Fire Energy, (sv6_129) Drakloak, (sv6_128) Dreepy
+PlayerOne took 2 Prize cards.
+(sv1_196) Ultra Ball was added to PlayerOne's hand.
+(me1_129) Surfing Beach was added to PlayerOne's hand.
+PlayerTwo's (sv6_130) Dragapult ex is now in the Active Spot.
+
+PlayerTwo's Turn
+PlayerTwo drew a card.
+PlayerTwo's (sv6_129) Drakloak used Recon Directive.
+- PlayerTwo drew a card.
+PlayerTwo played (sv6_153) Jamming Tower to the Stadium spot.
+- PlayerOne discarded (me1_129) Surfing Beach.
+PlayerTwo played (me1_114) Boss's Orders.
+- PlayerOne's (sv9_98) N's Zoroark ex was switched with PlayerOne's (me4_22) Mega Greninja ex to become the Active Pokémon.
+PlayerOne's (sv9_98) N's Zoroark ex is now in the Active Spot.
+PlayerTwo attached (sv5_162) Neo Upper Energy to (sv6_130) Dragapult ex on the Bench.
+PlayerTwo's (sv6_130) Dragapult ex used Phantom Dive on PlayerOne’s (sv9_98) N's Zoroark ex for 200 damage.
+- PlayerTwo put 5 damage counters on PlayerTwo's (me4_100) Mega Greninja ex.
+- PlayerTwo put a damage counter on PlayerTwo's (me2-5_288) Fezandipiti ex.
+
+PlayerOne's Turn
+PlayerOne drew (me4_22) Mega Greninja ex.
+PlayerOne played (me1_129) Surfing Beach to the Stadium spot.
+- PlayerTwo discarded (sv6_153) Jamming Tower.
+PlayerOne retreated (sv9_98) N's Zoroark ex to the Bench.
+PlayerOne's (me4_100) Mega Greninja ex is now in the Active Spot.
+PlayerOne's (me4_100) Mega Greninja ex used Mortal Shuriken.
+- PlayerOne discarded (mee_3) Basic Water Energy.
+- PlayerOne put 6 damage counters on PlayerOne's (sv6_130) Dragapult ex.
+PlayerOne played Surfing Beach.
+- PlayerOne's (me4_22) Mega Greninja ex was switched with PlayerOne's (me4_100) Mega Greninja ex to become the Active Pokémon.
+PlayerOne's (me4_22) Mega Greninja ex is now in the Active Spot.
+PlayerOne attached (sv5_162) Neo Upper Energy to (me4_22) Mega Greninja ex in the Active Spot.
+PlayerOne played (sv1_196) Ultra Ball.
+- PlayerOne discarded 2 cards.
+   • (me4_22) Mega Greninja ex, (sv2_172) Boss's Orders
+- PlayerOne drew (sv6_106) Greninja ex.
+- PlayerOne shuffled their deck.
+PlayerOne played (me1_119) Lillie's Determination.
+- PlayerOne shuffled (sv6_106) Greninja ex into their deck.
+- PlayerOne drew 6 cards.
+   • (sv2_172) Boss's Orders, (mee_3) Basic Water Energy, (sv9_97) N's Zorua, (me1_119) Lillie's Determination, (rsv10-5_164) Hilda, (me3_81) Poké Pad
+PlayerOne's (me4_22) Mega Greninja ex used Mortal Shuriken.
+- PlayerOne discarded (mee_3) Basic Water Energy.
+- PlayerOne put 6 damage counters on PlayerOne's (sv6_130) Dragapult ex.
+PlayerOne's (me4_22) Mega Greninja ex used Ninja Spinner on PlayerTwo’s (sv6_130) Dragapult ex for 200 damage.
+- Damage breakdown:
+   • Base damage: 120 damage
+   • Total damage: 200 damage
+
+- PlayerOne moved PlayerOne's (sv5_162) Neo Upper Energy to their hand.
+PlayerTwo's (sv6_130) Dragapult ex was Knocked Out!
+- 4 cards were discarded from PlayerTwo's (sv6_130) Dragapult ex.
+   • (mee_5) Basic Psychic Energy, (mee_2) Basic Fire Energy, (sv6_129) Drakloak, (sv6_128) Dreepy
+PlayerOne took 2 Prize cards.
+(me3_81) Poké Pad was added to PlayerOne's hand.
+(me4_76_ph) AZ's Tranquility was added to PlayerOne's hand.
+All Prize cards taken. PlayerOne wins.
