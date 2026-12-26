@@ -4,12 +4,13 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import type { Analysis } from '../engine/analyze';
 import type { Snapshot } from '../engine/game';
+import { turnDraw } from '../engine/parser';
 import type { HalfTurn, PlayedStep } from '../engine/summary';
 import { HandView, LabelBadge } from './Panels';
 import { Mat } from './Mat';
 import { PixelIcon } from './PixelIcon';
 import { playLine, playOwnLine, STEP_MS, LEAD_MS, type PlayStep } from './lineSteps';
-import { bothDone, stepBoth, type Pair } from './compareSteps';
+import { bothDone, splitAt, stepBoth, type Pair } from './compareSteps';
 import type { Row } from './talkScenes';
 
 const reducedMotion = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -148,18 +149,22 @@ export function CompareView({ a, t, rows, own, engineKey, onClose }: {
     if (!theirs) return null;
     // The start of the turn, after the draw, as on the turn's own page.
     // The draw check's line can start later: at the moment the player played their draw Supporter.
-    const at = theirs.from ?? Math.min(t.start + 2, a.snaps.length - 1);
+    // The draw is found by the reader's own rule: some logs put lines about the Prizes before it.
+    const draw = turnDraw(a.parsed.events, t.start, a.user)?.idx ?? t.start;
+    const at = theirs.from ?? draw + 1;
     return { row: theirs, start: a.snaps[at], startAt: at, steps: playLine(a.snaps[at], theirs.plan ?? [], a.user, a.opponent, theirs.hl, a.k, a.snaps), intro: theirs.from === undefined ? 'The start of the turn' : 'Just before your draw Supporter' };
   }, [a, t, alts, key]);
 
   const lengths: Pair = { mine: mine?.steps.length ?? 0, engine: engine?.steps.length ?? 0 };
-  const [at, setAt] = useState<Pair>({ mine: -1, engine: -1 });
+  // It opens on the first step where the two part, and again with each engine line chosen, until something moves it.
+  const split = useMemo<Pair>(() => mine && engine ? splitAt(mine, engine) : { mine: -1, engine: -1 }, [mine, engine]);
+  const [at, setAt] = useState<Pair | null>(null);
   const [playing, setPlaying] = useState(() => !reducedMotion());
   // A line can get shorter while it's open (the background check re-rates a turn): it stands on its last step then.
-  const now = stepNow(at, lengths);
+  const now = stepNow(at ?? split, lengths);
   const done = bothDone(now, lengths);
   const running = playing && !done;
-  const together = (by: number) => setAt(stepBoth(now, by, lengths));
+  const together = (by: number) => setAt(stepBoth(now, by, lengths, split));
   const byHand = (p: Pair) => { setPlaying(false); setAt(p); };
   const started = now.mine >= 0 || now.engine >= 0;
   useEffect(() => {
@@ -188,7 +193,7 @@ export function CompareView({ a, t, rows, own, engineKey, onClose }: {
       </div>
       <div className="compare-bar">
         {alts.length > 1 && (
-          <select value={engine.row.key} aria-label="The engine's line to compare with" onChange={e => { setKey(e.target.value); setAt({ mine: -1, engine: -1 }); setPlaying(!reducedMotion()); }}>
+          <select value={engine.row.key} aria-label="The engine's line to compare with" onChange={e => { setKey(e.target.value); setAt(null); setPlaying(!reducedMotion()); }}>
             {alts.map(r => <option key={r.key} value={r.key}>{r.accuracy ?? '–'} · {r.name}</option>)}
           </select>
         )}
