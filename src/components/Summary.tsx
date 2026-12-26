@@ -3,6 +3,7 @@
 // to move between pages.
 import { useMedia } from '../useMedia';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { turnStartSnap } from '../engine/parser';
 import type { Analysis } from '../engine/analyze';
 import { ENGINE_VERSION, type TurnReview } from '../engine/policy';
 import { foldSteps, playedEvents, stepText, type Luck, type WinPoint, type HalfTurn, type KeyTurnItem } from '../engine/summary';
@@ -399,7 +400,7 @@ export function TurnPage({ a, t, review, labelMode, mine, onSaveLabel, onNextUnl
   const comparing = rows.some(r => !r.yours) ? compareKey : null;
   const viewing = rows.find(r => r.key === view);
   // An engine line shows on the board at the start of the turn, after the draw, with its targets marked.
-  const engineAt = Math.min(t.start + 2, a.snaps.length - 1);
+  const engineAt = turnStartSnap(a.parsed.events, t.start, a.user);
   const engineStart = viewing?.from ?? engineAt;
   const snapIdx = viewing?.hl ? engineStart : idx + 1;
   // The line played out step by step from that board: the board after each step and the step's marker on the mat.
