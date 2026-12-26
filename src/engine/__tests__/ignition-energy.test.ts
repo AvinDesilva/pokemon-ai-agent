@@ -76,3 +76,13 @@ it('plays back a retreat under Wild Growth, where a Basic Grass Energy pays 2', 
   const shown = playLine(start, line.plan, 'me', 'opp').at(-1)!.board.sides.me;
   expect(shown.bench.find(m => m.name === 'Mega Venusaur ex')!.energy).toEqual([G]);
 });
+
+it('stays on a board the turn goes on from: cards placed before a draw', () => {
+  const start = snap(side('me', mon('Talonflame ex')), foe());
+  const placed = gen(start, [IGNITION], { canAttack: false, midTurn: true }).find(c => /Attach Ignition Energy to Talonflame ex/.test(planText(c)))!;
+  expect(placed.board.me.active!.energy).toEqual([IGNITION]);
+  // The turn's attack, from that board, is still paid for.
+  const next = snap({ ...start.sides.me, active: placed.board.me.active, energyAttached: true }, foe());
+  const lines = gen(next, [], { attachDone: true }).map(planText);
+  expect(lines.some(l => /Talon Hunt/.test(l)), lines.join('\n')).toBe(true);
+});

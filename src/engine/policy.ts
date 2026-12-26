@@ -1351,6 +1351,9 @@ interface GenArgs {
   koLastTurn?: boolean;
   /** An attack's damage Knocked Out one of the user's Pokémon during the opponent's last turn (Retaliate). */
   koByAttack?: boolean;
+  /** The lines only place cards before a draw, and the turn goes on from their boards: nothing is discarded at its end yet
+   *  (Ignition Energy). */
+  midTurn?: boolean;
   /** May the line play a Supporter gust (Boss's Orders)? False when it would be a second Supporter this turn. */
   supporterGust: boolean;
   /** Energy a search-and-attach attack actually fetched this turn (null: it wasn't used). */
@@ -1839,7 +1842,7 @@ function oppPromote(k: Knowledge, me: SimSide, op: SimSide, stadium: Stadium, tu
 
 const BOOST_VS: Record<DamageBoost['vs'], string> = { any: '', ex: ' to Pokémon ex', V: ' to Pokémon V', exOrV: ' to Pokémon ex and V' };
 
-function generate({ start, user, opp, res, k, seq, ownTurn, canAttack, canSupporter, supporterGust, stadium, fetched, fetchedEvolve, defaultEnergy, supporterFree, played = [], myEnergy = [], usedNow = [], abilitiesUsed = [], handAfter, copied, attachDone = false, retreatDone = false, koByAttack = false, boosts = [], spent, startActive = start.sides[user].active?.uid }: GenArgs): Candidate[] {
+function generate({ start, user, opp, res, k, seq, ownTurn, canAttack, canSupporter, supporterGust, stadium, fetched, fetchedEvolve, defaultEnergy, supporterFree, played = [], myEnergy = [], usedNow = [], abilitiesUsed = [], handAfter, copied, attachDone = false, retreatDone = false, koByAttack = false, midTurn = false, boosts = [], spent, startActive = start.sides[user].active?.uid }: GenArgs): Candidate[] {
   const out: Candidate[] = [];
   const seenBoards = new Map<string, number>();
   const resCount = countOf(res);
@@ -1881,7 +1884,8 @@ function generate({ start, user, opp, res, k, seq, ownTurn, canAttack, canSuppor
   // Mega Audino ex and then moving it over with Energy Switch).
   /** `koOdds`: the chance the line Knocks Out at least one of their Pokemon (see SimBoard). */
   const push = (me: SimSide, op: SimSide, plan: PlanStep[], hl: Highlight, koP: number, taken: number, uses: string[], claw = false, koOdds = taken > 0 ? 1 : 0, itemLock = 0) => {
-    endTurn(me); checkup(me); checkup(op);
+    if (!midTurn) endTurn(me);
+    checkup(me); checkup(op);
     // (koOdds too: two lines can leave the same board with a different chance of a Knock Out, which Unfair Stamp reads.)
     const key = `${boardKey(me, op, taken)}#${koOdds.toFixed(3)}#${itemLock}${op.lost ? '#lost' : ''}`;
     const at = seenBoards.get(key);
@@ -3500,7 +3504,7 @@ export function reviewGame(parsed: ParsedLog, snaps: Snapshot[], k0: Knowledge, 
       // Committing first means placing the commitments blind, before the draw: every way generate can play just those
       // cards (the player's own placement among them), with no attack yet. The best placement on average is that order's
       // value; the reveal-first order picks its placement per hand. Their difference is the value of waiting.
-      const placementCands = generate({ ...gen, start: revealFirst, res: cCards, canAttack: false, canSupporter: false, supporterGust: false, supporterFree: false, played: [],
+      const placementCands = generate({ ...gen, start: revealFirst, res: cCards, canAttack: false, canSupporter: false, supporterGust: false, supporterFree: false, midTurn: true, played: [],
         attachDone: revealFirst.sides[user].energyAttached, retreatDone: retreat0, ...spentR })
         .filter(c => keeps(c, keepsAll) && (retreatC || c.board.me.active?.uid === revealFirst.sides[user].active?.uid));
       // The board once the last commitment is done, with the Pokemon a retreat brought up already in the Active Spot
@@ -3740,7 +3744,7 @@ export function reviewGame(parsed: ParsedLog, snaps: Snapshot[], k0: Knowledge, 
         if (blindPlays.length) {
           // The best two other ways to place them. Drawing first is the order check's question, which leaves the label alone.
           const seenKeys = new Set<string>();
-          const cs = generate({ ...gen, start: snaps[placing.at], res: placing.hand, canAttack: false, canSupporter: false, supporterGust: false, supporterFree: false, played: [],
+          const cs = generate({ ...gen, start: snaps[placing.at], res: placing.hand, canAttack: false, canSupporter: false, supporterGust: false, supporterFree: false, midTurn: true, played: [],
             attachDone: snaps[placing.at].sides[user].energyAttached, retreatDone: retreatedBy(placing.at), ...placing.spent })
             .filter(c => c.plan.length && c.plan.every(p => /^(Bench |Attach |Evolve |Retreat |Rare Candy)/.test(plainStep(p.text))))
             .map(c => ({ c, one: evalBoard(c.board, mine.from.cx).total })).sort((x, y) => y.one - x.one)
@@ -3946,7 +3950,7 @@ export function reviewGame(parsed: ParsedLog, snaps: Snapshot[], k0: Knowledge, 
         const placements: Placement[] = [];
         if (!o.via) placements.push({ snap: snapD, hand: cost === 'none' ? handNow : [], before: [], retreated: retreatedD });
         if (o.via || cost !== 'none') {
-          const cs = generate({ ...gen, start: snapD, res: handNow, canAttack: false, canSupporter: false, supporterGust: false, supporterFree: false, played: [],
+          const cs = generate({ ...gen, start: snapD, res: handNow, canAttack: false, canSupporter: false, supporterGust: false, supporterFree: false, midTurn: true, played: [],
             attachDone: sideD.energyAttached, retreatDone: retreatedD, ...spentD })
             // Only commitments go first (bench, attach, evolve, retreat, Rare Candy): a draw or search before the Supporter
             // would bring what it really found, which the player only saw later.
