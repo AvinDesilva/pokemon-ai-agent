@@ -13,8 +13,10 @@ import { winFeatures, WIN_KEYS } from '../engine/summary';
  * 2: the look-ahead no longer reads their damage from later turns (docs/realistic-draws-plan.md, step 0).
  * 3: without a deck list, nor the player's own cards that first show in later turns.
  * 4: the look-ahead's odds for the user's next turn count the draws of the Abilities they keep in play (step 2).
+ * 5: a line's terms no longer count an Ignition Energy, which is discarded at the end of the turn, and count its 3 Energy
+ *    on an Evolution Pokémon.
  */
-export const SOLVER_SCHEMA = 4;
+export const SOLVER_SCHEMA = 5;
 
 const BOARD = WIN_KEYS.filter(k => k !== 'intercept');
 const TERMS: (keyof Terms)[] = ['prizes', 'win', 'reply', 'followUp', 'exposure', 'readyNext', 'pressure', 'evolution', 'bench', 'energy', 'added'];

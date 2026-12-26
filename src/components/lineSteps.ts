@@ -109,14 +109,16 @@ export function applyStep(board: Snapshot, text: string, me: string, op: string,
   /** The once-per-turn Abilities used so far in the line, by uid and name, so the next use is another copy's. */
   used: Set<string> = new Set(),
   /** The game's card knowledge, for a Retreat Cost as the engine counts it (Tools that lower it). */
-  k?: Knowledge): { board: Snapshot; fx: StepFx | null } {
+  k?: Knowledge,
+  /** The cards the step says it discards (PlanStep.discards): for a retreat, the Energy the engine paid with. */
+  discards?: string[]): { board: Snapshot; fx: StepFx | null } {
   // A step that drew or searched names what it found ("...; you get A, B", drawOrder.ts): the step itself, then those
   // cards into the hand (after the hand went into the deck for Judge or Iono, or to the discard pile for Professor's
   // Research).
   const found = splitFound(text.trim());
   if (found.found.length && board.sides[me]) {
     const u0 = board.sides[me].handUnknown;
-    const r = applyStep(board, found.text, me, op, hl, used, k);
+    const r = applyStep(board, found.text, me, op, hl, used, k, discards);
     const b = r.board;
     const my = b.sides[me];
     let fx = r.fx;
@@ -178,9 +180,13 @@ export function applyStep(board: Snapshot, text: string, me: string, op: string,
 
   // "Retreat Pidgey for Charizard ex (no Retreat Cost)".
   if ((m = t.match(/^Retreat (.+?) for (.+?)(?: \(.*\))?$/))) {
-    // The Retreat Cost's Energy goes to the discard pile, unless the step says there is none.
+    // The Retreat Cost's Energy goes to the discard pile, unless the step says there is none: the cards the engine paid
+    // with (one can pay for more than 1: Ignition Energy, Wild Growth), else one card per Energy of the cost.
     const goes = my.active && find(my, m[1]) === my.active ? my.active : undefined;
-    if (goes && !/no Retreat Cost/.test(t)) my.discard.push(...goes.energy.splice(0, k ? retreatFor(k, goes) : pokemon(goes.name)?.rc ?? 0));
+    if (goes && !/no Retreat Cost/.test(t)) {
+      const paid = discards ?? goes.energy.slice(0, k ? retreatFor(k, goes) : pokemon(goes.name)?.rc ?? 0);
+      for (const e of paid) { const i = goes.energy.indexOf(e); if (i >= 0) my.discard.push(...goes.energy.splice(i, 1)); }
+    }
     const up = bringUp(my, m[2]);
     return { board: b, fx: up ? { kind: 'switch', to: up.uid, label: 'Switch' } : null };
   }
@@ -353,7 +359,7 @@ export function playLine(start: Snapshot, plan: PlanStep[], me: string, op: stri
     let r: { board: Snapshot; fx: StepFx | null };
     // A step that fails leaves the board, and the Abilities marked used, as they were.
     const tried = new Set(used);
-    try { r = applyStep(board, p.text, me, op, hl, tried, k); for (const u of tried) used.add(u); } catch { r = { board, fx: null }; }
+    try { r = applyStep(board, p.text, me, op, hl, tried, k, p.discards); for (const u of tried) used.add(u); } catch { r = { board, fx: null }; }
     out.push({ text: p.text, board: r.board, fx: r.fx });
     board = r.board;
   }

@@ -33,10 +33,10 @@ it('Forest of Vitality only lets Grass Pokémon evolve the turn they are played'
 });
 
 it('pays a Retreat Cost with Basic Grass Energy worth 2 each under Wild Growth', () => {
-  expect(retreatDiscard([G, G], 4, ['G'])).toEqual([G, G]);
-  expect(retreatDiscard([G, G], 4)).toBeNull();
+  expect(retreatDiscard(mon('Mega Venusaur ex', [G, G]), 4, ['G'])).toEqual([G, G]);
+  expect(retreatDiscard(mon('Mega Venusaur ex', [G, G]), 4)).toBeNull();
   // The least thrown away: one Grass (2) rather than Darkness + Grass (3) for a cost of 2.
-  expect(retreatDiscard([D, G], 2, ['G'])).toEqual([G]);
+  expect(retreatDiscard(mon('Mega Venusaur ex', [D, G]), 2, ['G'])).toEqual([G]);
   // Mega Venusaur ex (Retreat Cost 4) retreats with 2 Grass Energy when Meganium is in play.
   const start = snap(side('me', mon('Mega Venusaur ex', [G, G]), [mon('Meganium'), mon('Teal Mask Ogerpon ex', [G, G, G])]), side('opp', mon('Dragapult ex')));
   const cands = gen(start);

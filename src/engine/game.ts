@@ -1,6 +1,6 @@
 // Replays parsed log events into a sequence of board snapshots.
 import type { LogEvent, ParsedLog, Spot } from './parser';
-import { canPay, effectText, energyType, lookup, pokemon, trainer } from './cards';
+import { canPay, effectText, energyOn, energyType, lookup, pokemon, trainer } from './cards';
 import { abilityNeedsEnergy, attackLock, attackShield, boostedTypes, defenderEffect, evolvesSameTurn, returnsToHand } from './effects';
 import { deepCopy } from './copy';
 
@@ -458,8 +458,8 @@ function replayOnce(parsed: ParsedLog, hints: AttachHints, settled: Set<number> 
     // Only a copy that came up since its owner's last turn: the line that brought it up named it ambiguously.
     if (!a || a.name !== name || cost === undefined || (a.upSeq ?? -9) < snap.seq - 1) return;
     const boost = boostedTypes(allMons(sd), snap.stadium);
-    if (canPay(cost, a.energy, boost)) return;
-    const i = sd.bench.findIndex(b => b.name === name && canPay(cost, b.energy, boost));
+    if (canPay(cost, energyOn(a), boost)) return;
+    const i = sd.bench.findIndex(b => b.name === name && canPay(cost, energyOn(b), boost));
     if (i < 0) return;
     const other = sd.bench[i];
     sd.bench[i] = a; sd.active = other;
@@ -470,7 +470,7 @@ function replayOnce(parsed: ParsedLog, hints: AttachHints, settled: Set<number> 
   // An attack: fix which copy used it, then remember what it does to the attacker on later turns.
   const attacked = (sd: Side, name: string, attack: string, snap: Snapshot) => {
     const cost = pokemon(name)?.at.find(x => x.n === attack)?.c;
-    if (sd.active?.name === name && cost !== undefined && !canPay(cost, sd.active.energy, boostedTypes(allMons(sd), snap.stadium))) conflict(sd, name);
+    if (sd.active?.name === name && cost !== undefined && !canPay(cost, energyOn(sd.active), boostedTypes(allMons(sd), snap.stadium))) conflict(sd, name);
     rightAttacker(sd, name, attack, snap);
     const a = sd.active?.name === name ? sd.active : undefined;
     const text = attackText(sd, name, attack);
