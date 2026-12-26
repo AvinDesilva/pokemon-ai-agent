@@ -169,7 +169,8 @@ median turns near 10 to 11, first Knock Out near 4.
 `heuristicAgent` (`src/sim/agents.ts`, 2026-12-12, `--agent heuristic`) keeps the scripted bot's habits but picks its
 attacker: Energy goes where it pays toward the hardest hitter's attack (by type), a stuck Active gets Energy to retreat,
 it retreats for a Benched Pokémon that can hit harder now, promotes and switches in the strongest ready Pokémon, plays
-Boss's Orders only for a Knock Out and aims gusts and Bench damage at Knock Outs worth the most Prizes. It cut deck-outs
+Boss's Orders only for a Knock Out and aims gusts and Bench damage at Knock Outs worth the most Prizes (since 2026-12-26 with
+the rules under "Boss's Orders brings up what matters"). It cut deck-outs
 from 53% to 15% and games from 28 to 19 turns. What's left is mostly decks starved of Supporters (Zoroark, Festival)
 drawing one card a turn with nothing to do, and no planning across turns; real games also end by concession, which the
 bots never do. Next levers: a one-move lookahead on copied states, or the learned solver.
@@ -1201,3 +1202,55 @@ small can't be told from luck.
 Tried on seed 24010001 and left out, with no clear gain: Night Stretcher only for a Pokémon worth taking, Lillie's Determination with
 up to 7 cards in the hand, Ultra Ball only from turn 2, `counterScore` (Phantom Dive's counters) for Adrena-Brain's targets, and
 Rampaging Thunder without counting the turn it costs.
+
+### Boss's Orders brings up what matters (2026-12-26)
+
+Dragapult and Kangaskhan/Rayquaza beat N's Zoroark too often, but neither bot plays better than real players do. What differed was
+how every bot used Boss's Orders: whenever anything on the Bench could be Knocked Out, even with the Active there to be Knocked Out
+for as many Prizes, and always on the Pokémon with the least HP. So Meowth ex was Knocked Out constantly and the attackers weren't.
+
+In the train window (engine-test games left out), real players made 583 Knock Outs with an attack after Boss's Orders. On 204 of them
+the attack couldn't have Knocked Out the Active, on 153 the Benched Pokémon was worth more Prizes, and on 193 as many. Those last ones
+mostly left a Budew for a Drakloak, or a Dipplin for a Thwackey.
+
+- **A Knock Out has a worth** (`koWorth`): Prizes first, then the Energy on the Pokémon, its stage, its attack, and an Ability that
+  works every turn from the Bench. Boss's Orders and Bench damage aim at the highest.
+- **Boss's Orders is played only for a Knock Out worth more than the Active's**, by about an Energy (`GUST_MARGIN`).
+- **Alakazam holds Battle Cage back** (`stadium` in `SETUP_PLANS`). 43 of 101 real sides ever played one, 3 on turn 1; the bot played
+  it on a third of its first turns.
+- **Judge is played against a hand of eight or more that an attack counts** (Powerful Hand). Real players use Judge on 9.8% of turns
+  against Alakazam and 6.0% against others; the bots used it on 3% of both.
+
+The last two are here because the first two alone made Alakazam win too often (49% to 56%, Regionals 46%): its bot had wasted the most
+Supporters on Boss's Orders, on 37 to 43% of its turns 3 to 5.
+
+| Boss's Orders | Real | Bots before | Bots now |
+|---|---|---|---|
+| Kangaskhan/Ogerpon's Pokémon Knocked Out after it, per 100 games | 36 | 86 | 55 |
+| Kangaskhan/Rayquaza's | 36 | 69 | 43 |
+| Share of these that were Meowth ex, Kangaskhan/Ogerpon | 8% | 36% | 10% |
+| Kangaskhan/Rayquaza | 5% | 27% | 16% |
+| Played on turn 4, Alakazam | 24% | 43% | 25% |
+| Dragapult | 27% | 22% | 14% |
+
+Heuristic bots, 1,500 games a matchup on seeds not used while tuning, before at ffc15b4:
+
+| | Regionals | Before, 49000001 | Now | Before, 51000001 | Now |
+|---|---|---|---|---|---|
+| Dragapult | 51% | 58% | 51% | 57% | 52% |
+| N's Zoroark | 53% | 44% | 49% | 45% | 49% |
+| Festival | 45% | 45% | 45% | 44% | 44% |
+| Kangaskhan/Rayquaza | 43% | 54% | 54% | 54% | 54% |
+| Alakazam | 46% | 49% | 53% | 49% | 53% |
+| Excadrill | 53% | 52% | 52% | 52% | 52% |
+| Kangaskhan/Ogerpon | 51% | 42% | 46% | 42% | 46% |
+| Mean gap over the 21 matchups | | 8.4 | 8.0 | 7.6 | 7.5 |
+| Reasons the gate fails | 0 | 14 | 15 | 13 | 13 |
+
+So the decks' overall win rates get closer to Regionals, and the single matchups hardly do. Some get worse by more than noise on both
+seeds: Dragapult v Alakazam (55% to 47 or 48%, Regionals 59%) and Dragapult v Kangaskhan/Rayquaza (56% to 50%, Regionals 57%). On
+51000001 also N's Zoroark v Alakazam, Kangaskhan/Rayquaza v Alakazam, and Alakazam and Kangaskhan/Rayquaza overall. By rule 6 of the
+tuning loop the change therefore needs Avin's go-ahead. What's left points at the Alakazam and Kangaskhan/Rayquaza bots.
+
+Tried on seed 43000001 and left out, with no clear gain: judging the Knock Out by Prizes alone, leaving out the every-turn Abilities
+(Festival fell to 36%), searching for Seaking like Dipplin, and playing Unfair Stamp as soon as the opponent holds four cards.
