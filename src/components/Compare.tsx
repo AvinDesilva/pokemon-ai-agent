@@ -4,7 +4,7 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import type { Analysis } from '../engine/analyze';
 import type { Snapshot } from '../engine/game';
-import { turnDraw } from '../engine/parser';
+import { turnStartSnap } from '../engine/parser';
 import type { HalfTurn, PlayedStep } from '../engine/summary';
 import { HandView, LabelBadge } from './Panels';
 import { Mat } from './Mat';
@@ -149,9 +149,7 @@ export function CompareView({ a, t, rows, own, engineKey, onClose }: {
     if (!theirs) return null;
     // The start of the turn, after the draw, as on the turn's own page.
     // The draw check's line can start later: at the moment the player played their draw Supporter.
-    // The draw is found by the reader's own rule: some logs put lines about the Prizes before it.
-    const draw = turnDraw(a.parsed.events, t.start, a.user)?.idx ?? t.start;
-    const at = theirs.from ?? draw + 1;
+    const at = theirs.from ?? turnStartSnap(a.parsed.events, t.start, a.user);
     return { row: theirs, start: a.snaps[at], startAt: at, steps: playLine(a.snaps[at], theirs.plan ?? [], a.user, a.opponent, theirs.hl, a.k, a.snaps), intro: theirs.from === undefined ? 'The start of the turn' : 'Just before your draw Supporter' };
   }, [a, t, alts, key]);
 

@@ -285,6 +285,11 @@ export function turnDraw(events: LogEvent[], headerIdx: number, player: string):
   const d = events[i];
   return d && !d.sub && d.player === player && (d.kind === 'draw' || d.kind === 'drawHidden') ? d : undefined;
 }
+/**
+ * The index of the board a turn starts on: after its draw, else after the header. snaps[i + 1] is the board after event i.
+ * Engine lines are played from it, as the review rates them from it (policy.ts).
+ */
+export const turnStartSnap = (events: LogEvent[], headerIdx: number, player: string) => (turnDraw(events, headerIdx, player)?.idx ?? headerIdx) + 1;
 export const isUnread = (e: LogEvent) => e.kind === 'unknown' || (e.kind === 'moveTo' && !e.card && !e.cards?.length);
 
 /** Who took the first turn: the first turn header, or the setup line where a player chose to go first or second. */
