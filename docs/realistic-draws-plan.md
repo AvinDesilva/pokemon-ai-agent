@@ -212,12 +212,16 @@ turn, next to `checkDrawSupporters`, and `TurnReview.draw` carries both.
 
 - **Scope.** Draws only. A look at the top of the deck and a search a coin decides keep step 1's verdict, and so does
   a draw of cards the player had put on top of the deck (Ciphermaniac's Codebreaking), which is no chance.
-- **Choices tried.** Another card for Trade's discard (two); other ways to place cards blind before the draw (two);
-  the draw before a Supporter played ahead of it; and no draw at all. The last counts only when it takes more Prize
-  cards, as for draw Supporters, because the score has no term for the cards a draw adds beyond next turn's outs.
+- **Choices tried.** Another card for Trade's discard (two); other ways to place cards blind before the draw, since the
+  last play that wasn't a placement, such as a search (two); the draw before a Supporter played ahead of it; and no draw
+  at all, from the board just before the draw and from where its stage began, so a Knock Out given up before the draw
+  still counts. That last one counts only when it takes more Prize cards, as for draw Supporters, because the score has
+  no term for the cards a draw adds beyond next turn's outs. The missed Knock Out rule applies to it, whatever the draw
+  then gave. Not judged: a placement made before a search in the same stage, when it gave up no Prize card.
 - **The player's own line** is one more finish on every hand that has the cards it used, so a line the engine can't
-  fully read isn't marked down. It can only raise the player's value. Because of it, the value can differ a little
-  between two real draws; the re-deal test checks the gap and the odds shown.
+  fully read isn't marked down. It can only raise the player's value. Each hand scores it with that hand's own
+  leftovers, never the cards really drawn, so where the engine finds the line too, the real draw changes nothing.
+  Where it can't, a draw that brought the player such a line can make the verdict on the draw milder, never harsher.
 - **Later draws.** The other draw Abilities in play that cost nothing or a card are sampled one after the other. Those
   that cost an Energy (Teal Dance) aren't, because `generate` already decides where the Energy goes.
 - **Samples.** 16 hands to pick the best other choice, then 16 new ones to score it, up to 64 while the gap is within

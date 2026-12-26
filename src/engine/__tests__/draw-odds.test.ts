@@ -130,3 +130,32 @@ it('needs a deck list', () => {
   expect(r.draw).toBeUndefined();
   expect(r.drawSkipped).toBe('no deck list');
 });
+
+it('gives a choice the same gap whatever its draw brought and the player kept', () => {
+  // Discarding the only Energy, then ending the turn with what came: only the cards drawn differ.
+  const drew = ['Poké Pad, Poké Pad', "Boss's Orders, Boss's Orders", `${E}, ${E}`, `${E}, Boss's Orders`];
+  const stages = drew.map(d => review(game([E, ...PADS.slice(1)], trade(E, d) + END)).draw!.stages![0]);
+  for (const s of stages) expect([s.value, s.gap]).toEqual([stages[0].value, stages[0].gap]);
+});
+
+describe('a Knock Out given up before the draw', () => {
+  // The Energy goes on the benched Riolu, where Mega Lucario ex could have used it for the Knock Out.
+  const wrong = `Player attached ${E} to Riolu on the Bench.\n`;
+  const pad = "Player played Poké Pad.\n- Player drew N's Zorua.\n";
+  const draw = trade('Poké Pad', 'Poké Pad, Poké Pad');
+  const hand = [E, ...PADS.slice(1)];
+  it.each([['no search', wrong], ['a search before the attachment', pad + wrong], ['a search after it', wrong + pad]])('stays a Mistake with %s', (_, before) => {
+    const r = review(game(hand, before + draw + END));
+    expect(r.draw!.stages![0].gap).toBeGreaterThan(200);
+    expect(r.label).toBe('Mistake');
+  });
+  it('names the better placement, from the board after the search', () => {
+    const r = review(game(hand, pad + wrong + draw + END));
+    expect(r.draw!.stages![0].better!.what).toMatch(/attach Basic Fighting Energy to Mega Lucario ex, then Trade$/);
+  });
+  it('names the play without the draw when the attachment came before the search', () => {
+    const r = review(game(hand, wrong + pad + draw + END));
+    expect(r.draw!.stages![0].better!.what).toBe('the best play without Trade');
+    expect(r.plan.map(p => p.text).join(' ')).toMatch(/Attach Basic Fighting Energy to (Active )?Mega Lucario ex.*Knocking it Out/);
+  });
+});

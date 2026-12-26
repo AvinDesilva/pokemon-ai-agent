@@ -3273,9 +3273,10 @@ export function reviewGame(parsed: ParsedLog, snaps: Snapshot[], k0: Knowledge, 
     const userTookNamed = actualTake !== undefined && oppStart.handKnown.includes(actualTake);
     // A Claw of Darkness whose discard the log doesn't name: the user saw the hand, so their line gets the best discard it
     // could have been.
-    const actual = actualClaw && actualTake === undefined
-      ? bestTake(clawTakes(oppStart, actualDis), t => ctxFor(actualDis, true, t), x => evalDeep(actualBoard, x, actualGust)).e
-      : evalDeep(actualBoard, ctxFor(actualDis, actualClaw, actualTake), actualGust);
+    const rateActual = (outs: NextOuts) => (actualClaw && actualTake === undefined
+      ? bestTake(clawTakes(oppStart, actualDis), t => ctxFor(actualDis, true, t), x => evalDeep(actualBoard, x, outs)).e
+      : evalDeep(actualBoard, ctxFor(actualDis, actualClaw, actualTake), outs));
+    const actual = rateActual(actualGust);
 
     // Shortlist by the one-turn score, then re-rank the shortlist with the look-ahead, trying each disruption card the
     // line could still play on top of it.
@@ -3590,7 +3591,7 @@ export function reviewGame(parsed: ParsedLog, snaps: Snapshot[], k0: Knowledge, 
     /** A card a line can play: hands that differ only in other cards score alike, so sampled hands are merged on these. */
     const playable = (c: string) => !trainer(c) || isGust(c) || isSwitch(c) || !!moveEnergy(c) || !!healItem(c) || !!turnBoost(c)
       || trainer(c)?.k === 'Pokémon Tool' || c === 'Rare Candy' || !!energyAccel(trainer(c)?.t) || energySearchSupporter(c) || isRetreatTool(c);
-    interface Finish { score: number; plan: PlanStep[]; prizes: number }
+    interface Finish { score: number; plan: PlanStep[]; prizes: number; by?: Candidate }
     interface FinishFrom {
       snap: Snapshot; cx: EvalCtx; retreated: boolean; supporter: boolean; spent: Partial<GenArgs>;
       /** Hand cards the log never named, for an attack that counts the hand. */
@@ -3613,7 +3614,7 @@ export function reviewGame(parsed: ParsedLog, snaps: Snapshot[], k0: Knowledge, 
       let best: Finish = { score: -Infinity, plan: [], prizes: 0 };
       for (const { c } of short) {
         const s = evalDeep(c.board, f.cx, outsFor(without(hand, c.uses), c.board, f.cx.opp, undefined, undefined, deckLeft)).total;
-        if (s > best.score) best = { score: s, plan: c.plan.length ? c.plan : [{ text: 'Pass' }], prizes: c.board.prizesTaken };
+        if (s > best.score) best = { score: s, plan: c.plan.length ? c.plan : [{ text: 'Pass' }], prizes: c.board.prizesTaken, by: c };
       }
       return best;
     };
@@ -3637,14 +3638,14 @@ export function reviewGame(parsed: ParsedLog, snaps: Snapshot[], k0: Knowledge, 
      * choice the player made is worth the average, over sampled hands, of the best finish after it, and is compared with the
      * other choices over the same hands. What the player did after the turn's last draw is judged on the real hand (tailGap).
      */
-    interface StageCheck { draws: StageDraw[]; gap: number; choiceGap: number; tailGap: number; tail?: typeof scored[number]; plan?: PlanStep[]; from?: number; byLine?: Candidate; pool: 'list' | 'guessed'; unseen: Record<string, number> }
+    interface StageCheck { draws: StageDraw[]; gap: number; choiceGap: number; tailGap: number; tail?: typeof scored[number]; plan?: PlanStep[]; from?: number; byLine?: Candidate; /** byLine is a play without the draw, that takes more Prize cards than the draw does on average. */ sure?: boolean; pool: 'list' | 'guessed'; unseen: Record<string, number> }
     const countedDown = (pool: Record<string, number>) => Object.fromEntries(Object.entries(pool).filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])));
     const onBoardNames = (sd: SimSide) => mons(sd).flatMap(m => [...m.line, ...m.energy, ...m.tools]);
     function checkStageDraws(): StageCheck | string | undefined {
       if (!otherDraws.length) return undefined;
       const supAt = plays.find(e => e.kind === 'playTrainer' && !!e.card && isSupporter(e.card) && (supporterDraws(e.card, 0, 6) !== null) && e.idx < attackAt)?.idx ?? -1;
       const out: StageDraw[] = [];
-      let choice: { gap: number; plan?: PlanStep[]; from?: number } = { gap: 0 };
+      let choice: { gap: number; plan?: PlanStep[]; from?: number; by?: Candidate } = { gap: 0 };
       let unseen: Record<string, number> | undefined;
       for (const R of otherDraws) {
         const D = R.idx;
@@ -3703,36 +3704,43 @@ export function reviewGame(parsed: ParsedLog, snaps: Snapshot[], k0: Knowledge, 
         }
         // Since the last random card, what else could have come before this draw.
         const between = plays.filter(e => e.idx >= S.at && e.idx < D);
-        const tags = between.map(tagStep);
+        // Cards placed blind (attach, evolve, bench, retreat) are judged from the last play that wasn't one, such as a search:
+        // the board and hand there are the player's own.
+        const placedLast = [...between].reverse().findIndex(e => !MOVABLE.has(tagStep(e)?.what ?? ''));
+        const blindPlays = placedLast < 0 ? between : between.slice(between.length - placedLast);
         const spentS = S.after ? spentBy(S.at) : {};
+        interface Spot { at: number; hand: string[]; spent: Partial<GenArgs>; late: boolean }
+        const stageStart: Spot = { at: S.at, hand: S.hand, spent: spentS, late: false };
+        const placeAt = blindPlays.length === between.length ? S.at : settledAt(between[between.length - blindPlays.length - 1].idx + 1);
+        const placing: Spot = placeAt === S.at ? stageStart : { at: placeAt, hand: inHand(placeAt), spent: spentBy(placeAt), late: true };
         const payFrom = (hand: string[]) => (ability?.cards ? without(hand, [paid && hand.includes(paid) ? paid : worth(hand)[0]].filter((c): c is string => !!c)) : hand);
-        const choiceFrom = (key: string, side: Side, hand: string[], what: string, before: string[], retreated: boolean) => {
-          const a = afterDraw(side, spentS);
+        const choiceFrom = (key: string, P: Spot, side: Side, hand: string[], what: string, before: string[], retreated: boolean) => {
+          const a = afterDraw(side, P.spent);
           if (!a || hand.length < (ability?.cards ?? 0)) return;
           const left = payFrom(hand);
-          choices.push({ key, hand: left, what, before, n: count(left.length + unnamedIn(S.at)),
-            from: { ...from({ ...snaps[S.at], sides: { ...snaps[S.at].sides, [user]: a.side } }, S.at, a.spent), retreated } });
+          choices.push({ key, hand: left, what, before, n: count(left.length + unnamedIn(P.at)), late: P.late,
+            from: { ...from({ ...snaps[P.at], sides: { ...snaps[P.at].sides, [user]: a.side } }, P.at, a.spent), retreated } });
         };
-        if (between.length && tags.every(t => t && MOVABLE.has(t.what))) {
-          // Only cards placed blind (attach, evolve, bench, retreat): the best two other ways to place them. Drawing first is
-          // the order check's question, which leaves the label alone.
+        if (blindPlays.length) {
+          // The best two other ways to place them. Drawing first is the order check's question, which leaves the label alone.
           const seenKeys = new Set<string>();
-          const cs = generate({ ...gen, start: S.snap, res: S.hand, canAttack: false, canSupporter: false, supporterGust: false, supporterFree: false, played: [],
-            attachDone: S.snap.sides[user].energyAttached, retreatDone: retreatedBy(S.at), ...spentS })
+          const cs = generate({ ...gen, start: snaps[placing.at], res: placing.hand, canAttack: false, canSupporter: false, supporterGust: false, supporterFree: false, played: [],
+            attachDone: snaps[placing.at].sides[user].energyAttached, retreatDone: retreatedBy(placing.at), ...placing.spent })
             .filter(c => c.plan.length && c.plan.every(p => /^(Bench |Attach |Evolve |Retreat |Rare Candy)/.test(plainStep(p.text))))
             .map(c => ({ c, one: evalBoard(c.board, mine.from.cx).total })).sort((x, y) => y.one - x.one)
             .filter(x => !seenKeys.has(planKey(x.c)) && !!seenKeys.add(planKey(x.c))).slice(0, DRAW.placements);
-          const side0 = snaps[S.at].sides[user];
+          const side0 = snaps[placing.at].sides[user];
           for (const { c } of cs) {
             const me = c.board.me;
             const placed = [...without(onBoardNames(me), onBoardNames(cloneSide(side0))), ...c.uses.filter(x => !!trainer(x) && trainer(x)!.k !== 'Pokémon Tool')];
             const attached = c.plan.some(p => /^Attach /.test(plainStep(p.text)) && !!p.text.match(/Energy/));
-            choiceFrom(`place|${planKey(c)}`, { ...side0, active: me.active, bench: me.bench, energyAttached: side0.energyAttached || attached } as Side, without(S.hand, placed),
+            choiceFrom(`place|${planKey(c)}`, placing, { ...side0, active: me.active, bench: me.bench, energyAttached: side0.energyAttached || attached } as Side, without(placing.hand, placed),
               `${c.plan.map(p => p.text.charAt(0).toLowerCase() + p.text.slice(1)).join(' and ')}, then ${abName}`, c.plan.map(p => p.text),
-              retreatedBy(S.at) || c.plan.some(p => /^Retreat /.test(plainStep(p.text))));
+              retreatedBy(placing.at) || c.plan.some(p => /^Retreat /.test(plainStep(p.text))));
           }
-        } else if (between.some(e => e.kind === 'playTrainer' && !!e.card && isSupporter(e.card))) {
-          choiceFrom('first', snaps[S.at].sides[user], S.hand, `${abName} before the Supporter`, [], retreatedBy(S.at));
+        }
+        if (between.some(e => e.kind === 'playTrainer' && !!e.card && isSupporter(e.card))) {
+          choiceFrom('first', stageStart, snaps[S.at].sides[user], S.hand, `${abName} before the Supporter`, [], retreatedBy(S.at));
         }
         // One stream of hands, shared by every choice: the unseen cards in a random order, from the top. A card the player had
         // searched out by then is skipped for the choices made after that search.
@@ -3740,12 +3748,14 @@ export function reviewGame(parsed: ParsedLog, snaps: Snapshot[], k0: Knowledge, 
         const gone = Object.entries(poolD).some(([c, n]) => n > (poolS[c] ?? 0)); // cards went back into the deck since
         const r = rng(seedOf(`${parsed.events.length}|${h.idx}|${D}|draws`));
         const cache = new Map<string, Finish>();
-        // What the player really went on to do is one more finish from here, on every hand that has the cards it took: the
-        // engine can miss a line the player found (an attack it can't fully read). Their searches still
-        // find the same, and a search card they drew isn't asked for. Only for their own choice, so it can only raise it.
-        const usedAfter = without(used.filter((_, i) => usedAt[i] >= post), neverHeld).filter(playable);
+        // What the player really went on to do is one more finish from here: the engine can miss a line they found (an attack it
+        // can't fully read). It counts only on hands that hold the cards it took, and is scored with that hand's own leftovers,
+        // never the ones the player really drew: so where the engine finds the line too, what came changes nothing. Their
+        // searches still find the same. Only for their own choice, so it can only raise it.
+        const usedAfter = without(used.filter((_, i) => usedAt[i] >= post), neverHeld);
         const searchedAfter = finds.filter(f => f.idx > D && !f.random).flatMap(f => f.gains);
-        const own: Finish = { score: actual.total, plan: [], prizes: prizesTaken };
+        const handGone = plays.some(e => e.idx > D && e.kind === 'playTrainer' && !!e.card && drawCost(e.card) !== 'none');
+        const ownCache = new Map<string, number>();
         const deals: string[][] = [];
         const deal = (i: number) => { while (deals.length <= i) deals.push(drawFrom(gone ? poolD : poolS, DRAW.deep, r)); return deals[i]; };
         /** A choice's finish on hand `i`: its draw, then the draws its other Abilities still have, one after the other. */
@@ -3769,7 +3779,10 @@ export function reviewGame(parsed: ParsedLog, snaps: Snapshot[], k0: Knowledge, 
           const key = `${c.key}|${hand.length}|${hand.filter(playable).sort().join(',')}`;
           let f = cache.get(key);
           if (!f) cache.set(key, f = bestFinish({ ...c.from, spent: { ...c.from.spent, spent: sp } }, hand, poolWithout(gone || c.late ? poolD : poolS, drew)));
-          return c.key === 'mine' && own.score > f.score && !without(usedAfter, [...c.hand, ...searchedAfter, ...drew]).length ? own : f;
+          if (c.key !== 'mine' || without(usedAfter.filter(playable), [...c.hand, ...searchedAfter, ...drew]).length) return f;
+          let own = ownCache.get(key);
+          if (own === undefined) ownCache.set(key, own = rateActual(outsFor(handGone ? [] : without([...hand, ...searchedAfter], usedAfter), actualBoard, ctxFor(actualDis, actualClaw, actualTake).opp, undefined, undefined, poolWithout(poolD, drew))).total);
+          return own > f.score ? { score: own, plan: [], prizes: prizesTaken } : f;
         };
         const hands = (from: number, n: number) => Array.from({ length: n }, (_, i) => from + i);
         const mean = (xs: number[]) => xs.reduce((a, x) => a + x, 0) / xs.length;
@@ -3778,7 +3791,7 @@ export function reviewGame(parsed: ParsedLog, snaps: Snapshot[], k0: Knowledge, 
         const mineA = setA.map(i => finishOf(mine, i));
         if (mineA.some(f => !Number.isFinite(f.score))) continue;
         const minePrizes = mean(mineA.map(f => f.prizes));
-        const alts: { v: number; score: (i: number) => number; choice?: Choice; none?: Finish }[] = [];
+        const alts: { v: number; score: (i: number) => number; choice?: Choice; none?: Finish; at?: number }[] = [];
         for (const c of choices) {
           const v = mean(setA.map(i => finishOf(c, i).score));
           if (Number.isFinite(v)) alts.push({ v, score: i => finishOf(c, i).score, choice: c });
@@ -3786,8 +3799,11 @@ export function reviewGame(parsed: ParsedLog, snaps: Snapshot[], k0: Knowledge, 
         // The best play without the draw, from the board just before it and found the same way: a draw that costs nothing the play needs still leaves it. Like a
         // play without a draw Supporter it counts only when it takes more Prize cards: the score has no term for the cards a
         // draw adds beyond next turn's outs.
-        const none = bestFinish(from(snaps[D], D, spentBy(D)), handD, poolD);
-        if (none.prizes > minePrizes + 0.25) alts.push({ v: none.score, score: () => none.score, none });
+        // And the best one from where the stage began: a Knock Out the plays before the draw gave up (an Energy attached to the
+        // wrong Pokémon) is still missed after it.
+        const nones = [{ at: D, f: bestFinish(from(snaps[D], D, spentBy(D)), handD, poolD) }];
+        if (between.length) nones.push({ at: S.at, f: bestFinish({ ...from(snaps[S.at], S.at, spentS), cx: ctxFor(S.ds, false), taken: S.taken, lost: S.lost }, S.hand, poolS) });
+        for (const { at, f } of nones) if (f.prizes > minePrizes + 0.25) alts.push({ v: f.score, score: () => f.score, none: f, at });
         const alt = alts.sort((a, b) => b.v - a.v)[0];
         // One clearly no better on the first set needs no second.
         const dA = meanDiff(alt ? setA.map(i => alt.score(i) - finishOf(mine, i).score) : []);
@@ -3814,7 +3830,7 @@ export function reviewGame(parsed: ParsedLog, snaps: Snapshot[], k0: Knowledge, 
         out.push({ what: mine.what, ...(R.card ? { card: R.card } : {}), idx: D, draws: R.drew, value: Math.round(value), hands: all.length, se: +d.se.toFixed(1), gap: cg,
           ...(helps ? { finds: helps } : {}), ...(alt && cg > DRAW.edge ? { better: { what: what!, value: Math.round(value + d.mean) } } : {}) });
         if (alt && cg > choice.gap) {
-          choice = { gap: cg, plan: alt.none ? alt.none.plan : steps(alt.choice!), from: alt.none || alt.choice?.late ? D : S.at };
+          choice = { gap: cg, plan: alt.none ? alt.none.plan : steps(alt.choice!), from: alt.at ?? (alt.choice!.key.startsWith('place|') ? placing.at : alt.choice!.late ? D : S.at), by: alt.none?.by };
         }
       }
       if (!out.length) return undefined;
@@ -3823,7 +3839,7 @@ export function reviewGame(parsed: ParsedLog, snaps: Snapshot[], k0: Knowledge, 
       const tailGap = Math.max(0, Math.round((tail?.total ?? -Infinity) - actual.total));
       const byTail = tailGap >= choice.gap;
       return { draws: out, gap: Math.max(tailGap, choice.gap), choiceGap: choice.gap, tailGap, tail, pool: deck.length ? 'list' : 'guessed', unseen: unseen!,
-        ...(byTail ? (tail && tailGap > DRAW.edge ? { plan: tail.c.plan, byLine: tail.c } : {}) : { plan: choice.plan, from: choice.from }) };
+        ...(byTail ? (tail && tailGap > DRAW.edge ? { plan: tail.c.plan, byLine: tail.c } : {}) : { plan: choice.plan, from: choice.from, byLine: choice.by, sure: !!choice.by }) };
     }
     // The draw-Supporter check (drawCheck.ts): each draw Supporter the turn could play, valued over the hands it could
     // draw, never the one it did. Judged at the moment the player played their draw Supporter (the board and hand just
@@ -3837,12 +3853,13 @@ export function reviewGame(parsed: ParsedLog, snaps: Snapshot[], k0: Knowledge, 
       if (typeof r === 'string') drawSkipped = r;
       else if (r) { drawCheck = r.check; drawPlanSteps = r.plan; }
     }
-    /** The label for a gap one of the checks found. `by`: the line that beat the player's, for the missed Knock Out rule. */
-    function checkedLabel(g: number, by: Candidate | undefined): Label {
+    /** The label for a gap one of the checks found. `by`: the line that beat the player's, for the missed Knock Out rule.
+     *  `taken`: the player's Prize cards for that rule; 0 for a choice judged before its draw, whatever the draw then gave. */
+    function checkedLabel(g: number, by: Candidate | undefined, taken = prizesTaken): Label {
       let lab: Label = labelFor(g);
-      if (by && by.koP >= 0.9 && prizesTaken === 0 && g > LABEL_GAPS.best) {
+      if (by && by.koP >= 0.9 && taken === 0 && g > LABEL_GAPS.best) {
         const wins = lineWins(by.board);
-        const floor = missedKoFloor({ koP: by.koP, prizesTaken, wins, onlyAttacker: !!lone && !mons(by.board.opp).some(m => m.uid === lone.uid), gap: g });
+        const floor = missedKoFloor({ koP: by.koP, prizesTaken: taken, wins, onlyAttacker: !!lone && !mons(by.board.opp).some(m => m.uid === lone.uid), gap: g });
         if (floor && rank(lab) < rank(floor)) lab = floor;
       }
       if (blind && lab === 'Mistake' && !(by && lineWins(by.board))) lab = 'Inaccuracy';
@@ -3851,7 +3868,7 @@ export function reviewGame(parsed: ParsedLog, snaps: Snapshot[], k0: Knowledge, 
     /** The verdict on a turn with other draws but no draw Supporter to play. */
     function stagesOnly(sd: StageCheck): { check: DrawCheck; plan?: PlanStep[] } {
       const base = {
-        at: 'draw' as const, options: [], stages: sd.draws, tailGap: sd.tailGap, gapBefore: Math.round(gap), gap: sd.gap, labelBefore: label, label: checkedLabel(sd.gap, sd.byLine),
+        at: 'draw' as const, options: [], stages: sd.draws, tailGap: sd.tailGap, gapBefore: Math.round(gap), gap: sd.gap, labelBefore: label, label: checkedLabel(sd.gap, sd.byLine, sd.sure ? 0 : prizesTaken),
         pool: sd.pool, ...(sd.plan ? { line: sd.from === undefined ? {} : { from: sd.from } } : {}), unseen: countedDown(sd.unseen),
       };
       return { check: { ...base, text: drawText(base) }, plan: sd.plan };
@@ -4010,7 +4027,7 @@ export function reviewGame(parsed: ParsedLog, snaps: Snapshot[], k0: Knowledge, 
         else if (sd) ({ plan, from } = sd);
       }
       newGap = Math.round(newGap);
-      const lab = checkedLabel(newGap, sd && newGap === sd.gap ? sd.byLine : best.c);
+      const lab = sd && newGap === Math.round(sd.gap) ? checkedLabel(newGap, sd.byLine, sd.sure ? 0 : prizesTaken) : checkedLabel(newGap, best.c);
       const base = {
         at: played ? 'supporter' as const : 'start' as const, ...(played ? { played } : {}), options: options.map(strip), other: otherScore,
         ...(finishGap !== undefined ? { finishGap } : {}), ...(choiceGap !== undefined ? { choiceGap } : {}), ...(better && (choiceGap ?? 0) > DRAW.edge ? { better } : {}),
