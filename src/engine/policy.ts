@@ -408,6 +408,7 @@
  *    hand), and for the replay's check of which copy could attack. Reversal Energy still counts as 1 Colorless Energy.
  */
 export const ENGINE_VERSION = 52;
+import evolutionCounts from './evolution-counts.json';
 import { deepCopy } from './copy';
 import { copyName, plainStep } from './copies';
 import { type ParsedLog, type LogEvent, isUnread, turnDraw } from './parser';
@@ -1270,10 +1271,78 @@ function bestFollowUp(me: SimSide, opp: SimSide, c: EvalCtx, next: NextOuts, esc
 
 export interface LookDetail { reply: Reply; follow: FollowUp }
 
-/** Two more turns played out from the end of this one. Replaces the one-turn "exposure" estimate. */
-function lookAhead(b: SimBoard, c: EvalCtx, next: NextOuts): { reply: number; followUp: number; exposure: number; detail?: LookDetail } {
+const EVOLUTIONS: Record<string, number> = evolutionCounts;
+
+/** How many more cards the opponent's Abilities show them on their turn: draws (Trade), and looks that keep a card of
+ *  the top few (Recon Directive). */
+function oppAbilityLooks(opp: SimSide, c: EvalCtx): number {
+  const looks = mons(opp).reduce((n, m) => n + (abilitiesOn(m.name, c.stadium) ? (pokemon(m.name)?.ab ?? []).reduce((x, ab) =>
+    x + +((ab.t ?? '').replace(/\s+/g, ' ').match(/^Once during your turn, you may look at the top (\d+) cards of your deck and put 1 of them into your hand/i)?.[1] ?? 0), 0) : 0), 0);
+  return looks + abilityDraws(opp, c.stadium, false, opp.hand ?? 0, () => c.pAttach);
+}
+
+/**
+ * The evolution that helps the opponent's next attack most, and the odds they make it: a Pokémon of theirs evolves one
+ * stage (they had it in play before that turn) into a card they are known to hold, or have among their unnamed hand cards,
+ * their draw and what their Abilities show them. The copies are the average in decks that play the Pokémon it evolves from
+ * (evolution-counts.json), or as many as they have shown, less those in play or discarded. Searches and Rare Candy don't count, so the odds read low. Null when no evolution
+ * makes the attack worse for the user, and on the first turn of the player who went second (they can't evolve then).
+ */
+function replyEvolution(b: SimBoard, c: EvalCtx, base: Reply): { p: number; opp: SimSide; reply: Reply } | null {
+  const o = c.opp;
+  if (!o || c.seq === undefined || c.seq < 2) return null;
+  const cost = (r: Reply) => W.prizes * (r.prizes - r.back) + W.win * (r.pWin - r.backWin);
+  const names = new Set([...o.handKnown, ...Object.keys(c.oppSeen), ...Object.keys(EVOLUTIONS)]);
+  const looks = o.handUnknown + 1 + Math.round(oppAbilityLooks(b.opp, c));
+  let best: { p: number; opp: SimSide; reply: Reply } | null = null; let worst = 0;
+  const tried = new Set<string>();
+  for (const m of mons(b.opp)) for (const evo of names) {
+    if (!pokemon(evo) || evolvesFrom(c.k, evo) !== m.name) continue;
+    const key = `${evo}|${m.uid === b.opp.active?.uid}|${m.damage}|${[...m.energy].sort().join()}|${m.tools.join()}`;
+    if (tried.has(key)) continue;
+    tried.add(key);
+    const out = mons(b.opp).filter(x => x.line.includes(evo)).length + (b.opp.discard ?? []).filter(x => x === evo).length;
+    const left = Math.max(EVOLUTIONS[evo] ?? 0, c.oppSeen[evo] ?? 0) - out;
+    const p = o.handKnown.includes(evo) ? 1 : pAny(o.unknown, left, looks);
+    if (p <= 0) continue;
+    const opp = cloneSide(b.opp);
+    const e = mons(opp).find(x => x.uid === m.uid)!;
+    e.name = evo; e.line.push(evo); clearConditions(e); e.lock = undefined;
+    const reply = bestReply(b.me, opp, c);
+    const more = p * (cost(reply) - cost(base));
+    if (more > worst + 1e-9) { worst = more; best = { p, opp, reply }; }
+  }
+  return best;
+}
+
+type Look = { reply: number; followUp: number; exposure: number; detail?: LookDetail };
+
+/** Two more turns played out from the end of this one. Replaces the one-turn "exposure" estimate. Where the opponent may
+ *  evolve into a better attack first, both boards are played out and weighed by the odds (replyEvolution). */
+function lookAhead(b: SimBoard, c: EvalCtx, next: NextOuts): Look {
   if (lineWins(b)) return { reply: 0, followUp: 0, exposure: 0 };
   const r = bestReply(b.me, b.opp, c);
+  const evo = replyEvolution(b, c, r);
+  const stay = playOut(b, c, next, r);
+  if (!evo) return stay;
+  const up = playOut({ ...b, opp: evo.opp }, c, next, evo.reply);
+  // They needn't evolve: not into a bigger target the user then Knocks Out for more than the attack was worth.
+  const sum = (l: Look) => l.reply + l.followUp + l.exposure;
+  if (sum(up) >= sum(stay)) return stay;
+  const mix = (x: number, y: number) => (1 - evo.p) * x + evo.p * y;
+  const [s, u] = [stay.detail!, up.detail!];
+  // The words come from the likelier board, or the one with an attack to name.
+  const sr = evo.p > 0.5 || !s.reply.attacker ? u.reply : s.reply;
+  const sf = evo.p > 0.5 ? u.follow : s.follow;
+  const reply: Reply = { ...sr };
+  for (const f of ['q', 'prizes', 'pWin', 'self', 'back', 'backWin'] as const) reply[f] = mix(s.reply[f], u.reply[f]);
+  const follow: FollowUp = { ...sf };
+  for (const f of ['prizes', 'pWin', 'loss3'] as const) follow[f] = mix(s.follow[f], u.follow[f]);
+  return { reply: mix(stay.reply, up.reply), followUp: mix(stay.followUp, up.followUp), exposure: mix(stay.exposure, up.exposure), detail: { reply, follow } };
+}
+
+/** The look-ahead from one board of theirs, with their reply `r` (bestReply) on it. */
+function playOut(b: SimBoard, c: EvalCtx, next: NextOuts, r: Reply): Look {
   // Their board after their turn: the attacker in front with its new Energy.
   const theirs = (s: SimSide, ko: boolean) => {
     const o = cloneSide(s);
