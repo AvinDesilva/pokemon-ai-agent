@@ -4,7 +4,8 @@
 // average. The Supporter choice is judged before the draw; what the player did after drawing is judged on the real hand.
 // Like the order check it is slow, so the app runs it in the background worker (orderWorker.ts) and the turn's label
 // updates when it finishes. The scoring lives in reviewGame (policy.ts, checkDrawSupporters); this file holds the types,
-// the card reading and the text.
+// the card reading and the text. The draws of Abilities and Items (Trade, Run Errand) are judged the same way, one by one
+// (checkStageDraws; docs/realistic-draws-plan.md, step 3).
 import { trainer } from './cards';
 import type { Label, PlanStep } from './policy';
 
@@ -15,6 +16,11 @@ export const DRAW = {
   maxOptions: 3,
   /** Blind placements tried before a Supporter whose cost takes the hand: the player's board as it is, and the best few. */
   placements: 2,
+  /** The other draws (Trade, Run Errand): the most hands the chosen alternative is scored on, when the gap stays within two
+   *  standard errors of a label's boundary; other cards tried for the draw's cost; cards dealt per hand, for the draws after. */
+  most: 64,
+  costs: 2,
+  deep: 24,
   /** A hand "beats" the best other play when its finish scores more than this above it (the Best gap). */
   edge: 15,
 };
@@ -48,16 +54,57 @@ export interface DrawOption {
   asPlayed?: number;
 }
 
-/** What the draw-Supporter check found on one turn (TurnReview.draw). */
+/** One draw of the turn by an Ability or an Item, judged before its cards were known (checkStageDraws in policy.ts). */
+export interface StageDraw {
+  /** The Ability or Item, the Pokémon or card it is on, its event, and how many cards it drew. */
+  what: string; card?: string; idx: number; draws: number;
+  /** What the player's choice was worth: the average, over sampled hands, of the best finish after it. */
+  value: number;
+  /** Hands sampled, and the standard error of the gap over the hands that scored it. */
+  hands: number; se: number;
+  /** How far the best other choice beats it over the same hands. */
+  gap: number;
+  better?: { what: string; value: number };
+  /** The card whose draw helps most, and the odds of drawing one. */
+  finds?: { card: string; p: number };
+}
+
+/** The mean of paired differences, and its standard error. */
+export function meanDiff(xs: number[]): { mean: number; se: number } {
+  const n = xs.length || 1;
+  const mean = xs.reduce((a, x) => a + x, 0) / n;
+  const v = xs.reduce((a, x) => a + (x - mean) ** 2, 0) / Math.max(1, n - 1);
+  return { mean, se: Math.sqrt(v / n) };
+}
+
+/** The odds of at least one of `k` cards among `n` drawn from `total`. */
+export function chance(k: number, total: number, n: number): number {
+  let none = 1;
+  for (let i = 0; i < Math.min(n, total); i++) none *= Math.max(0, total - k - i) / (total - i);
+  return 1 - none;
+}
+
+/** A hand's different cards, the one worth least to it first: what a draw's cost (Trade's discard) should take. */
+export function leastWorth(hand: string[], playable: (c: string) => boolean, gust: (c: string) => boolean, evolvesInPlay: (c: string) => boolean): string[] {
+  const n = new Map<string, number>();
+  for (const c of hand) n.set(c, (n.get(c) ?? 0) + 1);
+  const worth = (c: string) => (gust(c) ? 6 : evolvesInPlay(c) ? 5 : !trainer(c) ? 4 : playable(c) || trainer(c)?.k === 'Supporter' ? 3 : 1) - (n.get(c)! > 1 ? 2 : 0);
+  return [...n.keys()].sort((a, b) => worth(a) - worth(b) || a.localeCompare(b));
+}
+
+/** What the draw check found on one turn (TurnReview.draw). */
 export interface DrawCheck {
   /** 'supporter': judged when the player played their draw Supporter (the board and hand just before it); 'start': at
-   *  the start of the turn, when they played none. */
-  at: 'start' | 'supporter';
+   *  the start of the turn, when they played none; 'draw': the turn had no draw Supporter to play, only other draws. */
+  at: 'start' | 'supporter' | 'draw';
   /** The draw Supporter the player played, if any. */
   played?: string;
   options: DrawOption[];
   /** The best play from the same point without a draw Supporter (Boss's Orders, Crispin, or no Supporter). */
-  other: number;
+  other?: number;
+  /** The turn's other draws, in order, and how far the best line after the last draw beats the player's (on the real hand). */
+  stages?: StageDraw[];
+  tailGap?: number;
   /** Where the player played a draw Supporter: how far the best line that played it too (with the cards it really drew)
    *  beats theirs (judged on the real hand), and how far the best other choice beats its average (judged before the
    *  draw). */
@@ -97,13 +144,31 @@ export function drawPlan(o: DrawOption, beatsUser: number | null): PlanStep[] {
 const pts = (n: number) => `${Math.round(n)} point${Math.round(n) === 1 ? '' : 's'}`;
 const of16 = (p: number) => `${Math.round(p * DRAW.samples)} of ${DRAW.samples}`;
 
+/** The other draws' sentences: what each was worth before its cards were known. */
+function stageText(c: Omit<DrawCheck, 'text'>): string {
+  const out = (c.stages ?? []).map((d, i, all) => {
+    const same = all.filter(x => x.what === d.what).length > 1;
+    const name = same ? `${d.what} ${all.slice(0, i + 1).filter(x => x.what === d.what).length}` : d.what;
+    const finds = d.finds ? ` (finds ${d.finds.card} ${Math.round(d.finds.p * 100)}% of the time)` : '';
+    const what = `${name}: draw ${d.draws}${finds}.`;
+    return d.better ? `${what} Worth ${pts(d.value)} on average before you saw the cards. Better: ${d.better.what}, worth ${pts(d.better.value)}.` : `${what} The choice cost nothing.`;
+  });
+  if (c.at === 'draw' && (c.tailGap ?? 0) > DRAW.edge) out.push(`With the cards you really drew, the best finish beat yours by ${pts(c.tailGap!)}.`);
+  return out.join(' ');
+}
+
 /** The check's sentence for a turn. */
 export function drawText(c: Omit<DrawCheck, 'text'>): string {
   const guess = c.pool === 'guessed' ? ' (Draws sampled from a guessed deck list: save your deck list for exact odds.)' : '';
+  const main = [supporterText(c), stageText(c)].filter(Boolean).join(' ');
+  return main && `${main}${guess}`;
+}
+
+function supporterText(c: Omit<DrawCheck, 'text'>): string {
   const name = (o: DrawOption) => (o.via ? `${o.card} (from ${o.via}'s Last-Ditch Catch)` : o.card);
   if (c.played) {
     const mine = c.options.find(o => o.card === c.played && !o.via);
-    if (!mine) return '';
+    if (!mine || c.other === undefined) return '';
     const value = mine.asPlayed ?? mine.value;
     const out: string[] = [];
     if ((c.choiceGap ?? 0) > DRAW.edge && c.better) {
@@ -114,12 +179,12 @@ export function drawText(c: Omit<DrawCheck, 'text'>): string {
       out.push(`${c.played} was a good choice before the draw: on average it was worth ${pts(value)}, against ${pts(c.other)} for the best play without a draw Supporter, and its draws beat that play in ${of16(mine.beats)} possible hands.`);
     }
     if ((c.finishGap ?? 0) > DRAW.edge) out.push(`With the cards it really drew, the best finish beat yours by ${pts(c.finishGap!)}.`);
-    return `${out.join(' ')}${guess}`;
+    return out.join(' ');
   }
   const top = [...c.options].sort((a, b) => b.value - a.value)[0];
   if (!top || c.yours === undefined) return '';
   if (top.value > c.yours + DRAW.edge) {
-    return `${name(top)} was worth ${pts(top.value)} on average over its possible draws, ${pts(top.value - c.yours)} more than your line: its draws beat your line in ${of16(c.beatsYours ?? 0)} possible hands.${guess}`;
+    return `${name(top)} was worth ${pts(top.value)} on average over its possible draws, ${pts(top.value - c.yours)} more than your line: its draws beat your line in ${of16(c.beatsYours ?? 0)} possible hands.`;
   }
-  return `Drawing with ${name(top)} was worth ${pts(top.value)} on average over its possible draws, no better than your line (${pts(c.yours)}).${guess}`;
+  return `Drawing with ${name(top)} was worth ${pts(top.value)} on average over its possible draws, no better than your line (${pts(c.yours)}).`;
 }
