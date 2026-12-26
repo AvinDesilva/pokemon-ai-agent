@@ -1095,13 +1095,14 @@ export type NextOuts = number | Outs | ((me: SimSide, ko: boolean) => Outs);
  * How many cards the draw Abilities in play bring on the user's next turn (Trade, Run Errand, Teal Dance...), on average.
  * `hand`: how many cards they hold then; `energy(kind, i)`: the odds they have the (i+1)-th Energy card of a kind to pay
  * with. `ko`: one of their Pokémon was Knocked Out on the turn between (Flip the Script). Evolutions still to come don't count.
+ * `skip`: Pokémon (uid) whose draws don't count.
  */
-function abilityDraws(me: SimSide, stadium: Stadium, ko: boolean, hand: number, energy: (kind: string, i: number) => number): number {
+function abilityDraws(me: SimSide, stadium: Stadium, ko: boolean, hand: number, energy: (kind: string, i: number) => number, skip?: Set<number>): number {
   let total = 0; let h = hand;
   const spent: Record<string, number> = {};
   const all = mons(me);
   const used = new Set<string>();
-  const abs = all.flatMap(m => { const a = abilitiesOn(m.name, stadium) ? drawAbility(m.name) : null; return a ? [{ m, a }] : []; })
+  const abs = all.flatMap(m => { const a = !skip?.has(m.uid) && abilitiesOn(m.name, stadium) ? drawAbility(m.name) : null; return a ? [{ m, a }] : []; })
     // "Until you have N" first: the other draws only leave it less.
     .sort((x, y) => +(y.a.until !== undefined) - +(x.a.until !== undefined));
   for (const { m, a } of abs) {
@@ -1965,7 +1966,7 @@ function generate({ start, user, opp, res, k, seq, ownTurn, canAttack, canSuppor
       }
       // energy-acceleration Abilities we understand (e.g. "attach a Basic Grass Energy from your hand to this Pokemon")
       const discardPool = countOf(startDiscard);
-      const fromHand: string[] = []; let drew = 0; // what these took from the hand, and the cards drawn for it (Teal Dance)
+      const handBefore = { ...hand }; let drew = 0; // the cards drawn for an Energy taken from the hand (Teal Dance)
       for (const m of mons(me)) {
         if (!abilitiesOn(m.name, stadium)) continue;
         const ab = accelAbility(m.name);
@@ -1977,7 +1978,7 @@ function generate({ start, user, opp, res, k, seq, ownTurn, canAttack, canSuppor
           const target = ab.self ? m : [me.active, ...me.bench].find(x => x && accelFits(ab, x, x !== me.active));
           if (!target) break;
           target.energy.push(en); pool[en]--;
-          if (ab.from === 'hand') { fromHand.push(en); const d = drawAbility(m.name); if (d?.name === ab.ability) drew += d.draws; }
+          if (ab.from === 'hand') { const d = drawAbility(m.name); if (d?.name === ab.ability) drew += d.draws; }
           plan.push({ text: `${copyName(me, m)}: ${ab.ability} (${en} to ${copyName(me, target)})` });
         }
       }
@@ -2006,6 +2007,8 @@ function generate({ start, user, opp, res, k, seq, ownTurn, canAttack, canSuppor
           if (isSupporter(c)) break;
         }
       }
+      // The Energy all of these took from the hand (Teal Dance, Electric Streamer).
+      const fromHand = Object.keys(handBefore).flatMap(c => Array<string>(handBefore[c] - (hand[c] ?? 0)).fill(c));
       if (a !== null) {
         if (!me.active) continue;
         const newA = me.bench[a];
@@ -3153,6 +3156,17 @@ export function reviewGame(parsed: ParsedLog, snaps: Snapshot[], k0: Knowledge, 
     };
     const outsPool = deck.length ? poolEnd : withUnshown(poolEnd, userSeen, unknownEnd);
     const evoCards = Object.keys(outsPool).filter(c => !!evolvesFrom(k, c) || !!basicOf(k, c));
+    // Pokémon the user put back into the deck this turn to draw (Run Away Draw). A line that keeps one gets nothing for next
+    // turn's draw: the user's own is judged by the cards that came, so odds against it would be judging luck. Step 3 of
+    // docs/realistic-draws-plan.md values both by odds.
+    const leftDrawing = new Set(evs.slice(startEvent + 1, endEvent + 1).flatMap(e => {
+      if (e.kind !== 'ability' || e.player !== user || !e.card) return [];
+      const a = drawAbility(e.card);
+      if (!a?.leaves || a.name !== e.attack) return [];
+      const next = evs.slice(e.idx + 1, endEvent + 1).find(x => !x.sub);
+      const after = new Set(mons(cloneSide((next ? snaps[next.idx] : end).sides[user])).map(m => m.uid));
+      return mons(cloneSide(snaps[e.idx].sides[user])).filter(m => m.name === e.card && !after.has(m.uid)).map(m => m.uid);
+    }));
     interface AbilityDraws { kept: number; shuffled: number }
     // `deck`: the cards left to draw, where they aren't the real end of the turn's (the draw check's sampled hands).
     const outsFor = (kept: string[], board: SimBoard | undefined, o: OppCards | undefined, line?: Pick<LineHand, 'deckOut' | 'deckBack'>, shuffle?: Disruption, deck?: Record<string, number>): NextOuts => {
@@ -3197,8 +3211,8 @@ export function reviewGame(parsed: ParsedLog, snaps: Snapshot[], k0: Knowledge, 
         const n = shuffle ? shuffleDraws : Math.round(dis.draws) + 1;
         const fresh = (kind: string, i: number) => (i ? 0 : ownGustOdds(inPool(isKind(kind)) + hand.filter(isKind(kind)).length, unknown + hand.length, n));
         return {
-          kept: shuffle ? 0 : Math.round(abilityDraws(me, stadium, ko, hand.length + base, kept)),
-          shuffled: shuffle || dis.p > 0 ? Math.round(abilityDraws(me, stadium, ko, n, fresh)) : 0,
+          kept: shuffle ? 0 : Math.round(abilityDraws(me, stadium, ko, hand.length + base, kept, leftDrawing)),
+          shuffled: shuffle || dis.p > 0 ? Math.round(abilityDraws(me, stadium, ko, n, fresh, leftDrawing)) : 0,
         };
       };
       const byDraws = new Map<string, Outs>();

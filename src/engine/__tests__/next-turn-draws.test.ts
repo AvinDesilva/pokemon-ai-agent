@@ -2,6 +2,7 @@
 import { it, expect, describe } from 'vitest';
 import { __test, type Outs } from '../policy';
 import { drawAbility, energyItem } from '../effects';
+import { analyze } from '../analyze';
 import { mon, side, k, G, R, F, generator, snap, planText } from './board';
 
 const draws = (active: string, bench: string[], o: { ko?: boolean; hand?: number; energy?: (kind: string, i: number) => number } = {}) =>
@@ -85,4 +86,57 @@ it('takes the Energy an Ability attached off the hand an attack counts, and adds
   expect(dance.length).toBeGreaterThan(0);
   expect(seen.some(p => p.length === 1 && p[0] === G)).toBe(true);
   for (const c of dance) expect(planText(c)).toMatch(/Powerful Hand: 12 damage counters/); // 6 cards, less the Energy, plus the draw
+});
+
+it('takes the Energy the other Abilities attached off that hand too (Electric Streamer)', () => {
+  const L = 'Basic Lightning Energy';
+  const gen = generator({ defaultEnergy: L });
+  const start = snap(side('me', mon('Alakazam', ['Basic Psychic Energy']), [mon("Iono's Bellibolt ex")]), side('opp', mon('Blaziken ex')));
+  const cs = gen(start, [L, L], { handAfter: played => 6 - played.length });
+  const two = cs.filter(c => planText(c).match(/Electric Streamer/g)?.length === 2 && !/^Attach/.test(planText(c)) && /Powerful Hand/.test(planText(c)));
+  expect(two.length).toBeGreaterThan(0);
+  for (const c of two) expect(planText(c)).toMatch(/Powerful Hand: 8 damage counters/); // 6 cards, less two Energy
+});
+
+it("doesn't judge a Run Away Draw used this turn by the odds of keeping it", () => {
+  const deck = ['4 Dunsparce JTG 120', '4 Dudunsparce TEF 129', '4 Riolu MEG 76', '4 Mega Lucario ex MEG 77', '4 Switch MEG 130', '30 Poké Pad ASC 198', '10 Basic Fighting Energy SVE 6'].join('\n');
+  const log = (drawn: string) => `Setup
+Player chose tails for the opening coin flip.
+Opponent won the coin toss.
+Opponent decided to go first.
+Player drew 7 cards for the opening hand.
+- 7 drawn cards.
+Opponent drew 7 cards for the opening hand.
+- 7 drawn cards.
+Player played Mega Lucario ex to the Active Spot.
+Player played Dudunsparce to the Bench.
+Player played Riolu to the Bench.
+Opponent played Dragapult ex to the Active Spot.
+Opponent played Riolu to the Bench.
+
+Opponent's Turn
+Opponent drew a card.
+Opponent ended their turn.
+
+Player's Turn
+Player drew Basic Fighting Energy.
+Player attached Basic Fighting Energy to Mega Lucario ex in the Active Spot.
+Player's Dudunsparce used Run Away Draw.
+- Player drew 3 cards.
+   • ${drawn}
+- Player shuffled Dudunsparce into their deck.
+Player's Mega Lucario ex used Aura Jab on Opponent's Dragapult ex for 130 damage.
+
+Opponent's Turn
+Opponent drew a card.
+Opponent ended their turn.
+`;
+  const review = (drawn: string) => {
+    const a = analyze(log(drawn), deck);
+    if ('error' in a) throw new Error(a.error);
+    expect(a.user).toBe('Player');
+    return a.reviews[0];
+  };
+  expect(review('Poké Pad, Poké Pad, Poké Pad').label).toBe('Best');
+  expect(review('Basic Fighting Energy, Poké Pad, Poké Pad').label).toBe('Best');
 });
