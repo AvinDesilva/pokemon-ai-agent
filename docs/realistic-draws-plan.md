@@ -207,7 +207,7 @@ Without a saved deck list, the cards come from a guessed list, with a note sayin
 Decisions 3). The scripts do this today. The app can't yet: its background worker has no lists to guess from, so it skips
 the draw check, and would skip this one, until those lists ship. Step 1's verdict stands there.
 
-As built (`ENGINE_NEXT:draws-by-odds`): `checkStageDraws` (`policy.ts`) judges each draw of an Ability or an Item in
+As built (`50`): `checkStageDraws` (`policy.ts`) judges each draw of an Ability or an Item in
 turn, next to `checkDrawSupporters`, and `TurnReview.draw` carries both.
 
 - **Scope.** Draws only. A look at the top of the deck and a search a coin decides keep step 1's verdict, and so does
