@@ -1090,21 +1090,26 @@ caught (Ruler's Roar finding nothing, Terapagos ex as Tera).
 
 First try of the tuning loop on Kangaskhan/Ogerpon, the deck with the most gap left. Its bot benched whatever Basic it drew:
 after its first turn it had each of Koraidon ex, Chien-Pao, Iron Leaves ex, Raging Bolt ex and Wellspring Mask Ogerpon ex in play
-on 14 to 17% of sides. By the end of turn 2 real players have the first three on 3% each (99 train-window sides of the same
-list). Each one is a Prize target, and takes a Bench spot and Energy. The plan now lists six Pokémon that wait (`wait` in
-`SETUP_PLANS`), and searches pass them over. They come down against an Active weak to their type or onto an empty Bench, and
-Fezandipiti ex also right after a Knock Out, to draw three. The opening set-up still benches them.
+on 14 to 17% of sides. By the end of turn 2 real players have the first three on 3% each, Raging Bolt ex on 18%, Fezandipiti ex on
+25% and Wellspring Mask Ogerpon ex on 26% (99 train-window sides of the same list). Each one is a Prize target, and takes a Bench
+spot and Energy. The plan now lists those six as Pokémon that wait (`wait` in `SETUP_PLANS`): the opening set-up leaves them in the
+hand, and searches pass them over. They come down against an Active weak to their type or onto an empty Bench, and Fezandipiti ex
+also right after a Knock Out, to draw three. No deck here is weak to Raging Bolt ex's Dragon type, so it only reaches an empty
+Bench; letting it down freely didn't help (Scratchy's review of PR 156).
 
-Heuristic bots, 400 games a matchup, `--seed 12000001` (not used while tuning), before at 162171d:
+Heuristic bots, 400 games a matchup, before at 162171d. Neither seed was used while tuning. Holding them back at set-up too came
+from the review, after the first two columns of 12000001 were known, and 14000001 was first played with it:
 
-| | Regionals or limit | Before | Now |
-|---|---|---|---|
-| Kangaskhan/Ogerpon | 51% | 35% | 40% |
-| Mean gap over the 21 matchups | | 10.5 | 8.8 |
-| Pace marks more than 10 points off | 0 | 9 of 21 | 7 of 21 |
+| Seed | | Regionals or limit | Before | Held back after set-up only | Now |
+|---|---|---|---|---|---|
+| 12000001 | Kangaskhan/Ogerpon | 51% | 35% | 40% | 42% |
+| | Mean gap over the 21 matchups | | 10.5 | 8.8 | 8.4 |
+| | Pace marks more than 10 points off | 0 | 9 of 21 | 7 of 21 | 7 of 21 |
+| 14000001 | Kangaskhan/Ogerpon | 51% | 32% | 36% | 39% |
+| | Mean gap over the 21 matchups | | 10.7 | 9.4 | 8.7 |
+| | Pace marks more than 10 points off | 0 | 8 of 21 | 7 of 21 | 7 of 21 |
 
-Nothing got worse by more than noise can explain, so the change may go ahead. The gate still fails: Kangaskhan/Ogerpon and N's
-Zoroark are both 11 points under Regionals.
+On both seeds nothing got worse than before by more than noise can explain, so the change may go ahead. The gate still fails.
 
 Tried on other seeds and left out: attaching Energy only after the searches (sooner attacks, no more wins), keeping Grass
 Energy for Teal Dance, less Energy on Mega Kangaskhan ex, and holding back Area Zero Underdepths or Meowth ex (no gain).

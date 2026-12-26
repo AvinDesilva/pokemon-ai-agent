@@ -499,8 +499,12 @@ export const heuristicAgent = (seed: number): Agent => {
       const use = (u: number) => Math.max(...[-1, ...pl.bench.map((_, i) => i)].filter(x => monAt(pl, x)).map(x => energyScore(s, p, x, u, canAttack, def)));
       return [best(c.options, o => -use(o.v[0]))];
     }
-    // The opening Bench: a Pokémon whose Ability works when it's played from the hand (Last-Ditch Catch) waits for a turn.
-    if (c.kind === 'setupBench') return c.options.flatMap((o, i) => ((card(s, o.v[0]) as PokemonCard).ab ?? []).some(a => /when you play this Pokémon from your hand onto your Bench/.test(a.t)) ? [] : [i]).slice(0, c.max);
+    // The opening Bench: a Pokémon whose Ability works when it's played from the hand (Last-Ditch Catch) waits for a turn, and
+    // so do the ones the plan holds back (`wait`).
+    if (c.kind === 'setupBench') return c.options.flatMap((o, i) => {
+      const pc = card(s, o.v[0]) as PokemonCard;
+      return planOf(s, p)?.wait?.includes(pc.n) || (pc.ab ?? []).some(x => /when you play this Pokémon from your hand onto your Bench/i.test(x.t)) ? [] : [i];
+    }).slice(0, c.max);
     // An Item or Ability that attaches a Basic Energy (Wondrous Patch, Golden Flame, Rosa's Encouragement).
     if (c.kind === 'target' && c.owner === p && /: attach to which/.test(c.prompt)) return [best(c.options, o => {
       const m = monAt(pl, o.v[0])!, top = topOf(s, m);

@@ -40,8 +40,9 @@ export interface SetupPlan {
    */
   hold?: { name: string; until: string; to: number };
   /**
-   * Pokémon that stay in the hand and out of searches, as each is one more Prize target on the Bench: put down only against
-   * an Active weak to their type, when nothing else is on the Bench, or (Fezandipiti ex) to draw after a Knock Out.
+   * Pokémon that stay in the hand (from the opening set-up on) and out of searches, as each is one more Prize target on the
+   * Bench: put down only against an Active weak to their type, when nothing else is on the Bench, or (Fezandipiti ex) to
+   * draw after a Knock Out.
    */
   wait?: string[];
   /** Evolutions searched for ahead of the board's other Basics once two of what they evolve from, or the last, is down. */
@@ -159,6 +160,8 @@ export const SETUP_PLANS: Record<string, SetupPlan> = {
     engine: ['Mega Kangaskhan ex'],
     // By the end of turn 2 real players have one in play on: Wellspring 26% of sides, Fezandipiti ex 25%, Raging Bolt ex
     // 18%, the other three 3% each. After turn 1 the bots had 14 to 18% of each, whatever they faced (99 sides of the same list).
+    // Raging Bolt ex is a Dragon type, and nothing in the simulator's decks is weak to it, so it only reaches an empty Bench.
+    // Letting it down freely didn't help (Scratchy's review of PR 156).
     wait: ['Iron Leaves ex', 'Koraidon ex', 'Chien-Pao', 'Raging Bolt ex', 'Wellspring Mask Ogerpon ex', 'Fezandipiti ex'],
     attackers: [{ name: "Lillie's Clefairy ex" }, { name: 'Teal Mask Ogerpon ex' }, { name: 'Wellspring Mask Ogerpon ex' }, { name: 'Talonflame ex' }],
     source: 'train window, 145 sides',

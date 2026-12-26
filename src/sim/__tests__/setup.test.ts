@@ -48,6 +48,12 @@ describe('opening plans', () => {
     expect(benched(ko('me01-54', ['me02.5-121'], []))).toContain('Koraidon ex');
   });
 
+  it('leaves the Pokémon it holds back off the opening Bench', () => {
+    const s = ko('me01-54', ['me02.5-121', 'me02.5-142', 'sv06-25'], []);
+    s.pending = { player: 0, kind: 'setupBench', prompt: '', min: 0, max: 3, cont: { fn: '' }, options: s.p[0].hand.map(u => ({ label: s.keys[u], v: [u] })) };
+    expect(heuristicAgent(1)(s, s.pending).map(i => s.pending!.options[i].label)).toEqual(['sv06-25']);
+  });
+
   it('puts Fezandipiti ex down to draw three only after a Knock Out', () => {
     expect(benched(ko('sv09-97', ['me02.5-142']))).not.toContain('Fezandipiti ex');
     const s = ko('sv09-97', ['me02.5-142']);
