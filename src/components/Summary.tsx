@@ -17,7 +17,7 @@ import { scrollToElement } from '../viewport';
 import { RotomSays, type Mood } from './Rotom';
 import { PixelIcon } from './PixelIcon';
 import { useSolver } from '../solver/useSolver';
-import { drawRow, lineName } from './lineNames';
+import { drawRow, recommended, lineName } from './lineNames';
 import { withCardIds } from '../engine/cards';
 import { lineDiff } from './lineDiff';
 import { playLine, playOwnLine, STEP_MS, LEAD_MS } from './lineSteps';
@@ -397,10 +397,11 @@ export function TurnPage({ a, t, review, labelMode, mine, onSaveLabel, onNextUnl
     return better ? [better, ...sorted] : sorted;
   }, [t, review, solver, ownAll]);
 
-  // Where the engine's best line parts from your turn, in words. Not for the draw check's own line, which is about a draw.
+  // Where the engine's best line parts from your turn, in words. Not when the draw check recommends another line (its own, or
+  // one further down the list): that rating isn't about this one.
   const diff = useMemo(() => {
     const top = rows.find(r => !r.yours);
-    if (!review?.engineBetter || top?.key !== 'e0' || !top.plan) return undefined;
+    if (!review?.engineBetter || top?.key !== 'e0' || !top.plan || !recommended(review, top.plan)) return undefined;
     return withCardIds(a.parsed.cardIds, () => lineDiff({
       own: ownAll, ownPlayed: playOwnLine(a.snaps, a.parsed.events, ownAll, a.user, a.opponent, t.end),
       plan: top.plan!, planPlayed: playLine(a.snaps[Math.min(t.start + 2, a.snaps.length - 1)], top.plan!, a.user, a.opponent, top.hl, a.k, a.snaps),

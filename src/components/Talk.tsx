@@ -41,8 +41,8 @@ const hasLineReason = (r: TurnReview, diff?: LineDiff | null) => r.engineBetter 
 /** The draw check's sentences, one list item for the Supporter and one for each stage ("Trade 1: ..."). */
 const drawLines = (t: string) => t.split(/(?<=[.)]) (?=[A-Z][^.:]{1,60}: )/);
 
-const Plays = ({ who, plays }: { who: string; plays: string[] }) => (
-  <div className="why-side"><h4>{who}</h4>{plays.length ? <ul>{plays.map((x, i) => <li key={i}>{x}</li>)}</ul> : <p className="muted">Nothing more</p>}</div>
+const Plays = ({ who, plays, drew }: { who: string; plays: string[]; drew?: boolean }) => (
+  <div className="why-side"><h4>{who}</h4>{plays.length ? <ul>{plays.map((x, i) => <li key={i}>{x}</li>)}</ul> : <p className="muted">{drew ? "Only draws and searches my line doesn't need" : 'Nothing more'}</p>}</div>
 );
 
 /**
@@ -59,7 +59,7 @@ export function WhyBetter({ review, diff }: { review: TurnReview; diff?: LineDif
     <div className="why">
       {diff && <section>
         <h3>What's different</h3>
-        <div className="why-sides"><Plays who="You" plays={diff.yours} /><Plays who="My line" plays={diff.mine} /></div>
+        <div className="why-sides"><Plays who="You" plays={diff.yours} drew={diff.drew} /><Plays who="My line" plays={diff.mine} /></div>
         {(diff.after || diff.both.length > 0) && <details>
           <summary>What's the same</summary>
           <ul>{diff.after && <li>Everything up to {diff.after}, draws included</li>}{diff.both.map((x, i) => <li key={i}>{x}</li>)}</ul>

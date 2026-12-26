@@ -5,7 +5,9 @@ import type { Analysis } from '../analyze';
 import type { PlanStep, TurnReview } from '../policy';
 import { withCardIds } from '../cards';
 import { halfTurns, playedEvents } from '../summary';
-import { playLine, playOwnLine } from '../../components/lineSteps';
+import type { LogEvent } from '../parser';
+import { recommended } from '../../components/lineNames';
+import { playLine, playOwnLine, type PlayStep } from '../../components/lineSteps';
 import { lineDiff, type LineDiff } from '../../components/lineDiff';
 import { WhyBetter } from '../../components/Talk';
 import { reviewOk } from './reviewed';
@@ -42,14 +44,30 @@ describe('where the engine\'s line parts from the player\'s turn', () => {
   });
 
   it('never gives the order of the same plays as a difference', () => {
-    expect(diffOf(a, 2, [
-      start(2), { text: 'Attach Air Balloon to Meowth ex' }, { text: 'Attach Basic Water Energy to Froakie' }, { text: 'Evolve Froakie into Frogadier' },
-      { text: 'Retreat Meowth ex for Budew' }, { text: 'Budew uses Itchy Pollen for 10 on Drakloak' },
-    ])).toMatchObject({ yours: ['Attach Basic Water Energy to Frogadier'], mine: ['Attach Basic Water Energy to Froakie'] });
-    expect(diffOf(a, 2, [
-      start(2), { text: 'Attach Air Balloon to Meowth ex' }, { text: 'Evolve Froakie into Frogadier' }, { text: 'Attach Basic Water Energy to Frogadier' },
-      { text: 'Retreat Meowth ex for Budew' }, { text: 'Budew uses Itchy Pollen for 10 on Drakloak' },
-    ])).toBeNull();
+    const rest = [{ text: 'Retreat Meowth ex for Budew' }, { text: 'Budew uses Itchy Pollen for 10 on Drakloak' }];
+    const balloon = { text: 'Attach Air Balloon to Meowth ex' };
+    expect(diffOf(a, 2, [start(2), balloon, { text: 'Evolve Froakie into Frogadier' }, { text: 'Attach Basic Water Energy to Frogadier' }, ...rest])).toBeNull();
+    // The Energy goes on before the evolution, under the Pokémon's old name.
+    expect(diffOf(a, 2, [start(2), balloon, { text: 'Attach Basic Water Energy to Froakie' }, { text: 'Evolve Froakie into Frogadier' }, ...rest])).toBeNull();
+  });
+
+  it('counts the Pokémon a search put onto the Bench as benched', () => {
+    // The player's Buddy-Buddy Poffin found Froakie and N's Zorua, and their Poké Pad another N's Zorua.
+    expect(diffOf(a, 1, [{ text: "Bench N's Zorua" }, { text: 'Bench Froakie' }, { text: 'Attach Basic Water Energy to Meowth ex' }])).toMatchObject({
+      both: ["Bench N's Zorua", 'Bench Froakie'], yours: ['Attach Basic Water Energy to Froakie', "Bench N's Zorua"], mine: ['Attach Basic Water Energy to Meowth ex'], drew: true,
+    });
+  });
+
+  it('tells a retreat into another copy of the same Pokémon apart', () => {
+    const mon = (uid: number, name: string) => ({ uid, name, line: [name], energy: [], tools: [], damage: 0 });
+    const board = (active: number) => ({ sides: { me: { active: mon(active, active === 1 ? 'Budew' : 'Dreepy'), bench: [mon(2, 'Dreepy'), mon(3, 'Dreepy')].filter(m => m.uid !== active) } } });
+    const step = (up: number) => ({ board: board(up), fx: { kind: 'switch', to: up, label: 'Switch' } }) as unknown as PlayStep;
+    const events = [{ idx: 0, kind: 'attach', player: 'me', card: 'Air Balloon', target: 'Budew' }, { idx: 1, kind: 'retreat', player: 'me', card: 'Budew' }] as unknown as LogEvent[];
+    const own = [{ text: '', idx: 0 }, { text: '', idx: 1 }];
+    const ownPlayed = [{ board: board(1), fx: { kind: 'tool', to: 1, label: 'Tool' } } as unknown as PlayStep, step(2)];
+    const d = (label: string, up: number) => lineDiff({ own, ownPlayed, plan: [{ text: 'Attach Air Balloon to Budew' }, { text: `Retreat Budew for ${label}` }], planPlayed: [ownPlayed[0], step(up)], events, me: 'me' });
+    expect(d('Benched Dreepy', 2)).toBeNull();
+    expect(d('2nd Benched Dreepy', 3)).toMatchObject({ yours: ['Retreat Budew for Benched Dreepy'], mine: ['Retreat Budew for 2nd Benched Dreepy'] });
   });
 
   it('names a play the turn left out, and what a shared attack does besides', () => {
@@ -95,5 +113,9 @@ describe('Rotom on why a line is better', () => {
     const said = html({ ...r, engineTerms: { ...r.engineTerms, added: 0, bench: 40 }, actualTerms: { ...r.actualTerms, added: 100, bench: 41 } }, null);
     expect(said).toContain('Item lock</th><td class="ahead">100</td><td class="">0</td>');
     expect(said).not.toContain('Bench</th>');
+  });
+  it('knows when the draw check recommends another line than the engine\'s best', () => {
+    expect(recommended(r, r.alternatives[0].plan)).toBe(true);
+    expect(recommended({ ...r, plan: r.alternatives[1].plan }, r.alternatives[0].plan)).toBe(false);
   });
 });
