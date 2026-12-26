@@ -405,7 +405,7 @@ export function TurnPage({ a, t, review, labelMode, mine, onSaveLabel, onNextUnl
     if (!review?.engineBetter || top?.key !== 'e0' || !top.plan || !recommended(review, top.plan)) return undefined;
     return withCardIds(a.parsed.cardIds, () => lineDiff({
       own: ownAll, ownPlayed: playOwnLine(a.snaps, a.parsed.events, ownAll, a.user, a.opponent, t.end),
-      plan: top.plan!, planPlayed: playLine(a.snaps[Math.min(t.start + 2, a.snaps.length - 1)], top.plan!, a.user, a.opponent, top.hl, a.k, a.snaps),
+      plan: top.plan!, planPlayed: playLine(a.snaps[turnStartSnap(a.parsed.events, t.start, a.user)], top.plan!, a.user, a.opponent, top.hl, a.k, a.snaps),
       events: a.parsed.events, me: a.user,
     }));
   }, [rows, review, ownAll, a, t]);

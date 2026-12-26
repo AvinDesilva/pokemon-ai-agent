@@ -5,7 +5,7 @@ import type { Analysis } from '../analyze';
 import type { PlanStep, TurnReview } from '../policy';
 import { withCardIds } from '../cards';
 import { halfTurns, playedEvents } from '../summary';
-import type { LogEvent } from '../parser';
+import { turnStartSnap, type LogEvent } from '../parser';
 import { recommended } from '../../components/lineNames';
 import { playLine, playOwnLine, type PlayStep } from '../../components/lineSteps';
 import { lineDiff, type LineDiff } from '../../components/lineDiff';
@@ -23,7 +23,7 @@ function diffOf(g: Analysis, turn: number, plan?: PlanStep[]): LineDiff | null {
   const steps = plan ?? best.plan;
   return withCardIds(g.parsed.cardIds, () => lineDiff({
     own, ownPlayed: playOwnLine(g.snaps, g.parsed.events, own, g.user, g.opponent, t.end),
-    plan: steps, planPlayed: playLine(g.snaps[t.start + 2], steps, g.user, g.opponent, best.highlight, g.k, g.snaps),
+    plan: steps, planPlayed: playLine(g.snaps[turnStartSnap(g.parsed.events, t.start, g.user)], steps, g.user, g.opponent, best.highlight, g.k, g.snaps),
     events: g.parsed.events, me: g.user,
   }));
 }
