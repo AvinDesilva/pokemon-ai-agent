@@ -476,20 +476,17 @@ select, .text-input { font-size: 13.5px; padding: 6px 10px; border-radius: 0; bo
 .pager-bar {
   position: fixed; left: 0; right: 0; bottom: 0; z-index: 6; background: var(--surface);
   border-top: 2px solid var(--b1); box-shadow: inset 0 2px 0 var(--b3), 0 -2px 0 var(--b5);
-  padding: 10px 12px calc(12px + env(safe-area-inset-bottom));
+  padding: 8px 8px calc(8px + env(safe-area-inset-bottom));
+  display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; column-gap: 6px;
 }
-.pager-bar > * { max-width: 536px; margin: 0 auto; }
-.pager { display: flex; align-items: center; gap: 2px; }
-.pager .icon-btn:disabled { opacity: .3; }
-.chips { flex: 1; display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; padding: 4px; mask-image: linear-gradient(90deg, transparent, #000 16px, #000 calc(100% - 16px), transparent); }
+.chips { position: relative; display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; padding: 4px; mask-image: linear-gradient(90deg, transparent, #000 16px, #000 calc(100% - 16px), transparent); }
 .chip { flex: none; border: none; background: var(--well); color: var(--muted); box-shadow: inset 0 0 0 2px var(--line); padding: 6px 14px; font-size: 13.5px; display: flex; flex-direction: column; align-items: center; line-height: 1.2; white-space: nowrap; }
 .chip small { font-size: 13.5px; display: inline-flex; align-items: center; gap: 4px; }
 .chip span { font-size: 13.5px; max-width: 120px; overflow: hidden; text-overflow: ellipsis; }
 .chip.theirs { background: transparent; }
 .chip.on { background: var(--b3); color: #1b2340; box-shadow: inset 0 0 0 2px var(--b5); }
 .key-dot { width: 6px; height: 6px; background: var(--orange); display: inline-block; }
-.pager-buttons { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 10px !important; }
-.pager-bar .btn { padding: 11px; font-size: 18px; }
+.pager-bar .btn { padding: 7px 10px; font-size: 13.5px; min-width: 44px; white-space: nowrap; }
 
 /* Accounts */
 .sign-in { display: flex; flex-direction: column; gap: 12px; }
@@ -677,22 +674,19 @@ button.rotom-next:hover::before, .rotom-next:focus-visible::before { animation: 
    page shows between them. */
 @media (max-height: 740px) {
   .topbar { padding: 4px 8px; }
-  .pager-bar { padding: 6px 10px calc(8px + env(safe-area-inset-bottom)); }
+  .pager-bar { padding-top: 6px; }
   .chip { padding: 3px 10px; }
-  .pager-buttons { margin-top: 6px !important; gap: 10px; }
-  .pager-bar .btn { padding: 7px; font-size: 13.5px; }
 }
 
-/* Wide screens (a laptop, a tablet, an opened foldable): one row, Back on the left, the page strip in the middle and
-   Next on the right, instead of the strip above the two buttons. The bar is about half as tall, which leaves more
-   height for a pinned board, and the buttons sit at the edges, where thumbs hold a wide device. PagerBar sets the
-   class (ONE_ROW in Summary.tsx) and puts the three in that order in the page. It comes after the short-screen rules,
-   so its padding wins. */
-.pager-bar.one-row {
-  display: grid; grid-template-columns: minmax(120px, auto) minmax(0, 1fr) minmax(120px, auto); align-items: center; column-gap: 12px;
-  padding: 6px max(12px, calc(50% - 520px)) calc(6px + env(safe-area-inset-bottom));
+/* Wide screens (a laptop, a tablet, an opened foldable): Back and Next in words, out at the edges, where thumbs hold a
+   wide device. It comes after the short-screen rules, so its padding wins. */
+@media (min-width: 800px) {
+  .pager-bar {
+    grid-template-columns: minmax(120px, auto) minmax(0, 1fr) minmax(120px, auto); column-gap: 12px;
+    padding: 6px max(12px, calc(50% - 520px)) calc(6px + env(safe-area-inset-bottom));
+  }
+  .pager-bar .btn { font-size: 18px; }
 }
-.pager-bar.one-row > * { max-width: none; margin: 0; }
 
 /* Touch targets: every control is at least 44×44 points (Apple's minimum; one CSS pixel is one point on iPhone).
    Links and link buttons inside running text keep their size and get invisible padding above and below instead, which
@@ -1209,5 +1203,4 @@ html.comparing { overflow: hidden; }
   .page-title { font-size: 22.5px; }
   .rotom-box, .lede { font-size: 13.5px; }
   .versus td strong { font-size: 27px; }
-  .pager-bar .btn { font-size: 13.5px; }
 }

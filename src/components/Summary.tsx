@@ -251,7 +251,7 @@ export function SummaryPage({ a, curve, mine, hidden, labeled, onOpen, onStart, 
           ]} />}
         </> : <>
           {calls && calls.total > 0 && <p>We agreed on <b>{calls.agreed} of {calls.total}</b> of your calls this game.{calls.agreed === calls.total && calls.total > 1 ? ' Every one!' : ''}</p>}
-          <p>Tap <b>Start review</b> below and I'll take you through the turns that mattered.</p>
+          <p>Tap <b>Start</b> below and I'll take you through the turns that mattered.</p>
         </>}
       </RotomSays>
       <table className="versus">
@@ -548,8 +548,9 @@ export function TurnPage({ a, t, review, labelMode, mine, onSaveLabel, onNextUnl
 
 export interface PageRef { id: string; title: string; sub?: string; key?: boolean; mine?: boolean }
 
-/** When the page bar is one row (Back, the page strip, Next) instead of the strip above the two buttons. */
-const ONE_ROW = '(min-width: 800px)';
+/** When the page bar has room for Back and Next in words; narrower, they're an arrow and a short word. */
+const WIDE = '(min-width: 800px)';
+const SHORT: Record<string, string> = { 'Start review': 'Start', 'First key turn': 'Key', 'Next key turn': 'Key', 'Next turn to label': 'Rate' };
 
 export function PagerBar({ pages, at, onGo, backLabel, nextLabel, onBack, onNext }: {
   pages: PageRef[]; at: number; onGo: (i: number) => void;
@@ -559,18 +560,16 @@ export function PagerBar({ pages, at, onGo, backLabel, nextLabel, onBack, onNext
   const bar = useRef<HTMLElement>(null);
   // The page makes room at its end for this bar, and a pinned board fits above it (--pager-h in index.css).
   useBarHeight(bar, '--pager-h');
-  const oneRow = useMedia(ONE_ROW);
+  const wide = useMedia(WIDE);
   useEffect(() => {
     const el = strip.current?.querySelector<HTMLElement>('.chip.on');
     const box = strip.current;
     if (el && box) box.scrollTo({ left: el.offsetLeft - box.clientWidth / 2 + el.clientWidth / 2, behavior: 'smooth' });
-  }, [at, oneRow]);
-  const back = <button className="btn" onClick={onBack} disabled={!onBack}>{backLabel}</button>;
-  const next = <button className="btn primary" onClick={onNext} disabled={!onNext}>{nextLabel}</button>;
-  // The order on screen is the order in the page, so Tab moves through the bar the way it reads.
-  const pager = (
-    <div className="pager">
-      <button className="icon-btn" onClick={() => onGo(at - 1)} disabled={at <= 0} aria-label="Previous page">‹</button>
+  }, [at, wide]);
+  // One row: Back, the page strip, Next. Next goes where nextLabel says, which can be further on than the next chip.
+  return (
+    <nav className="pager-bar" aria-label="Review pages" ref={bar}>
+      <button className="btn" onClick={onBack} disabled={!onBack} aria-label={backLabel}>{wide ? backLabel : '‹'}</button>
       <div className="chips" ref={strip}>
         {pages.map((p, i) => (
           <button key={p.id} className={`chip ${i === at ? 'on' : ''} ${p.mine === false ? 'theirs' : ''}`} onClick={() => onGo(i)} aria-current={i === at ? 'page' : undefined}>
@@ -578,12 +577,7 @@ export function PagerBar({ pages, at, onGo, backLabel, nextLabel, onBack, onNext
           </button>
         ))}
       </div>
-      <button className="icon-btn" onClick={() => onGo(at + 1)} disabled={at >= pages.length - 1} aria-label="Next page">›</button>
-    </div>
-  );
-  return (
-    <nav className={`pager-bar ${oneRow ? 'one-row' : ''}`} aria-label="Review pages" ref={bar}>
-      {oneRow ? <>{back}{pager}{next}</> : <>{pager}<div className="pager-buttons">{back}{next}</div></>}
+      <button className="btn primary" onClick={onNext} disabled={!onNext} aria-label={nextLabel}>{wide ? nextLabel : `${SHORT[nextLabel] ?? nextLabel} ›`}</button>
     </nav>
   );
 }
