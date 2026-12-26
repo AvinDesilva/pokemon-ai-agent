@@ -367,6 +367,65 @@ export function supporterDraws(card: string, hand: number, prizes: number): numb
   return null;
 }
 
+/** What an Ability that draws cards needs and gives, from its text (drawAbility). */
+export interface DrawAbility {
+  name: string;
+  /** Draws this many cards (`activeMore` more from the Active Spot), or until the hand holds `until`. */
+  draws: number; activeMore: number; until?: number;
+  /** Only from the Active Spot (Run Errand); only after a Knock Out on their last turn (Flip the Script); only with this
+   *  Pokémon in play (Lunar Cycle's Solrock); one use a turn for all copies. */
+  active: boolean; needKo: boolean; needs?: string; once: boolean;
+  /** Cards from the hand it costs (Trade), or one Energy card from it, discarded or attached (Teal Dance): its kind, or
+   *  'any'. `benchTo`: it goes onto a Benched Pokémon. */
+  cards: number; energy?: string; benchTo: boolean;
+  /** Basic Energy of this kind it discards from the Pokémon itself (Flashing Draw). */
+  ownEnergy?: string;
+  /** The Pokémon goes back into the deck with it (Run Away Draw). */
+  leaves: boolean;
+}
+
+/**
+ * An Ability of this Pokémon the user can use again each turn to draw cards. Null for one that goes off only as the
+ * Pokémon comes into play (Psychic Draw), at the end of the turn, on the first turn or after another card, and for one that
+ * gives up the hand (Nest Stash).
+ */
+export function drawAbility(name: string): DrawAbility | null {
+  for (const ab of pokemon(name)?.ab ?? []) {
+    const t = (ab.t ?? '').replace(/\s+/g, ' ');
+    if (!/once during your turn/i.test(t) || /when you play this|at the end of your turn|if you played |shuffle your hand|discard your hand|your opponent shuffles?|have your opponent/i.test(t)) continue;
+    const until = t.match(/draws? cards until you have (\d+) cards in your hand/i);
+    const n = until ? null : t.match(/\bdraws? (a|\d+) cards?\b/i);
+    if (!until && !n) continue;
+    const cost = t.match(/(?:discard|put) (a|\d+) cards? from your hand(?: on the bottom of your deck)? in order to/i);
+    const energy = t.match(/(?:discard|attach) an? (?:(Basic \w+) )?Energy card from your hand/i);
+    return {
+      name: ab.n, draws: n ? (/^a$/i.test(n[1]) ? 1 : +n[1]) : 0, until: until ? +until[1] : undefined,
+      activeMore: +(t.match(/if this Pok[eé]mon is in the Active Spot, draw (\d+) more/i)?.[1] ?? 0),
+      active: /if this Pok[eé]mon is in the Active Spot, you may/i.test(t),
+      needKo: /Knocked Out during your opponent[’']s last turn/i.test(t),
+      needs: t.match(/if you have ([^,]+?) in play/i)?.[1],
+      once: /can[’']t use more than 1 /i.test(t),
+      cards: cost ? (/^a$/i.test(cost[1]) ? 1 : +cost[1]) : 0,
+      energy: energy ? (energy[1] ? `${energy[1]} Energy` : 'any') : undefined,
+      benchTo: /to 1 of your Benched Pok[eé]mon/i.test(t),
+      ownEnergy: t.match(/discard an? (Basic \w+ Energy) from this Pok[eé]mon/i)?.[1],
+      leaves: /shuffle this Pok[eé]mon/i.test(t),
+    };
+  }
+  return null;
+}
+
+/** An Item that puts a Basic Energy card of this kind ("Basic Fighting Energy") into the hand, and from where: the deck
+ *  (Fighting Gong, Energy Search) or the discard pile (Night Stretcher). Not one with a condition or a coin. Null when it doesn't. */
+export function energyItem(card: string, kind: string): 'deck' | 'discard' | null {
+  const tr = trainer(card);
+  if (tr?.k !== 'Item') return null;
+  const t = tr.t.replace(/\s+/g, ' ').replace(/^You can use this card only if you discard another card from your hand\. /i, '');
+  const m = t.match(/^Search your deck for ([^.]*?), reveal (?:it|them), and put (?:it|them) into your hand/i) ?? t.match(/^Put ([^.]*?) from your (discard) pile into your hand/i);
+  if (!m || !(/\bBasic Energy cards?\b/i.test(m[1]) || new RegExp(`\\b${kind} cards?\\b`, 'i').test(m[1]))) return null;
+  return m[2] ? 'discard' : 'deck';
+}
+
 /** Trainer cards that shrink or refresh the opponent's hand (Xerosic's Machinations, Special Red Card, Judge, Iono...). */
 export function handDisruption(card: string): Disruption | null {
   const t = (trainer(card)?.t ?? '').replace(/\s+/g, ' ');

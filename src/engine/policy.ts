@@ -396,7 +396,7 @@ import {
   counterMove, exactCounterKO, abilitySwitch, healItem, handDisruption, attackDiscardsFromHand, energyUnits,
   isRetreatTool, energyBackBonus, toolHelps, turnBoost, boostDamage, energySearchSupporter, returnsToHand, attacksTwice,
   accelFits, onEvolveAttach, attackLock, attackShield, snipeAttack, tutor, benchTutor, handOnly, energyAccel, accelTargets, type Accel,
-  counterPlace, selfShuffleSwitch, evolveGust, megaFullHeal, effectAttack, evolveHeal, boardAttack, copiesAttack, devolveItem,
+  drawAbility, energyItem, counterPlace, selfShuffleSwitch, evolveGust, megaFullHeal, effectAttack, evolveHeal, boardAttack, copiesAttack, devolveItem,
   spreadCounters, itemLockOdds, supporterDraws, evolvesSameTurn, retreatDiscard, attackSelf, defenderEffect, pushesOut, scoopsUp,
 } from './effects';
 
@@ -1081,19 +1081,52 @@ interface FollowUp { prizes: number; pWin: number; loss3: number; by?: string; t
  *    odds of having the card(s).
  *  - supporter: the odds of a draw Supporter, whose draws already count in the other outs (not in the gust's: Boss's
  *    Orders needs the turn's Supporter itself).
+ * Draw Abilities still in play after their reply (Trade, Teal Dance) add their draws to all of these, the gust too.
  * A bare number is the old gust-only look-ahead (scenario tests): one more Energy of each kind for sure, no switch odds
  * and no evolution.
  */
 export interface Outs {
   gust: number; switch?: number; energy?: Record<string, number>; evolve?: Record<string, { into: string; p: number }[]>; supporter?: number;
 }
-export type NextOuts = number | Outs;
-const outsOf = (n: NextOuts): Outs => (typeof n === 'number' ? { gust: n } : n);
+/** By board: the user's Pokémon still in play after their reply (draw Abilities find more), and whether one was Knocked Out. */
+export type NextOuts = number | Outs | ((me: SimSide, ko: boolean) => Outs);
+
+/**
+ * How many cards the draw Abilities in play bring on the user's next turn (Trade, Run Errand, Teal Dance...), on average.
+ * `hand`: how many cards they hold then; `energy(kind, i)`: the odds they have the (i+1)-th Energy card of a kind to pay
+ * with. `ko`: one of their Pokémon was Knocked Out on the turn between (Flip the Script). Evolutions still to come don't count.
+ * `skip`: Pokémon (uid) whose draws don't count.
+ */
+function abilityDraws(me: SimSide, stadium: Stadium, ko: boolean, hand: number, energy: (kind: string, i: number) => number, skip?: Set<number>): number {
+  let total = 0; let h = hand;
+  const spent: Record<string, number> = {};
+  const all = mons(me);
+  const used = new Set<string>();
+  const abs = all.flatMap(m => { const a = !skip?.has(m.uid) && abilitiesOn(m.name, stadium) ? drawAbility(m.name) : null; return a ? [{ m, a }] : []; })
+    // "Until you have N" first: the other draws only leave it less.
+    .sort((x, y) => +(y.a.until !== undefined) - +(x.a.until !== undefined));
+  for (const { m, a } of abs) {
+    const front = me.active?.uid === m.uid;
+    if ((a.active && !front) || (a.needKo && !ko) || (a.needs && !all.some(x => x.name === a.needs)) || (a.once && used.has(a.name))) continue;
+    if (a.leaves && (front || all.length < 2)) continue; // the Active stays: the look-ahead has it in front
+    if (a.benchTo && !me.bench.length) continue;
+    if (a.ownEnergy && !m.energy.includes(a.ownEnergy)) continue;
+    const pays = a.cards + (a.energy ? 1 : 0);
+    if (h < pays) continue;
+    const p = a.energy ? energy(a.energy, spent[a.energy] ?? 0) : 1;
+    const n = a.until !== undefined ? Math.max(0, a.until - (h - pays)) : a.draws + (front ? a.activeMore : 0);
+    if (p <= 0 || n <= 0) continue;
+    if (a.energy) spent[a.energy] = (spent[a.energy] ?? 0) + 1;
+    used.add(a.name);
+    total += p * n; h += p * (n - pays);
+  }
+  return total;
+}
 
 /** Your best attack on the turn after their reply, and how open it leaves the attacker. `next`: the outs you have for it
  *  (Outs), or just the odds you can gust then (1 when you hold a gust; else the odds you draw one, ownGustOdds). */
-function bestFollowUp(me: SimSide, opp: SimSide, c: EvalCtx, next: NextOuts, escape = 0): FollowUp {
-  const outs = outsOf(next);
+function bestFollowUp(me: SimSide, opp: SimSide, c: EvalCtx, next: NextOuts, escape = 0, ko = false): FollowUp {
+  const outs: Outs = typeof next === 'number' ? { gust: next } : typeof next === 'function' ? next(me, ko) : next;
   const gustNext = outs.gust;
   const myBoost = boostedTypes(mons(me), c.stadium);
   const oppBoost = boostedTypes(mons(opp), c.stadium);
@@ -1220,7 +1253,7 @@ function lookAhead(b: SimBoard, c: EvalCtx, next: NextOuts): { reply: number; fo
     if (me1.active?.uid === r.target!.uid) me1.active = null; else me1.bench = me1.bench.filter(x => x.uid !== r.target!.uid);
     if (mons(me1).length) {
       if (r.byDamage) me1.lost = true;
-      const keep = bestFollowUp(me1, theirs(b.opp, true), c, next);
+      const keep = bestFollowUp(me1, theirs(b.opp, true), c, next, 0, true);
       // Destined Fight: by the odds it Knocked Out their attacker too, it is gone (they promote) and the user has taken its
       // Prize card; when that won the user the game, nothing follows (the reply counts the win).
       const s = r.self > 0 ? Math.min(1, r.self / r.q) : 0;
@@ -1236,7 +1269,7 @@ function lookAhead(b: SimBoard, c: EvalCtx, next: NextOuts): { reply: number; fo
           }
           const me2 = cloneSide(me1);
           me2.prizesLeft -= r.back / r.self;
-          if (mons(o).length) gone = bestFollowUp(me2, o, c, next);
+          if (mons(o).length) gone = bestFollowUp(me2, o, c, next, 0, true);
         }
         const mix1 = (k: 'prizes' | 'pWin' | 'loss3') => (1 - s) * keep[k] + s * gone[k];
         f1 = { ...keep, prizes: mix1('prizes'), pWin: mix1('pWin'), loss3: mix1('loss3') };
@@ -1933,6 +1966,7 @@ function generate({ start, user, opp, res, k, seq, ownTurn, canAttack, canSuppor
       }
       // energy-acceleration Abilities we understand (e.g. "attach a Basic Grass Energy from your hand to this Pokemon")
       const discardPool = countOf(startDiscard);
+      const handBefore = { ...hand }; let drew = 0; // the cards drawn for an Energy taken from the hand (Teal Dance)
       for (const m of mons(me)) {
         if (!abilitiesOn(m.name, stadium)) continue;
         const ab = accelAbility(m.name);
@@ -1944,6 +1978,7 @@ function generate({ start, user, opp, res, k, seq, ownTurn, canAttack, canSuppor
           const target = ab.self ? m : [me.active, ...me.bench].find(x => x && accelFits(ab, x, x !== me.active));
           if (!target) break;
           target.energy.push(en); pool[en]--;
+          if (ab.from === 'hand') { const d = drawAbility(m.name); if (d?.name === ab.ability) drew += d.draws; }
           plan.push({ text: `${copyName(me, m)}: ${ab.ability} (${en} to ${copyName(me, target)})` });
         }
       }
@@ -1972,6 +2007,8 @@ function generate({ start, user, opp, res, k, seq, ownTurn, canAttack, canSuppor
           if (isSupporter(c)) break;
         }
       }
+      // The Energy all of these took from the hand (Teal Dance, Electric Streamer).
+      const fromHand = Object.keys(handBefore).flatMap(c => Array<string>(handBefore[c] - (hand[c] ?? 0)).fill(c));
       if (a !== null) {
         if (!me.active) continue;
         const newA = me.bench[a];
@@ -2172,7 +2209,7 @@ function generate({ start, user, opp, res, k, seq, ownTurn, canAttack, canSuppor
             const me4 = cloneSide(me3); const op4 = cloneSide(op2); const hl4 = { ...hl2 }; const plan4 = [...plan3]; const uses4 = [...uses3];
             if (tool) { me4.active!.tools.push(tool); uses4.push(tool); plan4.push({ text: `Attach ${tool} to ${me4.active!.name}` }); }
             const turn = [...boosts, ...(tb ? [turnBoost(tb)!] : [])];
-            if (handAfter) me4.hand = Math.max(0, handAfter([...uses4, ...(tb ? [tb] : []), ...(hl4.benched ?? []), ...(hl4.evolved ?? []), ...(at ? [at[1]] : [])]));
+            if (handAfter) me4.hand = Math.max(0, handAfter([...uses4, ...fromHand, ...(tb ? [tb] : []), ...(hl4.benched ?? []), ...(hl4.evolved ?? []), ...(at ? [at[1]] : [])]) + drew);
             if (tb) { uses4.push(tb); plan4.push({ text: `${tb}: attacks do ${turnBoost(tb)!.amount} more damage this turn${BOOST_VS[turnBoost(tb)!.vs]}` }); }
             let koP = 0; let taken = cv.taken; let claw = false; let ret: 'must' | 'may' | null = null;
             // The chance no Pokemon of theirs is Knocked Out: the counters' Knock Outs are certain, an attack's by its odds.
@@ -3119,8 +3156,20 @@ export function reviewGame(parsed: ParsedLog, snaps: Snapshot[], k0: Knowledge, 
     };
     const outsPool = deck.length ? poolEnd : withUnshown(poolEnd, userSeen, unknownEnd);
     const evoCards = Object.keys(outsPool).filter(c => !!evolvesFrom(k, c) || !!basicOf(k, c));
+    // Pokémon the user put back into the deck this turn to draw (Run Away Draw). A line that keeps one gets nothing for next
+    // turn's draw: the user's own is judged by the cards that came, so odds against it would be judging luck. Step 3 of
+    // docs/realistic-draws-plan.md values both by odds.
+    const leftDrawing = new Set(evs.slice(startEvent + 1, endEvent + 1).flatMap(e => {
+      if (e.kind !== 'ability' || e.player !== user || !e.card) return [];
+      const a = drawAbility(e.card);
+      if (!a?.leaves || a.name !== e.attack) return [];
+      const next = evs.slice(e.idx + 1, endEvent + 1).find(x => !x.sub);
+      const after = new Set(mons(cloneSide((next ? snaps[next.idx] : end).sides[user])).map(m => m.uid));
+      return mons(cloneSide(snaps[e.idx].sides[user])).filter(m => m.name === e.card && !after.has(m.uid)).map(m => m.uid);
+    }));
+    interface AbilityDraws { kept: number; shuffled: number }
     // `deck`: the cards left to draw, where they aren't the real end of the turn's (the draw check's sampled hands).
-    const outsFor = (kept: string[], board: SimBoard | undefined, o: OppCards | undefined, line?: Pick<LineHand, 'deckOut' | 'deckBack'>, shuffle?: Disruption, deck?: Record<string, number>): Outs => {
+    const outsFor = (kept: string[], board: SimBoard | undefined, o: OppCards | undefined, line?: Pick<LineHand, 'deckOut' | 'deckBack'>, shuffle?: Disruption, deck?: Record<string, number>): NextOuts => {
       const pool = { ...(deck ?? outsPool) };
       for (const c of line?.deckOut ?? []) if (pool[c]) pool[c]--;
       for (const c of line?.deckBack ?? []) pool[c] = (pool[c] ?? 0) + 1;
@@ -3138,39 +3187,69 @@ export function reviewGame(parsed: ParsedLog, snaps: Snapshot[], k0: Knowledge, 
       const viaTutor = (f: (c: string) => boolean) => tutors.some(t => inPool(c => f(c) && !!trainer(c) && (t.find === 'Trainer' || trainer(c)!.k === t.find) && (!t.named || c.includes(t.named))) > 0);
       /** Odds of at least one card `f` matches next turn, with `draws` draws (held: 1, unless a shuffle takes it). */
       // (A hand shuffle, the line's own or their disruption, sends Meowth ex into the deck: then it finds nothing.)
-      const odds = (f: (c: string) => boolean, draws: number) => {
+      // `more`: the cards their draw Abilities bring on top, with the hand as it is, and after such a shuffle.
+      const oddsWith = (more: AbilityDraws) => (f: (c: string) => boolean, draws: number) => {
         const held = hand.filter(f).length;
-        if (shuffle) return ownGustOdds(inPool(f) + held, unknown + hand.length, shuffleDraws);
-        const g = held || viaTutor(f) ? 1 : ownGustOdds(inPool(f), unknown, draws);
+        if (shuffle) return ownGustOdds(inPool(f) + held, unknown + hand.length, shuffleDraws + more.shuffled);
+        const g = held || viaTutor(f) ? 1 : ownGustOdds(inPool(f), unknown, draws + more.kept);
         if (dis.p <= 0) return g;
-        return (1 - dis.p) * g + dis.p * ownGustOdds(inPool(f) + held, unknown + hand.length, Math.round(dis.draws) + 1);
+        return (1 - dis.p) * g + dis.p * ownGustOdds(inPool(f) + held, unknown + hand.length, Math.round(dis.draws) + 1 + more.shuffled);
       };
       const base = unnamedHand + 1;
-      // A draw Supporter next turn adds its draws to every out but the gust (Boss's Orders needs the Supporter itself).
-      // Its draws: the most among those held, else among those left in the deck.
-      const drawsOf = (c: string) => supporterDraws(c, hand.length + base, prizesLeft) ?? 0;
-      const sups = [...new Set([...hand, ...Object.keys(pool)])].filter(c => drawsOf(c) > 0);
-      const supporter = sups.length ? odds(c => drawsOf(c) > 0, base) : 0;
-      const heldSup = sups.filter(c => hand.includes(c));
-      const supDraws = Math.max(0, ...(heldSup.length ? heldSup : sups).map(drawsOf));
-      const more = base + Math.round(supporter * supDraws);
-      // The Basic Energy kinds the user plays, and any Special Energy held or left in the deck (Legacy Energy, Prism
-      // Energy): the four likeliest.
-      const energy: Record<string, number> = {};
-      for (const e of myEnergy.slice(0, 3)) energy[e] = odds(c => c === e, more);
-      const special = [...new Set([...hand, ...Object.keys(pool)])].filter(c => isEnergyCard(c) && !/^basic /i.test(c) && !(c in energy))
-        .map(e => [e, odds(c => c === e, more)] as const).sort((a, b) => b[1] - a[1]);
-      for (const [e, p] of special.slice(0, Math.max(1, 4 - Object.keys(energy).length))) if (p > 0) energy[e] = p;
-      const evolve: Record<string, { into: string; p: number }[]> = {};
-      const candy = odds(c => c === 'Rare Candy', more);
-      for (const x of new Set([...evoCards, ...hand.filter(c => !!evolvesFrom(k, c) || !!basicOf(k, c))])) {
-        const px = odds(c => c === x, more);
-        const from = evolvesFrom(k, x);
-        if (from) (evolve[from] ??= []).push({ into: x, p: px });
-        const basic = basicOf(k, x);
-        if (basic && (pokemon(x)?.st === 2 || k.mons[x]?.candyFrom)) (evolve[basic] ??= []).push({ into: x, p: px * candy });
-      }
-      return { gust: odds(isGust, base), switch: odds(isSwitch, more), energy, evolve, supporter };
+      const drawn = (me: SimSide, ko: boolean): AbilityDraws => {
+        // An Energy card that pays an Ability's cost, or an Item that finds one (Fighting Gong, Night Stretcher).
+        const isKind = (kind: string) => {
+          const inDeck = inPool(c => c === kind) > 0; const inPile = !!me.discard?.includes(kind);
+          return (c: string) => {
+            if (kind === 'any' ? isEnergyCard(c) : c === kind) return true;
+            const from = kind === 'any' ? null : energyItem(c, kind);
+            return from === 'deck' ? inDeck : from === 'discard' && inPile;
+          };
+        };
+        // The Energy it costs: one held for each use, then the odds of drawing one more.
+        const kept = (kind: string, i: number) => { const held = hand.filter(isKind(kind)).length; return i < held ? 1 : i === held ? ownGustOdds(inPool(isKind(kind)), unknown, base) : 0; };
+        const n = shuffle ? shuffleDraws : Math.round(dis.draws) + 1;
+        const fresh = (kind: string, i: number) => (i ? 0 : ownGustOdds(inPool(isKind(kind)) + hand.filter(isKind(kind)).length, unknown + hand.length, n));
+        return {
+          kept: shuffle ? 0 : Math.round(abilityDraws(me, stadium, ko, hand.length + base, kept, leftDrawing)),
+          shuffled: shuffle || dis.p > 0 ? Math.round(abilityDraws(me, stadium, ko, n, fresh, leftDrawing)) : 0,
+        };
+      };
+      const byDraws = new Map<string, Outs>();
+      return (me, ko) => {
+        const extra = drawn(me, ko);
+        const key = `${extra.kept}|${extra.shuffled}`;
+        const hit = byDraws.get(key);
+        if (hit) return hit;
+        const odds = oddsWith(extra);
+        // A draw Supporter next turn adds its draws to every out but the gust (Boss's Orders needs the Supporter itself).
+        // Its draws: the most among those held, else among those left in the deck.
+        const drawsOf = (c: string) => supporterDraws(c, hand.length + base + extra.kept, prizesLeft) ?? 0;
+        const sups = [...new Set([...hand, ...Object.keys(pool)])].filter(c => drawsOf(c) > 0);
+        const supporter = sups.length ? odds(c => drawsOf(c) > 0, base) : 0;
+        const heldSup = sups.filter(c => hand.includes(c));
+        const supDraws = Math.max(0, ...(heldSup.length ? heldSup : sups).map(drawsOf));
+        const more = base + Math.round(supporter * supDraws);
+        // The Basic Energy kinds the user plays, and any Special Energy held or left in the deck (Legacy Energy, Prism
+        // Energy): the four likeliest.
+        const energy: Record<string, number> = {};
+        for (const e of myEnergy.slice(0, 3)) energy[e] = odds(c => c === e, more);
+        const special = [...new Set([...hand, ...Object.keys(pool)])].filter(c => isEnergyCard(c) && !/^basic /i.test(c) && !(c in energy))
+          .map(e => [e, odds(c => c === e, more)] as const).sort((a, b) => b[1] - a[1]);
+        for (const [e, p] of special.slice(0, Math.max(1, 4 - Object.keys(energy).length))) if (p > 0) energy[e] = p;
+        const evolve: Record<string, { into: string; p: number }[]> = {};
+        const candy = odds(c => c === 'Rare Candy', more);
+        for (const x of new Set([...evoCards, ...hand.filter(c => !!evolvesFrom(k, c) || !!basicOf(k, c))])) {
+          const px = odds(c => c === x, more);
+          const from = evolvesFrom(k, x);
+          if (from) (evolve[from] ??= []).push({ into: x, p: px });
+          const basic = basicOf(k, x);
+          if (basic && (pokemon(x)?.st === 2 || k.mons[x]?.candyFrom)) (evolve[basic] ??= []).push({ into: x, p: px * candy });
+        }
+        const outs: Outs = { gust: odds(isGust, base), switch: odds(isSwitch, more), energy, evolve, supporter };
+        byDraws.set(key, outs);
+        return outs;
+      };
     };
     const actualBoard: SimBoard = { me: cloneSide(end.sides[user]), opp: cloneSide(end.sides[opp]), prizesTaken, lostLast: lastCopies.length, itemLock: actualLock };
     // The piles as the engine's lines have them (at the turn's start), so both sides of the comparison read the same.
@@ -3908,6 +3987,6 @@ export function planTurn(inp: PlanInput): PlanResult | null {
 /** Internals exposed for scenario tests. */
 export const __test = {
   generate, evalDeep, evalBoard, spreadVariants, escapeOdds, switchOdds, oppDisruption, oppTopDeck, bestFollowUp, gustOdds, energyOdds, oppCtx, counterVariants, checkup, bestReply, missedKoFloor, onlyAttacker,
-  knownPrizes, neededBy, copiesLeft, prizesAfter, withUnshown, withAttach, lossFrom, clawTakes, bestTake, publicView, cloneSide, promotedAfterKo,
+  abilityDraws, knownPrizes, neededBy, copiesLeft, prizesAfter, withUnshown, withAttach, lossFrom, clawTakes, bestTake, publicView, cloneSide, promotedAfterKo,
   searchVariants, afterBench,
 };
