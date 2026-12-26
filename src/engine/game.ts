@@ -1,6 +1,6 @@
 // Replays parsed log events into a sequence of board snapshots.
 import type { LogEvent, ParsedLog, Spot } from './parser';
-import { canPay, effectText, energyOn, energyType, lookup, pokemon, trainer } from './cards';
+import { canPay, effectText, energyOn, energyOfType, givesType, lookup, pokemon, trainer } from './cards';
 import { abilityNeedsEnergy, attackLock, attackShield, boostedTypes, defenderEffect, evolvesSameTurn, returnsToHand } from './effects';
 import { deepCopy } from './copy';
 
@@ -506,15 +506,15 @@ function replayOnce(parsed: ParsedLog, hints: AttachHints, settled: Set<number> 
     const fresh = once ? copies.filter(m => m.abilityUsed !== snap.seq) : copies;
     const need = abilityNeedsEnergy(name, ability);
     if (!once && !need) return;
-    const has = (m: Mon) => !need || m.energy.some(en => energyType(en) === need);
+    const has = (m: Mon) => !need || energyOfType(m, need).length > 0;
     let user = fresh.find(has);
     if (!user && need && fresh.length) {
       conflict(sd, name);
-      const count = (m: Mon) => m.energy.filter(en => energyType(en) === need).length;
+      const count = (m: Mon) => m.energy.filter(en => givesType(m, en, need!)).length;
       const donor = copies.filter(m => count(m) >= 2).sort((x, y) => count(y) - count(x))[0];
       if (donor) {
         user = fresh[0];
-        const en = donor.energy.find(x => energyType(x) === need)!;
+        const en = donor.energy.find(x => givesType(donor, x, need))!;
         donor.energy.splice(donor.energy.indexOf(en), 1);
         user.energy.push(en);
         fix(sd.name, 'copy', `${name} used ${ability}, which needs ${en} on it, so one ${en} attached to the other ${name} was on this one: moved it.`);

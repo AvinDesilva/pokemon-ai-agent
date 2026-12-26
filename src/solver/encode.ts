@@ -15,8 +15,9 @@ import { winFeatures, WIN_KEYS } from '../engine/summary';
  * 4: the look-ahead's odds for the user's next turn count the draws of the Abilities they keep in play (step 2).
  * 5: a line's terms no longer count an Ignition Energy, which is discarded at the end of the turn, and count its 3 Energy
  *    on an Evolution Pokémon.
+ * 6: the same terms count what every Special Energy's text says it provides (Neo Upper Energy: 2 of any type on a Stage 2).
  */
-export const SOLVER_SCHEMA = 5;
+export const SOLVER_SCHEMA = 6;
 
 const BOARD = WIN_KEYS.filter(k => k !== 'intercept');
 const TERMS: (keyof Terms)[] = ['prizes', 'win', 'reply', 'followUp', 'exposure', 'readyNext', 'pressure', 'evolution', 'bench', 'energy', 'added'];
