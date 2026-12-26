@@ -577,6 +577,23 @@ button.rotom-next:hover::before, .rotom-next:focus-visible::before { animation: 
 .talk-better textarea { font: inherit; font-size: 13.5px; color: var(--text); background: var(--well); border: 2px solid var(--line); padding: 6px 8px; resize: vertical; }
 .talk-plan { margin: 8px 0 0; font-size: 13.5px; }
 .talk-notes { margin: 8px 0 0; font-size: 13.5px; }
+/* "Why that rating?": short sections under their own headings, set off by a rule. */
+.why section { margin-top: 12px; padding-top: 10px; border-top: 2px solid var(--line); }
+.why h3 { margin: 0 0 6px; font-size: 13.5px; font-weight: 400; color: var(--yellow); }
+.why h4 { margin: 0 0 2px; font-size: 13.5px; font-weight: 400; color: #c3cadb; }
+.why p { margin: 0; }
+.why ul { margin: 0; padding-left: 16px; }
+.why li + li { margin-top: 4px; }
+.why-sides { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.why details { font-size: 13.5px; color: #c3cadb; }
+.why-sides + details { margin-top: 8px; }
+.why summary { padding: 6px 0; cursor: pointer; }
+.why-points { width: 100%; border-collapse: collapse; }
+.why-points th, .why-points td { padding: 3px 0; font-weight: 400; text-align: right; }
+.why-points th[scope='row'] { text-align: left; }
+.why-points thead th { font-size: 13.5px; color: #c3cadb; }
+.why-points td + td, .why-points th + th { width: 4.5em; }
+.why-points .ahead { color: var(--best); }
 .talk-replies { list-style: none; margin: 14px 0 0; padding: 4px 0 4px 10px; border-left: 2px solid #8792ad; display: flex; flex-direction: column; gap: 2px; }
 .talk-reply {
   display: flex; align-items: center; gap: 8px; width: 100%; min-height: 40px; padding: 6px 8px; text-align: left;

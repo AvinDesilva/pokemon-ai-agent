@@ -6,7 +6,7 @@ import type { PlanStep, TurnReview } from '../policy';
 import { withCardIds } from '../cards';
 import { halfTurns, playedEvents } from '../summary';
 import { playLine, playOwnLine } from '../../components/lineSteps';
-import { lineDiff } from '../../components/lineDiff';
+import { lineDiff, type LineDiff } from '../../components/lineDiff';
 import { WhyBetter } from '../../components/Talk';
 import { reviewOk } from './reviewed';
 
@@ -14,7 +14,7 @@ import { reviewOk } from './reviewed';
 // line makes the same draws and plays, then retreats into Frogadier.
 const a = reviewOk(readFileSync(new URL('../../sample/realLogItchyPollen.txt', import.meta.url), 'utf8'));
 
-function diffOf(g: Analysis, turn: number, plan?: PlanStep[]): string | null {
+function diffOf(g: Analysis, turn: number, plan?: PlanStep[]): LineDiff | null {
   const t = halfTurns(g).find(x => x.mine && x.turn === turn)!;
   const best = g.reviews.find(r => r.seq === t.seq)!.alternatives[0];
   const own = playedEvents(g, t);
@@ -33,16 +33,19 @@ describe('where the engine\'s line parts from the player\'s turn', () => {
       start(2), { text: 'Evolve Benched Froakie into Frogadier' }, { text: 'Attach Basic Water Energy to Frogadier' }, { text: 'Attach Air Balloon to Meowth ex' },
       { text: 'Retreat Meowth ex for Frogadier' }, { text: 'Frogadier uses Aqua Edge for 50 on Drakloak' },
     ]);
-    expect(said).toContain('My line starts after your second Trade, so everything before that, draws included, is the same as yours.');
-    expect(said).toContain('From there we both evolve Benched Froakie into Frogadier, attach Basic Water Energy to Frogadier and attach Air Balloon to Meowth ex.');
-    expect(said).toContain("The difference: you retreated Meowth ex for Budew and used Budew's Itchy Pollen on Drakloak; I'd retreat Meowth ex for Frogadier and use Frogadier's Aqua Edge on Drakloak.");
+    expect(said).toEqual({
+      after: 'your second Trade',
+      both: ['Evolve Benched Froakie into Frogadier', 'Attach Basic Water Energy to Frogadier', 'Attach Air Balloon to Meowth ex'],
+      yours: ['Retreat Meowth ex for Budew', "Use Budew's Itchy Pollen on Drakloak"],
+      mine: ['Retreat Meowth ex for Frogadier', "Use Frogadier's Aqua Edge on Drakloak"],
+    });
   });
 
   it('never gives the order of the same plays as a difference', () => {
     expect(diffOf(a, 2, [
       start(2), { text: 'Attach Air Balloon to Meowth ex' }, { text: 'Attach Basic Water Energy to Froakie' }, { text: 'Evolve Froakie into Frogadier' },
       { text: 'Retreat Meowth ex for Budew' }, { text: 'Budew uses Itchy Pollen for 10 on Drakloak' },
-    ])).toContain('The difference: you attached Basic Water Energy to Frogadier; I\'d attach Basic Water Energy to Froakie.');
+    ])).toMatchObject({ yours: ['Attach Basic Water Energy to Frogadier'], mine: ['Attach Basic Water Energy to Froakie'] });
     expect(diffOf(a, 2, [
       start(2), { text: 'Attach Air Balloon to Meowth ex' }, { text: 'Evolve Froakie into Frogadier' }, { text: 'Attach Basic Water Energy to Frogadier' },
       { text: 'Retreat Meowth ex for Budew' }, { text: 'Budew uses Itchy Pollen for 10 on Drakloak' },
@@ -51,14 +54,14 @@ describe('where the engine\'s line parts from the player\'s turn', () => {
 
   it('names a play the turn left out, and what a shared attack does besides', () => {
     const said = diffOf(a, 4, [start(4), { text: 'Attach Basic Water Energy to Active Mega Greninja ex' }, { text: 'Mega Greninja ex uses Ninja Spinner for 200 on Dragapult ex, Knocking it Out, putting Basic Water Energy back into your hand' }]);
-    expect(said).toContain('(mine putting Basic Water Energy back into your hand)');
-    expect(said).toContain("The difference: I'd attach Basic Water Energy to Active Mega Greninja ex, and you didn't.");
+    expect(said?.both.at(-1)).toMatch(/, mine putting Basic Water Energy back into your hand$/);
+    expect(said).toMatchObject({ yours: [], mine: ['Attach Basic Water Energy to Active Mega Greninja ex'] });
   });
 
   it('leaves out draws the engine\'s line has no need of, but not a Supporter it plays another instead of', () => {
     const rest: PlanStep[] = [{ text: "Bench N's Zorua" }];
-    expect(diffOf(a, 3, [start(3), ...rest])).not.toContain("Lillie's Determination");
-    expect(diffOf(a, 3, [start(3), ...rest, { text: 'Judge: their hand becomes 4 new cards (their gust odds 46% → 35%)' }])).toContain("played Lillie's Determination");
+    expect(diffOf(a, 3, [start(3), ...rest])!.yours).not.toContain("Play Lillie's Determination");
+    expect(diffOf(a, 3, [start(3), ...rest, { text: 'Judge: their hand becomes 4 new cards (their gust odds 46% → 35%)' }])!.yours).toContain("Play Lillie's Determination");
   });
 
   it('says nothing when it can\'t read a step or compare its details', () => {
@@ -70,19 +73,27 @@ describe('where the engine\'s line parts from the player\'s turn', () => {
 
 describe('Rotom on why a line is better', () => {
   const r = a.reviews.find(x => x.turn === 2)!;
-  const html = (review: TurnReview, diff?: string | null) => renderToString(<WhyBetter review={review} diff={diff} />).replace(/<!-- -->/g, '').replace(/&#x27;/g, "'");
-  it('keeps the line\'s own reason when the draw check\'s sentence took its place', () => {
-    expect(r.lineReason).toBe(r.reason);
-    const checked = { ...r, reason: "Lillie's Determination was a good choice before the draw." };
-    const said = html(checked, 'The difference: this.');
-    expect(said.indexOf('The difference: this.')).toBeLessThan(said.indexOf(r.lineReason!));
-    expect(said.indexOf(r.lineReason!)).toBeLessThan(said.indexOf("Lillie's Determination was a good choice"));
+  const d: LineDiff = { after: 'your second Trade', both: ['Bench Budew'], yours: ['Attack with Budew'], mine: ['Attack with Frogadier'] };
+  const html = (review: TurnReview, diff?: LineDiff | null) => renderToString(<WhyBetter review={review} diff={diff} />).replace(/<!-- -->/g, '').replace(/&#x27;/g, "'");
+  const checked = { ...r, reason: "Lillie's Determination was a good choice before the draw. Trade 1: draw 2. The choice cost nothing. Trade 2: draw 2." };
+
+  it('sets the two lines side by side, then says what it changes', () => {
+    const said = html(checked, d);
+    expect(said).toMatch(/You<\/h4><ul><li>Attack with Budew<.*My line<\/h4><ul><li>Attack with Frogadier</);
+    expect(said).toContain('Everything up to your second Trade, draws included');
+    expect(said.indexOf('Attack with Budew')).toBeLessThan(said.indexOf(r.lineReason!));
+  });
+  it('gives the line\'s own reason, and folds the draw check away a stage at a time', () => {
+    const said = html(checked, d);
+    expect(said).toMatch(/<summary>About your draws<\/summary><ul><li>Lillie's Determination was a good choice before the draw\.<\/li><li>Trade 1: draw 2\. The choice cost nothing\.<\/li><li>Trade 2: draw 2\.<\/li>/);
     // The draw check's own line isn't the one lineReason is about.
     expect(html(checked, undefined)).not.toContain(r.lineReason!);
-    // Without the draw check the reason is already said beside the scores.
-    expect(html(r, 'The difference: this.')).not.toContain(r.lineReason!);
+    // Without the draw check there is one reason, said once.
+    expect(html(r, d).split(r.lineReason!)).toHaveLength(2);
   });
-  it('says where the player\'s turn is ahead too', () => {
-    expect(html({ ...r, engineTerms: { ...r.engineTerms, added: 0 }, actualTerms: { ...r.actualTerms, added: 100 } }, null)).toContain('Where yours is ahead: <span><b>Item lock</b> (0 vs your 100)');
+  it('lists the points where either side is ahead, without the ones that hardly differ', () => {
+    const said = html({ ...r, engineTerms: { ...r.engineTerms, added: 0, bench: 40 }, actualTerms: { ...r.actualTerms, added: 100, bench: 41 } }, null);
+    expect(said).toContain('Item lock</th><td class="ahead">100</td><td class="">0</td>');
+    expect(said).not.toContain('Bench</th>');
   });
 });

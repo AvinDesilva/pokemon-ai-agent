@@ -12,9 +12,9 @@ import { splitFound } from '../engine/drawOrder';
 import { tagStep } from '../engine/order';
 import type { PlayStep } from './lineSteps';
 
-/** One play. `now` and `past` are its words ("attach X to Y", "attached X to Y"). */
+/** One play. `now`: its words ("attach X to Y"). */
 interface Move {
-  key: string; now: string; past: string;
+  key: string; now: string;
   /** The Pokémon it lands on, where its name alone doesn't tell two copies apart. */
   uid?: number;
   /** The step says more than its key holds, so the same key on both sides may still not be the same play. */
@@ -25,28 +25,28 @@ interface Move {
   reveals?: 'supporter' | 'other';
 }
 
-const move = (key: string, verb: string, past: string, rest: string, more: Partial<Move> = {}): Move =>
-  ({ key: `${verb} ${key}`, now: `${verb} ${rest}`, past: `${past} ${rest}`, ...more });
+const move = (key: string, verb: string, rest: string, more: Partial<Move> = {}): Move =>
+  ({ key: `${verb} ${key}`, now: `${verb} ${rest}`, ...more });
 const attack = (by: string, name: string, on: string | undefined, more: Partial<Move> = {}) =>
-  move(`${by}|${name}|${on ?? ''}`, 'use', 'used', `${by}'s ${name}${on ? ` on ${on}` : ''}`, more);
+  move(`${by}|${name}|${on ?? ''}`, 'use', `${by}'s ${name}${on ? ` on ${on}` : ''}`, more);
 
 /** The player's play at a log event, or null for one that is part of another play (Rare Candy, whose evolution follows). */
 function ownMove(e: LogEvent, step: PlayStep, me: string): Move | null | 'unread' {
   const uid = step.fx?.to;
   switch (e.kind) {
     case 'drawToBench':
-    case 'playToSpot': return e.spot === 'bench' ? move(`${e.card}`, 'bench', 'benched', `${e.card}`) : 'unread';
-    case 'attach': return e.sub || (e.targetOwner && e.targetOwner !== me) ? 'unread' : move(`${e.card}|${e.target}`, 'attach', 'attached', `${e.card} to ${e.target}`, { uid });
-    case 'evolve': return move(`${e.from}|${e.card}`, 'evolve', 'evolved', `${e.from} into ${e.card}`, { uid });
+    case 'playToSpot': return e.spot === 'bench' ? move(`${e.card}`, 'bench', `${e.card}`) : 'unread';
+    case 'attach': return e.sub || (e.targetOwner && e.targetOwner !== me) ? 'unread' : move(`${e.card}|${e.target}`, 'attach', `${e.card} to ${e.target}`, { uid });
+    case 'evolve': return move(`${e.from}|${e.card}`, 'evolve', `${e.from} into ${e.card}`, { uid });
     case 'retreat': {
       const up = step.board.sides[me]?.active?.name;
-      return up ? move(`${e.card}|${up}`, 'retreat', 'retreated', `${e.card} for ${up}`) : 'unread';
+      return up ? move(`${e.card}|${up}`, 'retreat', `${e.card} for ${up}`) : 'unread';
     }
     case 'playStadium':
-    case 'playTrainer': return e.card === 'Rare Candy' ? null : move(`${e.card}`, 'play', 'played', `${e.card}`);
+    case 'playTrainer': return e.card === 'Rare Candy' ? null : move(`${e.card}`, 'play', `${e.card}`);
     case 'ability': return pokemon(e.card ?? '')?.at.some(x => x.n === e.attack)
       ? attack(e.card ?? '', e.attack ?? '', undefined)
-      : move(`${e.card}: ${e.attack}`, 'use', 'used', `${e.card}'s ${e.attack}`);
+      : move(`${e.card}: ${e.attack}`, 'use', `${e.card}'s ${e.attack}`);
     case 'attack': return attack(e.card ?? '', e.attack ?? '', e.target);
     default: return 'unread';
   }
@@ -58,24 +58,31 @@ function engineMove(raw: string, uid: number | undefined): Move | null | 'unread
   const t = plainStep(named);
   if (t === 'Pass') return null;
   let m: RegExpMatchArray | null;
-  if ((m = t.match(/^Attach (.+) to (.+)$/)) && !/\(/.test(t)) return move(`${m[1]}|${m[2]}`, 'attach', 'attached', named.slice('Attach '.length), { uid });
-  if ((m = t.match(/^(?:Evolve|Rare Candy) (.+) into (.+)$/))) return move(`${m[1]}|${m[2]}`, 'evolve', 'evolved', named.replace(/^(?:Evolve|Rare Candy) /, ''), { uid });
-  if ((m = t.match(/^Bench (.+)$/))) return move(m[1], 'bench', 'benched', m[1]);
-  if ((m = t.match(/^Retreat (.+) for (.+?)(?: \(no Retreat Cost\))?$/))) return move(`${m[1]}|${m[2]}`, 'retreat', 'retreated', `${m[1]} for ${m[2]}`);
+  if ((m = t.match(/^Attach (.+) to (.+)$/)) && !/\(/.test(t)) return move(`${m[1]}|${m[2]}`, 'attach', named.slice('Attach '.length), { uid });
+  if ((m = t.match(/^(?:Evolve|Rare Candy) (.+) into (.+)$/))) return move(`${m[1]}|${m[2]}`, 'evolve', named.replace(/^(?:Evolve|Rare Candy) /, ''), { uid });
+  if ((m = t.match(/^Bench (.+)$/))) return move(m[1], 'bench', m[1]);
+  if ((m = t.match(/^Retreat (.+) for (.+?)(?: \(no Retreat Cost\))?$/))) return move(`${m[1]}|${m[2]}`, 'retreat', `${m[1]} for ${m[2]}`);
   if ((m = t.match(/^(.+?) uses (.+?) for \d+ on ([^,(:]+)(?:, Knocking it Out)?(?:, (.+))?$/))) return attack(m[1], m[2], m[3], m[4] ? { extra: m[4] } : {});
-  if ((m = t.match(/^(.+?) on (.+)$/)) && trainer(m[1])) return move(m[1], 'play', 'played', `${m[1]} on ${m[2]}`, { detail: true });
-  if (trainer(t)) return move(t, 'play', 'played', t);
+  if ((m = t.match(/^(.+?) on (.+)$/)) && trainer(m[1])) return move(m[1], 'play', `${m[1]} on ${m[2]}`, { detail: true });
+  if (trainer(t)) return move(t, 'play', t);
   if ((m = t.match(/^(.+?): (.+)$/))) {
     const [, by, what] = m;
     // Judge and Iono: what they do to the other hand is the same however they're played.
-    if (trainer(by)) return /^their hand /.test(what) ? move(by, 'play', 'played', by) : move(by, 'play', 'played', `${by} (${what})`, { detail: true });
+    if (trainer(by)) return /^their hand /.test(what) ? move(by, 'play', by) : move(by, 'play', `${by} (${what})`, { detail: true });
     const ab = pokemon(by)?.ab?.find(x => what.startsWith(x.n));
-    if (ab) return move(`${by}: ${ab.n}`, 'use', 'used', `${by}'s ${what}`, what === ab.n ? {} : { detail: true });
+    if (ab) return move(`${by}: ${ab.n}`, 'use', `${by}'s ${what}`, what === ab.n ? {} : { detail: true });
   }
   return 'unread';
 }
 
-const list = (xs: string[]) => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`);
+/** Where the engine's line and the player's turn part, as short plays to list. */
+export interface LineDiff {
+  /** The moment the engine's line starts from, when that is partway through the turn ("your second Trade"). */
+  after?: string;
+  /** The plays both make, then the ones only the player or only the engine's line makes. */
+  both: string[]; yours: string[]; mine: string[];
+}
+const upper = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 export interface DiffInput {
   /** The player's steps, and the same steps played on the log's boards (playOwnLine). */
@@ -85,8 +92,8 @@ export interface DiffInput {
   events: LogEvent[]; me: string;
 }
 
-/** What the engine's line shares with the player's turn and where the two part, in the engine's voice; null when it can't tell. */
-export function lineDiff({ own, ownPlayed, plan, planPlayed, events, me }: DiffInput): string | null {
+/** What the engine's line shares with the player's turn and where the two part; null when it can't tell. */
+export function lineDiff({ own, ownPlayed, plan, planPlayed, events, me }: DiffInput): LineDiff | null {
   // A line that starts partway through the turn ("After your second Trade") goes on from the player's own board there.
   const from = plan[0]?.from;
   const steps = plan.map((p, i) => ({ p, uid: planPlayed[i]?.fx?.to })).slice(from === undefined ? 0 : 1);
@@ -121,12 +128,9 @@ export function lineDiff({ own, ownPlayed, plan, planPlayed, events, me }: DiffI
   const yours = left.filter(m => !m.reveals || (m.reveals === 'supporter' && supporter));
   if (!engineOnly.length && !yours.length) return null;
 
-  const out: string[] = [];
-  const after = from === undefined ? undefined : plan[0].text.replace(/, holding .*$/, '');
-  if (after) out.push(`My line starts ${after.charAt(0).toLowerCase()}${after.slice(1)}, so everything before that, draws included, is the same as yours.`);
-  if (both.length) out.push(`${after ? 'From there we' : 'We'} both ${list(both.map(m => m.now + (m.extra ? ` (mine ${m.extra})` : '')))}.`);
-  const you = yours.length ? `you ${list(yours.map(m => m.past))}` : '';
-  const me2 = engineOnly.length ? `I'd ${list(engineOnly.map(m => m.now + (m.extra ? `, ${m.extra}` : '')))}` : '';
-  out.push(`The difference: ${you && me2 ? `${you}; ${me2}` : you ? `${you}, and I wouldn't` : `${me2}, and you didn't`}.`);
-  return out.join(' ');
+  const say = (m: Move, extra = '') => upper(m.now) + (m.extra ? `${extra || ', '}${m.extra}` : '');
+  return {
+    ...(from === undefined ? {} : { after: plan[0].text.replace(/, holding .*$/, '').replace(/^After /, '') }),
+    both: both.map(m => say(m, ', mine ')), yours: yours.map(m => upper(m.now)), mine: engineOnly.map(m => say(m)),
+  };
 }
