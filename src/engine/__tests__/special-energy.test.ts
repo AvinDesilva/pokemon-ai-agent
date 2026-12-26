@@ -5,6 +5,7 @@ import { canPay, energyOn, energyOfType, givesType } from '../cards';
 import { energyBackCost, retreatDiscard } from '../effects';
 import { __test } from '../policy';
 import { wantedEnergy } from '../decks';
+import { playLine } from '../../components/lineSteps';
 import { D, P, k, mon, side, snap, generator, planText } from './board';
 
 const NEO = 'Neo Upper Energy';
@@ -81,4 +82,11 @@ it('moves a typed Special Energy to the Pokémon whose Ability needs that type',
   const start = snap(side('me', mon('Dragapult ex'), [mon('Munkidori', [P, P]), mon('Mega Absol ex', ['Shadowy Darkness Energy'])]), side('opp', mon('Mega Kangaskhan ex')));
   const lines = gen(start, ['Poppy']).map(planText);
   expect(lines.some(l => /Poppy: move Shadowy Darkness Energy .*to (?:Benched )?Munkidori/.test(l)), lines.join('\n')).toBe(true);
+});
+
+it('plays a retreat back with one Special Energy that pays 2', () => {
+  const start = snap(side('me', mon('Mega Venusaur ex', [NEO, NEO, D]), [mon('Talonflame ex', [D])]), side('opp', mon('Mega Kangaskhan ex')));
+  const line = gen(start).find(c => /Retreat Mega Venusaur ex for Talonflame ex/.test(planText(c)) && c.plan.some(p => p.discards))!;
+  const shown = playLine(start, line.plan, 'me', 'opp').at(-1)!.board.sides.me;
+  expect(shown.bench.find(m => m.name === 'Mega Venusaur ex')!.energy).toEqual([D]);
 });
