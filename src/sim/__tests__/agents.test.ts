@@ -2,7 +2,7 @@
 // scripted beginner; the deck-specific plays the calibration against real win rates turned up (docs/simulator.md).
 import { describe, expect, it } from 'vitest';
 import { DECKS, heuristicAgent, newGame, scriptedAgent, step } from '../index';
-import { hpOf } from '../engine';
+import { hpOf, run } from '../engine';
 import { board, pick } from './board';
 
 const deckOuts = (make: typeof scriptedAgent, names: string[]) => {
@@ -221,6 +221,66 @@ describe('what a Knock Out counts', () => {
     };
     expect(gusts(100)).toBe(true);
     expect(gusts(200)).toBe(false);
+  });
+});
+
+describe("N's Zoroark ex's Knock Outs", () => {
+  /** Trade already used, so the hand stays as the test set it. */
+  const traded = (s: ReturnType<typeof board>): void => { const a = s.p[0].active!; s.flags.used.push(`${a.stack[a.stack.length - 1]}:Trade`); s.pending = null; run(s); };
+  /** The Pokémon a Darkness Energy from the hand goes to, with N's Zoroark ex Active on `energy` Energy and `dmg` damage. */
+  const loads = (energy: number, dmg: number) => {
+    const s = board({ deckA: DECKS.zoroark, a: ['sv09-97', 'sv09-98'], b: ['me01-104'], benchA: [['sv09-97'], ['me02.5-155'], ['sv06-95']], energyA: Array<string>(energy).fill('mee-15'), hand: ['mee-15'] });
+    s.p[0].active!.dmg = dmg;
+    traded(s);
+    const bot = heuristicAgent(1);
+    for (let k = 0; k < 20 && s.cur === 0 && s.turn === 3 && s.pending; k++) {
+      const i = bot(s, s.pending), l = s.pending.options[i[0]]?.label ?? '';
+      if (/^Attach .*Energy to/.test(l)) return l.replace(/^Attach .*Energy to /, '').replace(/ \(.*$/, '');
+      step(s, i);
+    }
+    return null;
+  };
+
+  it('gives Munkidori its Energy before a second attacker, once one is ready and there is damage to move', () => {
+    expect(loads(2, 100)).toBe('Munkidori');
+    expect(loads(2, 0)).toBe("N's Zorua");
+    expect(loads(1, 100)).toBe("N's Zoroark ex");
+  });
+
+  it("gets N's PP Up played: discards even the only Energy for it, and plays it before a Supporter shuffles it back", () => {
+    const s = board({ deckA: DECKS.zoroark, a: ['sv09-97', 'sv09-98'], b: ['me01-104'], benchA: [['sv09-97']], hand: ['sv09-153', 'me01-114', 'mee-15'] });
+    pick(s, /^Use Trade/);
+    const card = s.pending!.options[heuristicAgent(1)(s, s.pending!)[0]].label;
+    expect(card).toBe('Basic Darkness Energy');
+    const next = (hand: string[]) => {
+      const t = board({ deckA: DECKS.zoroark, a: ['sv09-97', 'sv09-98'], b: ['me01-104'], benchA: [['sv09-97']], hand });
+      t.p[0].discard.push(t.keys.push('mee-15') - 1);
+      traded(t);
+      return t.pending!.options[heuristicAgent(1)(t, t.pending!)[0]].label;
+    };
+    expect(next(['sv09-153', 'me01-119'])).toBe("Play N's PP Up");
+  });
+
+  it("draws with Lillie's Determination before it searches with Cyrano", () => {
+    const s = board({ deckA: DECKS.zoroark, a: ['sv09-97', 'sv09-98'], b: ['me01-104'], benchA: [['sv09-97'], ['me02.5-155']], hand: ['sv08-170', 'me01-119', 'me01-114', 'me01-114', 'me01-114'] });
+    traded(s);
+    for (let seed = 1; seed <= 8; seed++) expect(s.pending!.options[heuristicAgent(seed)(s, s.pending!)[0]].label).toBe("Play Lillie's Determination");
+  });
+
+  it('keeps Binding Mochi in the hand until it makes a Knock Out', () => {
+    const plays = (poisoned: boolean, left: number) => {
+      const s = board({ deckA: DECKS.zoroark, a: ['sv09-97', 'sv09-98'], b: ['me01-104'], benchA: [['me02.5-155']], energyA: ['mee-15', 'mee-15'], hand: ['sv08.5-95'] });
+      s.p[0].active!.cond.poisoned = poisoned;
+      traded(s);
+      s.p[1].active!.dmg = hpOf(s, s.p[1].active!) - left;
+      expect(s.pending!.options.some(o => o.label === 'Play Binding Mochi')).toBe(true);
+      const seen: string[] = [], bot = heuristicAgent(1);
+      for (let k = 0; k < 20 && s.cur === 0 && s.turn === 3 && s.pending; k++) { const i = bot(s, s.pending); seen.push(s.pending.options[i[0]]?.label ?? ''); step(s, i); }
+      return seen.includes('Play Binding Mochi');
+    };
+    expect(plays(true, 290)).toBe(true);
+    expect(plays(false, 290)).toBe(false);
+    expect(plays(true, 250)).toBe(false);
   });
 });
 

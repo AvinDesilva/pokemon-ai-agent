@@ -610,6 +610,10 @@ export const heuristicAgent = (seed: number): Agent => {
         // "During this turn, your Pokémon's attacks do more damage": only for a Knock Out it makes (`koPlan`).
         // Kieran also switches a stuck Active out.
         if (BOOSTS[nameOf(s, o.v[1])]) return nameOf(s, o.v[1]) === 'Kieran' && (switchFirst || !canAttack) && pl.bench.some(m => ready(s, m, def) > 0) ? 51 : -1;
+        // Binding Mochi works only on a Poisoned Pokémon: it waits for the Knock Out it makes (`koPlan`).
+        if (nameOf(s, o.v[1]) === 'Binding Mochi') return -1;
+        // N's PP Up before a Supporter shuffles it back.
+        if (label === "Play N's PP Up") return 61.2;
         const stad = card(s, o.v[1]);
         if (stad.s === 'T' && stad.k === 'Stadium') {
           const hold = planOf(s, p)?.stadium;
@@ -631,6 +635,8 @@ export const heuristicAgent = (seed: number): Agent => {
           && pl.hand.filter(u => !['Ultra Ball', "Lillie's Determination"].includes(nameOf(s, u))).length < 2) return 59.95;
         // A full new hand before a Supporter that finds less (Judge draws 4), unless one readies an attacker.
         if (/^Play Lillie/.test(label) && pl.hand.length <= 4) return 60.3;
+        // N's Zoroark draws a new hand (Lillie's Determination) before it searches for Pokémon ex: it needs Energy and N's PP Up.
+        if (label === 'Play Cyrano' && planOf(s, p)?.load?.includes("N's Zorua") && pl.hand.some(u => nameOf(s, u) === "Lillie's Determination")) return 59.9;
         if (label === 'Play Judge' && s.p[opp(p)].hand.length < 6 && pl.hand.length > 2) return 59.9;
         if (label === 'Play Ultra Ball' && Math.max(0, ...pl.deck.filter(u => card(s, u).s === 'P').map(u => cardValue(s, p, u))) < 3) return -1;
         if (/^Play Energy Switch/.test(label)) return switchPlan(s, p, def)?.score ?? -1;
@@ -801,7 +807,12 @@ function energyScore(s: GameState, p: PlayerId, ref: number, uid: number, canAtt
   if (ref < 0 && !canAttack && now > 0 && (now >= 60 && (short > 0 || s.flags.retreated) || !pl.bench.some(b => ready(s, b, def) > 0))) return 79;
   // An Ability that works only with Energy of a type attached (Adrena-Brain): its first one.
   const needs = (monCard(s, m).ab ?? []).map(x => /has any (\w+) Energy attached/.exec(x.t)?.[1]).find(Boolean);
-  if (needs && TYPE_OF[needs] === energyType(nameOf(s, uid)) && !m.energy.some(u => energyType(nameOf(s, u)) === TYPE_OF[needs])) return 73;
+  if (needs && TYPE_OF[needs] === energyType(nameOf(s, uid)) && !m.energy.some(u => energyType(nameOf(s, u)) === TYPE_OF[needs])) {
+    // Ahead of a second attacker once one of the main line is ready and there is damage to move: the counters turn an
+    // attack that falls 30 short into a Knock Out, and heal the attacker.
+    const built = !!plan?.load && inPlayOf(pl).some(x => plan.load!.includes(card(s, x.stack[0]).n) && missing(plan.loadCost?.join('') ?? '', energyNames(s, x)) === 0);
+    return built && inPlayOf(pl).some(x => x.dmg > 0) ? 82 : 73;
+  }
   // A step toward an attack. A Pokémon that can't attack yet comes first when this completes its attack, then the fewer
   // Energy it is short the better; past that, the hardest hitter.
   // Only while no Pokémon of the side can attack, and for an attack worth building (half the side's best or more), so a
@@ -921,12 +932,12 @@ function cardValue(s: GameState, p: PlayerId, uid: number): number {
     if (/ ex$/.test(pc.n) && !/for each .*Energy/.test(pc.at.map(a => a.t).join(' ')) && (inPlayNames.has(pc.n) || inHand(x => x.n === pc.n) || picking[pc.n])) return 2.2;
     return pl.bench.length < benchMax(s, p) ? 3 + linePotential(s, p, pc.n, Math.max(0, ...pc.at.map(printed))) / 1000 : 0.5;
   }
-  // N's Zoroark ex's discards (Trade): real players keep N's Zoroark ex and N's PP Up, and discard an Energy for N's PP Up
-  // to attach (18% of discards in turns 1 to 3) or a Buddy-Buddy Poffin the Bench has no room for (17%).
+  // N's Zoroark ex's discards (Trade): real players keep N's Zoroark ex and N's PP Up, and discard an Energy, even the only
+  // one, for N's PP Up to attach (18% of discards in turns 1 to 3) or a Buddy-Buddy Poffin the Bench has no room for (17%).
   if (planOf(s, p)?.load?.includes("N's Zorua")) {
     if (c.n === "N's Zoroark ex" && !inPlayNames.has("N's Zorua") && inHand(x => x.n === "N's Zorua")) return 4.2;
     if (c.n === "N's PP Up") return 4.1;
-    if (c.s === 'E' && inHand(x => x.n === "N's PP Up") && inHand(x => x.s === 'E') && !pl.discard.some(u => card(s, u).s === 'E')) return 1;
+    if (c.s === 'E' && inHand(x => x.n === "N's PP Up") && !pl.discard.some(u => card(s, u).s === 'E')) return 1;
     if (c.n === 'Buddy-Buddy Poffin' && pl.bench.length >= 3) return 1.2;
   }
   if (c.s === 'E' && !inHand(x => x.n === c.n) && !picking[c.n] && loadNeeds(s, p).includes(energyType(gives(c.n)))) return 5.85;
