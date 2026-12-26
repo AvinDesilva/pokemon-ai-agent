@@ -196,7 +196,7 @@ function parse(text: string, inPlay: (n: string) => boolean): Parsed {
   }
   if ((m = t.match(/^Retreat (.+?) for (.+?)(?: \(.*\))?$/))) { p.requires = [plain(m[2])]; return p; }
   // A search the line makes itself (not the turn's own): the card it names comes from the deck.
-  if ((m = t.match(/^(.+?): search your deck for (.+)$/))) { p.needs = [m[1]]; p.toHand = [m[2]]; return p; }
+  if ((m = t.match(/^(.+?): search your deck for (.+)$/))) { p.needs = [m[1]]; p.toHand = m[2].split(', '); return p; }
   // "X: ...", "X on Y" (a gust): X is a Trainer from the hand or a Pokémon using an Ability.
   m = t.match(/^(.+?): (.+)$/) ?? t.match(/^(.+?) on (.+)$/);
   if (!m) return p;

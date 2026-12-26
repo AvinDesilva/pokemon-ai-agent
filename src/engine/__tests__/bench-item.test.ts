@@ -1,0 +1,116 @@
+// Search Items that fill the Bench (Buddy-Buddy Poffin) may find another Basic than the user took, when that one can
+// attack this turn. From Itchy's game (2026-12-26): on turn 1 going second, Poffin for Budew opened Itchy Pollen, and the
+// engine only ever used the Froakie and N's Zorua the log showed.
+import { it, expect, describe } from 'vitest';
+import { benchItem } from '../effects';
+import { lineHand, orderLine, searchedFor } from '../drawOrder';
+import { __test } from '../policy';
+import { reviewOk } from './reviewed';
+
+const LOG = `Setup
+PlayerTwo won the coin toss.
+PlayerTwo decided to go first.
+PlayerOne drew 7 cards for the opening hand.
+PlayerTwo drew 7 cards for the opening hand.
+PlayerOne played Meowth ex to the Active Spot.
+PlayerTwo played Dreepy to the Active Spot.
+PlayerTwo played Dreepy to the Bench.
+
+PlayerTwo's Turn
+PlayerTwo drew a card.
+PlayerTwo attached Basic Psychic Energy to Dreepy in the Active Spot.
+PlayerTwo ended their turn.
+
+PlayerOne's Turn
+PlayerOne drew Buddy-Buddy Poffin.
+PlayerOne played Buddy-Buddy Poffin.
+- PlayerOne drew 2 cards and played them to the Bench.
+   • Froakie, N's Zorua
+- PlayerOne shuffled their deck.
+PlayerOne attached Basic Water Energy to Froakie on the Bench.
+PlayerOne ended their turn.
+
+PlayerTwo's Turn
+PlayerTwo drew a card.
+PlayerTwo ended their turn.
+
+PlayerOne's Turn
+PlayerOne drew a card.
+PlayerOne conceded. PlayerTwo wins.
+`;
+const deck = (budew: number) => `4 Froakie
+3 Frogadier
+3 Mega Greninja ex
+4 N's Zorua
+4 N's Zoroark ex
+${budew ? `${budew} Budew\n` : ''}2 Meowth ex
+4 Buddy-Buddy Poffin
+4 Ultra Ball
+4 Lillie's Determination
+12 Basic Water Energy`;
+const usesPoffin = (d: string) => reviewOk(LOG, d).reviews[0].alternatives.map(a => a.plan.map(s => s.text))
+  .find(p => p.some(t => /^Buddy-Buddy Poffin: search your deck for /.test(t)));
+
+it('reads the Items that put Basic Pokémon from the deck onto the Bench', () => {
+  expect(benchItem('Buddy-Buddy Poffin')).toEqual({ count: 2, maxHp: 70 });
+  expect(benchItem('Nest Ball')).toEqual({ count: 1 });
+  expect(benchItem("Hop's Bag")).toEqual({ count: 2, named: "Hop's" });
+  // Into the hand, not onto the Bench.
+  expect(benchItem('Ultra Ball')).toBeNull();
+  expect(benchItem("Lillie's Determination")).toBeNull();
+});
+
+describe('benchVariants', () => {
+  const pool = { Budew: 1, Froakie: 2, Frogadier: 2, "N's Zorua": 2, 'Meowth ex': 1 };
+  const quick = { Budew: 1, 'Fan Rotom': 1, 'Meowth ex': 1 };
+  const targets = (res: string[], p: Record<string, number>, found = new Map<string, string[]>()) => __test.benchVariants(res, p, found).map(v => v.targets);
+
+  it('swaps one of the two Pokémon the user found for one that can attack at once', () => {
+    const found = new Map([['Buddy-Buddy Poffin', ['Froakie', "N's Zorua"]]]);
+    const vs = __test.benchVariants(['Buddy-Buddy Poffin', 'Froakie', "N's Zorua", 'Poké Pad'], pool, found);
+    expect(vs.map(v => v.targets)).toEqual([['Budew', "N's Zorua"], ['Budew', 'Froakie']]);
+    expect(vs[0].res).toEqual(['Budew', "N's Zorua", 'Poké Pad']);
+    expect(vs[0].step.text).toBe("Buddy-Buddy Poffin: search your deck for Budew, N's Zorua");
+  });
+
+  it('adds the attacker when the user found fewer than the Item allows', () => {
+    expect(targets(['Buddy-Buddy Poffin', 'Froakie'], pool, new Map([['Buddy-Buddy Poffin', ['Froakie']]])).slice(0, 2)).toEqual([['Budew', 'Froakie'], ['Budew']]);
+  });
+
+  it('plays an Item the user kept, with the Basic most of the deck evolves from beside the attacker', () => {
+    expect(targets(['Buddy-Buddy Poffin'], pool)[0]).toEqual(['Budew', 'Froakie']);
+  });
+
+  it('tries an Item lock first, then the most damage', () => {
+    expect(targets(['Buddy-Buddy Poffin'], quick)).toEqual([['Budew'], ['Fan Rotom']]);
+  });
+
+  it('skips one already in hand, one no longer in the deck, and one over the HP limit', () => {
+    expect(targets(['Buddy-Buddy Poffin', 'Budew'], quick)).toEqual([['Fan Rotom']]);
+    expect(targets(['Buddy-Buddy Poffin'], { Budew: 0 })).toEqual([]);
+    expect(targets(['Buddy-Buddy Poffin'], { 'Meowth ex': 1 })).toEqual([]);
+  });
+});
+
+it('keeps the found Pokémon out of the hand, and puts back the ones the user took', () => {
+  const plan = ["Buddy-Buddy Poffin: search your deck for Budew, N's Zorua", 'Bench Budew', "Bench N's Zorua"].map(text => ({ text }));
+  const mine = [{ by: 'Buddy-Buddy Poffin', ability: false, gains: ['Froakie', "N's Zorua"], benched: ['Froakie', "N's Zorua"], lost: [] }];
+  expect(searchedFor(plan)).toEqual(['Budew', "N's Zorua"]);
+  expect(orderLine(plan, ['Buddy-Buddy Poffin'], ['Meowth ex'], mine, true)?.plan.map(s => s.text)).toEqual(plan.map(s => s.text));
+  const h = lineHand(plan, ['Buddy-Buddy Poffin', 'Rare Candy'], ['Meowth ex'], mine, { supporter: true });
+  expect(h.hand).toEqual(['Rare Candy']);
+  expect(h.deckBack).toEqual(['Froakie']);
+  expect(h.deckOut).toEqual(['Budew']);
+});
+
+it('offers Poffin for Budew and Itchy Pollen when Budew is in the deck list', () => {
+  const plan = usesPoffin(deck(1));
+  expect(plan?.[0]).toMatch(/search your deck for Budew/);
+  expect(plan).toContain('Retreat Meowth ex for Budew');
+  expect(plan?.at(-1)).toMatch(/^Budew uses Itchy Pollen/);
+});
+
+it('offers no Pokémon the player could not know is in the deck', () => {
+  expect(usesPoffin(deck(0))).toBeUndefined();
+  expect(usesPoffin('')).toBeUndefined();
+});
