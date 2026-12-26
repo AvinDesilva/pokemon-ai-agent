@@ -338,6 +338,15 @@ export function placeCounters(on: CounterTarget[], n: number): number[] {
   for (const put of counterSplits(n, on.length)) { const k = counterScore(on, put); if (k > top) { top = k; out = put; } }
   return out;
 }
+/** Whether `p` could draw with Flip the Script this turn if it had Fezandipiti ex in play. */
+const wantsFlip = (s: GameState, p: PlayerId) => s.cur === p && s.p[p].koTurn === s.turn - 1 && s.p[p].deck.length >= 12
+  && !s.flags.used.includes(`p${p}:Flip the Script`) && !inPlayOf(s.p[p]).some(m => monName(s, m) === 'Fezandipiti ex');
+/** Whether `c` is one of the Pokémon `p`'s plan holds back (`wait`), with no reason to come down now. */
+const waits = (s: GameState, p: PlayerId, c: PokemonCard) => {
+  if (!planOf(s, p)?.wait?.includes(c.n) || (c.n === 'Fezandipiti ex' && wantsFlip(s, p))) return false;
+  const def = s.p[opp(p)].active;
+  return !def || monCard(s, def).w !== c.ty;
+};
 const GUSTS = /Boss's Orders|Prime Catcher|Counter Catcher|Pokémon Catcher/;
 
 export const heuristicAgent = (seed: number): Agent => {
@@ -490,8 +499,12 @@ export const heuristicAgent = (seed: number): Agent => {
       const use = (u: number) => Math.max(...[-1, ...pl.bench.map((_, i) => i)].filter(x => monAt(pl, x)).map(x => energyScore(s, p, x, u, canAttack, def)));
       return [best(c.options, o => -use(o.v[0]))];
     }
-    // The opening Bench: a Pokémon whose Ability works when it's played from the hand (Last-Ditch Catch) waits for a turn.
-    if (c.kind === 'setupBench') return c.options.flatMap((o, i) => ((card(s, o.v[0]) as PokemonCard).ab ?? []).some(a => /when you play this Pokémon from your hand onto your Bench/.test(a.t)) ? [] : [i]).slice(0, c.max);
+    // The opening Bench: a Pokémon whose Ability works when it's played from the hand (Last-Ditch Catch) waits for a turn, and
+    // so do the ones the plan holds back (`wait`).
+    if (c.kind === 'setupBench') return c.options.flatMap((o, i) => {
+      const pc = card(s, o.v[0]) as PokemonCard;
+      return planOf(s, p)?.wait?.includes(pc.n) || (pc.ab ?? []).some(x => /when you play this Pokémon from your hand onto your Bench/i.test(x.t)) ? [] : [i];
+    }).slice(0, c.max);
     // An Item or Ability that attaches a Basic Energy (Wondrous Patch, Golden Flame, Rosa's Encouragement).
     if (c.kind === 'target' && c.owner === p && /: attach to which/.test(c.prompt)) return [best(c.options, o => {
       const m = monAt(pl, o.v[0])!, top = topOf(s, m);
@@ -552,6 +565,10 @@ export const heuristicAgent = (seed: number): Agent => {
       }
       if (a === 6) return lowDeck && /Trade|Run Away Draw|Recon/.test(label) ? -1 : 90;
       if (a === 1) {
+        const waiting = !!planOf(s, p)?.wait?.includes(nameOf(s, o.v[1]));
+        // Before the draw Abilities and Trainers, so its three cards are there for the rest of the turn.
+        if (waiting && nameOf(s, o.v[1]) === 'Fezandipiti ex' && wantsFlip(s, p)) return 91.5;
+        if (waiting && pl.bench.length && waits(s, p, card(s, o.v[1]) as PokemonCard)) return -1;
         // A Basic the deck's opening plan still wants (setup.ts) goes down whatever the Bench holds.
         if (planGap(s, p, nameOf(s, o.v[1]), {}, false) > 0) return 81;
         // Latias ex (Skyliner: Basics retreat for free) while the engine Pokémon Active can't get out without it; the
@@ -891,6 +908,9 @@ function cardValue(s: GameState, p: PlayerId, uid: number): number {
     }
     // Latias ex while a ready attacker waits behind the engine Pokémon it would let retreat for free.
     if (pc.n === 'Latias ex' && !inHand(x => x.n === pc.n) && !picking[pc.n] && wantsLatias(s, p) && !s.flags.retreated && pl.bench.some(m => ready(s, m) >= 100)) return 5.95;
+    // Flip the Script's three cards this turn, for a plan that holds Fezandipiti ex back until then.
+    if (pc.n === 'Fezandipiti ex' && planOf(s, p)?.wait?.includes(pc.n) && wantsFlip(s, p) && !inHand(x => x.n === pc.n) && !picking[pc.n] && pl.bench.length < benchMax(s, p)) return 5.96;
+    if (inPlayOf(pl).length > 2 && waits(s, p, pc)) return 1;
     // A Pokémon the opening plan still wants (setup.ts): ahead of everything but a card an Ability in play names.
     if (planGap(s, p, pc.n, picking) > 0) return 5.7 + planRank(s, p, pc.n) / 10;
     if (pc.st === 0 && pc.n.startsWith("N's ") && !inPlayNames.has(pc.n) && copierIn(s, p)) return 5;
