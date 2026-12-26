@@ -24,16 +24,42 @@ const RATE_SAY: Record<HumanLabel, string> = {
   Best: 'The best line, huh?', Good: 'Good, but not the best?', Inaccuracy: 'A small slip, you think?', Mistake: 'A mistake, you think?', Unsure: 'Not sure? That happens.',
 };
 
-/** The terms where the engine's best line beat yours the most, biggest first. */
-function gaps(r: TurnReview) {
+/** The terms where the engine's best line beat yours the most, biggest first (sign -1: where yours beat it). */
+function gaps(r: TurnReview, sign: 1 | -1 = 1) {
   return (Object.keys(r.engineTerms) as (keyof Terms)[])
     .map(k => ({ k, e: Math.round(r.engineTerms[k]), y: Math.round(r.actualTerms[k]) }))
-    .filter(x => x.e - x.y >= 1).sort((p, q) => (q.e - q.y) - (p.e - p.y)).slice(0, 3);
+    .filter(x => sign * (x.e - x.y) >= 1).sort((p, q) => sign * ((q.e - q.y) - (p.e - p.y))).slice(0, 3);
+}
+
+/**
+ * Whether the best line's own reason is told apart from the turn's: the draw check put its sentence in its place, and the
+ * line compared is the engine's best one (diff isn't undefined).
+ */
+const hasLineReason = (r: TurnReview, diff?: string | null) => r.engineBetter && diff !== undefined && !!r.lineReason && !r.reason.includes(r.lineReason);
+
+/** Why the engine's line scored better: where it parts from your turn, what that changes, then the score's parts. */
+export function WhyBetter({ review, diff }: { review: TurnReview; diff?: string | null }) {
+  const g = gaps(review), back = gaps(review, -1);
+  const terms = (xs: typeof g) => xs.map((x, i) => <span key={x.k}>{i ? ', ' : ''}<b>{TERM_LABEL[x.k]}</b> ({x.e} vs your {x.y})</span>);
+  // The draw check's sentence is about the draws, which the two lines can share: what sets them apart is said first.
+  const own = hasLineReason(review, diff);
+  return (
+    <>
+      {diff && <p>{diff}</p>}
+      {own && <p>{review.lineReason}</p>}
+      {g.length > 0 && <p>Where it pulls ahead: {terms(g)}.</p>}
+      {back.length > 0 && <p>Where yours is ahead: {terms(back)}.</p>}
+      {own && <p className="muted">{review.reason}</p>}
+    </>
+  );
 }
 
 export function TurnTalk({ review, head, rows, say, mood, labelMode, mine, onSave, opts = {}, view, onView, onReplay, onCompare, step, onStep,
-  onJumpEnd, atTurnEnd, onNextUnlabeled, onResults, onPeek, record, skillXp = 0 }: {
+  onJumpEnd, atTurnEnd, onNextUnlabeled, onResults, onPeek, record, skillXp = 0, diff }: {
   review: TurnReview; head: ReactNode; rows: Row[];
+  /** Where the engine's best line parts from your turn, in words (lineDiff.ts). null: it can't be told; undefined: the
+   *  line Rotom offers first isn't the engine's best (the draw check's own), so its reason doesn't apply. */
+  diff?: string | null;
   /** Rotom's verdict on the turn, and how it looks saying it. */
   say: string; mood: Mood;
   labelMode: boolean; mine?: LabelRecord; onSave: (l: LabelInput) => void; opts?: LabelOpts;
@@ -149,14 +175,13 @@ export function TurnTalk({ review, head, rows, say, mood, labelMode, mine, onSav
       ) : r.yours && <p className="muted">You didn't play anything this turn, so the board shows how you left it.</p>}
     </>;
   } else if (shown.k === 'why') {
-    const g = gaps(review);
     // The draw check's sentence can be both the reason and a note: said once.
     const notes = review.notes.filter(n => n !== review.reason);
     const hasNotes = notes.length > 0 || review.uncertain || review.order?.show === 'note' || review.liveBug;
     face = review.engineBetter ? 'sigh' : 'grin';
     words = <>
-      <p>{review.accuracy === null ? 'I could not score this turn.' : <>Your line scored <b>{review.actualScore}</b>; the best I found scored <b>{review.engineScore}</b>.</>} {review.reason}</p>
-      {g.length > 0 && review.engineBetter && <p>Where it pulls ahead: {g.map((x, i) => <span key={x.k}>{i ? ', ' : ''}<b>{TERM_LABEL[x.k]}</b> ({x.e} vs your {x.y})</span>)}.</p>}
+      <p>{review.accuracy === null ? 'I could not score this turn.' : <>Your line scored <b>{review.actualScore}</b>; the best I found scored <b>{review.engineScore}</b>.</>}{!hasLineReason(review, diff) && <> {review.reason}</>}</p>
+      {review.engineBetter && <WhyBetter review={review} diff={diff} />}
       {hasNotes && <ul className="notes talk-notes">{notes.map((n, i) => <li key={i}>{n}</li>)}<OrderNote r={review} />{review.uncertain && <li className="muted">{uncertainNote(review)}</li>}{review.liveBug && <li className="muted">{liveBugNote(review.liveBug)}</li>}</ul>}
       <OrderDetail r={review} />
     </>;
