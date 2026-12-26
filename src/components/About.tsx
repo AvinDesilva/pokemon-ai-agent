@@ -483,7 +483,7 @@ export function AboutPage({ footer, sampleHref }: { footer: ReactNode; sampleHre
           first two can change a turn's label when they finish.
         </p>
         <ul className="plain-list">
-          <li><span className="dot good" /> <span><b>Was drawing right?</b> A card like Lillie's Determination or Judge shouldn't look good because you drew well, or bad because you didn't. The engine deals {DRAW.samples} possible hands from the cards you hadn't seen, finds the best finish for each, and judges your choice on the average. How you played the cards you really drew is judged separately.</span></li>
+          <li><span className="dot good" /> <span><b>Was drawing right?</b> A card like Lillie's Determination, or an Ability like Trade, shouldn't look good because you drew well, or bad because you didn't. The engine deals {DRAW.samples} possible hands from the cards you hadn't seen, finds the best finish for each, and judges your choice on the average. How you played the cards you really drew is judged separately.</span></li>
           <li><span className="dot good" /> <span><b>What if the board was different?</b> When the log leaves a board uncertain, the turn is reviewed on every board it could have been. If they disagree, the rating is based on their average, and the turn says so.</span></li>
           <li><span className="dot good" /> <span><b>Was the order right?</b> Drawing before you attach or evolve is often better, since you might draw something that changes your mind. The engine tries both orders over possible draws and leaves a note when waiting would have been clearly better. This never changes the label.</span></li>
         </ul>
