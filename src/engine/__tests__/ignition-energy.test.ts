@@ -3,7 +3,8 @@ import { it, expect } from 'vitest';
 import { bestAttack } from '../knowledge';
 import { energyOn, lastsOneTurn } from '../cards';
 import { retreatDiscard } from '../effects';
-import { D, R, k, mon, side, snap, generator, planText } from './board';
+import { playLine } from '../../components/lineSteps';
+import { D, G, R, k, mon, side, snap, generator, planText } from './board';
 
 const IGNITION = 'Ignition Energy';
 const gen = generator();
@@ -59,4 +60,19 @@ it("takes it off the player's own side only", () => {
   const me = side('me', mon('Talonflame ex')); const opp = side('opp', mon('Talonflame ex', [IGNITION]));
   const c = gen(snap(me, opp))[0];
   expect(c.board.opp.active?.energy).toEqual([IGNITION]);
+});
+
+it('plays a retreat back with the Energy the engine paid, not one card per Colorless', () => {
+  const start = snap(side('me', mon('Crustle', [IGNITION, D, D]), [mon('Latias ex'), mon('Talonflame ex', [D])]), foe());
+  const line = gen(start).find(c => /Retreat Crustle for Talonflame ex/.test(planText(c)) && c.plan.some(p => p.discards))!;
+  const shown = playLine(start, line.plan, 'me', 'opp').at(-1)!.board.sides.me;
+  expect(shown.bench.find(m => m.name === 'Crustle')!.energy).toEqual([D, D]);
+  expect(shown.discard).toEqual([IGNITION]);
+});
+
+it('plays back a retreat under Wild Growth, where a Basic Grass Energy pays 2', () => {
+  const start = snap(side('me', mon('Mega Venusaur ex', [G, G, G]), [mon('Meganium'), mon('Teal Mask Ogerpon ex', [G, G, G])]), foe());
+  const line = gen(start).find(c => /Retreat Mega Venusaur ex for Teal Mask Ogerpon ex/.test(planText(c)) && c.plan.some(p => p.discards))!;
+  const shown = playLine(start, line.plan, 'me', 'opp').at(-1)!.board.sides.me;
+  expect(shown.bench.find(m => m.name === 'Mega Venusaur ex')!.energy).toEqual([G]);
 });
