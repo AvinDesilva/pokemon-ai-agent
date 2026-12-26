@@ -51,7 +51,7 @@ function Recap({ steps, step, onStep, onWatch }: { steps: PlayedStep[]; step?: n
         : <li key={i} className={i === step ? 'current' : i < step ? 'done' : ''} aria-current={i === step ? 'step' : undefined}>
             <button type="button" className="step-btn" onClick={() => onStep(i)}>{stepText(p)}</button>
           </li>)}</ol>
-      <button type="button" className="recap-watch" onClick={onWatch}>▶ Watch it on the board below</button>
+      <button type="button" className="rotom-next" aria-label="Watch it on the board below" onClick={onWatch} />
     </div>
   );
 }

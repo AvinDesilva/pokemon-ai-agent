@@ -572,11 +572,11 @@ button.rotom-next:hover::before, .rotom-next:focus-visible::before { animation: 
 .talk-compare .badge { vertical-align: 2px; }
 .talk-better { display: flex; flex-direction: column; gap: 4px; margin-top: 10px; font-size: 13.5px; }
 .talk-better textarea { font: inherit; font-size: 13.5px; color: var(--text); background: var(--well); border: 2px solid var(--line); padding: 6px 8px; resize: vertical; }
-/* Your steps while the turn is rated: a short box that scrolls on a long turn, and the way to the board under it. */
+/* Your steps while the turn is rated: a short box that scrolls on a long turn, and the blinking arrow to the board under it. */
 .recap { margin-top: 8px; font-size: 13.5px; border-block: 1px solid var(--line); }
 .recap .plan { position: relative; max-height: 13.5em; overflow-y: auto; margin: 0; padding-block: 4px; }
 .recap .plan:not(.playable) { padding-left: 30px; }
-.recap-watch { display: block; width: 100%; min-height: 40px; font: inherit; text-align: left; padding: 6px 8px; color: var(--cyan); background: none; border: 0; border-top: 1px solid var(--line); cursor: pointer; }
+.recap .rotom-next { position: relative; display: block; left: 0; bottom: 0; transform: none; width: 100%; height: 32px; border-top: 1px solid var(--line); }
 .talk-plan { margin: 8px 0 0; font-size: 13.5px; }
 .talk-notes { margin: 8px 0 0; font-size: 13.5px; }
 .talk-replies { list-style: none; margin: 14px 0 0; padding: 4px 0 4px 10px; border-left: 2px solid #8792ad; display: flex; flex-direction: column; gap: 2px; }
