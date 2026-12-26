@@ -38,7 +38,7 @@ interface Item {
   played: string[];
   /** The engine's verdict (hidden on the review page until answered). */
   engine: { labelBefore: string; label: string; gapBefore: number; gap: number; text: string; plan: string[];
-    options: { card: string; via?: string; draws: number; value: number; beats: number; before: string[]; asPlayed?: number }[]; other: number; playedSupporter?: string };
+    options: { card: string; via?: string; draws: number; value: number; beats: number; before: string[]; asPlayed?: number }[]; other?: number; playedSupporter?: string };
 }
 interface Side { a: MonView | null; b: MonView[]; p: number; deck: number; discard: number }
 interface MonView { n: string; e: string[]; t: string[]; d: number }
@@ -104,7 +104,7 @@ if (merging) {
         played: a.parsed.events.slice(r.startEvent + 1, r.endEvent + 1).filter(e => e.player === a.user || !e.sub).map(e => e.raw).filter(Boolean).slice(0, 60),
         engine: { labelBefore: d.labelBefore, label: d.label, gapBefore: d.gapBefore, gap: d.gap, text: d.text, plan: r.plan.map(p => p.text),
           options: d.options.map(o => ({ card: o.card, ...(o.via ? { via: o.via } : {}), draws: o.draws, value: o.value, beats: o.beats, before: o.before, ...(o.asPlayed !== undefined ? { asPlayed: o.asPlayed } : {}) })),
-          other: d.other, ...(d.played ? { playedSupporter: d.played } : {}) },
+          ...(d.other !== undefined ? { other: d.other } : {}), ...(d.played ? { playedSupporter: d.played } : {}) },
       });
     }
     process.stderr.write(`\r${res.games}/${games.length}`);

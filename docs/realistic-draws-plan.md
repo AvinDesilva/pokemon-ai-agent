@@ -179,7 +179,7 @@ one. The average number of draws is rounded to whole cards. Not counted: a Poké
 Pokémon next turn, the draw of a Pokémon that only moves up after a Knock Out (Run Errand), and that a card or Energy
 paid for a draw is then gone. A Pokémon the player put back into the deck this turn to draw (Run Away Draw) doesn't
 count for a line that keeps it: the player's own draw is judged by the cards that came, so odds against it would judge
-luck. Step 3 should value both by odds. The simulator's `planTurn` keeps its own odds, without these draws.
+luck. Step 3 judges the draw itself. The simulator's `planTurn` keeps its own odds, without these draws.
 
 ### Step 3: value draws by odds (background check)
 
@@ -206,6 +206,24 @@ Widen `checkDrawSupporters` into a check of every stage that ends in a random dr
 Without a saved deck list, the cards come from a guessed list, with a note saying so (`turn-order-and-resources-plan.md`,
 Decisions 3). The scripts do this today. The app can't yet: its background worker has no lists to guess from, so it skips
 the draw check, and would skip this one, until those lists ship. Step 1's verdict stands there.
+
+As built (`ENGINE_NEXT:draws-by-odds`): `checkStageDraws` (`policy.ts`) judges each draw of an Ability or an Item in
+turn, next to `checkDrawSupporters`, and `TurnReview.draw` carries both.
+
+- **Scope.** Draws only. A look at the top of the deck and a search a coin decides keep step 1's verdict, and so does
+  a draw of cards the player had put on top of the deck (Ciphermaniac's Codebreaking), which is no chance.
+- **Choices tried.** Another card for Trade's discard (two); other ways to place cards blind before the draw (two);
+  the draw before a Supporter played ahead of it; and no draw at all. The last counts only when it takes more Prize
+  cards, as for draw Supporters, because the score has no term for the cards a draw adds beyond next turn's outs.
+- **The player's own line** is one more finish on every hand that has the cards it used, so a line the engine can't
+  fully read isn't marked down. It can only raise the player's value. Because of it, the value can differ a little
+  between two real draws; the re-deal test checks the gap and the odds shown.
+- **Later draws.** The other draw Abilities in play that cost nothing or a card are sampled one after the other. Those
+  that cost an Energy (Teal Dance) aren't, because `generate` already decides where the Energy goes.
+- **Samples.** 16 hands to pick the best other choice, then 16 new ones to score it, up to 64 while the gap is within
+  two standard errors of a label boundary. A choice clearly no better on the first 16 isn't scored again.
+- **After the last draw** the finish is judged on the real hand, as before. A line from before a draw is no longer
+  compared with what the player ended with after it.
 
 ## Limits
 
