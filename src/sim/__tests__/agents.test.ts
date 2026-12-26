@@ -267,8 +267,54 @@ describe("N's Zoroark ex's Knock Outs", () => {
     for (let seed = 1; seed <= 8; seed++) expect(s.pending!.options[heuristicAgent(seed)(s, s.pending!)[0]].label).toBe("Play Lillie's Determination");
   });
 
+  /** The bot's choices until the turn ends. */
+  const plays = (s: ReturnType<typeof board>) => {
+    const seen: string[] = [], bot = heuristicAgent(1);
+    for (let k = 0; k < 30 && s.cur === 0 && s.turn === 3 && s.pending; k++) { const i = bot(s, s.pending); seen.push(s.pending.options[i[0]]?.label ?? ''); step(s, i); }
+    return seen;
+  };
+  const ZORO = ['sv09-97', 'sv09-98'], ZEK = ['me02.5-155'], MUNK = ['sv06-95'];
+
+  it('gives the Active the Energy it attacks with before Munkidori', () => {
+    const s = board({ deckA: DECKS.zoroark, a: ZORO, b: ['me01-104'], benchA: [ZORO, MUNK, ZEK], energyA: ['mee-15'], hand: ['mee-15'] });
+    s.p[0].bench[0].energy.push(s.keys.push('mee-15') - 1, s.keys.push('mee-15') - 1);
+    s.p[0].active!.dmg = 100;
+    const top = s.p[0].bench[0].stack;
+    s.flags.used.push(`${top[top.length - 1]}:Trade`);
+    traded(s);
+    expect(plays(s)).toContain('Attack: Night Joker');
+  });
+
+  it("doesn't count an N's Zorua with two Energy as a ready attacker", () => {
+    const s = board({ deckA: DECKS.zoroark, a: ['sv09-97'], b: ['me01-104'], benchA: [['sv09-97'], MUNK, ZEK], energyA: ['mee-15', 'mee-15'], hand: ['mee-15'] });
+    s.p[0].active!.dmg = 20;
+    expect(plays(s).find(l => /^Attach .*Energy to/.test(l))).toMatch(/to N's Zorua/);
+  });
+
+  it("keeps the only Energy when N's PP Up has no Benched N's Zorua or N's Zoroark ex to go on", () => {
+    const traded1 = (benchA: string[][], hand: string[] = []) => {
+      const s = board({ deckA: DECKS.zoroark, a: ZORO, b: ['me01-104'], benchA, energyA: ['mee-15', 'mee-15'], hand: ['sv09-153', 'me01-114', 'mee-15', ...hand] });
+      pick(s, /^Use Trade/);
+      return s.pending!.options[heuristicAgent(1)(s, s.pending!)[0]].label;
+    };
+    expect(traded1([MUNK])).not.toBe('Basic Darkness Energy');
+    expect(traded1([ZEK])).not.toBe('Basic Darkness Energy');
+    expect(traded1([['sv09-97']])).toBe('Basic Darkness Energy');
+  });
+
+  it("plays Binding Mochi for a Knock Out Boss's Orders can reach", () => {
+    const s = board({ deckA: DECKS.zoroark, a: ZORO, b: ['me01-104'], benchA: [ZEK], benchB: [['me01-104']], energyA: ['mee-15', 'mee-15'], hand: ['sv08.5-95', 'me01-114'] });
+    s.p[0].active!.cond.poisoned = true;
+    s.p[1].bench[0].dmg = hpOf(s, s.p[1].bench[0]) - 290;
+    traded(s);
+    const seen = plays(s);
+    expect(seen).toContain('Play Binding Mochi');
+    expect(seen).toContain("Play Boss's Orders");
+    expect(s.p[1].bench.length + (s.p[1].active ? 1 : 0)).toBe(1);
+  });
+
   it('keeps Binding Mochi in the hand until it makes a Knock Out', () => {
-    const plays = (poisoned: boolean, left: number) => {
+    const uses = (poisoned: boolean, left: number) => {
       const s = board({ deckA: DECKS.zoroark, a: ['sv09-97', 'sv09-98'], b: ['me01-104'], benchA: [['me02.5-155']], energyA: ['mee-15', 'mee-15'], hand: ['sv08.5-95'] });
       s.p[0].active!.cond.poisoned = poisoned;
       traded(s);
@@ -278,9 +324,9 @@ describe("N's Zoroark ex's Knock Outs", () => {
       for (let k = 0; k < 20 && s.cur === 0 && s.turn === 3 && s.pending; k++) { const i = bot(s, s.pending); seen.push(s.pending.options[i[0]]?.label ?? ''); step(s, i); }
       return seen.includes('Play Binding Mochi');
     };
-    expect(plays(true, 290)).toBe(true);
-    expect(plays(false, 290)).toBe(false);
-    expect(plays(true, 250)).toBe(false);
+    expect(uses(true, 290)).toBe(true);
+    expect(uses(false, 290)).toBe(false);
+    expect(uses(true, 250)).toBe(false);
   });
 });
 

@@ -1128,9 +1128,9 @@ Real players often reach the Knock Out with 40 more from Binding Mochi (290 or 3
 Munkidori's three counters: against Dragapult they used Adrena-Brain on 44% of fourth turns (18 sides), the bots on under 4%.
 Two changes:
 
-- **Munkidori's first Energy** comes before a second attacker's once one of the main line is ready and there is damage to move
-  (any plan with a `load` line, so Dragapult too).
-- **Binding Mochi** stays in the hand until it makes a Knock Out. The bot used to put it on a Pokémon that wasn't Poisoned.
+- **Munkidori's first Energy** comes before a second attacker's once a fully evolved one is ready and there is damage to move, but
+  not before an Energy that lets the Active attack (any plan with a `load` line, so Dragapult too).
+- **Binding Mochi** stays in the hand until it makes a Knock Out, on the Active or on a Pokémon Boss's Orders can bring up. The bot used to put it on a Pokémon that wasn't Poisoned.
 
 Heuristic bots on seeds not used while tuning, before at 55bf1bb:
 
@@ -1157,7 +1157,8 @@ Second try on N's Zoroark. From turn 2 on, with N's Zekrom or N's Reshiram on th
 two Energy on 29% of turns, real players on 19%. Attachments from the hand were the same; N's PP Up made the difference. It
 attaches from the discard pile, and the bots often held it with no Energy there. Three rules, for this deck only:
 
-- **Trade and Ultra Ball discard an Energy for N's PP Up** even when it is the only one in the hand.
+- **Trade and Ultra Ball discard an Energy for N's PP Up** even when it is the only one in the hand, if a Benched
+  N's Zorua or N's Zoroark ex still needs one.
 - **N's PP Up is played before a Supporter** that could shuffle it back.
 - **Lillie's Determination comes before Cyrano** when both are in the hand.
 
@@ -1180,6 +1181,22 @@ The gain is small again. Nothing got worse by more than noise can explain, and t
 
 Both tries together, against 55bf1bb (`--seed 32000001`, 400 games a matchup): N's Zoroark 45% to 48%, Dragapult v N's Zoroark 64%
 to 58% (Regionals 46%), and the mean gap 9.0 both times when rounded. The gate fails for 14 reasons both times.
+
+Scratchy's review of PR 160 found four cases where these rules misplayed (the conditions on Munkidori, N's PP Up and Binding Mochi
+above). With those fixed, the numbers hold. Against 55bf1bb on unused seeds:
+
+| Seed | | Regionals | Before | Now |
+|---|---|---|---|---|
+| 38000001, 1,500 games a matchup | N's Zoroark | 53% | 43% | 46% |
+| | Dragapult v N's Zoroark | 46% | 65% | 60% |
+| | Mean gap over the 21 matchups | | 8.6 | 8.3 |
+| | Reasons the gate fails | 0 | 16 | 14 |
+| 36000001, 1,500 games a matchup, its six only | N's Zoroark | 53% | 43.0% | 45.7% |
+| 34000001, 400 games a matchup | N's Zoroark | 53% | 45% | 44% |
+| | Mean gap over the 21 matchups | | 7.9 | 8.3 |
+
+The 400-game run went the other way, within noise, so the same comparison was repeated with 1,500 games. At 400 games a change this
+small can't be told from luck.
 
 Tried on seed 24010001 and left out, with no clear gain: Night Stretcher only for a Pokémon worth taking, Lillie's Determination with
 up to 7 cards in the hand, Ultra Ball only from turn 2, `counterScore` (Phantom Dive's counters) for Adrena-Brain's targets, and

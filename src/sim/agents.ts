@@ -610,8 +610,14 @@ export const heuristicAgent = (seed: number): Agent => {
         // "During this turn, your Pokémon's attacks do more damage": only for a Knock Out it makes (`koPlan`).
         // Kieran also switches a stuck Active out.
         if (BOOSTS[nameOf(s, o.v[1])]) return nameOf(s, o.v[1]) === 'Kieran' && (switchFirst || !canAttack) && pl.bench.some(m => ready(s, m, def) > 0) ? 51 : -1;
-        // Binding Mochi works only on a Poisoned Pokémon: it waits for the Knock Out it makes (`koPlan`).
-        if (nameOf(s, o.v[1]) === 'Binding Mochi') return -1;
+        // Binding Mochi works only on a Poisoned Pokémon: it waits for the Knock Out it makes, on the Active (`koPlan`) or on
+        // a Benched Pokémon Boss's Orders can bring up, ahead of Boss's Orders.
+        if (nameOf(s, o.v[1]) === 'Binding Mochi') {
+          const gust = canAttack && !!active && active.tool === null && active.cond.poisoned && c.options.some(x => x.v[0] === 4 && GUSTS.test(x.label));
+          if (!gust) return -1;
+          const now = def && ready(s, active, def) >= hpLeft(s, def) ? prizeOf(s, def) : 0;
+          return s.p[opp(p)].bench.some(m => !koable(m) && prizeOf(s, m) > now && ready(s, active, m, { mochi: true }) >= hpLeft(s, m)) ? 65.5 : -1;
+        }
         // N's PP Up before a Supporter shuffles it back.
         if (label === "Play N's PP Up") return 61.2;
         const stad = card(s, o.v[1]);
@@ -809,9 +815,12 @@ function energyScore(s: GameState, p: PlayerId, ref: number, uid: number, canAtt
   const needs = (monCard(s, m).ab ?? []).map(x => /has any (\w+) Energy attached/.exec(x.t)?.[1]).find(Boolean);
   if (needs && TYPE_OF[needs] === energyType(nameOf(s, uid)) && !m.energy.some(u => energyType(nameOf(s, u)) === TYPE_OF[needs])) {
     // Ahead of a second attacker once one of the main line is ready and there is damage to move: the counters turn an
-    // attack that falls 30 short into a Knock Out, and heal the attacker.
-    const built = !!plan?.load && inPlayOf(pl).some(x => plan.load!.includes(card(s, x.stack[0]).n) && missing(plan.loadCost?.join('') ?? '', energyNames(s, x)) === 0);
-    return built && inPlayOf(pl).some(x => x.dmg > 0) ? 82 : 73;
+    // attack that falls 30 short into a Knock Out, and heal the attacker. But an attack this turn comes before that: not
+    // while the Energy would let the Active attack.
+    const last = plan?.evolve?.[plan.evolve.length - 1];
+    const built = !!plan?.load && inPlayOf(pl).some(x => monName(s, x) === last && missing(plan.loadCost?.join('') ?? '', energyNames(s, x)) === 0);
+    const attacks = !canAttack && !!pl.active && pl.active !== m && energyReadies(s, pl.active, uid);
+    return built && !attacks && inPlayOf(pl).some(x => x.dmg > 0) ? 82 : 73;
   }
   // A step toward an attack. A Pokémon that can't attack yet comes first when this completes its attack, then the fewer
   // Energy it is short the better; past that, the hardest hitter.
@@ -896,6 +905,13 @@ function spareBasic(s: GameState, p: PlayerId, c: PokemonCard, fromHand = false)
   if (Math.max(0, ...c.at.map(printed)) * 2 >= best && best > 0) return false;
   return inPlayOf(pl).filter(m => monName(s, m) === c.n).length >= evos;
 }
+/** Whether N's PP Up has a Benched Pokémon of the plan's main line to go on, still short of Energy, now or once one is benched. */
+const ppUpTarget = (s: GameState, p: PlayerId): boolean => {
+  const pl = s.p[p], plan = planOf(s, p);
+  const line = (u: number) => !!plan?.load?.includes(card(s, u).n);
+  return pl.bench.some(m => line(m.stack[0]) && missing(plan?.loadCost?.join('') ?? '', energyNames(s, m)) > 0)
+    || (pl.bench.length < benchMax(s, p) && pl.hand.some(line));
+};
 /** How much a card is worth taking into the hand now (searches, recoveries). */
 function cardValue(s: GameState, p: PlayerId, uid: number): number {
   const c = card(s, uid);
@@ -936,8 +952,8 @@ function cardValue(s: GameState, p: PlayerId, uid: number): number {
   // one, for N's PP Up to attach (18% of discards in turns 1 to 3) or a Buddy-Buddy Poffin the Bench has no room for (17%).
   if (planOf(s, p)?.load?.includes("N's Zorua")) {
     if (c.n === "N's Zoroark ex" && !inPlayNames.has("N's Zorua") && inHand(x => x.n === "N's Zorua")) return 4.2;
-    if (c.n === "N's PP Up") return 4.1;
-    if (c.s === 'E' && inHand(x => x.n === "N's PP Up") && !pl.discard.some(u => card(s, u).s === 'E')) return 1;
+    if (c.n === "N's PP Up") return ppUpTarget(s, p) ? 4.1 : 3.9; // 3.9: below the only Energy
+    if (c.s === 'E' && inHand(x => x.n === "N's PP Up") && ppUpTarget(s, p) && !pl.discard.some(u => card(s, u).s === 'E')) return 1;
     if (c.n === 'Buddy-Buddy Poffin' && pl.bench.length >= 3) return 1.2;
   }
   if (c.s === 'E' && !inHand(x => x.n === c.n) && !picking[c.n] && loadNeeds(s, p).includes(energyType(gives(c.n)))) return 5.85;
