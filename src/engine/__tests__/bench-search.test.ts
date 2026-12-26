@@ -247,14 +247,19 @@ Opponent took a Prize card.
 });
 
 describe('real games', () => {
-  it('a line that benches Meowth ex uses Last-Ditch Catch (realLog3 turn 8)', () => {
-    // The user had Meowth ex in hand; every engine line that benches it searches with it, here for Boss's Orders to hold.
-    const t8 = reviewOk(realLog(3)).reviews.find(r => r.turn === 8)!;
-    const lines = [t8.plan, ...t8.alternatives.map(x => x.plan)].map(p => p.map(s => s.text));
+  it('a line that benches Meowth ex uses Last-Ditch Catch (realLog3 turn 2)', () => {
+    const t2 = reviewOk(realLog(3)).reviews.find(r => r.turn === 2)!;
+    const lines = [t2.plan, ...t2.alternatives.map(x => x.plan)].map(p => p.map(s => s.text));
     const benching = lines.filter(l => l.includes('Bench Meowth ex'));
     expect(benching.length).toBeGreaterThan(0);
     for (const l of benching) expect(l[l.indexOf('Bench Meowth ex') + 1]).toMatch(/^Meowth ex: Last-Ditch Catch; you get /);
   }, 30_000); // the first review of realLog3 in this file: ~5 s on the CI runner, right at the default timeout
+
+  it("doesn't use up Meowth ex for a Boss's Orders it can't play this turn (realLog3 turn 8)", () => {
+    // The user had Meowth ex in hand. Benching it scored 15 points more, all for one more Pokémon on the Bench.
+    const t8 = reviewOk(realLog(3)).reviews.find(r => r.turn === 8)!;
+    for (const a of t8.alternatives) expect(a.plan.map(s => s.text)).not.toContain('Bench Meowth ex');
+  });
 
   it("shows the user's own Last-Ditch Catch on a line that benches Meowth ex (realLog4 turn 4)", () => {
     // The user benched Meowth ex and found Lisia's Appeal with it; the engine's line benches it too, and says so.
