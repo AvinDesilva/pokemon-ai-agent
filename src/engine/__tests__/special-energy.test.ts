@@ -1,0 +1,63 @@
+// What a Special Energy provides, read from its text: how many Energy, and of which types, on which Pokémon.
+import { it, expect } from 'vitest';
+import { bestAttack } from '../knowledge';
+import { canPay, energyOn, energyOfType, givesType } from '../cards';
+import { retreatDiscard } from '../effects';
+import { wantedEnergy } from '../decks';
+import { D, k, mon, side, snap, generator, planText } from './board';
+
+const NEO = 'Neo Upper Energy';
+const gen = generator();
+const pays = (name: string, energy: string[], cost: string) => canPay(cost, energyOn(mon(name, energy)));
+
+it('Neo Upper Energy provides 2 of any type on a Stage 2 Pokémon, 1 Colorless on any other', () => {
+  expect(pays('Mega Greninja ex', [NEO], 'WW')).toBe(true);
+  expect(pays('Mega Greninja ex', [NEO], 'WL')).toBe(true);
+  expect(pays('Mega Greninja ex', [NEO], 'WWW')).toBe(false);
+  expect(pays("N's Zoroark ex", [NEO], 'D')).toBe(false); // a Stage 1
+  expect(pays("N's Zoroark ex", [NEO], 'CC')).toBe(false);
+});
+
+it('Prism, Legacy and Luminous Energy provide 1 of any type, where their text says so', () => {
+  expect(pays('Miraidon ex', ['Prism Energy'], 'L')).toBe(true);
+  expect(pays('Miraidon ex', ['Prism Energy'], 'LC')).toBe(false);
+  expect(pays('Greninja ex', ['Prism Energy'], 'W')).toBe(false); // not a Basic
+  expect(pays('Greninja ex', ['Legacy Energy'], 'W')).toBe(true);
+  expect(pays('Greninja ex', ['Luminous Energy'], 'W')).toBe(true);
+  expect(pays('Greninja ex', ['Luminous Energy', 'Mist Energy'], 'W')).toBe(false);
+});
+
+it("Team Rocket's Energy provides 2 of Psychic and Darkness, Double Turbo Energy 2 Colorless, typed ones their type", () => {
+  for (const cost of ['PP', 'DD', 'PD', 'CC']) expect(pays("Team Rocket's Mewtwo ex", ["Team Rocket's Energy"], cost), cost).toBe(true);
+  expect(pays("Team Rocket's Mewtwo ex", ["Team Rocket's Energy"], 'R')).toBe(false);
+  expect(pays('Miraidon ex', ['Double Turbo Energy'], 'CC')).toBe(true);
+  expect(pays('Miraidon ex', ['Double Turbo Energy'], 'L')).toBe(false);
+  expect(pays('Miraidon ex', ['Voltaic Lightning Energy'], 'L')).toBe(true);
+  expect(pays('Miraidon ex', ['Growing Grass Energy'], 'L')).toBe(false);
+});
+
+it('leaves the Energy that can be any type for what only it can pay', () => {
+  expect(pays('Mega Greninja ex', [NEO, 'Basic Water Energy'], 'WWL')).toBe(true);
+  expect(pays('Miraidon ex', ['Legacy Energy', "Team Rocket's Energy"], 'PLD')).toBe(true);
+});
+
+it('counts as an attached Energy of its type, and pays a Retreat Cost', () => {
+  expect(energyOfType(mon('Mega Greninja ex', [NEO, D]), 'W')).toHaveLength(2);
+  expect(givesType(mon('Mega Greninja ex', [NEO]), NEO, 'W')).toBe(true);
+  expect(givesType(mon("N's Zoroark ex", [NEO]), NEO, 'W')).toBe(false);
+  expect(retreatDiscard(mon('Mega Venusaur ex', [NEO, NEO]), 4)).toEqual([NEO, NEO]);
+});
+
+it('Ninja Spinner off one Neo Upper Energy does 200 and takes it back', () => {
+  const foe = mon('Mega Kangaskhan ex');
+  const atk = bestAttack(k, mon('Mega Greninja ex', [NEO]), { defender: foe });
+  expect(atk).toMatchObject({ name: 'Ninja Spinner', damage: 200, back: { to: 'hand', cards: [NEO] } });
+  const lines = gen(snap(side('me', mon('Mega Greninja ex')), side('opp', foe, [mon('Meowth ex')])), [NEO]).map(planText);
+  expect(lines.some(l => /Attach Neo Upper Energy to Mega Greninja ex.*uses Ninja Spinner for 200/.test(l)), lines.join('\n')).toBe(true);
+});
+
+it("reads the opponent's Energy the same way", () => {
+  // Miraidon ex's Hadron Spark (LLC): with Voltaic Lightning and one more, a Lightning Energy is the one it wants.
+  const w = wantedEnergy('Miraidon ex', ['Voltaic Lightning Energy', D], ['Basic Lightning Energy', 'Basic Fire Energy']);
+  expect(w).toEqual({ kinds: ['Basic Lightning Energy'], matters: true });
+});

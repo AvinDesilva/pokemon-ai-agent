@@ -1,7 +1,7 @@
 // Card effects the policy can simulate, recognised from card text. Each helper returns null/false when the
 // card doesn't have the effect, so unknown cards fall through to "the engine can't simulate this".
 import type { Mon } from './game';
-import { pokemon, trainer, lookup, canPay, energyOn, energyType, remembered, type TypeLetter, type PokemonCard } from './cards';
+import { pokemon, trainer, lookup, canPay, energyOn, energyOfType, givesType, isOfType, energyType, remembered, type TypeLetter, type PokemonCard } from './cards';
 
 const TYPE_LETTER: Record<string, TypeLetter> = {
   grass: 'G', fire: 'R', water: 'W', lightning: 'L', psychic: 'P', fighting: 'F', darkness: 'D', metal: 'M', fairy: 'Y', colorless: 'C',
@@ -944,7 +944,7 @@ export const bonusDiscardsEnergy = (text: string | undefined) => /this attack do
 /** The Energy `m` gives up for that bonus, or null when it has none to give. */
 export function energyBackCost(b: { all: boolean; count?: number; type?: TypeLetter }, m: Mon): string[] | null {
   if (b.all) return m.energy.length ? [...m.energy] : null;
-  const fit = m.energy.filter(x => !b.type || energyType(x) === b.type).slice(0, b.count ?? 1);
+  const fit = m.energy.filter(x => !b.type || givesType(m, x, b.type)).slice(0, b.count ?? 1);
   return fit.length === (b.count ?? 1) ? fit : null;
 }
 
@@ -967,7 +967,7 @@ export function discardAttack(text: string | undefined): DiscardAttack | null {
  * with the rest, then the other Pokemon's, then the rest of the attacker's.
  */
 export function discardable(d: DiscardAttack, me: Mon, others: Mon[], cost: string, boost?: TypeLetter[]): { uid: number; card: string }[] {
-  const fits = (m: Mon) => m.energy.filter(e => (!d.basic || /^Basic /.test(e)) && (!d.type || energyType(e) === d.type)).map(card => ({ uid: m.uid, card }));
+  const fits = (m: Mon) => m.energy.filter(e => (!d.basic || /^Basic /.test(e)) && (!d.type || givesType(m, e, d.type))).map(card => ({ uid: m.uid, card }));
   const spare: { uid: number; card: string }[] = [];
   const needed: typeof spare = [];
   let left = me.energy;
@@ -995,7 +995,7 @@ export function boardCount(text: string | undefined, b: CountBoard): number | nu
   if ((m = what.match(/^(?:(\w+) Energy(?: and each (\w+) Energy)?|Energy) attached to all (?:(of your opponent['’]s)|(of your)|) ?Pok[eé]mon$/i))) {
     const types = [m[1], m[2]].filter(Boolean).map(w => TYPE_LETTER[w.toLowerCase()]);
     if (types.some(t => !t) || (!m[4] && !b.theirs)) return null;
-    const units = (side: Mon[], boost?: TypeLetter[]) => energyUnits(side.flatMap(x => energyOn(x)).filter(e => !types.length || types.includes(energyType(e))), boost);
+    const units = (side: Mon[], boost?: TypeLetter[]) => energyUnits(side.flatMap(x => energyOn(x)).filter(e => !types.length || types.some(t => isOfType(e, t))), boost);
     return (m[3] ? 0 : units(b.mine, b.myBoost)) + (m[4] ? 0 : units(b.theirs!, b.oppBoost));
   }
   if (/^card in your opponent['’]s hand$/i.test(what)) return b.theirHand ?? null;
@@ -1040,7 +1040,7 @@ function holds(cond: string, b: BonusBoard): boolean {
   const { me, bench, defender } = b;
   let m: RegExpMatchArray | null;
   const type = (w: string) => TYPE_LETTER[w.toLowerCase()];
-  const has = (mon: Mon, letter: TypeLetter | undefined) => !!letter && mon.energy.some(e => energyType(e) === letter);
+  const has = (mon: Mon, letter: TypeLetter | undefined) => !!letter && energyOfType(mon, letter).length > 0;
 
   // The defender: only for an attack on their Active.
   if ((m = cond.match(/^(?:your opponent['’]s Active Pok[eé]mon|the Retreat Cost of your opponent['’]s Active Pok[eé]mon)(.*)$/i))) {
@@ -1075,7 +1075,7 @@ function holds(cond: string, b: BonusBoard): boolean {
   if (/^this Pok[eé]mon has any Team Rocket['’]s Energy attached$/i.test(cond)) return me.energy.some(e => /^Team Rocket['’]s .*Energy$/.test(e));
   if ((m = cond.match(/^this Pok[eé]mon has any (\w+) Energy attached$/i))) return has(me, type(m[1]));
   if ((m = cond.match(/^this Pok[eé]mon has (\d+) or more (\w+) Energy attached$/i))) {
-    return !!type(m[2]) && energyUnits(me.energy.filter(e => energyType(e) === type(m![2])), b.myBoost) >= +m[1];
+    return !!type(m[2]) && energyUnits(energyOfType(me, type(m[2])!), b.myBoost) >= +m[1];
   }
   if ((m = cond.match(/^this Pok[eé]mon has at least (\d+) extra Energy attached/i))) return energyUnits(energyOn(me), b.myBoost) - b.cost >= +m[1];
   if ((m = cond.match(/^this Pok[eé]mon is (Poisoned|Burned|Burned or Poisoned)$/i))) return [me.status, ...(me.markers ?? [])].some(s => !!s && m![1].includes(s));
@@ -1106,7 +1106,7 @@ function holds(cond: string, b: BonusBoard): boolean {
   if ((m = cond.match(/^(.+?) is on your Bench$/i))) return bench.some(x => x.name === m![1]);
   if ((m = cond.match(/^you have at least (\d+) (\w+) Energy in play$/i))) {
     const letter = type(m[2]);
-    return !!letter && energyUnits([me, ...bench].flatMap(x => x.energy).filter(e => energyType(e) === letter), b.myBoost) >= +m[1];
+    return !!letter && energyUnits([me, ...bench].flatMap(x => energyOfType(x, letter)), b.myBoost) >= +m[1];
   }
   if (/^a Stadium is in play$/i.test(cond)) return !!b.stadium;
   if ((m = cond.match(/^a Stadium that has ["“](.+?)["”] in its name is in play$/i))) return !!b.stadium?.name.includes(m[1]);
@@ -1177,7 +1177,7 @@ export const pushesOut = (text: string | undefined) => /^Switch out your opponen
 /**
  * The Energy a Pokemon discards to retreat for `cost`: the set that pays it with the least Energy thrown away (then the
  * fewest cards), with boosted Basic Energy paying 2 (Wild Growth: each Basic Grass Energy provides GrassGrass) and
- * Ignition Energy 3 on an Evolution Pokémon. Null when its Energy can't pay.
+ * a Special Energy what its text says (energyOn). Null when its Energy can't pay.
  */
 export function retreatDiscard(m: { name: string; energy: string[] }, cost: number, boost: TypeLetter[] = []): string[] | null {
   if (cost <= 0) return [];

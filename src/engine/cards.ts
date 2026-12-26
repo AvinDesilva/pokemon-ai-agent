@@ -219,7 +219,7 @@ export const trainer = (name: string, ids?: CardIds): TrainerCard | undefined =>
   return c?.s === 'T' ? c : undefined;
 };
 
-/** Energy type a card provides. Special energy counts as Colorless (approximation); energyOn says how many it provides. */
+/** The Energy type of a card that isn't attached: a Special Energy's own types count only on a Pokémon (energyOn). */
 export const energyType: (name: string) => TypeLetter = remembered(energyTypeOnce);
 
 function energyTypeOnce(name: string): TypeLetter {
@@ -228,37 +228,87 @@ function energyTypeOnce(name: string): TypeLetter {
   return 'C';
 }
 
-/** Special Energy that provides this many Colorless Energy on an Evolution Pokémon (Ignition Energy: 3), else 1. */
-const onEvolution = remembered((name: string): number =>
-  lookup(name)?.s === 'E' ? effectText(name).match(/attached to an Evolution Pok[eé]mon, it provides ((?:Colorless)+) Energy instead/)?.[1].match(/Colorless/g)!.length ?? 1 : 1);
+/** One Energy of any type, as energyOn names it (Neo Upper Energy on a Stage 2). */
+const ANY_TYPE = 'Every type of Energy';
+/** The types one Energy, as energyOn names it, can be: one, any ("Every type of Energy"), or either of two. */
+const unitTypes = remembered((unit: string): TypeLetter[] => {
+  if (unit === ANY_TYPE) return ['G', 'R', 'W', 'L', 'P', 'F', 'D', 'M', 'C'];
+  const two = unit.match(/^(\w+) or (\w+) Energy$/);
+  return two ? [energyType(`${two[1]} Energy`), energyType(`${two[2]} Energy`)] : [energyType(unit)];
+});
+/** Can one Energy, as energyOn names it, be of this type? */
+export const isOfType = (unit: string, type: TypeLetter): boolean => unitTypes(unit).includes(type);
+
+interface Provides { units: string[]; on?: { stage: 'Basic' | 'Stage 2' | 'Evolution'; units: string[] }; alone: boolean }
+/**
+ * What a Special Energy card provides, read from its text, or null for a Basic Energy and one that provides 1 Colorless
+ * Energy. `units`: on any Pokémon; `on`: on that kind of Pokémon instead; `alone`: only while the Pokémon has no other
+ * Special Energy (Luminous Energy). Reversal Energy's 3 of any type hang on the Prize cards, which nothing here sees: 1
+ * Colorless Energy.
+ */
+const provides = remembered((name: string): Provides | null => {
+  if (lookup(name)?.s !== 'E' || /^basic /i.test(name)) return null;
+  const t = effectText(name);
+  const read = (what: string): string[] | null => {
+    let m = what.match(/^every type of Energy but provides only (\d+) Energy at a time/);
+    if (m) return Array<string>(+m[1]).fill(ANY_TYPE);
+    m = what.match(/^(\d+) in any combination of (\w+) Energy and (\w+) Energy/);
+    if (m) return Array<string>(+m[1]).fill(`${m[2]} or ${m[3]} Energy`);
+    m = what.match(/^((?:Colorless)+|\w+) Energy\b/);
+    // (Colorless Energy keeps the card's name.)
+    if (m) return m[1].startsWith('Colorless') ? Array<string>(m[1].length / 'Colorless'.length).fill(name) : [`${m[1]} Energy`];
+    return null;
+  };
+  const units = read(t.match(/As long as this card is attached to a Pok[eé]mon, it provides ([^.]+\.)/)?.[1] ?? '') ?? [name];
+  const m = t.match(/If this card is attached to an? (Basic|Stage 2|Evolution) Pok[eé]mon, (?:it|this card) provides ([^.]+\.)/);
+  const more = m && read(m[2]);
+  if (!more && units.length === 1 && units[0] === name) return null;
+  return { units, ...(more ? { on: { stage: m[1] as 'Basic' | 'Stage 2' | 'Evolution', units: more } } : {}), alone: /has any other Special Energy attached, this card provides Colorless Energy instead/.test(t) };
+});
+
+/** The Energy that one of a Pokémon's attached cards provides (energyOn). */
+function unitsOf(m: { name: string; energy: string[] }, card: string): string[] {
+  const p = provides(card);
+  if (!p) return [card];
+  if (p.alone && m.energy.filter(e => !/^basic /i.test(e)).length > 1) return [card];
+  const st = pokemon(m.name)?.st;
+  const on = p.on && st !== undefined && (p.on.stage === 'Basic' ? st === 0 : p.on.stage === 'Stage 2' ? st === 2 : st > 0);
+  return on ? p.on!.units : p.units;
+}
+
+/**
+ * The Energy a Pokémon's attached cards provide, as the names `canPay`, `energyUnits` and `isOfType` read, with `more`
+ * attached too: one per card, unless the card's text says otherwise (3 for an Ignition Energy on an Evolution Pokémon, 2 of
+ * any type for a Neo Upper Energy on a Stage 2). For what the cards themselves are (what to discard or move), read
+ * `m.energy`.
+ */
+export function energyOn(m: { name: string; energy: string[] }, ...more: string[]): string[] {
+  const cards = more.length ? [...m.energy, ...more] : m.energy;
+  if (!cards.some(e => provides(e))) return cards;
+  const all = { name: m.name, energy: cards };
+  return cards.flatMap(e => unitsOf(all, e));
+}
+
+/** The Energy of one type a Pokémon has, as energyOn names it: what "for each Water Energy attached" counts. */
+export const energyOfType = (m: { name: string; energy: string[] }, type: TypeLetter): string[] => energyOn(m).filter(u => isOfType(u, type));
+
+/** Does this card, attached to `m`, provide Energy of this type ("put a Water Energy attached to this Pokémon into your hand")? */
+export const givesType = (m: { name: string; energy: string[] }, card: string, type: TypeLetter): boolean => unitsOf(m, card).some(u => isOfType(u, type));
 
 /** Special Energy discarded at the end of its owner's turn (Ignition Energy). */
 export const lastsOneTurn = remembered((name: string): boolean =>
   lookup(name)?.s === 'E' && /^If this card is attached to 1 of your Pok[eé]mon, discard it at the end of your turn\./.test(effectText(name)));
 
-/**
- * The Energy a Pokémon's attached cards provide, as the names `canPay` and `energyUnits` read, with `more` attached too:
- * one per card, or 3 for an Ignition Energy on an Evolution Pokémon. For what the cards themselves are (what to discard
- * or move), read `m.energy`.
- */
-export function energyOn(m: { name: string; energy: string[] }, ...more: string[]): string[] {
-  const cards = more.length ? [...m.energy, ...more] : m.energy;
-  if (!cards.some(e => onEvolution(e) > 1) || !pokemon(m.name)?.st) return cards;
-  return cards.flatMap(e => Array<string>(onEvolution(e)).fill(e));
-}
-
 /** Can these attached energies pay this cost string (e.g. "GGC")? Basic Energy of a boosted type provides 2 of that type. */
 export function canPay(cost: string, energies: string[], boost: TypeLetter[] = []): boolean {
-  const have = energies.flatMap(e => {
-    const t = energyType(e);
-    return boost.includes(t) && /^basic /i.test(e) ? [t, t] : [t];
-  });
+  const pool = energies.flatMap(e => (boost.length && /^basic /i.test(e) && boost.includes(energyType(e)) ? [e, e] : [e]));
   const need = cost.split('') as TypeLetter[];
-  const pool = [...have];
   for (const t of need.filter(t => t !== 'C')) {
-    const i = pool.indexOf(t);
-    if (i < 0) return false;
-    pool.splice(i, 1);
+    // The Energy that can be the fewest other types, so one that can be any is left for what only it can pay.
+    let at = -1;
+    for (let i = 0; i < pool.length; i++) if (isOfType(pool[i], t) && (at < 0 || unitTypes(pool[i]).length < unitTypes(pool[at]).length)) at = i;
+    if (at < 0) return false;
+    pool.splice(at, 1);
   }
   return pool.length >= need.filter(t => t === 'C').length;
 }
