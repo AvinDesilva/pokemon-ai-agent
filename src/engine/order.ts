@@ -91,6 +91,16 @@ export function tagStep(e: LogEvent): Omit<TurnStep, 'idx' | 'got' | 'lost' | 'd
 }
 
 /**
+ * Does this event show the player cards they couldn't have chosen or known (a draw, a look at the top of the deck)? A
+ * search is a choice, so it doesn't, unless a coin decides it (Poké Ball). An Ability with no known text counts as one: what it brought can't be shown to be a choice.
+ */
+export function isRandomReveal(e: LogEvent): boolean {
+  const t = tagStep(e);
+  const text = e.kind === 'ability' ? pokemon(e.card ?? '')?.ab?.find(a => a.n === e.attack)?.t : trainer(e.card ?? '')?.t;
+  return t ? t.how === 'draw' || t.how === 'look' || (!!t.how && /\bflips? /i.test(text ?? '')) : e.kind === 'ability';
+}
+
+/**
  * The turn's steps in order, from event `from` to `to` (inclusive), for player `user`, up to the attack (which ends the
  * turn). The parser reads an attack that names no damage as an Ability line, so names are checked against attacks.
  */

@@ -14,10 +14,11 @@
 // lineHand then follows an ordered line from start to end and says what its player still holds: the one place that does.
 // The next-turn score (policy.ts `outsFor`) reads the hand from there.
 import { type LogEvent } from './parser';
-import { type Snapshot, type Mon } from './game';
+import { attachSource, type Snapshot, type Mon } from './game';
 import { pokemon, trainer } from './cards';
 import { plainStep } from './copies';
 import { handOnly, tutor } from './effects';
+import { isRandomReveal } from './order';
 
 /** One of the user's own draws or searches this turn: what set it off, and what it put in their hand. */
 export interface Find {
@@ -46,7 +47,14 @@ export interface Find {
   /** One of the user's Pokémon left play with it (Run Away Draw shuffles its user into the deck): the engine's lines
    *  don't take a Pokémon off the board for a draw, so they can't use what this one found. */
   leaves?: boolean;
+  /** A card's effect as it was attached or later (Enriching Energy, Lucky Helmet), not a card or an Ability played for it:
+   *  `by` names the card. */
+  attached?: boolean;
 }
+
+/** A Find of the turn itself: `idx`, the event that set it off; `random`, the player couldn't know what it would bring (a
+ *  draw, a look at the top of the deck), so the review starts a new stage after it (Stage in policy.ts). */
+export type TurnFind = Find & { idx: number; random: boolean };
 
 export interface Step {
   text: string;
@@ -76,10 +84,19 @@ const wipeOf = (text?: string): Find['wipes'] => !text ? undefined : WIPE_DECK.t
  * what a line still holds (lineHand). `inHand(i)`: the user's hand at snapshot i (named cards and those the log names
  * later).
  */
-export function turnFinds(evs: LogEvent[], snaps: Snapshot[], user: string, from: number, to: number, inHand: (i: number) => string[]): Find[] {
-  const out: Find[] = [];
+export function turnFinds(evs: LogEvent[], snaps: Snapshot[], user: string, from: number, to: number, inHand: (i: number) => string[]): TurnFind[] {
+  const out: TurnFind[] = [];
   for (let i = from; i <= to; i++) {
     const e = evs[i];
+    // "Enriching Energy was activated.": the log names no player, so the draws under it say whose it was.
+    if (!e.sub && e.kind === 'activated' && e.card) {
+      let j = i + 1;
+      while (j <= to && evs[j].sub) j++;
+      const drew = evs.slice(i + 1, j).some(s => s.player === user && (s.kind === 'draw' || s.kind === 'drawHidden'));
+      const gains = drew && snaps[j] ? without(inHand(j), inHand(i)) : [];
+      if (gains.length) out.push({ idx: i, random: true, by: e.card, ability: false, gains, lost: [], attached: true });
+      continue;
+    }
     if (e.sub || e.player !== user || !e.card) continue;
     if (e.kind !== 'playTrainer' && e.kind !== 'ability') continue;
     let j = i + 1;
@@ -92,10 +109,15 @@ export function turnFinds(evs: LogEvent[], snaps: Snapshot[], user: string, from
     const text = ability ? undefined : trainer(e.card)?.t;
     const wipes = wipeOf(text);
     // After a hand shuffle the whole hand is new, a card held before and drawn again included.
-    const gains = [...(wipes ? after : without(after, before)), ...benched];
-    // Cards it took from the hand as part of the effect (Teal Dance's Energy) aren't sent away; nor is the card itself.
+    // Otherwise: what the hand has over the cards that stayed in it. A Teal Dance that attaches an Energy and draws the same
+    // kind leaves the hand as it was, but the one in it now is a new card.
     const attached = subs.flatMap(s => s.player === user && s.kind === 'attach' && s.card ? [s.card] : []);
-    const lost = wipes ? [] : without(without(before, after), [...(ability ? [] : [e.card]), ...attached]);
+    const paid = [...(attachSource(e) === 'hand' ? attached : []), ...subs.flatMap(s => s.player === user && s.kind === 'discard' ? s.cards ?? (s.card ? [s.card] : []) : [])];
+    const inBoth = without(before, paid);
+    const got = wipes ? after : without(after, inBoth);
+    const gains = [...got, ...benched];
+    // Cards it took from the hand as part of the effect (Teal Dance's Energy) aren't sent away; nor is the card itself.
+    const lost = wipes ? [] : without(without(before, without(after, got)), [...(ability ? [] : [e.card]), ...attached]);
     // A play that found nothing still counts when it cost cards (Academy at Night), or when it was a search that failed.
     if (!gains.length && !lost.length && !(text && (handOnly(text) || tutor(e.card)))) continue;
     const field = !ability && !without(before, after).includes(e.card) && !wipes;
@@ -108,7 +130,7 @@ export function turnFinds(evs: LogEvent[], snaps: Snapshot[], user: string, from
     };
     const recovered = without(gains, without(gains, without(elsewhere(snaps[i]), elsewhere(snaps[j]))));
     const fromDiscard = without(recovered, without(recovered, without(snaps[i].sides[user]?.discard ?? [], snaps[j].sides[user]?.discard ?? [])));
-    out.push({ by: ability ? e.attack ?? e.card : e.card, user: ability ? e.card : undefined, ability, gains, lost, ...(benched.length ? { benched } : {}), ...(recovered.length ? { recovered } : {}), ...(fromDiscard.length ? { fromDiscard } : {}),
+    out.push({ idx: i, random: isRandomReveal(e), by: ability ? e.attack ?? e.card : e.card, user: ability ? e.card : undefined, ability, gains, lost, ...(benched.length ? { benched } : {}), ...(recovered.length ? { recovered } : {}), ...(fromDiscard.length ? { fromDiscard } : {}),
       ...(field ? { field } : {}), ...(wipes ? { wipes } : {}), ...(wipes === 'deck' ? { sent: without(before, ability ? [] : [e.card]) } : {}), ...(leaves ? { leaves } : {}) });
   }
   return out;
@@ -473,6 +495,8 @@ export function lineHand(plan: Step[], startHand: string[], startMons: string[],
     if (!f.ability && playedSupporter && isSupporter(f.by)) return;
     const found = brings(f);
     if (f.fromDiscard && !found.length) return;
+    // Set off by a card attached: made too, unless the line keeps that card in hand.
+    if (f.attached) { if (!has(f.by)) gain(found); return; }
     if (f.ability ? !drawOnly(f) || onBench(f) || !inPlay.has(f.user ?? '') : !f.field && !has(f.by)) return;
     if (!f.ability && !f.field) { hand[f.by]--; toPile(spent([f.by])); unshown.push(f.by); }
     if (f.wipes) wipe(f.wipes);

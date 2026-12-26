@@ -149,7 +149,7 @@ export function CompareView({ a, t, rows, own, engineKey, onClose }: {
     // The start of the turn, after the draw, as on the turn's own page.
     // The draw check's line can start later: at the moment the player played their draw Supporter.
     const at = theirs.from ?? Math.min(t.start + 2, a.snaps.length - 1);
-    return { row: theirs, start: a.snaps[at], startAt: at, steps: playLine(a.snaps[at], theirs.plan ?? [], a.user, a.opponent, theirs.hl, a.k), intro: theirs.from === undefined ? 'The start of the turn' : 'Just before your draw Supporter' };
+    return { row: theirs, start: a.snaps[at], startAt: at, steps: playLine(a.snaps[at], theirs.plan ?? [], a.user, a.opponent, theirs.hl, a.k, a.snaps), intro: theirs.from === undefined ? 'The start of the turn' : 'Just before your draw Supporter' };
   }, [a, t, alts, key]);
 
   const lengths: Pair = { mine: mine?.steps.length ?? 0, engine: engine?.steps.length ?? 0 };

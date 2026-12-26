@@ -165,7 +165,7 @@ function ShownTurn({ t, a, ans, save, hts, ht, review }: CardProps & { hts: Half
   const theirs = useMemo(() => (prev ? ownSteps(a, prev, a.opponent, a.user) : null), [a, prev]);
   const engineAt = Math.min(ht.start + 2, a.snaps.length - 1);
   const sameAsYours = review.plan.length === 1 && review.plan[0].text === 'Your line';
-  const engine = useMemo(() => (sameAsYours ? [] : playLine(a.snaps[engineAt], review.plan, a.user, a.opponent, review.highlight, a.k)), [a, review, engineAt, sameAsYours]);
+  const engine = useMemo(() => (sameAsYours ? [] : playLine(a.snaps[engineAt], review.plan, a.user, a.opponent, review.highlight, a.k, a.snaps)), [a, review, engineAt, sameAsYours]);
   const blind = ans?.blind;
   const raw = a.parsed.events.slice(ht.start + 1, ht.end + 1).map(e => toPlayer(e.raw, a.user, a.opponent));
   const tabs: [typeof view, string, boolean][] = [['theirs', "Their last turn", !!theirs], ['yours', 'The turn to rate', true], ['engine', "Engine's line", !!blind]];
