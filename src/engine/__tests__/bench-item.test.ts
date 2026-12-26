@@ -81,6 +81,11 @@ describe('benchVariants', () => {
     expect(targets(['Buddy-Buddy Poffin'], pool)[0]).toEqual(['Budew', 'Froakie']);
   });
 
+  it('leaves room for a Bench with one free spot, and skips an attacker already in play', () => {
+    expect(targets(['Buddy-Buddy Poffin'], pool)).toContainEqual(['Budew']);
+    expect(__test.benchVariants(['Buddy-Buddy Poffin'], quick, new Map(), ['Budew']).map(v => v.attacker)).toEqual(['Fan Rotom']);
+  });
+
   it('tries an Item lock first, then the most damage', () => {
     expect(targets(['Buddy-Buddy Poffin'], quick)).toEqual([['Budew'], ['Fan Rotom']]);
   });
@@ -101,6 +106,8 @@ it('keeps the found Pokémon out of the hand, and puts back the ones the user to
   expect(h.hand).toEqual(['Rare Candy']);
   expect(h.deckBack).toEqual(['Froakie']);
   expect(h.deckOut).toEqual(['Budew']);
+  // A second copy in hand stays there: the line made its one search in place of the user's.
+  expect(lineHand(plan, ['Buddy-Buddy Poffin', 'Buddy-Buddy Poffin'], ['Meowth ex'], mine, { supporter: true })).toMatchObject({ hand: ['Buddy-Buddy Poffin'], unshown: [] });
 });
 
 it('offers Poffin for Budew and Itchy Pollen when Budew is in the deck list', () => {
@@ -113,4 +120,66 @@ it('offers Poffin for Budew and Itchy Pollen when Budew is in the deck list', ()
 it('offers no Pokémon the player could not know is in the deck', () => {
   expect(usesPoffin(deck(0))).toBeUndefined();
   expect(usesPoffin('')).toBeUndefined();
+});
+
+/** Turn 2 of the same game, with Poffin drawn and kept (or not), after `theirs` on the opponent's turn. */
+const later = (theirs: string, mine = '') => LOG.replace(/PlayerOne drew Buddy-Buddy Poffin\.[\s\S]*?PlayerOne ended their turn\./, 'PlayerOne drew Buddy-Buddy Poffin.\nPlayerOne ended their turn.')
+  .replace('PlayerTwo drew a card.\nPlayerTwo ended their turn.\n\nPlayerOne\'s Turn\nPlayerOne drew a card.\nPlayerOne conceded. PlayerTwo wins.', `PlayerTwo drew a card.
+${theirs}
+
+PlayerOne's Turn
+PlayerOne drew Basic Water Energy.
+${mine}PlayerOne attached Basic Water Energy to Meowth ex in the Active Spot.
+PlayerOne ended their turn.
+
+PlayerTwo's Turn
+PlayerTwo drew a card.
+PlayerTwo ended their turn.
+
+PlayerOne's Turn
+PlayerOne drew a card.
+PlayerOne played Buddy-Buddy Poffin.
+- PlayerOne drew Froakie and played it to the Bench.
+- PlayerOne shuffled their deck.
+PlayerOne conceded. PlayerTwo wins.`);
+const poffinOn = (log: string, turn: number, d = deck(1)) => reviewOk(log, d).reviews.find(r => r.turn === turn)!.alternatives.map(a => a.plan.map(s => s.text))
+  .filter(p => p.some(t => /^Buddy-Buddy Poffin: search your deck for /.test(t)));
+
+it('plays no Item on a turn the opponent locked them', () => {
+  const budew = `PlayerTwo played Budew to the Bench.
+PlayerTwo retreated Dreepy to the Bench.
+PlayerTwo's Budew is now in the Active Spot.
+PlayerTwo's Budew used Itchy Pollen on PlayerOne's Meowth ex for 10 damage.`;
+  // (The same turn with no lock does offer it, so the lock is what stops it.)
+  expect(poffinOn(later('PlayerTwo ended their turn.'), 2).length).toBeGreaterThan(0);
+  expect(poffinOn(later(budew), 2)).toEqual([]);
+});
+
+it('counts lines that differ only in what Poffin found beside the attacker as one', () => {
+  expect(reviewOk(LOG, deck(1)).reviews[0].alternatives.filter(a => a.plan.some(s => /^Buddy-Buddy Poffin: /.test(s.text)) && a.plan.some(s => /Itchy Pollen/.test(s.text)) && a.plan.some(s => s.text === 'Attach Basic Water Energy to Meowth ex'))).toHaveLength(1);
+});
+
+/** The player plays Poffin (or keeps it) on turn 1, and takes a Prize card with a Knock Out on turn 2: Budew. */
+const prizeLog = (poffin: string) => {
+  const ko = `PlayerOne's Meowth ex used Tuck Tail on PlayerTwo's Dreepy for 70 damage.
+PlayerTwo's Dreepy was Knocked Out!
+PlayerOne took a Prize card.
+Budew was added to PlayerOne's hand.
+PlayerTwo's Dreepy is now in the Active Spot.`;
+  return LOG.replace(/PlayerOne played Buddy-Buddy Poffin\.[\s\S]*?shuffled their deck\.\n/, poffin).replace('Froakie on the Bench', 'Meowth ex in the Active Spot')
+    .replace('PlayerOne conceded. PlayerTwo wins.', `${ko}\nPlayerTwo conceded. PlayerOne wins.`);
+};
+const FAILED = 'PlayerOne played Buddy-Buddy Poffin.\n- PlayerOne shuffled their deck.\n';
+
+it('does not send Poffin for a Pokémon the failed search showed was a Prize card', () => {
+  expect(poffinOn(prizeLog(FAILED), 1).flat().join()).not.toContain('Budew');
+  // Kept, it showed nothing: Budew could still be in the deck.
+  expect(poffinOn(prizeLog(''), 1).flat().join()).toContain('Budew');
+});
+
+it("without a deck list, does not know a Pokémon first shown by this turn's attack", () => {
+  const log = LOG.replace(/PlayerOne played Buddy-Buddy Poffin\.[\s\S]*?shuffled their deck\.\n/, '').replace('Froakie on the Bench', 'Meowth ex in the Active Spot')
+    .replaceAll('Meowth ex', 'Ralts').replace('PlayerOne ended their turn.', "PlayerOne's Ralts used Collect.\n- PlayerOne drew Budew.");
+  expect(poffinOn(log, 1, '').flat().join()).not.toContain('Budew');
+  expect(poffinOn(log, 1).flat().join()).toContain('Budew');
 });

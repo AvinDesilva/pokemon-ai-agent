@@ -2651,10 +2651,10 @@ interface BenchVariant { res: string[]; step: PlanStep; card: string; targets: s
 /**
  * The turn's cards if a search Item that fills the Bench (Buddy-Buddy Poffin, Nest Ball) had found a Basic that can attack at
  * once (Budew's Itchy Pollen). `found`: what the user's own play of each Item found: one of those makes way for the attacker
- * when the Item can't find another. An Item the user didn't play finds, beside the attacker, the Basic most of their deck evolves
+ * when the Item can't find another. `inPlay`: names on the board (with a copy there, the attack doesn't need the search). An Item the user didn't play finds, beside the attacker, the Basic most of their deck evolves
  * from. Only attackers: which Pokémon is best to set up depends on a plan the engine can't see, so it doesn't second-guess that.
  */
-function benchVariants(res: string[], pool: Record<string, number>, found: Map<string, string[]>, max = 6): BenchVariant[] {
+function benchVariants(res: string[], pool: Record<string, number>, found: Map<string, string[]>, inPlay: string[] = [], max = 6): BenchVariant[] {
   const out: BenchVariant[] = [];
   const evolvers = (c: string) => Object.entries(pool).reduce((n, [x, k]) => n + (pokemon(x)?.ef === c ? k : 0), 0);
   for (const T of new Set(res)) {
@@ -2666,10 +2666,10 @@ function benchVariants(res: string[], pool: Record<string, number>, found: Map<s
     });
     const own = found.get(T);
     const base = without(res, [T, ...(own ?? [])]);
-    for (const attacker of fits.filter(c => quickAttack(c) > 0 && !base.includes(c) && !own?.includes(c)).sort((x, y) => quickAttack(y) - quickAttack(x) || x.localeCompare(y))) {
+    for (const attacker of fits.filter(c => quickAttack(c) > 0 && !inPlay.includes(c) && !base.includes(c) && !own?.includes(c)).sort((x, y) => quickAttack(y) - quickAttack(x) || x.localeCompare(y))) {
       const partner = fits.filter(c => c !== attacker && evolvers(c) > 0).sort((x, y) => evolvers(y) - evolvers(x) || x.localeCompare(y))[0];
       const sets = own ? [...(own.length < b.count ? [[attacker, ...own]] : []), ...own.map((_, i) => [attacker, ...own.filter((__, j) => j !== i)])]
-        : [[attacker, ...(partner && b.count > 1 ? [partner] : [])]];
+        : [...(partner && b.count > 1 ? [[attacker, partner]] : []), [attacker]]; // (alone too: the Bench may have room for one)
       const seen = new Set<string>();
       for (const targets of sets) {
         const key = [...targets].sort().join('|');
@@ -3018,6 +3018,10 @@ export function reviewGame(parsed: ParsedLog, snaps: Snapshot[], k0: Knowledge, 
       after?: { text: string; got: string[] };
     }
     const plays = evs.slice(startEvent + 1, endEvent + 1).filter(e => !e.sub && e.player === user);
+    // Itchy Pollen on their last turn: no Items this turn. (One played anyway means a coin flip failed.)
+    const itemsLocked = !plays.some(e => e.kind === 'playTrainer' && !!e.card && trainer(e.card)?.k === 'Item')
+      && evs.slice(headers[headers.indexOf(h) - 1]?.idx ?? 0, startEvent).some(e => e.player === opp && !e.sub && e.kind === 'attack' && !!e.card && !!e.attack
+        && !!snaps[e.idx]?.sides[opp] && itemLockOdds(attackText(snaps[e.idx].sides[opp], e.card, e.attack)) > 0);
     const nth = (n: number) => ['first', 'second', 'third', 'fourth', 'fifth'][n - 1] ?? `${n}th`;
     /** The event a stage opened by this one starts before: after its own lines and a new Active Pokémon's. */
     const settledAt = (i: number) => {
@@ -3168,13 +3172,20 @@ export function reviewGame(parsed: ParsedLog, snaps: Snapshot[], k0: Knowledge, 
 
     // A search Item that fills the Bench (Buddy-Buddy Poffin), finding a Basic that attacks this turn instead of what the user
     // took. Searching shows the whole deck, so a Pokémon the user's own search showed to be a Prize card isn't there to find.
-    if (!first && res.some(benchItem)) {
+    if (!first && !itemsLocked && res.some(benchItem)) {
       const own = new Map<string, string[]>();
       let at = st.at;
-      for (const f of st.searches) if (!f.ability && f.benched?.length && benchItem(f.by) && !own.has(f.by)) { own.set(f.by, f.benched); at = Math.max(at, f.idx + 1); }
+      for (const e of plays) {
+        if (e.idx < st.at || e.kind !== 'playTrainer' || !e.card || !benchItem(e.card)) continue;
+        // (One that found nothing isn't among the searches, but it showed the deck too.)
+        if (!own.has(e.card)) own.set(e.card, st.searches.find(f => f.idx === e.idx)?.benched ?? []);
+        at = Math.max(at, e.idx + 1);
+      }
+      // Without a deck list the pool is what the game has shown, and this turn's Prize cards and what the attack found came too late.
+      const late = deck.length ? [] : [...gained, ...viaAttack];
       const pool = deckPool(deck, userSeen, side0, st.snap.stadium, hidden[st.at] ?? [],
-        without(res, [...side0.handKnown, ...(hidden[st.at] ?? [])]), knownPrizes(snaps, user, searches, at, newSets));
-      for (const v of benchVariants(res, pool, own)) {
+        [...without(res, [...side0.handKnown, ...(hidden[st.at] ?? [])]), ...late], knownPrizes(snaps, user, searches, at, newSets));
+      for (const v of benchVariants(res, pool, own, monNames(side0))) {
         for (const c of generate({ ...gen1, res: v.res, supporterGust: !playedSupporters.length || playedSupporters.some(isGust), supporterFree: !playedSupporters.length, played: playedSupporters,
           // (What it found was never in the hand; the Item left it.)
           handAfter: cs => gen1.handAfter(without(cs, v.targets)) - 1 })) {
@@ -3384,7 +3395,9 @@ export function reviewGame(parsed: ParsedLog, snaps: Snapshot[], k0: Knowledge, 
     const ctx0 = ctxFor([], false);
     // One line per plan, Bench steps aside (the best-scoring Bench for it), so near-copies don't crowd out a line only
     // the look-ahead tells apart.
-    const planKey = (c: Candidate) => c.plan.filter(p => !/^Bench /.test(p.text)).map(p => plainStep(p.text)).join('|');
+    // (What a search Item puts onto the Bench counts as Bench steps do.)
+    const benchCard = (t: string) => { const m = t.match(/^(.+?): search your deck for /); return m && benchItem(m[1]) ? m[1] : plainStep(t); };
+    const planKey = (c: Candidate) => c.plan.filter(p => !/^Bench /.test(p.text)).map(p => benchCard(p.text)).join('|');
     let best: { c?: Candidate; e: ReturnType<typeof evalDeep> } = { e: actual };
     const scored: { c: Candidate; at: number; total: number; terms: Terms; look: LookParts; raw: Raw }[] = [];
     for (const st of stages) {

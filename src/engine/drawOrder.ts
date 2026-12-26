@@ -465,6 +465,11 @@ export function lineHand(plan: Step[], startHand: string[], startMons: string[],
       : s.p.toHand.length || s.back.length || !s.by ? -1 : finds.findIndex((f, j) => by(f, j) && allowed(f));
     const f = fi >= 0 ? finds[fi] : undefined;
     if (f) done[fi] = true;
+    // The line's own search with an Item that fills the Bench stands in for the user's play of that Item.
+    if (!f && s.p.toHand.length) {
+      const j = finds.findIndex((g, x) => !done[x] && !g.ability && !!g.benched?.length && s.needs.includes(g.by));
+      if (j >= 0) done[j] = true;
+    }
     if (!(f?.field && !s.needs.every(has))) s.needs.forEach(play);
     toPile([...spent(s.needs), ...s.p.paid, ...s.discards]);
     fromPile(s.p.fromPile);
