@@ -172,6 +172,13 @@ In `outsFor`, add the cards that draw Abilities on the line's own board would dr
 This is the "future turns" half of the request: a line that keeps two Zoroark in play gets credit for what they will
 realistically find.
 
+As built (`ENGINE_NEXT:next-turn-draws`): `drawAbility` (`effects.ts`) reads the count and conditions, `abilityDraws`
+(`policy.ts`) adds them up for the board left after the opponent's reply, and `outsFor` gives its odds per reply
+branch. An Energy cost is met by an Energy held, by an Item that finds one (`energyItem`), or by the odds of drawing
+one. The average number of draws is rounded to whole cards. Not counted: a Pokémon that could evolve into a draw
+Pokémon next turn, the draw of a Pokémon that only moves up after a Knock Out (Run Errand), and that a card or Energy
+paid for a draw is then gone. The simulator's `planTurn` keeps its own odds, without these draws.
+
 ### Step 3: value draws by odds (background check)
 
 Widen `checkDrawSupporters` into a check of every stage that ends in a random draw:
