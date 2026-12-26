@@ -5,6 +5,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { LEVELS, docId, mergeAnswers, type Ans } from './saving';
+import { turnStartSnap } from '../engine/parser';
 import { tryAnalyze, type Analysis } from '../engine/analyze';
 import { ENGINE_VERSION } from '../engine/policy';
 import { halfTurns, playedEvents, type HalfTurn } from '../engine/summary';
@@ -163,7 +164,7 @@ function ShownTurn({ t, a, ans, save, hts, ht, review }: CardProps & { hts: Half
   const [deckSlot, setDeckSlot] = useState<HTMLDivElement | null>(null);
   const yours = useMemo(() => ownSteps(a, ht, a.user, a.opponent), [a, ht]);
   const theirs = useMemo(() => (prev ? ownSteps(a, prev, a.opponent, a.user) : null), [a, prev]);
-  const engineAt = Math.min(ht.start + 2, a.snaps.length - 1);
+  const engineAt = turnStartSnap(a.parsed.events, ht.start, a.user);
   const sameAsYours = review.plan.length === 1 && review.plan[0].text === 'Your line';
   const engine = useMemo(() => (sameAsYours ? [] : playLine(a.snaps[engineAt], review.plan, a.user, a.opponent, review.highlight, a.k, a.snaps)), [a, review, engineAt, sameAsYours]);
   const blind = ans?.blind;
