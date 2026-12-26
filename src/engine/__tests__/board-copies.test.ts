@@ -430,7 +430,7 @@ it('reads how much Energy the Active Ogerpon held from the damage breakdown of M
   // The turn the first one attacked starts on the board that breakdown gives: 2 Energy on the copy that moved up.
   expect(active(at(/PlayerMe's Teal Mask Ogerpon ex is now in the Active Spot/))?.energy.length).toBe(2);
   expect(a.reviews.find(r => r.seq === first.seq)?.uncertain).toBeUndefined();
-});
+}, 20_000); // a whole review: 3 to 6 seconds on GitHub's machines, over the default limit of 5
 
 it('takes Energy off the Active when a damage breakdown counts fewer than the board, and leaves the turn uncertain', () => {
   const a = run(`Player played Teal Mask Ogerpon ex to the Active Spot.
