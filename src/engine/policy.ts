@@ -526,6 +526,11 @@ export interface TurnReview {
   plan: PlanStep[];
   highlight: Highlight;
   reason: string;
+  /**
+   * Why the engine's best line (alternatives[0]) scored above the player's, from the score's terms. The draw check
+   * replaces `reason` with its own sentence; this stays. Absent when the player's turn did as well.
+   */
+  lineReason?: string;
   notes: string[];
   engineBetter: boolean;
   /** Cards the engine let itself use this turn. */
@@ -4218,6 +4223,7 @@ export function reviewGame(parsed: ParsedLog, snaps: Snapshot[], k0: Knowledge, 
         : shownBetter ? reasonFor(best.e.terms, actual.terms, actual.detail, best.e.detail)
         : unrated ? "Not rated: you used an effect the engine can't simulate, and it found nothing better, so it can't confirm this was the best line."
         : 'Your turn matches or beats the engine on every count.',
+      ...(engineBetter && !unrated ? { lineReason: reasonFor(best.e.terms, actual.terms, actual.detail, best.e.detail) } : {}),
       notes, engineBetter: shownBetter, resources: res, inferred, alternatives,
       ...(start?.unsure?.length ? { uncertain: [...start.unsure] } : {}),
       ...(start?.liveBug?.length ? { liveBug: [...start.liveBug] } : {}),

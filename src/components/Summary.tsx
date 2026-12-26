@@ -3,6 +3,7 @@
 // to move between pages.
 import { useMedia } from '../useMedia';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { turnStartSnap } from '../engine/parser';
 import type { Analysis } from '../engine/analyze';
 import { ENGINE_VERSION, type TurnReview } from '../engine/policy';
 import { foldSteps, playedEvents, stepText, type Luck, type WinPoint, type HalfTurn, type KeyTurnItem } from '../engine/summary';
@@ -17,7 +18,9 @@ import { scrollToElement } from '../viewport';
 import { RotomSays, type Mood } from './Rotom';
 import { PixelIcon } from './PixelIcon';
 import { useSolver } from '../solver/useSolver';
-import { drawRow, lineName } from './lineNames';
+import { drawRow, recommended, lineName } from './lineNames';
+import { withCardIds } from '../engine/cards';
+import { lineDiff } from './lineDiff';
 import { playLine, playOwnLine, STEP_MS, LEAD_MS } from './lineSteps';
 import { CompareView } from './Compare';
 
@@ -395,11 +398,23 @@ export function TurnPage({ a, t, review, labelMode, mine, onSaveLabel, onNextUnl
     return better ? [better, ...sorted] : sorted;
   }, [t, review, solver, ownAll]);
 
+  // Where the engine's best line parts from your turn, in words. Not when the draw check recommends another line (its own, or
+  // one further down the list): that rating isn't about this one.
+  const diff = useMemo(() => {
+    const top = rows.find(r => !r.yours);
+    if (!review?.engineBetter || top?.key !== 'e0' || !top.plan || !recommended(review, top.plan)) return undefined;
+    return withCardIds(a.parsed.cardIds, () => lineDiff({
+      own: ownAll, ownPlayed: playOwnLine(a.snaps, a.parsed.events, ownAll, a.user, a.opponent, t.end),
+      plan: top.plan!, planPlayed: playLine(a.snaps[turnStartSnap(a.parsed.events, t.start, a.user)], top.plan!, a.user, a.opponent, top.hl, a.k, a.snaps),
+      events: a.parsed.events, me: a.user,
+    }));
+  }, [rows, review, ownAll, a, t]);
+
   // Only while there is an engine line to show: the background check can re-rate the turn under it.
   const comparing = rows.some(r => !r.yours) ? compareKey : null;
   const viewing = rows.find(r => r.key === view);
   // An engine line shows on the board at the start of the turn, after the draw, with its targets marked.
-  const engineAt = Math.min(t.start + 2, a.snaps.length - 1);
+  const engineAt = turnStartSnap(a.parsed.events, t.start, a.user);
   const engineStart = viewing?.from ?? engineAt;
   const snapIdx = viewing?.hl ? engineStart : idx + 1;
   // The line played out step by step from that board: the board after each step and the step's marker on the mat.
@@ -484,7 +499,7 @@ export function TurnPage({ a, t, review, labelMode, mine, onSaveLabel, onNextUnl
         {/* Your turns: talking it over with Rotom, its verdict, the lines and labeling in one box (Talk.tsx). While a turn
             is being labeled blind, Rotom only asks how you'd rate it. Their turns: a note under the title. */}
         {review ? (
-          <TurnTalk review={review} head={head} rows={rows} say={say} mood={mood} labelMode={labelMode} mine={mine}
+          <TurnTalk review={review} diff={diff} head={head} rows={rows} say={say} mood={mood} labelMode={labelMode} mine={mine}
             onSave={l => onSaveLabel(review, l)} opts={labelOpts} view={view} step={view && played ? step : undefined} onStep={toStep}
             onView={key => {
               const r = rows.find(x => x.key === key);
