@@ -1,7 +1,8 @@
+import { readFileSync } from 'node:fs';
 import { describe, it, expect } from 'vitest';
 import type { Snapshot, Mon, Side } from '../game';
 import { applyStep, playLine, playOwnLine } from '../../components/lineSteps';
-import { halfTurns, playedEvents, playedSteps, stepText } from '../summary';
+import { halfTurns, playedEvents, playedSteps, recapRows, stepText } from '../summary';
 import { reviewOk, realLog } from './reviewed';
 import type { LogEvent } from '../parser';
 
@@ -286,4 +287,18 @@ describe("playing the player's own line from the log", () => {
     const line = playOwnLine(snaps, events, [{ text: 'a', idx: 1 }, { text: 'b', idx: 2 }], 'me', 'op', 2);
     expect(line.map(s => s.fx?.to)).toEqual([first.uid, second.uid]);
   });
+});
+
+it('recaps a turn by the sort of play, with repeats counted and every play in it', () => {
+  const a = reviewOk(readFileSync(new URL('../../sample/realLogOgerpon.txt', import.meta.url), 'utf8'));
+  const t = halfTurns(a).find(x => x.mine && x.turn === 5)!;
+  expect(recapRows(playedEvents(a, t))).toEqual([
+    { kind: 'Played', items: ['Bug Catching Set', 'Scoop Up Cyclone', "Boss's Orders"] },
+    { kind: 'Benched', items: ['Teal Mask Ogerpon ex'] },
+    { kind: 'Evolved', items: ['Ivysaur', 'Mega Venusaur ex'] },
+    { kind: 'Attached', items: ['Grass to Teal Mask Ogerpon ex ×10'] },
+    { kind: 'Abilities', items: ['Teal Dance ×5', 'Solar Transfer ×2'] },
+    { kind: 'Attacked', items: ['Myriad Leaf Shower for 360'] },
+  ]);
+  expect(recapRows([])).toEqual([]);
 });

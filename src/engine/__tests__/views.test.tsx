@@ -173,6 +173,10 @@ it('renders the summary, key turns and a turn page, hiding the engine while labe
   expect(blind).not.toContain('What would you have played?');
   expect(blind).not.toContain(r.reason);
   expect(blind).toContain('how do you think you played turn 4?');
+  // What you did is recapped there, so the turn needn't be replayed to rate it; it goes once the turn is rated.
+  expect(blind).toContain('What you did this turn');
+  expect(blind).toMatch(/Miracle Force for \d+/);
+  expect(page).not.toContain('What you did this turn');
   // On the player's own games a turn can be skipped, to hear what Rotom found; a gold game (no onPeek) can't.
   expect(blind).not.toContain('Just tell me what you found.');
   expect(clean(renderToString(<TurnPage a={a} t={t} review={r} labelMode onSaveLabel={noop} onPeek={noop} />))).toContain('Just tell me what you found.');

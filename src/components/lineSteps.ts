@@ -372,7 +372,7 @@ export function playLine(start: Snapshot, plan: PlanStep[], me: string, op: stri
  * the same markers a suggested line uses. snaps[i + 1] is the board after event i. end: the turn's last event.
  * An attack shows the board as it hits, before a Knock Out takes its target off the mat.
  */
-export function playOwnLine(snaps: Snapshot[], events: LogEvent[], steps: PlayedStep[], me: string, op: string, end: number): PlayStep[] {
+export function playOwnLine(snaps: Snapshot[], events: LogEvent[], steps: Pick<PlayedStep, 'text' | 'idx' | 'note'>[], me: string, op: string, end: number): PlayStep[] {
   return steps.map((s, n) => {
     const e = events[s.idx];
     const next = n + 1 < steps.length ? steps[n + 1].idx : end + 1;

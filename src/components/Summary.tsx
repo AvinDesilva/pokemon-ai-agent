@@ -485,7 +485,7 @@ export function TurnPage({ a, t, review, labelMode, mine, onSaveLabel, onNextUnl
         {/* Your turns: talking it over with Rotom, its verdict, the lines and labeling in one box (Talk.tsx). While a turn
             is being labeled blind, Rotom only asks how you'd rate it. Their turns: a note under the title. */}
         {review ? (
-          <TurnTalk review={review} head={head} rows={rows} say={say} mood={mood} labelMode={labelMode} mine={mine}
+          <TurnTalk review={review} head={head} rows={rows} own={ownAll} say={say} mood={mood} labelMode={labelMode} mine={mine}
             onSave={l => onSaveLabel(review, l)} opts={labelOpts} view={view} step={view && played ? step : undefined} onStep={toStep}
             onView={key => {
               const r = rows.find(x => x.key === key);

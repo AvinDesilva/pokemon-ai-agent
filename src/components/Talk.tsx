@@ -6,6 +6,7 @@ import { ENGINE_VERSION, TERM_LABEL, uncertainNote, liveBugNote, type TurnReview
 import { distance, type CallRecord } from '../engine/agreement';
 import { ExpToast } from './ExpBar';
 import type { HumanLabel, LabelInput, LabelRecord } from '../library';
+import { recapRows, type PlayedStep } from '../engine/summary';
 import { HumanBadge, LabelBadge, OrderNote, OrderDetail, type LabelOpts } from './Panels';
 import { RotomSays, type Mood } from './Rotom';
 import { talkReplies, SURE, type Reply, type Row, type Scene, type TalkCtx } from './talkScenes';
@@ -31,9 +32,27 @@ function gaps(r: TurnReview) {
     .filter(x => x.e - x.y >= 1).sort((p, q) => (q.e - q.y) - (p.e - p.y)).slice(0, 3);
 }
 
-export function TurnTalk({ review, head, rows, say, mood, labelMode, mine, onSave, opts = {}, view, onView, onReplay, onCompare, step, onStep,
+/** What you did this turn, a row for each sort of play: shown while you rate it, so there's no need to replay it first. */
+function Recap({ steps }: { steps: PlayedStep[] }) {
+  const rows = recapRows(steps);
+  if (!rows.length) return <p className="muted">You didn't play anything this turn.</p>;
+  return (
+    <dl className="recap" aria-label="What you did this turn">
+      {rows.map(r => (
+        <div key={r.kind} className={r.kind === 'Attacked' ? 'attacked' : undefined}>
+          <dt>{r.kind}</dt>
+          {r.items.map(x => <dd key={x}>{x}</dd>)}
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+export function TurnTalk({ review, head, rows, own, say, mood, labelMode, mine, onSave, opts = {}, view, onView, onReplay, onCompare, step, onStep,
   onJumpEnd, atTurnEnd, onNextUnlabeled, onResults, onPeek, record, skillXp = 0 }: {
   review: TurnReview; head: ReactNode; rows: Row[];
+  /** What the reader did this turn (summary.ts playedEvents), recapped while they rate it. */
+  own: PlayedStep[];
   /** Rotom's verdict on the turn, and how it looks saying it. */
   say: string; mood: Mood;
   labelMode: boolean; mine?: LabelRecord; onSave: (l: LabelInput) => void; opts?: LabelOpts;
@@ -111,13 +130,14 @@ export function TurnTalk({ review, head, rows, say, mood, labelMode, mine, onSav
     face = editing ? 'standard' : 'determined';
     words = <>
       <p>{editing ? 'Changed your mind? How would you rate it now?' : <>Before I tell you what I found: how do you think you played turn {review.turn}?</>}</p>
-      {!atTurnEnd && <p className="muted">Step through the turn under the board first, or I can take you to its end.</p>}
-      <p className="muted">{opts.final ? 'Your answer is final once you lock it in.' : "I'll keep what I think to myself until you answer."}</p>
+      <Recap steps={own} />
+      {opts.final && <p className="muted">Your answer is final once you lock it in.</p>}
     </>;
   } else if (shown.k === 'sure') {
     face = RATE_MOOD[shown.label];
     words = <>
       <p>{RATE_SAY[shown.label]} How sure are you?</p>
+      <Recap steps={own} />
       {withBetter && shown.label !== 'Best' && (
         <label className="talk-better">
           <span className="muted">If you'd play it differently, tell me how (optional).</span>
