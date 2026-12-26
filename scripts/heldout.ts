@@ -7,7 +7,7 @@
 // The list is the val split alone (splits/val.bundle.json). The held-out test bundle is never opened. For each val game
 // it keeps stage 1's rows (scripts/solver-dataset.ts gameRows, with conceded games), replays the game in the simulator
 // (src/sim/replayCheck.ts checkGame, with the replay-only decks) and counts the rows whose turn ends before the first
-// divergence. --check exits 1 and says why when the saved list is stale (an engine merge, a re-cut, a deck or simulator
+// action the simulator got wrong or couldn't replay. --check exits 1 and says why when the saved list is stale (an engine merge, a re-cut, a deck or simulator
 // change that moves a game's clean turns). --max-games keeps the first N val games by date; there is no default cap.
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
@@ -36,6 +36,9 @@ const meta = new Map<string, { playerDeck: string; opponentDeck: string; playerS
 const floors = new Map<string, Record<string, number>>();
 for (const r of jsonl(join(dir, 'decks.jsonl'))) floors.set(`${r.game}|${r.side}`, r.floor);
 
+// Before the long replay, so a clone it can't work in stops at once. --check doesn't compare it.
+const commit = out ? simCommit() : '';
+
 const games = val.games.map(normalizeGame);
 const picked = max ? games.slice(0, Number(max)) : games;
 const checks: GameCheck[] = [];
@@ -53,14 +56,27 @@ for (const g of picked) {
     id, log: g.log, simDecks: [decks[0], decks[1]],
     floors: [floors.get(`${id}|player`) ?? {}, floors.get(`${id}|opponent`) ?? {}],
   });
-  checks.push({ id, rowEndLines, simulated: true, divergenceLine: r.divergence?.line });
+  checks.push({ id, rowEndLines, simulated: true, divergedFrom: r.divergence?.from });
 }
 
-const git = (...a: string[]) => execFileSync('git', a, { encoding: 'utf8' }).trim();
-const dirty = git('status', '--porcelain', '--', 'src/sim') ? '+dirty' : '';
+function git(...a: string[]): string { return execFileSync('git', a, { encoding: 'utf8' }).trim(); }
+/**
+ * The last commit that changed what the replay runs on: the simulator, the engine's log reader and the card data. The
+ * gate refuses scores whose simCommits differ (P1-Q5), so the repo's HEAD would refuse a good baseline after a docs merge.
+ */
+function simCommit(): string {
+  const paths = ['src/sim', 'src/engine', 'src/data', ':(exclude,glob)**/__tests__/**', ':(exclude)src/engine/changes'];
+  const commit = git('log', '-1', '--format=%H', '--', ...paths);
+  // In a shallow clone the oldest commit seems to have changed every file, so it may not be the real answer.
+  const shallow = git('rev-parse', '--is-shallow-repository') === 'true';
+  if (!commit || (shallow && readFileSync(git('rev-parse', '--git-path', 'shallow'), 'utf8').split('\n').includes(commit))) {
+    throw new Error("This clone's history is too short to find the simulator's last commit: run git fetch --unshallow first.");
+  }
+  return commit + (git('status', '--porcelain', '--', ...paths) ? '+dirty' : '');
+}
 const list = await buildList(ENGINE_VERSION, checks, {
   registryDigest: createHash('sha256').update(JSON.stringify(REPLAY_DECKS)).digest('hex'),
-  simCommit: git('rev-parse', 'HEAD') + dirty,
+  simCommit: commit,
 });
 
 const scored = Object.keys(list.turns).length;

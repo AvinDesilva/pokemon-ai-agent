@@ -253,7 +253,7 @@ class FitTest(unittest.TestCase):
                     lead = rng.choice([-2, -1, 0, 1, 2])
                     won = int(rng.random() < 1 / (1 + 2.718 ** (-1.2 * lead)))
                     x = [float(lead)] + [rng.gauss(0, 1) for _ in range(WIDTH - 1)]
-                    f.write(json.dumps({"game": f"fullbench-g{g}", "date": "2026-11-01", "engineVersion": 37, "schema": MODEL["schema"], "features": MODEL["features"], "x": x, "won": won}) + "\n")
+                    f.write(json.dumps({"game": f"fullbench-g{g}", "date": "2026-11-01", "turn": 1, "engineVersion": 37, "schema": MODEL["schema"], "features": MODEL["features"], "x": x, "won": won}) + "\n")
             # One date only: the date split would refuse, so the list alone decides the held-out games.
             # 20 games from the dataset plus 2 it doesn't have, spelled without the prefix as the split files do.
             listed = [f"g{g}" for g in range(0, 80, 4)] + ["gone1", "gone2"]
@@ -263,15 +263,24 @@ class FitTest(unittest.TestCase):
             fit_value.main([str(data), "--out", str(out), "--steps", "400", "--heldout", str(hl), "--force"])
             m = json.loads(out.read_text())
             self.assertIn(f"held-out list {h1}", m["note"])
-            self.assertEqual(m["heldout"], {"hash": h1, "engineVersion": 37, "simCommit": "c0ffee", "listed": 22, "scored": 20})
+            self.assertEqual(m["heldout"], {"hash": h1, "engineVersion": 37, "simCommit": "c0ffee", "listed": 22, "found": 20})
             handler.check_model(m)
+            # A dataset without some of the clean turns the list counts (built without --conceded) can't carry its hash.
+            for more in ({"gone1": 1}, {"g0": 2}):
+                counts = {**turns, **more}
+                hl.write_text(json.dumps({"hash": fit_value.list_hash(37, listed, counts), "engineVersion": 37, "ids": listed, "turns": counts}))
+                with self.assertRaisesRegex(SystemExit, "--conceded"):
+                    fit_value.main([str(data), "--out", str(out), "--steps", "50", "--heldout", str(hl), "--force"])
+            # A list with no scored games has no turns to check, and can still hold games out.
+            hl.write_text(json.dumps({"hash": fit_value.list_hash(37, listed, {}), "engineVersion": 37, "ids": listed, "turns": {}}))
+            fit_value.main([str(data), "--out", str(out), "--steps", "50", "--heldout", str(hl), "--force"])
             # A bare list records a null hash.
             hl.write_text(json.dumps([f"g{g}" for g in range(0, 80, 4)]))
             fit_value.main([str(data), "--out", str(out), "--steps", "50", "--heldout", str(hl), "--force"])
             self.assertIsNone(json.loads(out.read_text())["heldout"]["hash"])
             # A list for another engine version stops the fit.
-            hl.write_text(json.dumps({"hash": fit_value.list_hash(38, ["g0"], {}), "engineVersion": 38, "ids": ["g0"], "turns": {}}))
-            with self.assertRaises(SystemExit):
+            hl.write_text(json.dumps({"hash": fit_value.list_hash(38, ["g0"], {"g0": 1}), "engineVersion": 38, "ids": ["g0"], "turns": {"g0": 1}}))
+            with self.assertRaisesRegex(SystemExit, "engine 38"):
                 fit_value.main([str(data), "--out", str(out), "--heldout", str(hl), "--force"])
             hl.write_text(json.dumps(["nope"]))
             with self.assertRaises(SystemExit):

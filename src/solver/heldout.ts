@@ -10,14 +10,17 @@ export interface HeldoutList {
   ids: string[];
   /**
    * Each scored game's clean stage 1 turns (P1-Q9): its stage 1 rows (scripts/solver-dataset.ts with conceded games)
-   * whose turn ends before the simulator's first divergence. A game with none is left out.
+   * whose turn the simulator replayed and confirmed before its first divergence. A game with none is left out.
    */
   turns: Record<string, number>;
   /** Scored games the simulator replays to the end, sorted: the full-replay result is reported beside the verdict. */
   fullyReplayed: string[];
-  /** listHash of the three fields above (P1-Q4). */
+  /** listHash of engineVersion, ids and turns (P1-Q4). fullyReplayed isn't in it: `staleness` compares that itself. */
   hash: string;
-  /** Recorded beside the hash, not in it: the replay-only deck registry and the simulator's commit. */
+  /**
+   * Recorded beside the hash, not in it: the replay-only deck registry, and the last commit that changed the code or
+   * card data the replay runs on (scripts/heldout.ts simCommit), so an unrelated merge leaves it alone.
+   */
   registryDigest: string;
   simCommit: string;
 }
@@ -29,15 +32,18 @@ export interface GameCheck {
   rowEndLines: number[];
   /** Whether the simulator plays both decks. Without them nothing is scored. */
   simulated: boolean;
-  /** The first divergence's log line, or undefined if the whole game replayed. An 'error' reports line 0. */
-  divergenceLine?: number;
+  /**
+   * Divergence.from: the log line of the first action the simulator didn't confirm, or undefined if the whole game
+   * replayed. Not Divergence.line, which for a turn's closing attack is the next turn's header. A crash gives 0.
+   */
+  divergedFrom?: number;
 }
 
-/** Rows whose turn ends before the first divergence. The turn the divergence happens in doesn't count. */
+/** Rows whose turn ends before the first action that diverged. The turn the divergence happens in doesn't count. */
 export function cleanTurns(c: GameCheck): number {
   if (!c.simulated) return 0;
-  if (c.divergenceLine === undefined) return c.rowEndLines.length;
-  return c.rowEndLines.filter(l => l < c.divergenceLine!).length;
+  if (c.divergedFrom === undefined) return c.rowEndLines.length;
+  return c.rowEndLines.filter(l => l < c.divergedFrom!).length;
 }
 
 const byId = (a: [string, number], b: [string, number]) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0);
@@ -67,14 +73,13 @@ export async function buildList(
     const n = cleanTurns(c);
     if (!n) continue;
     turns[bareId(c.id)] = n;
-    if (c.divergenceLine === undefined) fullyReplayed.push(bareId(c.id));
+    if (c.divergedFrom === undefined) fullyReplayed.push(bareId(c.id));
   }
   return { engineVersion, ids, turns, fullyReplayed, hash: await listHash(engineVersion, ids, turns), ...recorded };
 }
 
 /** Why a saved list no longer matches a fresh build ("" when it does): the routine check of P1-Q3. */
 export function staleness(saved: HeldoutList, fresh: HeldoutList): string {
-  if (saved.hash === fresh.hash) return '';
   const why: string[] = [];
   if (saved.engineVersion !== fresh.engineVersion) why.push(`engine ${saved.engineVersion} → ${fresh.engineVersion}`);
   const a = new Set(saved.ids), b = new Set(fresh.ids);
@@ -83,5 +88,9 @@ export function staleness(saved: HeldoutList, fresh: HeldoutList): string {
   // Only games on both lists: a game that came or went is counted above.
   const moved = saved.ids.filter(i => b.has(i) && (saved.turns[i] ?? 0) !== (fresh.turns[i] ?? 0)).length;
   if (moved) why.push(`${moved} games' clean turns changed`);
-  return why.join('; ') || 'the hash differs';
+  // Outside the hash, but the full-replay result beside the verdict is measured on these games.
+  const full = new Set(saved.fullyReplayed), nowFull = new Set(fresh.fullyReplayed);
+  const flipped = saved.ids.filter(i => b.has(i) && full.has(i) !== nowFull.has(i)).length;
+  if (flipped) why.push(`${flipped} games changed whether they replay fully`);
+  return why.join('; ') || (saved.hash === fresh.hash ? '' : 'the hash differs');
 }

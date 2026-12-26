@@ -9,10 +9,10 @@ describe('held-out list', () => {
     const rowEndLines = [10, 20, 30, 40];
     expect(cleanTurns({ id: 'a', rowEndLines, simulated: true })).toBe(4);
     // The turn the divergence happens in doesn't count.
-    expect(cleanTurns({ id: 'a', rowEndLines, simulated: true, divergenceLine: 25 })).toBe(2);
-    expect(cleanTurns({ id: 'a', rowEndLines, simulated: true, divergenceLine: 30 })).toBe(2);
+    expect(cleanTurns({ id: 'a', rowEndLines, simulated: true, divergedFrom: 25 })).toBe(2);
+    expect(cleanTurns({ id: 'a', rowEndLines, simulated: true, divergedFrom: 30 })).toBe(2);
     // A simulator error reports line 0: nothing is clean.
-    expect(cleanTurns({ id: 'a', rowEndLines, simulated: true, divergenceLine: 0 })).toBe(0);
+    expect(cleanTurns({ id: 'a', rowEndLines, simulated: true, divergedFrom: 0 })).toBe(0);
     expect(cleanTurns({ id: 'a', rowEndLines, simulated: false })).toBe(0);
   });
 
@@ -25,9 +25,9 @@ describe('held-out list', () => {
   it('lists every val game and scores only those with clean turns', async () => {
     const l = await buildList(37, [
       { id: 'fullbench-b', rowEndLines: [5, 9], simulated: true },
-      { id: 'a', rowEndLines: [5, 9], simulated: true, divergenceLine: 7 },
+      { id: 'a', rowEndLines: [5, 9], simulated: true, divergedFrom: 7 },
       { id: 'c', rowEndLines: [5], simulated: false },
-      { id: 'd', rowEndLines: [5], simulated: true, divergenceLine: 3 },
+      { id: 'd', rowEndLines: [5], simulated: true, divergedFrom: 3 },
     ], recorded);
     expect(l.ids).toEqual(['a', 'b', 'c', 'd']);
     expect(l.turns).toEqual({ a: 1, b: 2 });
@@ -41,8 +41,13 @@ describe('held-out list', () => {
     const saved = await buildList(37, base, recorded);
     expect(staleness(saved, await buildList(37, base, { registryDigest: 'other', simCommit: 'other' }))).toBe('');
     expect(staleness(saved, await buildList(38, base, recorded))).toContain('engine 37 → 38');
-    const moved = await buildList(37, [{ ...base[0], divergenceLine: 7 }, base[1]], recorded);
+    const moved = await buildList(37, [{ ...base[0], divergedFrom: 7 }, base[1]], recorded);
     expect(staleness(saved, moved)).toContain("1 games' clean turns changed");
+    // Same hash, but the full-replay result would be measured on other games.
+    const late = { ...base[0], divergedFrom: 12 };
+    const partly = await buildList(37, [late, base[1]], recorded);
+    expect(partly.hash).toBe(saved.hash);
+    expect(staleness(saved, partly)).toContain('1 games changed whether they replay fully');
     const added = await buildList(37, [...base, { id: 'c', rowEndLines: [], simulated: false }], recorded);
     expect(staleness(saved, added)).toContain('1 new, 0 gone');
   });
