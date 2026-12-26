@@ -610,6 +610,8 @@ export const heuristicAgent = (seed: number): Agent => {
         // "During this turn, your Pokémon's attacks do more damage": only for a Knock Out it makes (`koPlan`).
         // Kieran also switches a stuck Active out.
         if (BOOSTS[nameOf(s, o.v[1])]) return nameOf(s, o.v[1]) === 'Kieran' && (switchFirst || !canAttack) && pl.bench.some(m => ready(s, m, def) > 0) ? 51 : -1;
+        // Binding Mochi works only on a Poisoned Pokémon: it waits for the Knock Out it makes (`koPlan`).
+        if (nameOf(s, o.v[1]) === 'Binding Mochi') return -1;
         const stad = card(s, o.v[1]);
         if (stad.s === 'T' && stad.k === 'Stadium') {
           const hold = planOf(s, p)?.stadium;
@@ -801,7 +803,12 @@ function energyScore(s: GameState, p: PlayerId, ref: number, uid: number, canAtt
   if (ref < 0 && !canAttack && now > 0 && (now >= 60 && (short > 0 || s.flags.retreated) || !pl.bench.some(b => ready(s, b, def) > 0))) return 79;
   // An Ability that works only with Energy of a type attached (Adrena-Brain): its first one.
   const needs = (monCard(s, m).ab ?? []).map(x => /has any (\w+) Energy attached/.exec(x.t)?.[1]).find(Boolean);
-  if (needs && TYPE_OF[needs] === energyType(nameOf(s, uid)) && !m.energy.some(u => energyType(nameOf(s, u)) === TYPE_OF[needs])) return 73;
+  if (needs && TYPE_OF[needs] === energyType(nameOf(s, uid)) && !m.energy.some(u => energyType(nameOf(s, u)) === TYPE_OF[needs])) {
+    // Ahead of a second attacker once one of the main line is ready and there is damage to move: the counters turn an
+    // attack that falls 30 short into a Knock Out, and heal the attacker.
+    const built = !!plan?.load && inPlayOf(pl).some(x => plan.load!.includes(card(s, x.stack[0]).n) && missing(plan.loadCost?.join('') ?? '', energyNames(s, x)) === 0);
+    return built && inPlayOf(pl).some(x => x.dmg > 0) ? 82 : 73;
+  }
   // A step toward an attack. A Pokémon that can't attack yet comes first when this completes its attack, then the fewer
   // Energy it is short the better; past that, the hardest hitter.
   // Only while no Pokémon of the side can attack, and for an attack worth building (half the side's best or more), so a

@@ -1113,3 +1113,40 @@ On both seeds nothing got worse than before by more than noise can explain, so t
 
 Tried on other seeds and left out: attaching Energy only after the searches (sooner attacks, no more wins), keeping Grass
 Energy for Teal Dance, less Energy on Mega Kangaskhan ex, and holding back Area Zero Underdepths or Meowth ex (no gain).
+
+### N's Zoroark reaches more Knock Outs (2026-12-26)
+
+First try of the tuning loop on N's Zoroark, the deck with the most gap left. The bots attack about as soon as real players (a
+first attack by turn 3 on 62% of sides against 66%), but fewer of their Night Jokers Knock Out:
+
+| Night Joker against the other six decks | Real (train window) | Bots, 480 games |
+|---|---|---|
+| First of the game Knocks Out | 90% of 49 | 74% of 434 |
+| All of them Knock Out | 91% of 114 | 82% of 1,483 |
+
+Real players often reach the Knock Out with 40 more from Binding Mochi (290 or 330 damage on 26% of attacks) or with
+Munkidori's three counters: against Dragapult they used Adrena-Brain on 44% of fourth turns (18 sides), the bots on under 4%.
+Two changes:
+
+- **Munkidori's first Energy** comes before a second attacker's once one of the main line is ready and there is damage to move
+  (any plan with a `load` line, so Dragapult too).
+- **Binding Mochi** stays in the hand until it makes a Knock Out. The bot used to put it on a Pokémon that wasn't Poisoned.
+
+Heuristic bots on seeds not used while tuning, before at 55bf1bb:
+
+| Seed | | Regionals or limit | Before | Now |
+|---|---|---|---|---|
+| 20000001, 400 games a matchup | N's Zoroark | 53% | 44% | 46% |
+| | Dragapult v N's Zoroark | 46% | 64% | 60% |
+| | Mean gap over the 21 matchups | | 7.8 | 7.5 |
+| | Pace marks more than 10 points off | 0 | 7 of 21 | 7 of 21 |
+| 22000001, 1,500 games a matchup, its six only | N's Zoroark | 53% | 43.3% | 44.7% |
+
+The gain is small, and the 0.3 points of mean gap alone could be luck. Nothing got worse by more than noise can explain. The gate
+still fails, with 12 reasons against 11 before (Kangaskhan/Ogerpon, 41% both times when rounded, moved just past its limit).
+
+Tried on seeds 17000001 and 18000001 and left out. No clear gain: using Subjugating Chains before the draw Trainers, a
+shuffle-draw Supporter with up to 7 cards in the hand, Budew holding the Active Spot, another opening Active than N's Zorua, and a
+Munkidori in the opening plan. Worse: three N's Zorua in the plan, attaching the Energy before Trade so N's PP Up finds one in the
+discard pile (1.5 points), and holding back N's Reshiram (6 points). Holding back Fezandipiti ex added about half a point, which
+could be luck.
