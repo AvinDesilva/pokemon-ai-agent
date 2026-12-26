@@ -3637,6 +3637,7 @@ export function reviewGame(parsed: ParsedLog, snaps: Snapshot[], k0: Knowledge, 
       const playsIt = ({ c, at }: typeof scored[number]) => !!played && (at > D || c.uses.includes(played) || !!c.implicit?.includes(played) || c.plan.some(p => plainStep(p.text).startsWith(played)));
       let newGap: number;
       let plan: PlanStep[] | undefined;
+      let from: number | undefined; // where that plan starts, when not at the start of the turn
       let finishGap: number | undefined, choiceGap: number | undefined;
       let better: DrawCheck['better'];
       let yours: { yours: number; beatsYours: number } | undefined;
@@ -3657,16 +3658,16 @@ export function reviewGame(parsed: ParsedLog, snaps: Snapshot[], k0: Knowledge, 
         // finishes do on average (Boss's Orders for a Knock Out): the score has no term for the cards a draw adds to the
         // hand beyond next turn's outs, so a quiet turn would otherwise rate "keep the hand" above drawing 8.
         const minePrizes = (mine.asIs !== undefined ? mine.asIsPrizes : undefined) ?? 0;
-        const alts: { v: number; plan: PlanStep[]; what: string }[] = [];
-        if (other.prizes > minePrizes + 0.25) alts.push({ v: other.score, plan: other.plan, what: 'the best play without a draw Supporter' });
+        const alts: { v: number; plan: PlanStep[]; what: string; from?: number }[] = [];
+        if (other.prizes > minePrizes + 0.25) alts.push({ v: other.score, from: D, plan: other.plan, what: 'the best play without a draw Supporter' });
         if (notIt && notIt.c.board.prizesTaken > minePrizes + 0.25) alts.push({ v: notIt.total, plan: notIt.c.plan.length ? notIt.c.plan : [{ text: 'Pass' }], what: 'the best play without a draw Supporter' });
-        if (otherOpt) alts.push({ v: otherOpt.value, plan: drawPlan(strip(otherOpt), null), what: otherOpt.via ? `${otherOpt.card} (from ${otherOpt.via}'s Last-Ditch Catch)` : otherOpt.card });
-        if (mine.before.length) alts.push({ v: mine.value, plan: drawPlan(strip(mine), null), what: `${mine.before.map(t => t.charAt(0).toLowerCase() + t.slice(1)).join(' and ')}, then ${played}` });
+        if (otherOpt) alts.push({ v: otherOpt.value, from: D, plan: drawPlan(strip(otherOpt), null), what: otherOpt.via ? `${otherOpt.card} (from ${otherOpt.via}'s Last-Ditch Catch)` : otherOpt.card });
+        if (mine.before.length) alts.push({ v: mine.value, from: D, plan: drawPlan(strip(mine), null), what: `${mine.before.map(t => t.charAt(0).toLowerCase() + t.slice(1)).join(' and ')}, then ${played}` });
         const alt = alts.sort((a, b) => b.v - a.v)[0];
         choiceGap = alt ? Math.max(0, Math.round(alt.v - mineValue)) : 0;
         if (alt) better = { what: alt.what, value: Math.round(alt.v) };
         newGap = Math.max(finishGap, choiceGap);
-        if (alt && choiceGap >= finishGap && choiceGap > DRAW.edge) plan = alt.plan;
+        if (alt && choiceGap >= finishGap && choiceGap > DRAW.edge) ({ plan, from } = alt);
         else if (finishGap > DRAW.edge && same) plan = same.c.plan;
       } else {
         const top = [...options].sort((a, b) => b.value - a.value)[0];
@@ -3688,7 +3689,7 @@ export function reviewGame(parsed: ParsedLog, snaps: Snapshot[], k0: Knowledge, 
       const base = {
         at: played ? 'supporter' as const : 'start' as const, ...(played ? { played } : {}), options: options.map(strip), other: otherScore,
         ...(finishGap !== undefined ? { finishGap } : {}), ...(choiceGap !== undefined ? { choiceGap } : {}), ...(better && (choiceGap ?? 0) > DRAW.edge ? { better } : {}),
-        ...(yours ?? {}), gapBefore: Math.round(gap), gap: newGap, labelBefore: label, label: lab, pool,
+        ...(yours ?? {}), ...(plan ? { line: from === undefined ? {} : { from } } : {}), gapBefore: Math.round(gap), gap: newGap, labelBefore: label, label: lab, pool,
         unseen: Object.fromEntries(Object.entries(poolD).filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))),
       };
       return { check: { ...base, text: drawText(base) }, plan };

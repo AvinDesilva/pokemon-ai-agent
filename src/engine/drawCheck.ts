@@ -69,6 +69,9 @@ export interface DrawCheck {
   beatsYours?: number;
   /** Where the choice cost points: the better choice, in words, and its value. */
   better?: { what: string; value: number };
+  /** Set when the check's own line is the review's plan. from: the log event whose board it starts from (the moment the
+   *  player played their draw Supporter); unset, the start of the turn. */
+  line?: { from?: number };
   /** The review's gap before the check, and after. */
   gapBefore: number;
   gap: number;

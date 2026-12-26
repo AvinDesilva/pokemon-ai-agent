@@ -10,6 +10,7 @@ import { lookup, pokemon, trainer } from '../engine/cards';
 import { retreatFor, type Knowledge } from '../engine/knowledge';
 import { findCopy, plainStep } from '../engine/copies';
 import { splitFound } from '../engine/drawOrder';
+import { stepText, type PlayedStep } from '../engine/summary';
 
 /** How long each step of a line stays on the board while it plays, and the pause before the first. */
 export const STEP_MS = 1800;
@@ -308,7 +309,8 @@ export function applyStep(board: Snapshot, text: string, me: string, op: string,
     const searched = what.match(/search your deck for (.+)$/);
     if (searched) toHand(my, [searched[1]]);
     // Cards the Ability or card draws (Teal Dance draws one once it attached), unnamed.
-    const drawn = draws(abText ?? cardText) * (abText ? times : 1);
+    // A step that says how many it draws ("Lillie's Determination: draw 8 cards") knows the case the card's text can't.
+    const drawn = (!user && /^draw \d+ cards?$/.test(what) && draws(what)) || draws(abText ?? cardText) * (abText ? times : 1);
     if (drawn && !/discard your hand|shuffle your hand into your deck/i.test(cardText ?? '') && (first || !/attach/i.test(abText ?? cardText ?? ''))) toHand(my, [], drawn);
     if (!user) playCard(b, my, by);
     // A Supporter that discards your hand first ("Discard your hand and draw 7 cards").
@@ -364,7 +366,7 @@ export function playLine(start: Snapshot, plan: PlanStep[], me: string, op: stri
  * the same markers a suggested line uses. snaps[i + 1] is the board after event i. end: the turn's last event.
  * An attack shows the board as it hits, before a Knock Out takes its target off the mat.
  */
-export function playOwnLine(snaps: Snapshot[], events: LogEvent[], steps: { text: string; idx: number }[], me: string, op: string, end: number): PlayStep[] {
+export function playOwnLine(snaps: Snapshot[], events: LogEvent[], steps: PlayedStep[], me: string, op: string, end: number): PlayStep[] {
   return steps.map((s, n) => {
     const e = events[s.idx];
     const next = n + 1 < steps.length ? steps[n + 1].idx : end + 1;
@@ -378,7 +380,7 @@ export function playOwnLine(snaps: Snapshot[], events: LogEvent[], steps: { text
       : undefined;
     const at = Math.min(ko ? ko.idx : next, next, snaps.length - 1);
     const before = snaps[s.idx], after = snaps[at];
-    return { text: s.text, board: after, fx: ownFx(e, before, after, me, op, !!ko), at };
+    return { text: stepText(s), board: after, fx: ownFx(e, before, after, me, op, !!ko), at };
   });
 }
 

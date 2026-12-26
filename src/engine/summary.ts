@@ -2,6 +2,7 @@
 // The win estimate is a hand-set logistic. winfit.ts fits its weights to saved games' results and checks the fit on later
 // games; the result is a proposal adopted here by hand, as with tuning.ts. Luck covers only what a log shows (the
 // opponent's draws are hidden).
+import type { LogEvent } from './parser';
 import type { Analysis } from './analyze';
 import type { Side, Snapshot } from './game';
 import { allMons, isSupporter } from './game';
@@ -342,13 +343,35 @@ export function keyTurnList(a: Analysis, curve: WinPoint[]): KeyTurnItem[] {
   return items.sort((x, y) => x.review.seq - y.review.seq);
 }
 
+/** One step the player took: its words, the log event it comes from, and the cards it moved (see abilityCards). */
+export interface PlayedStep { text: string; idx: number; note?: string }
+
+/**
+ * The cards an Ability discarded and drew, as far as the log names them ("discarded A; drew B, C"): the lines under the
+ * Ability's own. The player's own log names what they draw; the opponent's doesn't.
+ */
+function abilityCards(events: LogEvent[], ability: LogEvent, end: number): string {
+  const discarded: string[] = [], drew: string[] = [];
+  for (const e of events.slice(ability.idx + 1, end + 1)) {
+    if (!e.sub) break;
+    if (e.player !== ability.player) continue;
+    if (e.kind === 'discard') discarded.push(...(e.cards ?? []));
+    else if (e.kind === 'draw' && e.card) drew.push(e.card);
+    else if (e.kind === 'drawHidden') drew.push(...(e.cards ?? []));
+  }
+  return [discarded.length ? `discarded ${discarded.join(', ')}` : '', drew.length ? `drew ${drew.join(', ')}` : ''].filter(Boolean).join('; ');
+}
+
+/** A step as the player's own line shows it, with the cards it moved. */
+export const stepText = (s: PlayedStep) => (s.note ? `${s.text} (${s.note})` : s.text);
+
 /**
  * The steps of playedSteps one by one, as played (a repeated step shows each time), each with the index of the log
  * event it comes from, so the turn page can play the player's own line on the board from the log's real boards.
  */
-export function playedEvents(a: Analysis, t: HalfTurn): { text: string; idx: number }[] {
+export function playedEvents(a: Analysis, t: HalfTurn): PlayedStep[] {
   return withCardIds(a.parsed.cardIds, () => {
-    const out: { text: string; idx: number }[] = [];
+    const out: PlayedStep[] = [];
     for (const e of a.parsed.events.slice(t.start + 1, t.end + 1)) {
       if (e.player !== t.player) continue;
       if (e.sub && !['playToSpot', 'drawToBench', 'attach', 'evolve'].includes(e.kind)) continue;
@@ -366,7 +389,9 @@ export function playedEvents(a: Analysis, t: HalfTurn): { text: string; idx: num
           default: return undefined;
         }
       })();
-      if (step) out.push({ text: step, idx: e.idx });
+      if (!step) continue;
+      const note = e.kind === 'ability' ? abilityCards(a.parsed.events, e, t.end) : '';
+      out.push({ text: step, idx: e.idx, ...(note ? { note } : {}) });
     }
     return out;
   });

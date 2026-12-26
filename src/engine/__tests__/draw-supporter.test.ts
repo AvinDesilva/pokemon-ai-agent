@@ -3,6 +3,9 @@
 import { it, expect, vi } from 'vitest';
 import { analyze, orderCheckGame } from '../analyze';
 import { DEMO_LOG, DEMO_DECKLIST } from '../../sample/demoGame';
+import { halfTurns, playedEvents, stepText } from '../summary';
+import { playLine } from '../../components/lineSteps';
+import { drawRow } from '../../components/lineNames';
 
 vi.setConfig({ testTimeout: 60_000 });
 
@@ -104,4 +107,34 @@ it('leaves the first pass alone: only the background check changes the label', (
   // The background job (orderCheckGame) carries the new label, plan and notes, which replace the first pass's.
   const bg = orderCheckGame(log, DEMO_DECKLIST, false, {}).find(x => x.seq === first.seq)!;
   expect(bg).toMatchObject({ label: checked.label, gap: checked.gap, plan: checked.plan, notes: checked.notes });
+});
+
+it("gives the line it recommends its own row, starting when the draw Supporter was played and stopping at the draw", () => {
+  const a = analyze(shuffledAway(), DEMO_DECKLIST, false, { draw: {} });
+  if ('error' in a) throw new Error(a.error);
+  const r = a.reviews.find(x => x.turn === 2)!;
+  const t = halfTurns(a).find(x => x.seq === r.seq)!;
+  const row = drawRow(r)!;
+  expect(a.parsed.events[row.from!]).toMatchObject({ kind: 'playTrainer', card: "Lillie's Determination" });
+  expect(row.name).toMatch(/^Evolve .*, then Lillie's Determination: draw 8 cards$/);
+  // Played from that board, the draw brings 8 cards the line can't name (6 Prizes left), and nothing comes after it.
+  const steps = playLine(a.snaps[row.from!], row.plan!, a.user, a.opponent, row.hl, a.k);
+  const side = steps[steps.length - 1].board.sides[a.user];
+  expect([side.handKnown.length, side.handUnknown]).toEqual([0, 8]);
+  expect(t.start).toBeLessThan(row.from!);
+  // No row where the check recommends nothing of its own.
+  expect(drawRow(turnOf(evolvedFirst()))).toBeNull();
+});
+
+it("names what the player's own Ability discarded and drew, without changing the step the engine reads", () => {
+  const a = analyze(turn2(`Kestrel's N's Zoroark ex used Trade.
+- Kestrel discarded Switch.
+- Kestrel drew 2 cards.
+   • Nest Ball, Iono
+Kestrel attached Basic Fighting Energy to Riolu on the Bench.
+${PUNCH}`), DEMO_DECKLIST);
+  if ('error' in a) throw new Error(a.error);
+  const trade = playedEvents(a, halfTurns(a).find(x => x.mine && x.turn === 2)!)[0];
+  expect(trade.text).toBe("N's Zoroark ex: Trade");
+  expect(stepText(trade)).toBe("N's Zoroark ex: Trade (discarded Switch; drew Nest Ball, Iono)");
 });
