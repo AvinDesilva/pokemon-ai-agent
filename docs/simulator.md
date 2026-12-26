@@ -1178,6 +1178,9 @@ Heuristic bots on seeds not used while tuning, before at b0aa951:
 
 The gain is small again. Nothing got worse by more than noise can explain, and the gate still fails for 16 reasons, as before.
 
+Both tries together, against 55bf1bb (`--seed 32000001`, 400 games a matchup): N's Zoroark 45% to 48%, Dragapult v N's Zoroark 64%
+to 58% (Regionals 46%), and the mean gap 9.0 both times when rounded. The gate fails for 14 reasons both times.
+
 Tried on seed 24010001 and left out, with no clear gain: Night Stretcher only for a Pokémon worth taking, Lillie's Determination with
 up to 7 cards in the hand, Ultra Ball only from turn 2, `counterScore` (Phantom Dive's counters) for Adrena-Brain's targets, and
 Rampaging Thunder without counting the turn it costs.
