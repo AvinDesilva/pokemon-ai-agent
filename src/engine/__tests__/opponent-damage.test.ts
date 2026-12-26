@@ -144,7 +144,7 @@ describe("Avin's Voltaic Hammer game (realLogVoltaicHammer.txt)", () => {
     expect(cut.actualLook).toEqual(full.actualLook);
     expect(cut.actualTerms.reply).toBe(full.actualTerms.reply);
     expect(cut.actualTerms.exposure).toBe(full.actualTerms.exposure);
-  });
+  }, 30_000); // two reviews of a real game: 4 to 6 s on CI
 
   it("judges the threat by the board's Energy and the odds of more, not the 600 seen later", () => {
     expect(turn3(log).reason).not.toMatch(/600/);
