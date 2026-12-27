@@ -441,7 +441,7 @@ import {
   type Knowledge, type AttackCtx, prizeValue, koChance, koOf, koSelfOf, hasRuleBox, bestAttack, attackCost, hpEstimate, maxHp,
   isBasicPokemon, evolvesFrom, basicOf, retreatFor, locked, knowledgeBefore, type PlannedAttack,
 } from './knowledge';
-import { turnFinds, orderLine, lineHand, searchedFor, monNames, FOUND, type TurnFind, type Step, type LineHand } from './drawOrder';
+import { returned, turnFinds, orderLine, lineHand, searchedFor, monNames, FOUND, type TurnFind, type Step, type LineHand } from './drawOrder';
 import { DRAW, chance, drawCost, drawPlan, drawText, leastWorth, meanDiff, type DrawCheck, type DrawOption, type StageDraw } from './drawCheck';
 import { isGust, gustBasicOnly, isSupporter, comebacksTurnedOn, type Comeback, type PrizeState } from './format';
 import {
@@ -1486,6 +1486,9 @@ function evalDeep(b: SimBoard, c: EvalCtx, next: NextOuts): { total: number; ter
 interface Candidate { board: SimBoard; plan: PlanStep[]; hl: Highlight; koP: number; uses: string[]; claw?: boolean; supporterFree?: boolean;
   /** Trainers its written-in draws play (drawOrder.ts: the user's Judge, a Bug Catching Set). */
   implicit?: string[] }
+
+/** What is left of a hand after a line: the cards its steps take back count (Ninja Spinner's Energy). */
+const keptBy = (hand: string[], c: Candidate): string[] => without([...hand, ...c.plan.flatMap(returned)], c.uses);
 
 interface GenArgs {
   start: Snapshot; user: string; opp: string; res: string[]; k: Knowledge; seq: number; ownTurn: number;
@@ -3388,6 +3391,8 @@ export function reviewGame(parsed: ParsedLog, snaps: Snapshot[], k0: Knowledge, 
     const usedText = attackEvent ? attackText(snaps[attackAt].sides[user], attackEvent.card!, attackEvent.attack!) : undefined;
     const paid = energyBackBonus(usedText);
     const attackDrew = attackEvent && !returnsToHand(usedText) && !paid ? viaAttack : [];
+    /** The Energy their attack put back into their hand (Ninja Spinner). */
+    const tookBack = paid?.to === 'hand' ? viaAttack : [];
     // - the Energy their attack shuffled into the deck (Chrono Burst): a line that doesn't, still has it attached.
     const attacker = paid?.to === 'deck' ? snaps[attackAt].sides[user].active : null;
     const shuffledIn = attacker ? without(attacker.energy, mons(snaps[endEvent + 1].sides[user]).find(m => m.uid === attacker.uid)?.energy ?? []) : [];
@@ -3693,7 +3698,7 @@ export function reviewGame(parsed: ParsedLog, snaps: Snapshot[], k0: Knowledge, 
     // their reply more than the one the user took.
     if (actualClaw && actualTake !== undefined) {
       const named = clawTakes(oppStart, actualDis, userTookNamed).filter((t): t is string => !!t && t !== actualTake);
-      const pick = named.length ? bestTake(named, t => ctxFor(actualDis, true, t), x => evalDeep(actualBoard, x, actualGust)) : undefined;
+      const pick = named.length ? bestTake(named, t => ctxFor(actualDis, true, t), x => evalDeep(holding(actualBoard, endHand), x, actualGust)) : undefined;
       const better = pick && pick.e.total - actual.total > LABEL_GAPS.best ? { take: pick.take! } : undefined;
       if (better) {
         notes.push(`${clawName ?? 'Your attack'} could have discarded their ${better.take} (the log showed it going to their hand)${actualTake ? ` instead of ${actualTake}` : ''}: it would have weakened their next turn more.`);
@@ -3835,9 +3840,9 @@ export function reviewGame(parsed: ParsedLog, snaps: Snapshot[], k0: Knowledge, 
         // The review's own shortlist (one line per plan, Bench steps aside, LOOK.top of them), so a finish finds what a
         // review would: a shorter list cut lines the look-ahead prefers (an attack after a retreat).
         const seenKeys = new Set<string>();
-        const short = cs.map(c => ({ c, one: evalBoard(c.board, ctx0).total })).sort((x, y) => y.one - x.one)
+        const short = cs.map(c => { const kept = keptBy(hand, c); const board = holding(c.board, kept); return { c, kept, board, one: evalBoard(board, ctx0).total }; }).sort((x, y) => y.one - x.one)
           .filter(x => !seenKeys.has(planKey(x.c)) && !!seenKeys.add(planKey(x.c))).slice(0, LOOK.top);
-        for (const { c } of short) best = Math.max(best, evalDeep(holding(c.board, without(hand, c.uses)), ctx0, outsFor(without(hand, c.uses), c.board, ctx0.opp)).total);
+        for (const { kept, board } of short) best = Math.max(best, evalDeep(board, ctx0, outsFor(kept, board, ctx0.opp)).total);
         finished.set(key, best);
         return best;
       };
@@ -3943,11 +3948,11 @@ export function reviewGame(parsed: ParsedLog, snaps: Snapshot[], k0: Knowledge, 
       const seenKeys = new Set<string>();
       const taken = f.taken ?? 0;
       const short = cs.map(c => (taken || f.lost ? { ...c, board: { ...c.board, prizesTaken: c.board.prizesTaken + taken, lostLast: f.lost, ...(taken ? { koOdds: 1 } : {}) } } : c))
-        .map(c => ({ c, one: evalBoard(c.board, f.cx).total })).sort((x, y) => y.one - x.one)
+        .map(c => { const kept = keptBy(hand, c); const board = holding(c.board, kept); return { c, kept, board, one: evalBoard(board, f.cx).total }; }).sort((x, y) => y.one - x.one)
         .filter(x => !seenKeys.has(planKey(x.c)) && !!seenKeys.add(planKey(x.c))).slice(0, LOOK.top);
       let best: Finish = { score: -Infinity, plan: [], prizes: 0 };
-      for (const { c } of short) {
-        const s = evalDeep(holding(c.board, without(hand, c.uses)), f.cx, outsFor(without(hand, c.uses), c.board, f.cx.opp, undefined, undefined, deckLeft)).total;
+      for (const { c, kept, board } of short) {
+        const s = evalDeep(board, f.cx, outsFor(kept, board, f.cx.opp, undefined, undefined, deckLeft)).total;
         if (s > best.score) best = { score: s, plan: c.plan.length ? c.plan : [{ text: 'Pass' }], prizes: c.board.prizesTaken, by: c };
       }
       return best;
@@ -4118,7 +4123,7 @@ export function reviewGame(parsed: ParsedLog, snaps: Snapshot[], k0: Knowledge, 
           if (c.key !== 'mine' || without(usedAfter.filter(playable), [...c.hand, ...searchedAfter, ...drew]).length) return f;
           let own = ownCache.get(key);
           if (own === undefined) {
-            const left = handGone ? [] : without([...hand, ...searchedAfter], usedAfter);
+            const left = [...(handGone ? [] : without([...hand, ...searchedAfter], usedAfter)), ...tookBack];
             ownCache.set(key, own = rateActual(outsFor(left, actualBoard, ctxFor(actualDis, actualClaw, actualTake).opp, undefined, undefined, poolWithout(poolD, drew)), left).total);
           }
           return own > f.score ? { score: own, plan: [], prizes: prizesTaken } : f;
@@ -4582,11 +4587,11 @@ export function planTurn(inp: PlanInput): PlanResult | null {
   };
   const planKey = (c: Candidate) => c.plan.filter(p => !/^Bench /.test(p.text)).map(p => plainStep(p.text)).join('|');
   const keys = new Set<string>();
-  const shortlist = cands.map(c => ({ c, one: evalBoard(c.board, ctx0).total })).sort((x, y) => y.one - x.one)
+  const shortlist = cands.map(c => { const kept = keptBy(hand, c); const board = holding(c.board, kept); return { c, kept, board, one: evalBoard(board, ctx0).total }; }).sort((x, y) => y.one - x.one)
     .filter(x => !keys.has(planKey(x.c)) && !!keys.add(planKey(x.c))).slice(0, inp.top ?? LOOK.top);
   let best: { c: Candidate; score: number } | undefined;
-  for (const { c } of shortlist) {
-    const score = evalDeep(holding(c.board, without(hand, c.uses)), ctx0, outs(without(hand, c.uses))).total;
+  for (const { c, kept, board } of shortlist) {
+    const score = evalDeep(board, ctx0, outs(kept)).total;
     if (!best || score > best.score) best = { c, score };
   }
   return best ? { plan: best.c.plan, highlight: best.c.hl, score: best.score, prizesTaken: best.c.board.prizesTaken, uses: best.c.uses, lines: cands.length } : null;

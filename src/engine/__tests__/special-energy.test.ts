@@ -4,7 +4,7 @@ import { it, expect } from 'vitest';
 import { bestAttack } from '../knowledge';
 import { canPay, energyOn, energyOfType, givesType } from '../cards';
 import { energyBackCost, retreatDiscard } from '../effects';
-import { __test } from '../policy';
+import { planTurn, __test } from '../policy';
 import { wantedEnergy } from '../decks';
 import { playLine } from '../../components/lineSteps';
 import { D, P, k, mon, side, snap, generator, planText } from './board';
@@ -101,3 +101,16 @@ it("counts a Neo Upper Energy put back into the hand as next turn's attachment (
   expect(r.actualTerms.readyNext).toBe(same.terms.readyNext);
   expect(r.actualTerms.energy).toBeLessThan(same.terms.energy);
 }, 20_000);
+
+it('holds an Energy that a line itself takes back (planTurn, and the draw check the same way)', () => {
+  // The Knock Out needs Ninja Spinner's 200, which puts the Neo Upper Energy back. One more in hand then changes nothing for
+  // "attackers ready": the turn's attachment is done.
+  const best = (hand: string[]) => planTurn({
+    start: snap(side('me', mon('Mega Greninja ex', [NEO]), [], { energyAttached: true }), side('opp', mon('Dragapult ex', [], 120), [mon('Dreepy')])),
+    user: 'me', opp: 'opp', k, ownTurn: 3, hand, pool: { 'Basic Water Energy': 10, 'Poké Pad': 10 }, attachDone: true,
+  })!;
+  const [none, one] = [best([]), best([NEO])];
+  expect(none.plan.at(-1)!.text).toMatch(/Ninja Spinner for 200 on .*putting Neo Upper Energy back into your hand/);
+  expect(one.plan).toEqual(none.plan);
+  expect(none.score).toBeCloseTo(one.score);
+});

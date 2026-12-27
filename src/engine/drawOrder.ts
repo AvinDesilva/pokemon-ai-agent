@@ -279,7 +279,7 @@ export function orderLine(plan: Step[], startHand: string[], startMons: string[]
 }
 
 /** The cards a step takes back from play into the hand. */
-const returned = (s: Step) => s.returns?.to === 'hand' ? s.returns.cards : [];
+export const returned = (s: Step) => s.returns?.to === 'hand' ? s.returns.cards : [];
 
 function orderWith(plan: Step[], startHand: string[], startMons: string[], finds: Find[], supporter: boolean, discard: string[], eager: boolean): Ordered | null {
   let hand = countOf(startHand);
