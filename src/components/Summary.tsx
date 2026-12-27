@@ -18,7 +18,7 @@ import { scrollToElement } from '../viewport';
 import { RotomSays, type Mood } from './Rotom';
 import { PixelIcon } from './PixelIcon';
 import { useSolver } from '../solver/useSolver';
-import { drawRow, recommended, lineName } from './lineNames';
+import { offeredFirst, recommended, lineName } from './lineNames';
 import { withCardIds } from '../engine/cards';
 import { lineDiff } from './lineDiff';
 import { playLine, playOwnLine, STEP_MS, LEAD_MS } from './lineSteps';
@@ -393,16 +393,14 @@ export function TurnPage({ a, t, review, labelMode, mine, onSaveLabel, onNextUnl
     const plan = ownAll.map(p => ({ text: stepText(p) }));
     const yours: Row = { key: 'you', name: t.move, rest, accuracy: review.accuracy, label: review.label, plan: plan.length ? plan : undefined, yours: true, solver: solver?.pWin.you };
     const sorted = [yours, ...alts].sort((p, q) => (q.accuracy ?? -1) - (p.accuracy ?? -1) || (p.yours ? -1 : q.yours ? 1 : 0));
-    // The line the draw check's words recommend comes first, so it's the one Rotom offers.
-    const better = drawRow(review);
-    return better ? [better, ...sorted] : sorted;
+    return offeredFirst(review, sorted);
   }, [t, review, solver, ownAll]);
 
-  // Where the engine's best line parts from your turn, in words. Not when the draw check recommends another line (its own, or
-  // one further down the list): that rating isn't about this one.
+  // Where the line the rating recommends parts from your turn, in words. Not when it is the draw check's own line, which can
+  // end at the draw.
   const diff = useMemo(() => {
     const top = rows.find(r => !r.yours);
-    if (!review?.engineBetter || top?.key !== 'e0' || !top.plan || !recommended(review, top.plan)) return undefined;
+    if (!review?.engineBetter || !top || top.key === 'draw' || !top.plan || !recommended(review, top.plan)) return undefined;
     return withCardIds(a.parsed.cardIds, () => lineDiff({
       own: ownAll, ownPlayed: playOwnLine(a.snaps, a.parsed.events, ownAll, a.user, a.opponent, t.end),
       plan: top.plan!, planPlayed: playLine(a.snaps[turnStartSnap(a.parsed.events, t.start, a.user)], top.plan!, a.user, a.opponent, top.hl, a.k, a.snaps),

@@ -539,8 +539,9 @@ export interface TurnReview {
   highlight: Highlight;
   reason: string;
   /**
-   * Why the engine's best line (alternatives[0]) scored above the player's, from the score's terms. The draw check
-   * replaces `reason` with its own sentence; this stays. Absent when the player's turn did as well.
+   * Why the engine's line scored above the player's, from the score's terms: `plan` where that is one of the
+   * alternatives, else the best of them. The draw check replaces `reason` with its own sentence; this stays. Absent when
+   * the player's turn did as well.
    */
   lineReason?: string;
   notes: string[];
@@ -667,7 +668,13 @@ const isSwitch = (c: string) => /switch your active pok[eé]mon with 1 of your b
 /** hand: cards in hand, where it matters (Powerful Hand) and is known. `promoted`: the uid of the Active this side put in after a Knock Out during the turn (it didn't stand in front). */
 /** `discard`: its discard pile at the turn's start. `lost`: an attack's damage Knocked Out one of its Pokémon on the other
  *  side's last turn (Retaliate and discard-pile bonuses read both). */
-interface SimSide { active: Mon | null; bench: Mon[]; prizesLeft: number; hand?: number; promoted?: number; discard?: string[]; lost?: boolean }
+/** `heldEnergy`: the Special Energy this side keeps in hand for next turn (the user's; see readyNextTurn). */
+interface SimSide { active: Mon | null; bench: Mon[]; prizesLeft: number; hand?: number; promoted?: number; discard?: string[]; lost?: boolean; heldEnergy?: string[] }
+/** The board with the Special Energy left in the user's hand. */
+const holding = (b: SimBoard, hand: string[]): SimBoard => {
+  const heldEnergy = [...new Set(hand.filter(c => isEnergyCard(c) && !/^basic /i.test(c)))];
+  return heldEnergy.length ? { ...b, me: { ...b.me, heldEnergy } } : b;
+};
 /** `koOdds`: the chance the line Knocked Out at least one of their Pokemon (prizesTaken is an expected value, so it can't
  *  tell); undefined on the actual board, where the Prize cards taken are real. */
 interface SimBoard { me: SimSide; opp: SimSide; prizesTaken: number; koOdds?: number; lostLast?: number; /** The odds the line's attack stops the opponent's Items next turn. */ itemLock?: number }
@@ -950,17 +957,18 @@ function expectedLoss(b: SimBoard, c: EvalCtx): Threat {
 export const READY_FULL_DAMAGE = 120;
 
 /**
- * How ready this Pokemon is to attack next turn, after one more Energy of a kind the user plays (0-1): its hardest-hitting
+ * How ready this Pokemon is to attack next turn, after one more Basic Energy of a kind the user plays or a Special Energy
+ * they hold (`held`: a Neo Upper Energy put back into the hand pays for Ninja Spinner again) (0-1): its hardest-hitting
  * attack it could then pay for, by damage up to READY_FULL_DAMAGE (a Knock Out by effect, Terminal Period, counts in
  * full), or half for an attack that only fetches Energy for the next attacker (Kaleidowaltz).
  */
-function readyNextTurn(m: Mon, c: EvalCtx, boost: TypeLetter[]): number {
+function readyNextTurn(m: Mon, c: EvalCtx, boost: TypeLetter[], held: string[] = []): number {
   const card = pokemon(m.name);
   if (!card) {
     const cost = attackCost(c.k, m.name);
     return cost !== null && m.energy.length + 1 >= cost ? 1 : 0;
   }
-  const options = c.myEnergy.length ? c.myEnergy : ['Colorless Energy'];
+  const options = [...(c.myEnergy.length ? c.myEnergy : ['Colorless Energy']), ...held];
   let best = 0;
   for (const a of card.at) {
     if (!options.some(e => canPay(a.c, energyOn(m, e), boost))) continue;
@@ -994,7 +1002,7 @@ function evalBoard(b: SimBoard, c: EvalCtx): { total: number; terms: Terms; raw:
   const myBoost = boostedTypes(my, c.stadium);
   // Attackers that can attack next turn (by how hard they hit; see readyNextTurn), or as half of one, a Pokemon whose
   // Ability its Energy has switched on (a Munkidori with Darkness).
-  for (const m of my) ready += Math.max(readyNextTurn(m, c, myBoost), abilityOn(m, c.stadium) ? 0.5 : 0);
+  for (const m of my) ready += Math.max(readyNextTurn(m, c, myBoost, b.me.heldEnergy), abilityOn(m, c.stadium) ? 0.5 : 0);
   let pressure = 0;
   for (const o of mons(b.opp)) {
     if (o.damage <= 0) continue;
@@ -3430,10 +3438,13 @@ export function reviewGame(parsed: ParsedLog, snaps: Snapshot[], k0: Knowledge, 
     const userTookNamed = actualTake !== undefined && oppStart.handKnown.includes(actualTake);
     // A Claw of Darkness whose discard the log doesn't name: the user saw the hand, so their line gets the best discard it
     // could have been.
-    const rateActual = (outs: NextOuts) => (actualClaw && actualTake === undefined
-      ? bestTake(clawTakes(oppStart, actualDis), t => ctxFor(actualDis, true, t), x => evalDeep(actualBoard, x, outs)).e
-      : evalDeep(actualBoard, ctxFor(actualDis, actualClaw, actualTake), outs));
-    const actual = rateActual(actualGust);
+    const rateActual = (outs: NextOuts, hand: string[]) => {
+      const board = holding(actualBoard, hand);
+      return actualClaw && actualTake === undefined
+        ? bestTake(clawTakes(oppStart, actualDis), t => ctxFor(actualDis, true, t), x => evalDeep(board, x, outs)).e
+        : evalDeep(board, ctxFor(actualDis, actualClaw, actualTake), outs);
+    };
+    const actual = rateActual(actualGust, endHand);
 
     // Shortlist by the one-turn score, then re-rank the shortlist with the look-ahead, trying each disruption card the
     // line could still play on top of it.
@@ -3483,7 +3494,7 @@ export function reviewGame(parsed: ParsedLog, snaps: Snapshot[], k0: Knowledge, 
           // The hand their reply finds is the one the line ends with (lineHand), its draws after the attack was chosen included.
           // A hand shuffle on top leaves what it draws.
           const hand = d?.selfShuffle ? (d.selfDraw === 'prizes' ? c.board.me.prizesLeft : d.selfDraw ?? 0) : kept.length + unnamedAt(st);
-          const board: SimBoard = { ...c.board, me: { ...c.board.me, hand } };
+          const board = holding({ ...c.board, me: { ...c.board.me, hand } }, d?.selfShuffle ? [] : kept);
           // A hand-discarding attack: the discard that weakens their reply most (each card they were known to hold).
           const { take, cx, e } = bestTake(c.claw ? clawTakes(oppStart, ds, userTookNamed) : [undefined], t => ctxFor(ds, !!c.claw, t), x => evalDeep(board, x, g));
           // The disruption step's gust odds are its own: what a Claw of Darkness takes afterwards isn't the disruption's doing.
@@ -3741,7 +3752,7 @@ export function reviewGame(parsed: ParsedLog, snaps: Snapshot[], k0: Knowledge, 
         const seenKeys = new Set<string>();
         const short = cs.map(c => ({ c, one: evalBoard(c.board, ctx0).total })).sort((x, y) => y.one - x.one)
           .filter(x => !seenKeys.has(planKey(x.c)) && !!seenKeys.add(planKey(x.c))).slice(0, LOOK.top);
-        for (const { c } of short) best = Math.max(best, evalDeep(c.board, ctx0, outsFor(without(hand, c.uses), c.board, ctx0.opp)).total);
+        for (const { c } of short) best = Math.max(best, evalDeep(holding(c.board, without(hand, c.uses)), ctx0, outsFor(without(hand, c.uses), c.board, ctx0.opp)).total);
         finished.set(key, best);
         return best;
       };
@@ -3851,7 +3862,7 @@ export function reviewGame(parsed: ParsedLog, snaps: Snapshot[], k0: Knowledge, 
         .filter(x => !seenKeys.has(planKey(x.c)) && !!seenKeys.add(planKey(x.c))).slice(0, LOOK.top);
       let best: Finish = { score: -Infinity, plan: [], prizes: 0 };
       for (const { c } of short) {
-        const s = evalDeep(c.board, f.cx, outsFor(without(hand, c.uses), c.board, f.cx.opp, undefined, undefined, deckLeft)).total;
+        const s = evalDeep(holding(c.board, without(hand, c.uses)), f.cx, outsFor(without(hand, c.uses), c.board, f.cx.opp, undefined, undefined, deckLeft)).total;
         if (s > best.score) best = { score: s, plan: c.plan.length ? c.plan : [{ text: 'Pass' }], prizes: c.board.prizesTaken, by: c };
       }
       return best;
@@ -4021,7 +4032,10 @@ export function reviewGame(parsed: ParsedLog, snaps: Snapshot[], k0: Knowledge, 
           if (!f) cache.set(key, f = bestFinish({ ...c.from, spent: { ...c.from.spent, spent: sp } }, hand, poolWithout(gone || c.late ? poolD : poolS, drew)));
           if (c.key !== 'mine' || without(usedAfter.filter(playable), [...c.hand, ...searchedAfter, ...drew]).length) return f;
           let own = ownCache.get(key);
-          if (own === undefined) ownCache.set(key, own = rateActual(outsFor(handGone ? [] : without([...hand, ...searchedAfter], usedAfter), actualBoard, ctxFor(actualDis, actualClaw, actualTake).opp, undefined, undefined, poolWithout(poolD, drew))).total);
+          if (own === undefined) {
+            const left = handGone ? [] : without([...hand, ...searchedAfter], usedAfter);
+            ownCache.set(key, own = rateActual(outsFor(left, actualBoard, ctxFor(actualDis, actualClaw, actualTake).opp, undefined, undefined, poolWithout(poolD, drew)), left).total);
+          }
           return own > f.score ? { score: own, plan: [], prizes: prizesTaken } : f;
         };
         const hands = (from: number, n: number) => Array.from({ length: n }, (_, i) => from + i);
@@ -4285,6 +4299,10 @@ export function reviewGame(parsed: ParsedLog, snaps: Snapshot[], k0: Knowledge, 
       if (drawCheck.text) notes.unshift(drawCheck.text);
     }
     const shownBetter = drawCheck ? finalGap > LABEL_GAPS.best : engineBetter;
+    // The draw check can recommend a line of the review other than the best one (the best after the last draw): the terms and
+    // the reason shown are that line's.
+    const shown = drawPlanSteps && scored.find(x => x.c.plan === drawPlanSteps)?.c;
+    const shownE = (shown && evals.get(shown)) ?? best.e;
     const unrated = label === 'Unrated';
     // The best few distinct lines, scored against the best of them (or the user's line, when it beat them all).
     const top = Math.max(best.e.total, actual.total);
@@ -4316,16 +4334,16 @@ export function reviewGame(parsed: ParsedLog, snaps: Snapshot[], k0: Knowledge, 
       turn: h.count ?? 0, seq: h.seq, startEvent: h.idx, endEvent, label, gap: Math.round(finalGap),
       accuracy: unrated ? null : accuracyFor(finalGap),
       engineScore: Math.round(drawCheck ? actual.total + finalGap : best.e.total), actualScore: Math.round(actual.total),
-      engineTerms: best.e.terms, actualTerms: actual.terms, engineLook: lookParts(best.e.detail), actualLook: lookParts(actual.detail),
-      engineRaw: best.e.raw, actualRaw: actual.raw,
+      engineTerms: shownE.terms, actualTerms: actual.terms, engineLook: lookParts(shownE.detail), actualLook: lookParts(actual.detail),
+      engineRaw: shownE.raw, actualRaw: actual.raw,
       plan: drawPlanSteps ?? (drawCheck && finalGap <= LABEL_GAPS.best ? [{ text: 'Your line' }] : best.c ? (best.c.plan.length ? best.c.plan : [{ text: 'Pass' }]) : [{ text: 'Your line' }]),
-      highlight: best.c?.hl ?? {},
+      highlight: (shown ?? best.c)?.hl ?? {},
       reason: drawCheck && drawPlanSteps && drawCheck.text ? drawCheck.text
         : drawCheck && !shownBetter && !unrated ? 'Your turn matches or beats the engine once the draw is judged before you saw it.'
         : shownBetter ? reasonFor(best.e.terms, actual.terms, actual.detail, best.e.detail)
         : unrated ? "Not rated: you used an effect the engine can't simulate, and it found nothing better, so it can't confirm this was the best line."
         : 'Your turn matches or beats the engine on every count.',
-      ...(engineBetter && !unrated ? { lineReason: reasonFor(best.e.terms, actual.terms, actual.detail, best.e.detail) } : {}),
+      ...(engineBetter && !unrated ? { lineReason: reasonFor(shownE.terms, actual.terms, actual.detail, shownE.detail) } : {}),
       notes, engineBetter: shownBetter, resources: res, inferred, alternatives,
       ...(start?.unsure?.length ? { uncertain: [...start.unsure] } : {}),
       ...(start?.liveBug?.length ? { liveBug: [...start.liveBug] } : {}),
@@ -4483,7 +4501,7 @@ export function planTurn(inp: PlanInput): PlanResult | null {
     .filter(x => !keys.has(planKey(x.c)) && !!keys.add(planKey(x.c))).slice(0, inp.top ?? LOOK.top);
   let best: { c: Candidate; score: number } | undefined;
   for (const { c } of shortlist) {
-    const score = evalDeep(c.board, ctx0, outs(without(hand, c.uses))).total;
+    const score = evalDeep(holding(c.board, without(hand, c.uses)), ctx0, outs(without(hand, c.uses))).total;
     if (!best || score > best.score) best = { c, score };
   }
   return best ? { plan: best.c.plan, highlight: best.c.hl, score: best.score, prizesTaken: best.c.board.prizesTaken, uses: best.c.uses, lines: cands.length } : null;

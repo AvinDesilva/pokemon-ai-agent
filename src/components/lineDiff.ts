@@ -8,6 +8,7 @@ import type { PlanStep } from '../engine/policy';
 import type { PlayedStep } from '../engine/summary';
 import { pokemon, trainer } from '../engine/cards';
 import { copyName, plainStep } from '../engine/copies';
+import { isEnergyCard } from '../engine/decks';
 import { splitFound } from '../engine/drawOrder';
 import { tagStep } from '../engine/order';
 import type { PlayStep } from './lineSteps';
@@ -24,6 +25,8 @@ interface Move {
   detail?: boolean;
   /** What an attack does besides its damage ("putting Basic Water Energy back into your hand"). */
   extra?: string;
+  /** The Energy the player's attack put back into their hand (Ninja Spinner). */
+  back?: string;
   /** It draws or searches. The engine's line leaves out a draw nothing in it needs, which isn't advice against it. */
   reveals?: 'supporter' | 'other';
 }
@@ -59,6 +62,15 @@ function ownMove(e: LogEvent, step: PlayStep, before: PlayStep | undefined, me: 
     case 'attack': return attack(e.card ?? '', e.attack ?? '', e.target);
     default: return 'unread';
   }
+}
+
+/** The Energy an attack put back from the player's Pokémon into their hand, or undefined. */
+function attackReturned(events: LogEvent[], at: number, me: string): string | undefined {
+  for (let i = at + 1; events[i]?.sub; i++) {
+    const e = events[i];
+    if (e.kind === 'moveTo' && e.owner === me && e.target === 'their hand' && e.card && isEnergyCard(e.card)) return e.card;
+  }
+  return undefined;
 }
 
 /** An engine step as a play, null for "Pass", or 'unread'. */
@@ -116,6 +128,7 @@ export function lineDiff({ own, ownPlayed, plan, planPlayed, events, me }: DiffI
     if (m === 'unread') return null;
     if (!m) continue;
     const e = events[s.idx], tag = tagStep(e);
+    if (e.kind === 'attack') m.back = attackReturned(events, s.idx, me);
     mine.push(tag?.how ? { ...m, reveals: trainer(e.card ?? '')?.k === 'Supporter' ? 'supporter' : 'other' } : m);
     // Two Pokémon a search put onto the Bench at once (Buddy-Buddy Poffin) are one log event, with no step of their own.
     for (let j = s.idx + 1; events[j]?.sub; j++) {
@@ -137,8 +150,14 @@ export function lineDiff({ own, ownPlayed, plan, planPlayed, events, me }: DiffI
     const i = left.findIndex(x => same(x, m));
     if (i < 0) { engineOnly.push(m); continue; }
     if (m.detail) return null;
+    const { back } = left[i];
     left.splice(i, 1);
+    // The same attack, but the player took Energy back for it. Where the engine's line took the same one, nothing differs.
+    if (back && m.extra?.includes(back)) { both.push({ ...m, extra: undefined }); continue; }
     both.push(m);
+    if (!back) continue;
+    left.push(move(`back|${back}`, 'put', `${back} back into your hand`));
+    if (!m.extra) engineOnly.push(move(`back|${back}`, 'keep', `${back} attached`));
   }
   // A Supporter that draws still counts where the engine's line spends the turn's Supporter on another.
   const supporter = engineOnly.some(m => m.now.startsWith('play ') && trainer(m.key.slice('play '.length))?.k === 'Supporter');

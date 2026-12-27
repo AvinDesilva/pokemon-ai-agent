@@ -23,6 +23,15 @@ export function drawRow(review: TurnReview): Row | null {
   return { key: 'draw', ...named, accuracy: 100, label: 'Best', plan: review.plan, hl: {}, ...(line.from === undefined ? {} : { from: line.from }) };
 }
 
+/**
+ * The rows with the line the rating recommends first, so it's the one Rotom offers: the draw check's own, or one of the
+ * review's that it chose over the first pass's best.
+ */
+export function offeredFirst(review: TurnReview, rows: Row[]): Row[] {
+  const first = drawRow(review) ?? (review.engineBetter ? rows.find(r => !r.yours && recommended(review, r.plan ?? [])) : undefined);
+  return first ? [first, ...rows.filter(r => r !== first)] : rows;
+}
+
 /** A line's short name (its most telling step) and the rest of its steps. */
 export function lineName(plan: { text: string }[]): { name: string; rest: string } {
   const steps = plan.length ? plan : [{ text: 'Pass' }];
