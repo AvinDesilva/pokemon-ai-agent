@@ -412,8 +412,14 @@
  *    keeping it, in the first review and in the background draw check. A line with no exact twin is held to the best
  *    line that ends on the same attack, unless it plays the card it found. The best line is also tried with each
  *    Pokémon it benches, and with all of them, kept in hand, and keeps them there when that scores higher.
+ * 54 (2026-12-27, PR #169): the look-ahead let the opponent attack next turn only with the Pokémon they had in play as
+ *    they stood, so a powered Drakloak never became a Dragapult ex. Now the evolution that helps their attack most
+ *    counts by the odds they have the card: known in hand, or, by the copies decks like theirs play, among their
+ *    unnamed hand cards, their draw and what their Abilities draw or look at. Both boards are played out, so the user's
+ *    follow-up counts it too. Searches and Rare Candy aren't counted. They evolve only where it leaves the user worse
+ *    off over both turns.
  */
-export const ENGINE_VERSION = 53;
+export const ENGINE_VERSION = 54;
 import evolutionCounts from './evolution-counts.json';
 import { deepCopy } from './copy';
 import { copyName, plainStep } from './copies';
