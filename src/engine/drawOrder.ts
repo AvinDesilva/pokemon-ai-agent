@@ -196,7 +196,7 @@ function parse(text: string, inPlay: (n: string) => boolean): Parsed {
   }
   if ((m = t.match(/^Retreat (.+?) for (.+?)(?: \(.*\))?$/))) { p.requires = [plain(m[2])]; return p; }
   // A search the line makes itself (not the turn's own): the card it names comes from the deck.
-  if ((m = t.match(/^(.+?): search your deck for (.+)$/))) { p.needs = [m[1]]; p.toHand = [m[2]]; return p; }
+  if ((m = t.match(/^(.+?): search your deck for (.+)$/))) { p.needs = [m[1]]; p.toHand = m[2].split(', '); return p; }
   // "X: ...", "X on Y" (a gust): X is a Trainer from the hand or a Pokémon using an Ability.
   m = t.match(/^(.+?): (.+)$/) ?? t.match(/^(.+?) on (.+)$/);
   if (!m) return p;
@@ -279,7 +279,7 @@ export function orderLine(plan: Step[], startHand: string[], startMons: string[]
 }
 
 /** The cards a step takes back from play into the hand. */
-const returned = (s: Step) => s.returns?.to === 'hand' ? s.returns.cards : [];
+export const returned = (s: Step) => s.returns?.to === 'hand' ? s.returns.cards : [];
 
 function orderWith(plan: Step[], startHand: string[], startMons: string[], finds: Find[], supporter: boolean, discard: string[], eager: boolean): Ordered | null {
   let hand = countOf(startHand);
@@ -465,6 +465,11 @@ export function lineHand(plan: Step[], startHand: string[], startMons: string[],
       : s.p.toHand.length || s.back.length || !s.by ? -1 : finds.findIndex((f, j) => by(f, j) && allowed(f));
     const f = fi >= 0 ? finds[fi] : undefined;
     if (f) done[fi] = true;
+    // The line's own search with an Item that fills the Bench stands in for the user's play of that Item.
+    if (!f && s.p.toHand.length) {
+      const j = finds.findIndex((g, x) => !done[x] && !g.ability && !!g.benched?.length && s.needs.includes(g.by));
+      if (j >= 0) done[j] = true;
+    }
     if (!(f?.field && !s.needs.every(has))) s.needs.forEach(play);
     toPile([...spent(s.needs), ...s.p.paid, ...s.discards]);
     fromPile(s.p.fromPile);

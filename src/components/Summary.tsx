@@ -18,7 +18,9 @@ import { scrollToElement } from '../viewport';
 import { RotomSays, type Mood } from './Rotom';
 import { PixelIcon } from './PixelIcon';
 import { useSolver } from '../solver/useSolver';
-import { drawRow, lineName } from './lineNames';
+import { offeredFirst, recommended, lineName } from './lineNames';
+import { withCardIds } from '../engine/cards';
+import { lineDiff } from './lineDiff';
 import { playLine, playOwnLine, STEP_MS, LEAD_MS } from './lineSteps';
 import { CompareView } from './Compare';
 
@@ -391,10 +393,20 @@ export function TurnPage({ a, t, review, labelMode, mine, onSaveLabel, onNextUnl
     const plan = ownAll.map(p => ({ text: stepText(p) }));
     const yours: Row = { key: 'you', name: t.move, rest, accuracy: review.accuracy, label: review.label, plan: plan.length ? plan : undefined, yours: true, solver: solver?.pWin.you };
     const sorted = [yours, ...alts].sort((p, q) => (q.accuracy ?? -1) - (p.accuracy ?? -1) || (p.yours ? -1 : q.yours ? 1 : 0));
-    // The line the draw check's words recommend comes first, so it's the one Rotom offers.
-    const better = drawRow(review);
-    return better ? [better, ...sorted] : sorted;
+    return offeredFirst(review, sorted);
   }, [t, review, solver, ownAll]);
+
+  // Where the line the rating recommends parts from your turn, in words. Not when it is the draw check's own line, which can
+  // end at the draw.
+  const diff = useMemo(() => {
+    const top = rows.find(r => !r.yours);
+    if (!review?.engineBetter || !top || top.key === 'draw' || !top.plan || !recommended(review, top.plan)) return undefined;
+    return withCardIds(a.parsed.cardIds, () => lineDiff({
+      own: ownAll, ownPlayed: playOwnLine(a.snaps, a.parsed.events, ownAll, a.user, a.opponent, t.end),
+      plan: top.plan!, planPlayed: playLine(a.snaps[turnStartSnap(a.parsed.events, t.start, a.user)], top.plan!, a.user, a.opponent, top.hl, a.k, a.snaps),
+      events: a.parsed.events, me: a.user,
+    }));
+  }, [rows, review, ownAll, a, t]);
 
   // Only while there is an engine line to show: the background check can re-rate the turn under it.
   const comparing = rows.some(r => !r.yours) ? compareKey : null;
@@ -485,7 +497,7 @@ export function TurnPage({ a, t, review, labelMode, mine, onSaveLabel, onNextUnl
         {/* Your turns: talking it over with Rotom, its verdict, the lines and labeling in one box (Talk.tsx). While a turn
             is being labeled blind, Rotom only asks how you'd rate it. Their turns: a note under the title. */}
         {review ? (
-          <TurnTalk review={review} head={head} rows={rows} own={ownAll} say={say} mood={mood} labelMode={labelMode} mine={mine}
+          <TurnTalk review={review} diff={diff} head={head} rows={rows} own={ownAll} say={say} mood={mood} labelMode={labelMode} mine={mine}
             onSave={l => onSaveLabel(review, l)} opts={labelOpts} view={view} step={view && played ? step : undefined} onStep={toStep}
             onView={key => {
               const r = rows.find(x => x.key === key);
@@ -550,7 +562,7 @@ export interface PageRef { id: string; title: string; sub?: string; key?: boolea
 
 /** When the page bar has room for Back and Next in words; narrower, they're an arrow and a short word. */
 const WIDE = '(min-width: 800px)';
-const SHORT: Record<string, string> = { 'Start review': 'Start', 'First key turn': 'Key', 'Next key turn': 'Key', 'Next turn to label': 'Rate' };
+const SHORT: Record<string, string> = { 'Start review': 'Start', 'First key turn': 'Key', 'Next key turn': 'Key', 'Next turn to label': 'Next' };
 
 export function PagerBar({ pages, at, onGo, backLabel, nextLabel, onBack, onNext }: {
   pages: PageRef[]; at: number; onGo: (i: number) => void;

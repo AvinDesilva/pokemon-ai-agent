@@ -11,7 +11,7 @@ import { P, R, k, mon, side as boardSide } from './board';
 const side = (name: string, active: Mon | null, bench: Mon[] = [], extra: Partial<Side> = {}): Side => boardSide(name, active, bench, { energyAttached: true, ...extra });
 const ctx = { k, pGust: 0, pAttach: 0.85, stadium: undefined, oppSeen: {}, myEnergy: [P, R] };
 const o = (left: Record<string, number>, handKnown: string[] = []) => ({
-  deck: { key: 'test', name: 'Test', main: [], combos: [], cards: left } as never, left, unknown: 20, handKnown, handUnknown: 4, shownGusts: 0, shownEnergy: 0,
+  deck: { key: 'test', name: 'Test', main: [], combos: [], cards: left } as never, left, unknown: 20, handKnown, handUnknown: 4, out: {}, shownGusts: 0, shownEnergy: 0,
 });
 
 describe('hand disruption the user survives by choice', () => {

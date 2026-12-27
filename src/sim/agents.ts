@@ -1,7 +1,7 @@
 // Simple agents for the simulator: a uniform random one, and a scripted one that plays like a beginner (develop the
 // board, then attack with the hardest-hitting attack). They are opponents and baselines for self-play, not the policy.
 import { cardByKey, energyType, type Attack, type PokemonCard, type TypeLetter } from '../engine/cards';
-import { ATTACKS, PROVIDES, abilitiesWork, abilityInPlay, benchMax, card, canPayAttack, energyNames, hpOf, isEx, retreatCost, monAt, monCard, monName, nameOf, opp, ownerOf } from './engine';
+import { ATTACKS, PROVIDES, abilitiesWork, abilityInPlay, benchMax, card, canPayAttack, energyNames, hpOf, isEx, retreatCost, monAt, monCard, monName, nameOf, opp, ownerOf, stadiumIs } from './engine';
 import { attackPref, attackWindow, isEngine, ownTurn, planFill, planGap, planOf, plannedAttackers, planRank } from './setup';
 import type { Choice, GameState, Mon, Option, PlayerId } from './types';
 
@@ -480,14 +480,15 @@ export const heuristicAgent = (seed: number): Agent => {
         return (ko ? 3_000_000 : 0) + asActive(s, m, def);
       })];
     }
-    // Their Pokémon to gust or to damage: one this attack (or the Active's best attack) Knocks Out, most Prizes first.
+    // Their Pokémon to gust or to damage: one this attack (or the Active's best attack) Knocks Out, the one whose loss
+    // costs them most first (`koWorth`).
     if (c.kind === 'target' && c.owner === opp(p) && c.options.length) {
       const o = s.p[opp(p)];
       const n = /(\d+) damage/.exec(c.prompt)?.[1];
       return [best(c.options, x => {
         const m = monAt(o, x.v[0])!;
         const dmg = n ? +n : pl.active ? ready(s, pl.active, m) : 0;
-        return (dmg >= hpLeft(s, m) ? 1000 * prizeOf(s, m) : 0) - hpLeft(s, m) / 10;
+        return (dmg >= hpLeft(s, m) ? (n || !pl.active ? koWorth(s, m) : gustWorth(s, pl.active, m)) : 0) - hpLeft(s, m) / 10;
       })];
     }
     // An Ability offered when a card is played or evolved (Psychic Draw, Last-Ditch Catch): use it, unless it draws from a
@@ -531,6 +532,8 @@ export const heuristicAgent = (seed: number): Agent => {
     const switchFirst = !held && !drawing && !(canAttack && pl.bench.every(token)) && c.options.some(o => o.v[0] === 5) && Math.max(0, ...pl.bench.map(rankOf)) > (active ? rankOf(active) : 0);
     const koable = (m: Mon) => !!active && ready(s, active, m) >= hpLeft(s, m);
     const ko = canAttack && !switchFirst ? koPlan(s, c, def) : null;
+    const bigHand = s.p[opp(p)].hand.length >= 8 && countsHand(s, opp(p));
+    const judges = bigHand && c.options.some(o => o.label === 'Play Judge');
     const score = (o: Option): number => {
       const [a] = o.v;
       const label = o.label;
@@ -602,6 +605,10 @@ export const heuristicAgent = (seed: number): Agent => {
         return k;
       }
       if (a === 4) {
+        // Judge cuts the hand an attack counts (Powerful Hand) to four cards, whatever the player's own hand: after the Items and
+        // the Energy, which it would shuffle away, and in place of the other Supporters. Real players play it against
+        // Alakazam on 9.8% of turns, 6.0% otherwise.
+        if (label === 'Play Judge' && bigHand) return 59.94;
         if (/Lillie|Judge|Unfair Stamp/.test(label) && (lowDeck || pl.hand.length >= 6)) {
           // These shuffle the hand back first, so a hand of 6 or more doesn't thin the deck. A full hand that can't
           // attack and has no Energy to attach still draws for a new one.
@@ -634,11 +641,17 @@ export const heuristicAgent = (seed: number): Agent => {
         if (/Switch your Active Pokémon with 1 of your Benched|switches? their Active Pokémon/.test((card(s, o.v[1]) as { t?: string }).t ?? '') && !GUSTS.test(label)) {
           return (switchFirst || !canAttack) && pl.bench.some(m => ready(s, m, def) > 0) ? 51 : -1;
         }
-        if (GUSTS.test(label)) return canAttack && s.p[opp(p)].bench.some(koable) ? 65 : -1;
+        // Boss's Orders: for Knock Outs worth more than this turn's attack gives without it (GUST_MARGIN).
+        if (GUSTS.test(label)) {
+          if (!canAttack || !active) return -1;
+          const now = (def && koable(def) ? koWorth(s, def) : 0) + 1000 * spreadPrizes(s, active, s.p[opp(p)].bench);
+          return s.p[opp(p)].bench.some(m => koable(m) && gustWorth(s, active, m) > (now && now + GUST_MARGIN)) ? 65 : -1;
+        }
         // Ultra Ball costs two cards: only for a Pokémon worth more than them.
         // Not while it would discard the Lillie's Determination this turn could still play.
         if (label === 'Play Ultra Ball' && !s.flags.supporterPlayed && pl.hand.length <= 5 && pl.hand.some(u => nameOf(s, u) === "Lillie's Determination")
           && pl.hand.filter(u => !['Ultra Ball', "Lillie's Determination"].includes(nameOf(s, u))).length < 2) return 59.95;
+        if (judges && (card(s, o.v[1]) as { k?: string }).k === 'Supporter' && !(label === 'Play Crispin' && crispinReadies(s, p, def))) return 59.93;
         // A full new hand before a Supporter that finds less (Judge draws 4), unless one readies an attacker.
         if (/^Play Lillie/.test(label) && pl.hand.length <= 4) return 60.3;
         // N's Zoroark draws a new hand (Lillie's Determination) before it searches for Pokémon ex: it needs Energy and N's PP Up.
@@ -682,6 +695,33 @@ export const heuristicAgent = (seed: number): Agent => {
     return [pool[Math.floor(seeded(seed + s.turn * 131 + c.options.length)() * pool.length)].i];
   };
 };
+
+/**
+ * What Knocking Out `m` costs its owner, for choosing between Knock Outs: its Prizes first (1000 each; the rest never adds up
+ * to one, even with GUST_MARGIN), then the Energy on it, its stage, its attack, and an Ability that works every turn from the Bench (Boom Boom Groove, Recon Directive, Trade).
+ * Real players with Boss's Orders left a Budew for a Drakloak and a Dipplin for a Thwackey; the bots took the Pokémon with
+ * the least HP (docs/simulator.md, "Boss's Orders brings up what matters").
+ */
+const koWorth = (s: GameState, m: Mon) => 1000 * prizeOf(s, m) + Math.min(850, 100 * m.energy.length + 60 * (m.stack.length - 1) + potential(s, m) / 5
+  + ((monCard(s, m).ab ?? []).some(x => /^Once during your turn, (?!when)|^You must discard a card/.test(x.t) && !/if this Pokémon is in (the Active Spot|your hand)/.test(x.t)) ? 250 : 0));
+/** The most Prizes the damage counters `by`'s attack puts on the Bench (Phantom Dive's six) take from `on`. */
+function spreadPrizes(s: GameState, by: Mon, on: Mon[]): number {
+  if (stadiumIs(s, 'Battle Cage')) return 0;
+  const n = Math.max(0, ...monCard(s, by).at.filter(a => canPayAttack(s, by, a)).map(a => +(/^Put (\d+) damage counters on your opponent's Benched/.exec(a.t ?? '')?.[1] ?? 0)));
+  const best = (i: number, left: number): number => {
+    if (i === on.length || left <= 0) return 0;
+    const need = Math.ceil(hpLeft(s, on[i]) / 10);
+    return Math.max(best(i + 1, left), need <= left ? prizeOf(s, on[i]) + best(i + 1, left - need) : 0);
+  };
+  return best(0, n);
+}
+/** What bringing up `m` for `by` to Knock Out is worth, with the counters its attack then puts on the others, the old Active among them. */
+const gustWorth = (s: GameState, by: Mon, m: Mon) => {
+  const o = s.p[ownerOf(s, m)];
+  return koWorth(s, m) + 1000 * spreadPrizes(s, by, [o.active, ...o.bench].filter((x): x is Mon => !!x && x !== m));
+};
+/** How much more a Benched Pokémon's Knock Out has to be worth than the Active's (one Energy) to spend Boss's Orders on it. */
+const GUST_MARGIN = 100;
 
 const TYPE_OF: Record<string, string> = { Grass: 'G', Fire: 'R', Water: 'W', Lightning: 'L', Psychic: 'P', Fighting: 'F', Darkness: 'D', Metal: 'M' };
 /** Supporters that add damage to this turn's attacks. */
@@ -759,6 +799,17 @@ const wantsLatias = (s: GameState, p: PlayerId) => {
   return !!a && isEngine(s, p, monName(s, a)) && monCard(s, a).st === 0 && !inPlayOf(s.p[p]).some(m => monName(s, m) === 'Latias ex');
 };
 const inPlayOf = (pl: GameState['p'][0]) => [pl.active, ...pl.bench].filter((m): m is Mon => !!m);
+/** Whether `p` has a Pokémon in play whose line has an attack that counts the hand (Alakazam's Powerful Hand). */
+const countsHand = (s: GameState, p: PlayerId) => {
+  const pl = s.p[p];
+  const hits = (x: PokemonCard) => x.at.some(a => /for each card in your hand/.test(a.t ?? ''));
+  // The whole list, wherever its cards are, so this says nothing about what is in the hand or the deck.
+  const later = [...pl.deck, ...pl.hand, ...pl.prizes, ...pl.discard].map(u => card(s, u)).filter((x): x is PokemonCard => x.s === 'P');
+  return inPlayOf(pl).some(m => {
+    const n = monName(s, m);
+    return hits(monCard(s, m)) || later.some(x => hits(x) && (x.ef === n || later.some(y => y.ef === n && x.ef === y.n)));
+  });
+};
 /** Whether `p` has a Pokémon with Night Joker (copies Benched N's Pokémon's attacks) in play or still to come. */
 const copierIn = (s: GameState, p: PlayerId) => {
   const pl = s.p[p];

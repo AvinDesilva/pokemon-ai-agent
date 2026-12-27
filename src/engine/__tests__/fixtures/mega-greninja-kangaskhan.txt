@@ -1,0 +1,283 @@
+Setup
+Opp chose heads for the opening coin flip.
+Opp won the coin toss.
+Opp decided to go first.
+Opp drew 7 cards for the opening hand.
+- 7 drawn cards.
+Me drew 7 cards for the opening hand.
+- 7 drawn cards.
+   • (me1_132) Wally's Compassion, (me4_20) Froakie, (rsv10-5_164) Hilda, (sv9_98) N's Zoroark ex, (me4_100) Mega Greninja ex, (me3_81) Poké Pad, (me1_125) Rare Candy
+Opp played (me2-5_73) Miraidon ex to the Active Spot.
+Me played (me4_20) Froakie to the Active Spot.
+
+Opp's Turn
+Opp drew a card.
+Opp played (sv10_39) Ethan's Ho-Oh ex to the Bench.
+Opp played (sv8_175) Dusk Ball.
+- Opp drew (me6_84) Mega Rayquaza ex.
+- Opp shuffled their deck.
+Opp played (me6_84) Mega Rayquaza ex to the Bench.
+Opp's (me6_84) Mega Rayquaza ex used Ruler's Roar.
+- Me shuffled their cards.
+Opp played (me1_131) Ultra Ball.
+- Opp discarded 2 cards.
+   • (me1_114) Boss's Orders, (mee_2) Basic Fire Energy
+- Opp drew (sv8_76) Latias ex.
+- Opp shuffled their deck.
+Opp played (sv8_76) Latias ex to the Bench.
+Opp attached (mee_4) Basic Lightning Energy to (me2-5_73) Miraidon ex in the Active Spot.
+Opp's (sv10_39) Ethan's Ho-Oh ex used Golden Flame.
+- Opp attached (mee_2) Basic Fire Energy to (sv10_39) Ethan's Ho-Oh ex on the Bench.
+Opp ended their turn.
+
+Me's Turn
+Me drew (me1_167) Buddy-Buddy Poffin.
+Me played (me1_167) Buddy-Buddy Poffin.
+- Me drew 2 cards and played them to the Bench.
+   • (me4_20) Froakie, (sv9_97) N's Zorua
+- Me shuffled their deck.
+Me played (me3_81) Poké Pad.
+- Me drew (sv8-5_4) Budew.
+- Me shuffled their deck.
+Me played (sv8-5_4) Budew to the Bench.
+Me played (rsv10-5_164) Hilda.
+- Me drew 2 cards.
+   • (sv9_98) N's Zoroark ex, (mee_3) Basic Water Energy
+- Me shuffled their deck.
+Me attached (mee_3) Basic Water Energy to (me4_20) Froakie in the Active Spot.
+Me retreated (me4_20) Froakie to the Bench.
+- (mee_3) Basic Water Energy was discarded from Me's (me4_20) Froakie.
+Me's (sv8-5_4) Budew is now in the Active Spot.
+Me's (sv8-5_4) Budew used Itchy Pollen on Opp’s (me2-5_73) Miraidon ex for 10 damage.
+
+Opp's Turn
+Opp drew a card.
+Opp attached (mee_2) Basic Fire Energy to (me2-5_73) Miraidon ex in the Active Spot.
+Opp's (me2-5_73) Miraidon ex used Slashing Claw on Me’s (sv8-5_4) Budew for 40 damage.
+Me's (sv8-5_4) Budew was Knocked Out!
+Opp took a Prize card.
+A card was added to Opp's hand.
+Me's (sv9_97) N's Zorua is now in the Active Spot.
+
+Me's Turn
+Me drew (sv9_97) N's Zorua.
+Me played (sv9_97) N's Zorua to the Bench.
+Me evolved (sv9_97) N's Zorua to (sv9_98) N's Zoroark ex in the Active Spot.
+Me played (me1_125) Rare Candy.
+- Me evolved (me4_20) Froakie to (me4_100) Mega Greninja ex on the Bench.
+Me's (sv9_98) N's Zoroark ex used Trade.
+- Me discarded (sv9_98) N's Zoroark ex.
+- Me drew 2 cards.
+   • (me4_88) Froakie, (me4_21) Frogadier
+Me evolved (me4_20) Froakie to (me4_21) Frogadier on the Bench.
+Me ended their turn.
+
+Opp's Turn
+Opp drew a card.
+Opp played (swsh1_161) Energy Search.
+- Opp drew (mee_4) Basic Lightning Energy.
+- Opp shuffled their deck.
+Opp attached (mee_4) Basic Lightning Energy to (me2-5_73) Miraidon ex in the Active Spot.
+Opp played (me1_114) Boss's Orders.
+- Me's (me4_100) Mega Greninja ex was switched with Me's (sv9_98) N's Zoroark ex to become the Active Pokémon.
+Me's (me4_100) Mega Greninja ex is now in the Active Spot.
+Opp's (me2-5_73) Miraidon ex used Hadron Spark on Me’s (me4_100) Mega Greninja ex for 480 damage. Me's (me4_100) Mega Greninja ex took 240 more damage because of Lightning Weakness.
+- Damage breakdown:
+   • Base damage: 120 damage
+   • Pokémon ex: 120 damage
+   • Weakness to Lightning: 240 damage
+   • Total damage: 480 damage
+
+Me's (me4_100) Mega Greninja ex was Knocked Out!
+(me4_20) Froakie was discarded from Me's (me4_100) Mega Greninja ex.
+Opp took 3 Prize cards.
+A card was added to Opp's hand.
+A card was added to Opp's hand.
+A card was added to Opp's hand.
+Me's (sv9_98) N's Zoroark ex is now in the Active Spot.
+
+Me's Turn
+Me drew (sv2_172) Boss's Orders.
+Me's (sv9_98) N's Zoroark ex used Trade.
+- Me discarded (me4_88) Froakie.
+- Me drew 2 cards.
+   • (me1_167) Buddy-Buddy Poffin, (me3_76) Judge
+Me played (me1_167) Buddy-Buddy Poffin.
+- Me drew 2 cards and played them to the Bench.
+   • (me4_20) Froakie, (sv9_97) N's Zorua
+- Me shuffled their deck.
+Me played (me3_76) Judge.
+- Me shuffled 2 cards into their deck.
+   • (me1_132) Wally's Compassion, (sv2_172) Boss's Orders
+- Opp shuffled 3 cards into their deck.
+- Me drew 4 cards.
+   • (me3_81) Poké Pad, (mee_3) Basic Water Energy, (sv6_106) Greninja ex, (me1_119) Lillie's Determination
+- Opp drew 4 cards.
+Me evolved (me4_21) Frogadier to (sv6_106) Greninja ex on the Bench.
+Me played (me3_81) Poké Pad.
+- Me drew (me4_21) Frogadier.
+- Me shuffled their deck.
+Me attached (mee_3) Basic Water Energy to (sv6_106) Greninja ex on the Bench.
+Me ended their turn.
+
+Opp's Turn
+Opp drew a card.
+Opp played (sv8_175) Dusk Ball.
+- Opp drew (me1_104) Mega Kangaskhan ex.
+- Opp shuffled their deck.
+Opp played (me1_104) Mega Kangaskhan ex to the Bench.
+Opp attached (me6_127) Custom Vest to (me2-5_73) Miraidon ex in the Active Spot.
+Opp attached (me5_84) Voltaic Lightning Energy to (me1_104) Mega Kangaskhan ex on the Bench.
+Opp's (sv10_39) Ethan's Ho-Oh ex used Golden Flame.
+- Opp attached (mee_2) Basic Fire Energy to (sv10_39) Ethan's Ho-Oh ex on the Bench.
+Opp played (sv7_133) Crispin.
+- Opp drew (mee_2) Basic Fire Energy.
+- Opp attached (mee_4) Basic Lightning Energy to (me1_104) Mega Kangaskhan ex on the Bench.
+- Opp shuffled their deck.
+Opp's (me2-5_73) Miraidon ex used Hadron Spark on Me’s (sv9_98) N's Zoroark ex for 240 damage.
+- Damage breakdown:
+   • Base damage: 120 damage
+   • Pokémon ex: 120 damage
+   • Total damage: 240 damage
+
+
+Me's Turn
+Me drew (zsv10-5_79) Air Balloon.
+Me attached (zsv10-5_79) Air Balloon to (sv9_98) N's Zoroark ex in the Active Spot.
+Me played (me1_119) Lillie's Determination.
+- Me shuffled (me4_21) Frogadier into their deck.
+- Me drew 8 cards.
+   • (me1_167) Buddy-Buddy Poffin, (me4_21) Frogadier, (me3_81) Poké Pad, (me1_166) Air Balloon, (sv1_196) Ultra Ball, (sv1_196) Ultra Ball, (mee_3) Basic Water Energy, (sv2_172) Boss's Orders
+Me played (sv1_196) Ultra Ball.
+- Me discarded 2 cards.
+   • (me1_167) Buddy-Buddy Poffin, (me3_81) Poké Pad
+- Me drew (sv9_98) N's Zoroark ex.
+- Me shuffled their deck.
+Me evolved (sv9_97) N's Zorua to (sv9_98) N's Zoroark ex on the Bench.
+Me's (sv9_98) N's Zoroark ex used Trade.
+- Me discarded (me1_166) Air Balloon.
+- Me drew 2 cards.
+   • (me3_62) Meowth ex, (sv6_155) Lana's Aid
+Me evolved (me4_20) Froakie to (me4_21) Frogadier on the Bench.
+Me retreated (sv9_98) N's Zoroark ex to the Bench.
+Me's (sv6_106) Greninja ex is now in the Active Spot.
+Me attached (mee_3) Basic Water Energy to (sv6_106) Greninja ex in the Active Spot.
+Me's (sv9_98) N's Zoroark ex used Trade.
+- Me discarded (sv6_155) Lana's Aid.
+- Me drew 2 cards.
+   • (mee_3) Basic Water Energy, (rsv10-5_82) Energy Retrieval
+Me played (rsv10-5_82) Energy Retrieval.
+- Me moved Me's (mee_3) Basic Water Energy to their hand.
+Me's (sv6_106) Greninja ex used Shinobi Blade on Opp’s (me2-5_73) Miraidon ex for 340 damage. Opp's (me2-5_73) Miraidon ex took 170 more damage because of Fighting Weakness.
+- Damage breakdown:
+   • Base damage: 170 damage
+   • Weakness to Fighting: 170 damage
+   • Total damage: 340 damage
+
+- Me drew (sv5_162) Neo Upper Energy.
+- Me shuffled their deck.
+Opp's (me2-5_73) Miraidon ex was Knocked Out!
+- 4 cards were discarded from Opp's (me2-5_73) Miraidon ex.
+   • (mee_4) Basic Lightning Energy, (mee_2) Basic Fire Energy, (mee_4) Basic Lightning Energy, (me6_127) Custom Vest
+Me took 2 Prize cards.
+(me4_22) Mega Greninja ex was added to Me's hand.
+(sv9_97) N's Zorua was added to Me's hand.
+Opp's (me1_104) Mega Kangaskhan ex is now in the Active Spot.
+
+Opp's Turn
+Opp drew a card.
+Opp's (me1_104) Mega Kangaskhan ex used Run Errand.
+- Opp drew 2 cards.
+Opp attached (mee_2) Basic Fire Energy to (me1_104) Mega Kangaskhan ex in the Active Spot.
+Opp played (me1_131) Ultra Ball.
+- Opp discarded 2 cards.
+   • (mee_2) Basic Fire Energy, (me6_136) Raikou ex
+- Opp drew (me6_84) Mega Rayquaza ex.
+- Opp shuffled their deck.
+Opp played (me6_84) Mega Rayquaza ex to the Bench.
+Opp's (me6_84) Mega Rayquaza ex used Ruler's Roar.
+- Opp attached (mee_2) Basic Fire Energy to (me6_84) Mega Rayquaza ex on the Bench.
+- Me shuffled their cards.
+Opp's (me1_104) Mega Kangaskhan ex used Rapid-Fire Combo on Me’s (sv6_106) Greninja ex for 200 damage.
+- Damage breakdown:
+   • Base damage: 200 damage
+   • 0 heads: 0 damage
+   • Total damage: 200 damage
+
+- Opp flipped a coin and it landed on tails.
+
+Me's Turn
+Me drew (mee_3) Basic Water Energy.
+Me evolved (me4_21) Frogadier to (me4_22) Mega Greninja ex on the Bench.
+Me's (sv9_98) N's Zoroark ex used Trade.
+- Me discarded (sv9_97) N's Zorua.
+- Me drew 2 cards.
+   • (me1_125) Rare Candy, (me1_132) Wally's Compassion
+Me retreated (sv6_106) Greninja ex to the Bench.
+- (mee_3) Basic Water Energy was discarded from Me's (sv6_106) Greninja ex.
+Me's (me4_22) Mega Greninja ex is now in the Active Spot.
+Me attached (sv5_162) Neo Upper Energy to (me4_22) Mega Greninja ex in the Active Spot.
+Me played (sv2_172) Boss's Orders.
+- Opp's (sv10_39) Ethan's Ho-Oh ex was switched with Opp's (me1_104) Mega Kangaskhan ex to become the Active Pokémon.
+Opp's (sv10_39) Ethan's Ho-Oh ex is now in the Active Spot.
+Me's (me4_22) Mega Greninja ex used Mortal Shuriken.
+- Me discarded (mee_3) Basic Water Energy.
+- Me put 6 damage counters on Me's (sv8_76) Latias ex.
+Me's (sv9_98) N's Zoroark ex used Trade.
+- Me discarded (sv1_196) Ultra Ball.
+- Me drew 2 cards.
+   • (sv1_196) Ultra Ball, (me1_167) Buddy-Buddy Poffin
+Me played (me1_167) Buddy-Buddy Poffin.
+- Me shuffled their deck.
+Me's (me4_22) Mega Greninja ex used Ninja Spinner on Opp’s (sv10_39) Ethan's Ho-Oh ex for 400 damage. Opp's (sv10_39) Ethan's Ho-Oh ex took 200 more damage because of Water Weakness.
+- Damage breakdown:
+   • Base damage: 120 damage
+   • Weakness to Water: 200 damage
+   • Total damage: 400 damage
+
+- Me moved Me's (sv5_162) Neo Upper Energy to their hand.
+Opp's (sv10_39) Ethan's Ho-Oh ex was Knocked Out!
+- 2 cards were discarded from Opp's (sv10_39) Ethan's Ho-Oh ex.
+   • (mee_2) Basic Fire Energy, (mee_2) Basic Fire Energy
+Me took 2 Prize cards.
+(mee_3) Basic Water Energy was added to Me's hand.
+(me1_119) Lillie's Determination was added to Me's hand.
+Opp's (me1_104) Mega Kangaskhan ex is now in the Active Spot.
+
+Opp's Turn
+Opp drew a card.
+Opp attached (mee_4) Basic Lightning Energy to (me6_84) Mega Rayquaza ex on the Bench.
+Opp's (me1_104) Mega Kangaskhan ex used Run Errand.
+- Opp drew 2 cards.
+Opp played (bw5_91) Cheren.
+- Opp drew 3 cards.
+Opp played (me5_11_ph) Charcadet to the Bench.
+Opp's (me1_104) Mega Kangaskhan ex used Rapid-Fire Combo on Me’s (me4_22) Mega Greninja ex for 250 damage.
+- Damage breakdown:
+   • Base damage: 200 damage
+   • 1 heads: 50 damage
+   • Total damage: 250 damage
+
+- Opp flipped 2 coins, and 1 landed on heads.
+
+Me's Turn
+Me drew (me1_125) Rare Candy.
+Me played (me3_62) Meowth ex to the Bench.
+Me's (me3_62) Meowth ex used Last-Ditch Catch.
+- Me drew (sv2_172) Boss's Orders.
+- Me shuffled their deck.
+Me attached (sv5_162) Neo Upper Energy to (me4_22) Mega Greninja ex in the Active Spot.
+Me played (sv2_172) Boss's Orders.
+- Opp's (sv8_76) Latias ex was switched with Opp's (me1_104) Mega Kangaskhan ex to become the Active Pokémon.
+Opp's (sv8_76) Latias ex is now in the Active Spot.
+Me's (me4_22) Mega Greninja ex used Ninja Spinner on Opp’s (sv8_76) Latias ex for 200 damage.
+- Damage breakdown:
+   • Base damage: 120 damage
+   • Total damage: 200 damage
+
+- Me moved Me's (sv5_162) Neo Upper Energy to their hand.
+Opp's (sv8_76) Latias ex was Knocked Out!
+Me took 2 Prize cards.
+(me1_129) Surfing Beach was added to Me's hand.
+(me1_129) Surfing Beach was added to Me's hand.
+All Prize cards taken. Me wins.

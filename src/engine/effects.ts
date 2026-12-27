@@ -128,6 +128,17 @@ export function tutor(card: string): { find: 'Trainer' | 'Supporter' | 'Item' | 
 }
 
 /**
+ * An Item that searches the deck for Basic Pokémon and puts them straight onto the Bench: Buddy-Buddy Poffin (up to 2 with
+ * 70 HP or less), Nest Ball (1), Hop's Bag (up to 2 "Hop's" Pokémon). count: how many; maxHp, named: what they must be.
+ */
+export function benchItem(card: string): { count: number; maxHp?: number; named?: string } | null {
+  const tr = trainer(card);
+  const m = tr?.k === 'Item' && tr.t.match(/^Search your deck for (?:up to (\d+)|an?) Basic (?:([\w.-]+['’]s) )?Pok[eé]mon(?: with (\d+) HP or less)? and put (?:them|it) onto your Bench/i);
+  if (!m) return null;
+  return { count: Number(m[1] ?? 1), ...(m[3] ? { maxHp: Number(m[3]) } : {}), ...(m[2] ? { named: m[2] } : {}) };
+}
+
+/**
  * An Ability that searches the deck for a Trainer when its Pokémon is played from the hand onto the Bench (Meowth ex's
  * Last-Ditch Catch: "when you play this Pokémon from your hand onto your Bench, you may use this Ability. Search your deck
  * for a Supporter card, reveal it, and put it into your hand"). `ability`: its name; `find`, `named`: as tutor's.
@@ -460,6 +471,11 @@ export const attackDiscardsFromHand = (text: string | undefined) => /reveals the
 export function itemLockOdds(text: string | undefined): number {
   if (!/during your opponent's next turn, they can't play any Item cards/i.test(text ?? '')) return 0;
   return /flip a coin\. if heads, during/i.test(text!) ? 0.5 : 1;
+}
+
+/** An Ability that keeps the other player from playing Items while its Pokémon is Active (Jellicent ex's Oceanic Curse, Tyranitar's Daunting Gaze). */
+export function activeItemLock(name: string): boolean {
+  return !!pokemon(name)?.ab?.some(a => /As long as this Pok[eé]mon is in the Active Spot, your opponent can['’]t play any Item cards/i.test(a.t ?? ''));
 }
 
 /** Energy this Pokemon provides, counting boosted Basic Energy twice. */
