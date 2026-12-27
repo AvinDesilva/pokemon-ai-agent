@@ -112,6 +112,9 @@ export interface OppCards {
   unknown: number;
   handKnown: string[];
   handUnknown: number;
+  /** Copies of each card in play, discarded or taken from the Prize cards at the start of the turn: a Pokémon the user's
+   *  line Knocks Out is still among them. */
+  out: Record<string, number>;
   /** Without a deck type: gusts and Energy shown so far (most at once), for the old defaults. */
   shownGusts: number;
   shownEnergy: number;
@@ -129,10 +132,12 @@ export function oppCards(side: Side, stadium: Stadium, deck: DeckPrior | null): 
       if (n > 0) left[c] = n;
     }
   }
+  const out = { ...vis };
+  for (const c of side.handKnown) out[c]--;
   const shown = (f: (c: string) => boolean) => Object.entries(side.seen).reduce((n, [c, v]) => n + (f(c) ? v : 0), 0);
   return {
     deck, left, unknown: Math.max(1, side.deck + side.handUnknown + side.prizesLeft),
-    handKnown: [...side.handKnown], handUnknown: side.handUnknown,
+    handKnown: [...side.handKnown], handUnknown: side.handUnknown, out,
     shownGusts: shown(isGust), shownEnergy: shown(isEnergyCard),
   };
 }
@@ -216,7 +221,7 @@ export function refreshHand(o: OppCards, n: number): OppCards {
  */
 export function discardFromHand(o: OppCards, card?: string): OppCards {
   const i = card === undefined ? -1 : o.handKnown.indexOf(card);
-  if (i >= 0) return { ...o, handKnown: o.handKnown.filter((_, j) => j !== i), noHiddenGust: true };
+  if (i >= 0) return { ...o, handKnown: o.handKnown.filter((_, j) => j !== i), out: { ...o.out, [card!]: (o.out[card!] ?? 0) + 1 }, noHiddenGust: true };
   // No unnamed card to take (an empty hand): nothing leaves it.
   if (o.handUnknown <= 0) return { ...o, noHiddenGust: true };
   const left = { ...o.left };
@@ -225,11 +230,11 @@ export function discardFromHand(o: OppCards, card?: string): OppCards {
 }
 
 /**
- * Everything the odds read from the ledger (gustChance, energyChance, energyKinds): two ledgers with the same key give
- * the same odds for every attacker, so a line scored with one needn't be scored again with the other.
+ * Everything the odds read from the ledger (gustChance, energyChance, energyKinds, and replyEvolutions in policy.ts): two ledgers with
+ * the same key give the same odds for every attacker, so a line scored with one needn't be scored again with the other.
  */
 export function oddsKey(o: OppCards): string {
-  const held = o.handKnown.filter(c => isGust(c) || isEnergyCard(c)).sort();
+  const held = o.handKnown.filter(c => isGust(c) || isEnergyCard(c) || !!pokemon(c)?.ef).sort();
   return JSON.stringify([o.deck?.key ?? null, held, o.left, o.unknown, o.handUnknown, !!o.noHiddenGust, o.shownGusts, o.shownEnergy]);
 }
 

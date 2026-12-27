@@ -412,8 +412,27 @@
  *    keeping it, in the first review and in the background draw check. A line with no exact twin is held to the best
  *    line that ends on the same attack, unless it plays the card it found. The best line is also tried with each
  *    Pokémon it benches, and with all of them, kept in hand, and keeps them there when that scores higher.
+ * 54 (2026-12-27, PR #169): the look-ahead let the opponent attack next turn only with the Pokémon they had in play as
+ *    they stood, so a powered Drakloak never became a Dragapult ex. Now the evolution that helps their attack most
+ *    counts by the odds they have the card: known in hand, or, by the copies decks like theirs play, among their
+ *    unnamed hand cards, their draw and what their Abilities draw or look at. Both boards are played out, so the user's
+ *    follow-up counts it too. Searches and Rare Candy aren't counted. They evolve only where it leaves the user worse
+ *    off over both turns.
+ * 55 (2026-12-27, PR #171): a search Item that puts Basic Pokémon onto the Bench (Buddy-Buddy Poffin, Nest Ball, Hop's
+ *    Bag) may now find another Basic than the user took, when that Pokémon can attack this turn. Before, the engine's
+ *    lines only used the Pokémon the log showed, so on turn 1 Poffin for Budew, a retreat and Itchy Pollen was never
+ *    considered. The target must be in the user's deck list (or, without one, shown earlier in the game) and not known
+ *    to be a Prize card. Which Pokémon is best to set up is still not judged: only lines that attack with what they
+ *    found are added, and none on a turn the opponent's last attack or their Active Pokémon's Ability (Oceanic Curse,
+ *    Daunting Gaze) stops Items.
+ * 56 (2026-12-27, PR #173): "attackers ready" tried only one more Basic Energy on each Pokémon, so a Special Energy the
+ *    player still held never made one ready. In Itchy's Mega Greninja ex game, Ninja Spinner put Neo Upper Energy back
+ *    into the hand, and the engine counted Mega Greninja ex as out of Energy next turn. Now a Special Energy a line
+ *    keeps in hand is tried too. When the background draw check recommends another of the review's lines, the scores
+ *    and the reason shown are that line's.
  */
-export const ENGINE_VERSION = 53;
+export const ENGINE_VERSION = 56;
+import evolutionCounts from './evolution-counts.json';
 import { deepCopy } from './copy';
 import { copyName, plainStep } from './copies';
 import { type ParsedLog, type LogEvent, isUnread, turnDraw } from './parser';
@@ -427,7 +446,7 @@ import {
   type Knowledge, type AttackCtx, prizeValue, koChance, koOf, koSelfOf, hasRuleBox, bestAttack, attackCost, hpEstimate, maxHp,
   isBasicPokemon, evolvesFrom, basicOf, retreatFor, locked, knowledgeBefore, type PlannedAttack,
 } from './knowledge';
-import { turnFinds, orderLine, lineHand, searchedFor, monNames, FOUND, type TurnFind, type Step, type LineHand } from './drawOrder';
+import { returned, turnFinds, orderLine, lineHand, searchedFor, monNames, FOUND, type TurnFind, type Step, type LineHand } from './drawOrder';
 import { DRAW, chance, drawCost, drawPlan, drawText, leastWorth, meanDiff, type DrawCheck, type DrawOption, type StageDraw } from './drawCheck';
 import { isGust, gustBasicOnly, isSupporter, comebacksTurnedOn, type Comeback, type PrizeState } from './format';
 import {
@@ -437,9 +456,9 @@ import {
   type Stadium, type Disruption, type DamageBoost, abilitiesOn, accelAbility, eachKindAbility, eachKindFits, deckAttach, expectedDeckAttach, moveEnergy, energyMoveAbility, freeRetreat, boostedTypes,
   counterMove, exactCounterKO, abilitySwitch, healItem, handDisruption, attackDiscardsFromHand, energyUnits,
   isRetreatTool, energyBackBonus, toolHelps, turnBoost, boostDamage, energySearchSupporter, returnsToHand, attacksTwice,
-  accelFits, onEvolveAttach, attackLock, attackShield, snipeAttack, tutor, benchTutor, handOnly, energyAccel, accelTargets, type Accel,
+  accelFits, onEvolveAttach, attackLock, attackShield, snipeAttack, tutor, benchItem, benchTutor, handOnly, energyAccel, accelTargets, type Accel,
   drawAbility, energyItem, counterPlace, selfShuffleSwitch, evolveGust, megaFullHeal, effectAttack, evolveHeal, boardAttack, copiesAttack, devolveItem,
-  spreadCounters, itemLockOdds, supporterDraws, evolvesSameTurn, retreatDiscard, attackSelf, defenderEffect, pushesOut, scoopsUp,
+  spreadCounters, itemLockOdds, activeItemLock, supporterDraws, evolvesSameTurn, retreatDiscard, attackSelf, defenderEffect, pushesOut, scoopsUp,
 } from './effects';
 
 export type Label = 'Best' | 'Good' | 'Inaccuracy' | 'Mistake' | 'Unrated';
@@ -532,8 +551,9 @@ export interface TurnReview {
   highlight: Highlight;
   reason: string;
   /**
-   * Why the engine's best line (alternatives[0]) scored above the player's, from the score's terms. The draw check
-   * replaces `reason` with its own sentence; this stays. Absent when the player's turn did as well.
+   * Why the engine's line scored above the player's, from the score's terms: `plan` where that is one of the
+   * alternatives, else the best of them. The draw check replaces `reason` with its own sentence; this stays. Absent when
+   * the player's turn did as well.
    */
   lineReason?: string;
   notes: string[];
@@ -660,7 +680,13 @@ const isSwitch = (c: string) => /switch your active pok[eé]mon with 1 of your b
 /** hand: cards in hand, where it matters (Powerful Hand) and is known. `promoted`: the uid of the Active this side put in after a Knock Out during the turn (it didn't stand in front). */
 /** `discard`: its discard pile at the turn's start. `lost`: an attack's damage Knocked Out one of its Pokémon on the other
  *  side's last turn (Retaliate and discard-pile bonuses read both). */
-interface SimSide { active: Mon | null; bench: Mon[]; prizesLeft: number; hand?: number; promoted?: number; discard?: string[]; lost?: boolean }
+/** `heldEnergy`: the Special Energy this side keeps in hand for next turn (the user's; see readyNextTurn). */
+interface SimSide { active: Mon | null; bench: Mon[]; prizesLeft: number; hand?: number; promoted?: number; discard?: string[]; lost?: boolean; heldEnergy?: string[] }
+/** The board with the Special Energy left in the user's hand. */
+const holding = (b: SimBoard, hand: string[]): SimBoard => {
+  const heldEnergy = [...new Set(hand.filter(c => isEnergyCard(c) && !/^basic /i.test(c)))];
+  return heldEnergy.length ? { ...b, me: { ...b.me, heldEnergy } } : b;
+};
 /** `koOdds`: the chance the line Knocked Out at least one of their Pokemon (prizesTaken is an expected value, so it can't
  *  tell); undefined on the actual board, where the Prize cards taken are real. */
 interface SimBoard { me: SimSide; opp: SimSide; prizesTaken: number; koOdds?: number; lostLast?: number; /** The odds the line's attack stops the opponent's Items next turn. */ itemLock?: number }
@@ -943,17 +969,18 @@ function expectedLoss(b: SimBoard, c: EvalCtx): Threat {
 export const READY_FULL_DAMAGE = 120;
 
 /**
- * How ready this Pokemon is to attack next turn, after one more Energy of a kind the user plays (0-1): its hardest-hitting
+ * How ready this Pokemon is to attack next turn, after one more Basic Energy of a kind the user plays or a Special Energy
+ * they hold (`held`: a Neo Upper Energy put back into the hand pays for Ninja Spinner again) (0-1): its hardest-hitting
  * attack it could then pay for, by damage up to READY_FULL_DAMAGE (a Knock Out by effect, Terminal Period, counts in
  * full), or half for an attack that only fetches Energy for the next attacker (Kaleidowaltz).
  */
-function readyNextTurn(m: Mon, c: EvalCtx, boost: TypeLetter[]): number {
+function readyNextTurn(m: Mon, c: EvalCtx, boost: TypeLetter[], held: string[] = []): number {
   const card = pokemon(m.name);
   if (!card) {
     const cost = attackCost(c.k, m.name);
     return cost !== null && m.energy.length + 1 >= cost ? 1 : 0;
   }
-  const options = c.myEnergy.length ? c.myEnergy : ['Colorless Energy'];
+  const options = [...(c.myEnergy.length ? c.myEnergy : ['Colorless Energy']), ...held];
   let best = 0;
   for (const a of card.at) {
     if (!options.some(e => canPay(a.c, energyOn(m, e), boost))) continue;
@@ -987,7 +1014,7 @@ function evalBoard(b: SimBoard, c: EvalCtx): { total: number; terms: Terms; raw:
   const myBoost = boostedTypes(my, c.stadium);
   // Attackers that can attack next turn (by how hard they hit; see readyNextTurn), or as half of one, a Pokemon whose
   // Ability its Energy has switched on (a Munkidori with Darkness).
-  for (const m of my) ready += Math.max(readyNextTurn(m, c, myBoost), abilityOn(m, c.stadium) ? 0.5 : 0);
+  for (const m of my) ready += Math.max(readyNextTurn(m, c, myBoost, b.me.heldEnergy), abilityOn(m, c.stadium) ? 0.5 : 0);
   let pressure = 0;
   for (const o of mons(b.opp)) {
     if (o.damage <= 0) continue;
@@ -1036,7 +1063,8 @@ export function ownGustOdds(gusts: number, unknown: number, draws = 1): number {
 
 /** `self`: the odds the attack Knocks Out its own attacker too (Destined Fight); `back`/`backWin`: the Prize cards the user
  *  takes for it, and the odds that wins them the game. All 0 when the attack wins the opponent the game. */
-interface Reply { q: number; prizes: number; pWin: number; self: number; back: number; backWin: number; a0?: Mon; attacker?: Mon; target?: Mon; dmg: number; /** Its Knock Out is by the attack's damage. */ byDamage?: boolean }
+interface Reply { q: number; prizes: number; pWin: number; self: number; back: number; backWin: number; a0?: Mon; attacker?: Mon; target?: Mon; dmg: number; /** Its Knock Out is by the attack's damage. */ byDamage?: boolean;
+  /** The attacker evolves first: from what, the odds, and the odds the attack then Knocks Out or wins. */ evolves?: { from: string; p: number; q: number; pWin: number } }
 
 /**
  * A trade (Destined Fight Knocks Out both Actives) that wins the user the game: the attacker's Prize cards are their last,
@@ -1127,7 +1155,9 @@ function followUpCounters(me: SimSide, c: EvalCtx): number {
   return Math.min(own, reach) * 10;
 }
 
-interface FollowUp { prizes: number; pWin: number; loss3: number; by?: string; target?: string; tuid?: number; value: number }
+/** `koShare`: the odds of the Knock Out on `target`, from the expected Prize cards and its Prize value on the board it was
+ *  played out on (their Pokémon may have evolved there). */
+interface FollowUp { prizes: number; pWin: number; loss3: number; by?: string; target?: string; tuid?: number; koShare?: number; value: number }
 
 /**
  * Next turn's outs (docs/turn-order-and-resources-plan.md, Part 2): the odds the user has each card the follow-up attack
@@ -1284,10 +1314,96 @@ function bestFollowUp(me: SimSide, opp: SimSide, c: EvalCtx, next: NextOuts, esc
 
 export interface LookDetail { reply: Reply; follow: FollowUp }
 
-/** Two more turns played out from the end of this one. Replaces the one-turn "exposure" estimate. */
-function lookAhead(b: SimBoard, c: EvalCtx, next: NextOuts): { reply: number; followUp: number; exposure: number; detail?: LookDetail } {
+const EVOLUTIONS: Record<string, number> = evolutionCounts;
+
+/** How many more cards the opponent's Abilities show them on their turn: draws (Trade), and looks that keep a card of
+ *  the top few (Recon Directive). */
+function oppAbilityLooks({ opp, ...b }: SimBoard, c: EvalCtx): number {
+  const looks = mons(opp).reduce((n, m) => n + (abilitiesOn(m.name, c.stadium) ? (pokemon(m.name)?.ab ?? []).reduce((x, ab) =>
+    x + +((ab.t ?? '').replace(/\s+/g, ' ').match(/^Once during your turn, you may look at the top (\d+) cards of your deck and put 1 of them into your hand/i)?.[1] ?? 0), 0) : 0), 0);
+  // Their hand once they've drawn for the turn (after the line's Judge, if it plays one), and what a Knock Out this turn turns on.
+  const hand = c.opp!.handKnown.length + c.opp!.handUnknown + 1, ko = koOddsOf({ opp, ...b });
+  const draws = (k: boolean) => abilityDraws(opp, c.stadium, k, hand, () => c.pAttach);
+  return looks + (1 - ko) * draws(false) + ko * draws(true);
+}
+
+interface Evolved { p: number; opp: SimSide; reply: Reply }
+/** How many evolutions the look-ahead plays out for one board, the worst next attacks first. */
+const EVO_TRIES = 3;
+
+/**
+ * The evolutions that make the opponent's next attack worse for the user, worst first, with the odds they make each: a
+ * Pokémon of theirs evolves one stage (they had it in play before that turn) into a card they are known to hold, or have among
+ * their unnamed hand cards, their draw and what their Abilities show them. The copies are the average in decks that play the
+ * Pokémon it evolves from (evolution-counts.json; the deck types in decks.ts list no Pokémon), or as many as they have shown,
+ * less those already used. Searches and Rare Candy don't count, so the odds read low. None on the first turn of the
+ * player who went second (they can't evolve then).
+ */
+function replyEvolutions(b: SimBoard, c: EvalCtx, base: Reply): Evolved[] {
+  const o = c.opp;
+  if (!o || c.seq === undefined || c.seq < 2) return [];
+  const cost = (r: Reply) => W.prizes * (r.prizes - r.back) + W.win * (r.pWin - r.backWin);
+  const copies = (evo: string) => Math.max(EVOLUTIONS[evo] ?? 0, c.oppSeen[evo] ?? 0) - (o.out[evo] ?? 0);
+  const names = new Set([...o.handKnown, ...Object.keys(c.oppSeen), ...Object.keys(EVOLUTIONS)]);
+  const looks = o.handUnknown + 1 + Math.round(oppAbilityLooks(b, c));
+  const found: (Evolved & { more: number })[] = [];
+  const tried = new Set<string>();
+  for (const m of mons(b.opp)) for (const evo of names) {
+    if (!pokemon(evo) || evolvesFrom(c.k, evo) !== m.name) continue;
+    const key = `${evo}|${m.uid === b.opp.active?.uid}|${m.damage}|${[...m.energy].sort().join()}|${m.tools.join()}`;
+    if (tried.has(key)) continue;
+    tried.add(key);
+    const p = o.handKnown.includes(evo) ? 1 : pAny(o.unknown, copies(evo), looks);
+    if (p <= 0) continue;
+    const opp = cloneSide(b.opp);
+    const e = mons(opp).find(x => x.uid === m.uid)!;
+    // (It evolves on the turn it attacks: some attacks do more then, such as Kilowattrel's.)
+    e.name = evo; e.line.push(evo); clearConditions(e); e.lock = undefined; e.enteredTurn = c.seq + 1;
+    const reply = bestReply(b.me, opp, c);
+    const more = p * (cost(reply) - cost(base));
+    if (more <= 1e-9) continue;
+    if (reply.a0?.uid === m.uid) reply.evolves = { from: m.name, p, q: reply.q, pWin: reply.pWin };
+    found.push({ p, opp, reply, more });
+  }
+  return found.sort((x, y) => y.more - x.more).slice(0, EVO_TRIES);
+}
+
+type Look = { reply: number; followUp: number; exposure: number; detail?: LookDetail };
+
+/** Two more turns played out from the end of this one. Replaces the one-turn "exposure" estimate. Where the opponent may
+ *  evolve into a better attack first, both boards are played out and weighed by the odds (replyEvolutions). */
+function lookAhead(b: SimBoard, c: EvalCtx, next: NextOuts): Look {
   if (lineWins(b)) return { reply: 0, followUp: 0, exposure: 0 };
   const r = bestReply(b.me, b.opp, c);
+  const stay = playOut(b, c, next, r);
+  // They needn't evolve: not into a bigger target the user then Knocks Out for more than the attack was worth. Of the
+  // evolutions that do pay, the one that costs the user most by its odds.
+  const sum = (l: Look) => l.reply + l.followUp + l.exposure;
+  let best: { evo: Evolved; up: Look; cost: number } | null = null;
+  for (const evo of replyEvolutions(b, c, r)) {
+    const up = playOut({ ...b, opp: evo.opp }, c, next, evo.reply);
+    const cost = evo.p * (sum(stay) - sum(up));
+    if (cost > (best?.cost ?? 0)) best = { evo, up, cost };
+  }
+  if (!best) return stay;
+  const { evo, up } = best;
+  const mix = (x: number, y: number) => (1 - evo.p) * x + evo.p * y;
+  const [s, u] = [stay.detail!, up.detail!];
+  // The words come from the likelier board, or the one with an attack to name (reasonFor then says it takes an evolution).
+  const sr = evo.p > 0.5 || !s.reply.attacker ? u.reply : s.reply;
+  const sf = evo.p > 0.5 ? u.follow : s.follow;
+  const reply: Reply = { ...sr };
+  for (const f of ['q', 'prizes', 'pWin', 'self', 'back', 'backWin'] as const) reply[f] = mix(s.reply[f], u.reply[f]);
+  const follow: FollowUp = { ...sf };
+  for (const f of ['prizes', 'pWin', 'loss3'] as const) follow[f] = mix(s.follow[f], u.follow[f]);
+  // (Only where both boards' follow-ups aim at the same Pokémon do both count for it.)
+  const share = (x: FollowUp) => (x.tuid === follow.tuid ? x.koShare ?? 0 : 0);
+  follow.koShare = mix(share(s.follow), share(u.follow));
+  return { reply: mix(stay.reply, up.reply), followUp: mix(stay.followUp, up.followUp), exposure: mix(stay.exposure, up.exposure), detail: { reply, follow } };
+}
+
+/** The look-ahead from one board of theirs, with their reply `r` (bestReply) on it. */
+function playOut(b: SimBoard, c: EvalCtx, next: NextOuts, r: Reply): Look {
   // Their board after their turn: the attacker in front with its new Energy.
   const theirs = (s: SimSide, ko: boolean) => {
     const o = cloneSide(s);
@@ -1345,6 +1461,9 @@ function lookAhead(b: SimBoard, c: EvalCtx, next: NextOuts): { reply: number; fo
   const mix = (k: 'prizes' | 'pWin' | 'loss3') => pKoNoWin * f1[k] + (1 - r.q) * f0[k];
   const main = pKoNoWin > 1 - r.q ? f1 : f0;
   const follow: FollowUp = { prizes: mix('prizes'), pWin: mix('pWin'), loss3: mix('loss3'), by: main.by, target: main.target, tuid: main.tuid, value: 0 };
+  const aim = mons(b.opp).find(m => m.uid === follow.tuid);
+  const pv = aim ? Math.min(prizeValue(aim.name), b.me.prizesLeft) : 0;
+  if (pv > 0) follow.koShare = Math.min(1, follow.prizes / pv);
   return {
     reply: -(W.prizes * (r.prizes - r.back) + W.win * (r.pWin - r.backWin)),
     followUp: LOOK.follow * (W.prizes * follow.prizes + W.win * follow.pWin),
@@ -1362,9 +1481,7 @@ function evalDeep(b: SimBoard, c: EvalCtx, next: NextOuts): { total: number; ter
   const f = la.detail?.follow;
   const t = f?.tuid !== undefined ? mons(b.opp).find(m => m.uid === f.tuid) : undefined;
   if (t && t.damage > 0 && f) {
-    const pv = Math.min(prizeValue(t.name), b.me.prizesLeft);
-    const pKo = pv > 0 ? Math.min(1, f.prizes / pv) : 0;
-    terms.pressure -= W.pressure * prizeValue(t.name) * Math.min(1, t.damage / maxHp(c.k, t)) * pKo;
+    terms.pressure -= W.pressure * prizeValue(t.name) * Math.min(1, t.damage / maxHp(c.k, t)) * (f.koShare ?? 0);
   }
   return { total: Object.values(terms).reduce((a, x) => a + x, 0), terms, raw: one.raw, detail: la.detail };
 }
@@ -1374,6 +1491,9 @@ function evalDeep(b: SimBoard, c: EvalCtx, next: NextOuts): { total: number; ter
 interface Candidate { board: SimBoard; plan: PlanStep[]; hl: Highlight; koP: number; uses: string[]; claw?: boolean; supporterFree?: boolean;
   /** Trainers its written-in draws play (drawOrder.ts: the user's Judge, a Bug Catching Set). */
   implicit?: string[] }
+
+/** What is left of a hand after a line: the cards its steps take back count (Ninja Spinner's Energy). */
+const keptBy = (hand: string[], c: Candidate): string[] => without([...hand, ...c.plan.flatMap(returned)], c.uses);
 
 interface GenArgs {
   start: Snapshot; user: string; opp: string; res: string[]; k: Knowledge; seq: number; ownTurn: number;
@@ -2417,8 +2537,13 @@ function reasonFor(best: Terms, actual: Terms, mine?: LookDetail, theirs?: LookD
     case 'win': return 'It wins the game on the spot.';
     case 'reply': {
       const r = mine?.reply;
+      const ko = (x: { q: number; pWin: number }) => (x.pWin > 0.3 ? ' and win the game' : x.q >= 0.5 ? ', a Knock Out' : '');
+      if (r?.evolves && r.attacker && r.target) {
+        const { from, p } = r.evolves;
+        return `It gives up less next turn. As you played it, ${p >= 1 ? '' : `about ${Math.max(1, Math.round(100 * p))}% of the time `}their ${from} can evolve into ${r.a0!.name} and hit ${r.target.name} for about ${r.dmg}${ko(r.evolves)}.`;
+      }
       return r?.attacker && r.target
-        ? `It gives up less next turn. As you played it, ${r.a0!.name} can hit ${r.target.name} for about ${r.dmg}${r.pWin > 0.3 ? ' and win the game' : r.q >= 0.5 ? ', a Knock Out' : ''}.`
+        ? `It gives up less next turn. As you played it, ${r.a0!.name} can hit ${r.target.name} for about ${r.dmg}${ko(r)}.`
         : 'It gives up less to their next attack.';
     }
     case 'followUp': {
@@ -2653,6 +2778,50 @@ function searchVariants(res: string[], pool: Record<string, number>, found: Map<
   return out.filter(v => !(v.supporter && isSupporter(v.target)))
     .sort((a, b) => wanted(b.target) - wanted(a.target) || +a.supporter - +b.supporter || a.uses.length - b.uses.length)
     .filter(v => !seen.has(v.target) && !!seen.add(v.target)).slice(0, max);
+}
+
+/** What this Basic's best attack for one Energy at most is worth in the order targets are tried: an Item lock first, then
+ *  damage. 0 when it couldn't attack for anything the turn it comes into play. */
+const quickAttack = (c: string) => Math.max(0, ...(pokemon(c)?.at ?? []).filter(a => a.c.length <= 1).map(a => (parseInt(a.d, 10) || 0) + 1000 * itemLockOdds(a.t)));
+/** "When you play this Pokémon from your hand onto your Bench": it does nothing for one a search puts there. */
+const fromHandOnly = (c: string) => !!pokemon(c)?.ab?.some(a => /from your hand onto your Bench/i.test(a.t));
+
+/** Lines that put another Basic onto the Bench with a search Item, to attack with it this turn. `targets`: all it finds. */
+interface BenchVariant { res: string[]; step: PlanStep; card: string; targets: string[]; attacker: string }
+
+/**
+ * The turn's cards if a search Item that fills the Bench (Buddy-Buddy Poffin, Nest Ball) had found a Basic that can attack at
+ * once (Budew's Itchy Pollen). `found`: what the user's own play of each Item found: one of those makes way for the attacker
+ * when the Item can't find another. `inPlay`: names on the board (with a copy there, the attack doesn't need the search). An Item the user didn't play finds, beside the attacker, the Basic most of their deck evolves
+ * from. Only attackers: which Pokémon is best to set up depends on a plan the engine can't see, so it doesn't second-guess that.
+ */
+function benchVariants(res: string[], pool: Record<string, number>, found: Map<string, string[]>, inPlay: string[] = [], max = 6): BenchVariant[] {
+  const out: BenchVariant[] = [];
+  const evolvers = (c: string) => Object.entries(pool).reduce((n, [x, k]) => n + (pokemon(x)?.ef === c ? k : 0), 0);
+  for (const T of new Set(res)) {
+    const b = benchItem(T);
+    if (!b) continue;
+    const fits = Object.keys(pool).filter(c => {
+      const p = pokemon(c);
+      return !!p && p.st === 0 && pool[c] > 0 && (!b.maxHp || p.hp <= b.maxHp) && (!b.named || c.includes(b.named)) && !fromHandOnly(c);
+    });
+    const own = found.get(T);
+    const base = without(res, [T, ...(own ?? [])]);
+    for (const attacker of fits.filter(c => quickAttack(c) > 0 && !inPlay.includes(c) && !base.includes(c) && !own?.includes(c)).sort((x, y) => quickAttack(y) - quickAttack(x) || x.localeCompare(y))) {
+      const partner = fits.filter(c => c !== attacker && evolvers(c) > 0).sort((x, y) => evolvers(y) - evolvers(x) || x.localeCompare(y))[0];
+      const sets = own ? [...(own.length < b.count ? [[attacker, ...own]] : []), ...own.map((_, i) => [attacker, ...own.filter((__, j) => j !== i)])]
+        : [...(partner && b.count > 1 ? [[attacker, partner]] : []), [attacker]]; // (alone too: the Bench may have room for one)
+      const seen = new Set<string>();
+      for (const targets of sets) {
+        const key = [...targets].sort().join('|');
+        if (seen.has(key)) continue;
+        seen.add(key);
+        // (The found Pokémon first: they go down before the Bench fills up.)
+        out.push({ res: [...targets, ...base], step: { text: `${T}: search your deck for ${targets.join(', ')}` }, card: T, targets, attacker });
+      }
+    }
+  }
+  return out.slice(0, max);
 }
 
 /**
@@ -2990,6 +3159,10 @@ export function reviewGame(parsed: ParsedLog, snaps: Snapshot[], k0: Knowledge, 
       after?: { text: string; got: string[] };
     }
     const plays = evs.slice(startEvent + 1, endEvent + 1).filter(e => !e.sub && e.player === user);
+    // Itchy Pollen on their last turn: no Items this turn. (One played anyway means a coin flip failed.)
+    const itemsLocked = !plays.some(e => e.kind === 'playTrainer' && !!e.card && trainer(e.card)?.k === 'Item')
+      && evs.slice(headers[headers.indexOf(h) - 1]?.idx ?? 0, startEvent).some(e => e.player === opp && !e.sub && e.kind === 'attack' && !!e.card && !!e.attack
+        && !!snaps[e.idx]?.sides[opp] && itemLockOdds(attackText(snaps[e.idx].sides[opp], e.card, e.attack)) > 0);
     const nth = (n: number) => ['first', 'second', 'third', 'fourth', 'fifth'][n - 1] ?? `${n}th`;
     /** The event a stage opened by this one starts before: after its own lines and a new Active Pokémon's. */
     const settledAt = (i: number) => {
@@ -3138,6 +3311,34 @@ export function reviewGame(parsed: ParsedLog, snaps: Snapshot[], k0: Knowledge, 
       }
     }
 
+    // A search Item that fills the Bench (Buddy-Buddy Poffin), finding a Basic that attacks this turn instead of what the user
+    // took. Searching shows the whole deck, so a Pokémon the user's own search showed to be a Prize card isn't there to find.
+    // (Nor while an Ability of their Active stops Items: Oceanic Curse. A line that first brings up another Pokémon isn't tried.)
+    const theirActive = st.snap.sides[opp].active;
+    const abilityLock = !!theirActive && activeItemLock(theirActive.name) && abilitiesOn(theirActive.name, st.snap.stadium);
+    if (!first && !itemsLocked && !abilityLock && res.some(benchItem)) {
+      const own = new Map<string, string[]>();
+      let at = st.at;
+      for (const e of plays) {
+        if (e.idx < st.at || e.kind !== 'playTrainer' || !e.card || !benchItem(e.card)) continue;
+        // (One that found nothing isn't among the searches, but it showed the deck too.)
+        if (!own.has(e.card)) own.set(e.card, st.searches.find(f => f.idx === e.idx)?.benched ?? []);
+        at = Math.max(at, e.idx + 1);
+      }
+      // Without a deck list the pool is what the game has shown, and this turn's Prize cards and what the attack found came too late.
+      const late = deck.length ? [] : [...gained, ...viaAttack];
+      const pool = deckPool(deck, userSeen, side0, st.snap.stadium, hidden[st.at] ?? [],
+        [...without(res, [...side0.handKnown, ...(hidden[st.at] ?? [])]), ...late], knownPrizes(snaps, user, searches, at, newSets));
+      for (const v of benchVariants(res, pool, own, monNames(side0))) {
+        for (const c of generate({ ...gen1, res: v.res, supporterGust: !playedSupporters.length || playedSupporters.some(isGust), supporterFree: !playedSupporters.length, played: playedSupporters,
+          // (What it found was never in the hand; the Item left it.)
+          handAfter: cs => gen1.handAfter(without(cs, v.targets)) - 1 })) {
+          if (!c.plan.some(p => p.text.startsWith(`${v.attacker} uses `)) || !v.targets.every(t => c.plan.some(p => p.text === `Bench ${t}`))) continue;
+          cands.push({ ...c, plan: [v.step, ...c.plan], uses: [v.card, ...c.uses] });
+        }
+      }
+    }
+
     // A line that benches such a Pokémon without searching for a card to play this turn still uses its Ability: it takes
     // the Supporter worth most next turn (a gust first) into the hand it keeps.
     for (const by of benchers) {
@@ -3195,6 +3396,8 @@ export function reviewGame(parsed: ParsedLog, snaps: Snapshot[], k0: Knowledge, 
     const usedText = attackEvent ? attackText(snaps[attackAt].sides[user], attackEvent.card!, attackEvent.attack!) : undefined;
     const paid = energyBackBonus(usedText);
     const attackDrew = attackEvent && !returnsToHand(usedText) && !paid ? viaAttack : [];
+    /** The Energy their attack put back into their hand (Ninja Spinner). */
+    const tookBack = paid?.to === 'hand' ? viaAttack : [];
     // - the Energy their attack shuffled into the deck (Chrono Burst): a line that doesn't, still has it attached.
     const attacker = paid?.to === 'deck' ? snaps[attackAt].sides[user].active : null;
     const shuffledIn = attacker ? without(attacker.energy, mons(snaps[endEvent + 1].sides[user]).find(m => m.uid === attacker.uid)?.energy ?? []) : [];
@@ -3328,17 +3531,22 @@ export function reviewGame(parsed: ParsedLog, snaps: Snapshot[], k0: Knowledge, 
     const userTookNamed = actualTake !== undefined && oppStart.handKnown.includes(actualTake);
     // A Claw of Darkness whose discard the log doesn't name: the user saw the hand, so their line gets the best discard it
     // could have been.
-    const rateActual = (outs: NextOuts) => (actualClaw && actualTake === undefined
-      ? bestTake(clawTakes(oppStart, actualDis), t => ctxFor(actualDis, true, t), x => evalDeep(actualBoard, x, outs)).e
-      : evalDeep(actualBoard, ctxFor(actualDis, actualClaw, actualTake), outs));
-    const actual = rateActual(actualGust);
+    const rateActual = (outs: NextOuts, hand: string[]) => {
+      const board = holding(actualBoard, hand);
+      return actualClaw && actualTake === undefined
+        ? bestTake(clawTakes(oppStart, actualDis), t => ctxFor(actualDis, true, t), x => evalDeep(board, x, outs)).e
+        : evalDeep(board, ctxFor(actualDis, actualClaw, actualTake), outs);
+    };
+    const actual = rateActual(actualGust, endHand);
 
     // Shortlist by the one-turn score, then re-rank the shortlist with the look-ahead, trying each disruption card the
     // line could still play on top of it.
     const ctx0 = ctxFor([], false);
     // One line per plan, Bench steps aside (the best-scoring Bench for it), so near-copies don't crowd out a line only
     // the look-ahead tells apart.
-    const planKey = (c: Candidate) => c.plan.filter(p => !/^Bench /.test(p.text)).map(p => plainStep(p.text)).join('|');
+    // (What a search Item puts onto the Bench counts as Bench steps do.)
+    const benchCard = (t: string) => { const m = t.match(/^(.+?): search your deck for /); return m && benchItem(m[1]) ? m[1] : plainStep(t); };
+    const planKey = (c: Candidate) => c.plan.filter(p => !/^Bench /.test(p.text)).map(p => benchCard(p.text)).join('|');
     let best: { c?: Candidate; e: ReturnType<typeof evalDeep> } = { e: actual };
     type Scored = { c: Candidate; at: number; total: number; terms: Terms; look: LookParts; raw: Raw };
     const scored: Scored[] = [];
@@ -3381,7 +3589,7 @@ export function reviewGame(parsed: ParsedLog, snaps: Snapshot[], k0: Knowledge, 
           // The hand their reply finds is the one the line ends with (lineHand), its draws after the attack was chosen included.
           // A hand shuffle on top leaves what it draws.
           const hand = d?.selfShuffle ? (d.selfDraw === 'prizes' ? c.board.me.prizesLeft : d.selfDraw ?? 0) : kept.length + unnamedAt(st);
-          const board: SimBoard = { ...c.board, me: { ...c.board.me, hand } };
+          const board = holding({ ...c.board, me: { ...c.board.me, hand } }, d?.selfShuffle ? [] : kept);
           // A hand-discarding attack: the discard that weakens their reply most (each card they were known to hold).
           const { take, cx, e } = bestTake(c.claw ? clawTakes(oppStart, ds, userTookNamed) : [undefined], t => ctxFor(ds, !!c.claw, t), x => evalDeep(board, x, g));
           // The disruption step's gust odds are its own: what a Claw of Darkness takes afterwards isn't the disruption's doing.
@@ -3495,7 +3703,7 @@ export function reviewGame(parsed: ParsedLog, snaps: Snapshot[], k0: Knowledge, 
     // their reply more than the one the user took.
     if (actualClaw && actualTake !== undefined) {
       const named = clawTakes(oppStart, actualDis, userTookNamed).filter((t): t is string => !!t && t !== actualTake);
-      const pick = named.length ? bestTake(named, t => ctxFor(actualDis, true, t), x => evalDeep(actualBoard, x, actualGust)) : undefined;
+      const pick = named.length ? bestTake(named, t => ctxFor(actualDis, true, t), x => evalDeep(holding(actualBoard, endHand), x, actualGust)) : undefined;
       const better = pick && pick.e.total - actual.total > LABEL_GAPS.best ? { take: pick.take! } : undefined;
       if (better) {
         notes.push(`${clawName ?? 'Your attack'} could have discarded their ${better.take} (the log showed it going to their hand)${actualTake ? ` instead of ${actualTake}` : ''}: it would have weakened their next turn more.`);
@@ -3637,9 +3845,9 @@ export function reviewGame(parsed: ParsedLog, snaps: Snapshot[], k0: Knowledge, 
         // The review's own shortlist (one line per plan, Bench steps aside, LOOK.top of them), so a finish finds what a
         // review would: a shorter list cut lines the look-ahead prefers (an attack after a retreat).
         const seenKeys = new Set<string>();
-        const short = cs.map(c => ({ c, one: evalBoard(c.board, ctx0).total })).sort((x, y) => y.one - x.one)
+        const short = cs.map(c => { const kept = keptBy(hand, c); const board = holding(c.board, kept); return { c, kept, board, one: evalBoard(board, ctx0).total }; }).sort((x, y) => y.one - x.one)
           .filter(x => !seenKeys.has(planKey(x.c)) && !!seenKeys.add(planKey(x.c))).slice(0, LOOK.top);
-        for (const { c } of short) best = Math.max(best, evalDeep(c.board, ctx0, outsFor(without(hand, c.uses), c.board, ctx0.opp)).total);
+        for (const { kept, board } of short) best = Math.max(best, evalDeep(board, ctx0, outsFor(kept, board, ctx0.opp)).total);
         finished.set(key, best);
         return best;
       };
@@ -3745,11 +3953,11 @@ export function reviewGame(parsed: ParsedLog, snaps: Snapshot[], k0: Knowledge, 
       const seenKeys = new Set<string>();
       const taken = f.taken ?? 0;
       const short = cs.map(c => (taken || f.lost ? { ...c, board: { ...c.board, prizesTaken: c.board.prizesTaken + taken, lostLast: f.lost, ...(taken ? { koOdds: 1 } : {}) } } : c))
-        .map(c => ({ c, one: evalBoard(c.board, f.cx).total })).sort((x, y) => y.one - x.one)
+        .map(c => { const kept = keptBy(hand, c); const board = holding(c.board, kept); return { c, kept, board, one: evalBoard(board, f.cx).total }; }).sort((x, y) => y.one - x.one)
         .filter(x => !seenKeys.has(planKey(x.c)) && !!seenKeys.add(planKey(x.c))).slice(0, LOOK.top);
       let best: Finish = { score: -Infinity, plan: [], prizes: 0 };
-      for (const { c } of short) {
-        const s = evalDeep(c.board, f.cx, outsFor(without(hand, c.uses), c.board, f.cx.opp, undefined, undefined, deckLeft)).total;
+      for (const { c, kept, board } of short) {
+        const s = evalDeep(board, f.cx, outsFor(kept, board, f.cx.opp, undefined, undefined, deckLeft)).total;
         if (s > best.score) best = { score: s, plan: c.plan.length ? c.plan : [{ text: 'Pass' }], prizes: c.board.prizesTaken, by: c };
       }
       return best;
@@ -3919,7 +4127,10 @@ export function reviewGame(parsed: ParsedLog, snaps: Snapshot[], k0: Knowledge, 
           if (!f) cache.set(key, f = bestFinish({ ...c.from, spent: { ...c.from.spent, spent: sp } }, hand, poolWithout(gone || c.late ? poolD : poolS, drew)));
           if (c.key !== 'mine' || without(usedAfter.filter(playable), [...c.hand, ...searchedAfter, ...drew]).length) return f;
           let own = ownCache.get(key);
-          if (own === undefined) ownCache.set(key, own = rateActual(outsFor(handGone ? [] : without([...hand, ...searchedAfter], usedAfter), actualBoard, ctxFor(actualDis, actualClaw, actualTake).opp, undefined, undefined, poolWithout(poolD, drew))).total);
+          if (own === undefined) {
+            const left = [...(handGone ? [] : without([...hand, ...searchedAfter], usedAfter)), ...tookBack];
+            ownCache.set(key, own = rateActual(outsFor(left, actualBoard, ctxFor(actualDis, actualClaw, actualTake).opp, undefined, undefined, poolWithout(poolD, drew)), left).total);
+          }
           return own > f.score ? { score: own, plan: [], prizes: prizesTaken } : f;
         };
         const hands = (from: number, n: number) => Array.from({ length: n }, (_, i) => from + i);
@@ -4183,6 +4394,10 @@ export function reviewGame(parsed: ParsedLog, snaps: Snapshot[], k0: Knowledge, 
       if (drawCheck.text) notes.unshift(drawCheck.text);
     }
     const shownBetter = drawCheck ? finalGap > LABEL_GAPS.best : engineBetter;
+    // The draw check can recommend a line of the review other than the best one (the best after the last draw): the terms and
+    // the reason shown are that line's.
+    const shown = drawPlanSteps && scored.find(x => x.c.plan === drawPlanSteps)?.c;
+    const shownE = (shown && evals.get(shown)) ?? best.e;
     const unrated = label === 'Unrated';
     // The best few distinct lines, scored against the best of them (or the user's line, when it beat them all).
     const top = Math.max(best.e.total, actual.total);
@@ -4214,16 +4429,16 @@ export function reviewGame(parsed: ParsedLog, snaps: Snapshot[], k0: Knowledge, 
       turn: h.count ?? 0, seq: h.seq, startEvent: h.idx, endEvent, label, gap: Math.round(finalGap),
       accuracy: unrated ? null : accuracyFor(finalGap),
       engineScore: Math.round(drawCheck ? actual.total + finalGap : best.e.total), actualScore: Math.round(actual.total),
-      engineTerms: best.e.terms, actualTerms: actual.terms, engineLook: lookParts(best.e.detail), actualLook: lookParts(actual.detail),
-      engineRaw: best.e.raw, actualRaw: actual.raw,
+      engineTerms: shownE.terms, actualTerms: actual.terms, engineLook: lookParts(shownE.detail), actualLook: lookParts(actual.detail),
+      engineRaw: shownE.raw, actualRaw: actual.raw,
       plan: drawPlanSteps ?? (drawCheck && finalGap <= LABEL_GAPS.best ? [{ text: 'Your line' }] : best.c ? (best.c.plan.length ? best.c.plan : [{ text: 'Pass' }]) : [{ text: 'Your line' }]),
-      highlight: best.c?.hl ?? {},
+      highlight: (shown ?? best.c)?.hl ?? {},
       reason: drawCheck && drawPlanSteps && drawCheck.text ? drawCheck.text
         : drawCheck && !shownBetter && !unrated ? 'Your turn matches or beats the engine once the draw is judged before you saw it.'
         : shownBetter ? reasonFor(best.e.terms, actual.terms, actual.detail, best.e.detail)
         : unrated ? "Not rated: you used an effect the engine can't simulate, and it found nothing better, so it can't confirm this was the best line."
         : 'Your turn matches or beats the engine on every count.',
-      ...(engineBetter && !unrated ? { lineReason: reasonFor(best.e.terms, actual.terms, actual.detail, best.e.detail) } : {}),
+      ...(engineBetter && !unrated ? { lineReason: reasonFor(shownE.terms, actual.terms, actual.detail, shownE.detail) } : {}),
       notes, engineBetter: shownBetter, resources: res, inferred, alternatives,
       ...(start?.unsure?.length ? { uncertain: [...start.unsure] } : {}),
       ...(start?.liveBug?.length ? { liveBug: [...start.liveBug] } : {}),
@@ -4377,11 +4592,11 @@ export function planTurn(inp: PlanInput): PlanResult | null {
   };
   const planKey = (c: Candidate) => c.plan.filter(p => !/^Bench /.test(p.text)).map(p => plainStep(p.text)).join('|');
   const keys = new Set<string>();
-  const shortlist = cands.map(c => ({ c, one: evalBoard(c.board, ctx0).total })).sort((x, y) => y.one - x.one)
+  const shortlist = cands.map(c => { const kept = keptBy(hand, c); const board = holding(c.board, kept); return { c, kept, board, one: evalBoard(board, ctx0).total }; }).sort((x, y) => y.one - x.one)
     .filter(x => !keys.has(planKey(x.c)) && !!keys.add(planKey(x.c))).slice(0, inp.top ?? LOOK.top);
   let best: { c: Candidate; score: number } | undefined;
-  for (const { c } of shortlist) {
-    const score = evalDeep(c.board, ctx0, outs(without(hand, c.uses))).total;
+  for (const { c, kept, board } of shortlist) {
+    const score = evalDeep(board, ctx0, outs(kept)).total;
     if (!best || score > best.score) best = { c, score };
   }
   return best ? { plan: best.c.plan, highlight: best.c.hl, score: best.score, prizesTaken: best.c.board.prizesTaken, uses: best.c.uses, lines: cands.length } : null;
@@ -4391,5 +4606,5 @@ export function planTurn(inp: PlanInput): PlanResult | null {
 export const __test = {
   generate, evalDeep, evalBoard, spreadVariants, escapeOdds, switchOdds, oppDisruption, oppTopDeck, bestFollowUp, gustOdds, energyOdds, oppCtx, counterVariants, checkup, bestReply, missedKoFloor, onlyAttacker,
   abilityDraws, knownPrizes, neededBy, copiesLeft, prizesAfter, withUnshown, withAttach, lossFrom, clawTakes, bestTake, publicView, cloneSide, promotedAfterKo,
-  searchVariants, afterBench, paysRetreat,
+  searchVariants, benchVariants, afterBench, paysRetreat, reasonFor,
 };
