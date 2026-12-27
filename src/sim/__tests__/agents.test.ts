@@ -493,6 +493,44 @@ describe("Boss's Orders and Judge where real players use them", () => {
     expect(judges(KANGASKHAN, 8)).toBe(false);
   });
 
+  /** The main-menu moves of the rest of the turn. */
+  const menu = (s: S) => {
+    const bot = heuristicAgent(1), out: string[] = [];
+    for (let k = 0; k < 60 && s.pending && s.turn === 3; k++) { const p = bot(s, s.pending); if (s.pending.kind === 'main') out.push(s.pending.options[p[0]].label); step(s, p); }
+    return out;
+  };
+
+  it('plays the Items Judge would shuffle away first, then Judge rather than another Supporter', () => {
+    const s = board({ deckA: DECKS.zoroark, a: ['sv09-97', 'sv09-98'], b: ['me01-54'], benchA: [['sv09-97']], energyA: ['mee-15', 'mee-15'], hand: ['sv09-153', JUDGE] });
+    s.p[0].discard.push(s.keys.push('mee-15') - 1);
+    s.p[1].hand = s.p[1].deck.splice(0, 8);
+    s.flags.used.push(`${s.p[0].active!.stack[1]}:Trade`);
+    s.pending = null; run(s);
+    const seen = menu(s).filter(l => l.startsWith('Play '));
+    expect(seen.slice(0, 2)).toEqual(["Play N's PP Up", 'Play Judge']);
+    const d = board({ deckA: DECKS.dragapult, a: ['sv06-128', 'sv06-129', 'sv06-130'], b: ['me01-54'], energyA: ['mee-10', 'mee-13'], hand: ['sv05-144', 'me01-119', JUDGE] });
+    d.p[1].hand = d.p[1].deck.splice(0, 8);
+    expect(menu(d).filter(l => l.startsWith('Play ')).slice(0, 2)).toEqual(['Play Buddy-Buddy Poffin', 'Play Judge']);
+  });
+
+  it('gives no extra worth to an Ability that works only from the Active Spot (Run Errand)', () => {
+    const s = gust(['me06-84'], [KANGASKHAN]); // Mega Rayquaza ex Active, both in reach of Phantom Dive
+    s.p[1].active!.dmg = 80; s.p[1].bench[0].dmg = 100;
+    expect(broughtUp(s)).toBeNull();
+  });
+
+  it("leaves a Benched Pokémon to Phantom Dive's counters when the attack also Knocks Out the Active", () => {
+    const s = gust(DRAKLOAK, [['me03-62']]);
+    s.p[1].bench[0].dmg = 120; // Meowth ex on 50 HP: the counters take it
+    expect(broughtUp(s)).toBeNull();
+    s.p[1].bench[0].dmg = 60; // on 110 they don't
+    expect(broughtUp(s)).toMatch(/Meowth ex/);
+    // A Dreepy with 60 HP left Active and Meowth ex on 110: bringing up Meowth ex takes both.
+    const both = gust(DREEPY, [['me03-62'], DRAKLOAK]);
+    both.p[1].active!.dmg = 10;
+    expect(broughtUp(both)).toMatch(/Meowth ex/);
+  });
+
   it('holds Battle Cage back: never on the first turn, and more often played against Dragapult', () => {
     const plays = (b: string[], turn: number) => Array.from({ length: 60 }, (_, i) => {
       const s = board({ deckA: DECKS.alakazam, a: ['me01-54'], b, hand: [CAGE] });
