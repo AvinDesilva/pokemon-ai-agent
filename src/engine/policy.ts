@@ -414,6 +414,7 @@
  *    Pokémon it benches, and with all of them, kept in hand, and keeps them there when that scores higher.
  */
 export const ENGINE_VERSION = 53;
+import evolutionCounts from './evolution-counts.json';
 import { deepCopy } from './copy';
 import { copyName, plainStep } from './copies';
 import { type ParsedLog, type LogEvent, isUnread, turnDraw } from './parser';
@@ -1036,7 +1037,8 @@ export function ownGustOdds(gusts: number, unknown: number, draws = 1): number {
 
 /** `self`: the odds the attack Knocks Out its own attacker too (Destined Fight); `back`/`backWin`: the Prize cards the user
  *  takes for it, and the odds that wins them the game. All 0 when the attack wins the opponent the game. */
-interface Reply { q: number; prizes: number; pWin: number; self: number; back: number; backWin: number; a0?: Mon; attacker?: Mon; target?: Mon; dmg: number; /** Its Knock Out is by the attack's damage. */ byDamage?: boolean }
+interface Reply { q: number; prizes: number; pWin: number; self: number; back: number; backWin: number; a0?: Mon; attacker?: Mon; target?: Mon; dmg: number; /** Its Knock Out is by the attack's damage. */ byDamage?: boolean;
+  /** The attacker evolves first: from what, the odds, and the odds the attack then Knocks Out or wins. */ evolves?: { from: string; p: number; q: number; pWin: number } }
 
 /**
  * A trade (Destined Fight Knocks Out both Actives) that wins the user the game: the attacker's Prize cards are their last,
@@ -1127,7 +1129,9 @@ function followUpCounters(me: SimSide, c: EvalCtx): number {
   return Math.min(own, reach) * 10;
 }
 
-interface FollowUp { prizes: number; pWin: number; loss3: number; by?: string; target?: string; tuid?: number; value: number }
+/** `koShare`: the odds of the Knock Out on `target`, from the expected Prize cards and its Prize value on the board it was
+ *  played out on (their Pokémon may have evolved there). */
+interface FollowUp { prizes: number; pWin: number; loss3: number; by?: string; target?: string; tuid?: number; koShare?: number; value: number }
 
 /**
  * Next turn's outs (docs/turn-order-and-resources-plan.md, Part 2): the odds the user has each card the follow-up attack
@@ -1284,10 +1288,96 @@ function bestFollowUp(me: SimSide, opp: SimSide, c: EvalCtx, next: NextOuts, esc
 
 export interface LookDetail { reply: Reply; follow: FollowUp }
 
-/** Two more turns played out from the end of this one. Replaces the one-turn "exposure" estimate. */
-function lookAhead(b: SimBoard, c: EvalCtx, next: NextOuts): { reply: number; followUp: number; exposure: number; detail?: LookDetail } {
+const EVOLUTIONS: Record<string, number> = evolutionCounts;
+
+/** How many more cards the opponent's Abilities show them on their turn: draws (Trade), and looks that keep a card of
+ *  the top few (Recon Directive). */
+function oppAbilityLooks({ opp, ...b }: SimBoard, c: EvalCtx): number {
+  const looks = mons(opp).reduce((n, m) => n + (abilitiesOn(m.name, c.stadium) ? (pokemon(m.name)?.ab ?? []).reduce((x, ab) =>
+    x + +((ab.t ?? '').replace(/\s+/g, ' ').match(/^Once during your turn, you may look at the top (\d+) cards of your deck and put 1 of them into your hand/i)?.[1] ?? 0), 0) : 0), 0);
+  // Their hand once they've drawn for the turn (after the line's Judge, if it plays one), and what a Knock Out this turn turns on.
+  const hand = c.opp!.handKnown.length + c.opp!.handUnknown + 1, ko = koOddsOf({ opp, ...b });
+  const draws = (k: boolean) => abilityDraws(opp, c.stadium, k, hand, () => c.pAttach);
+  return looks + (1 - ko) * draws(false) + ko * draws(true);
+}
+
+interface Evolved { p: number; opp: SimSide; reply: Reply }
+/** How many evolutions the look-ahead plays out for one board, the worst next attacks first. */
+const EVO_TRIES = 3;
+
+/**
+ * The evolutions that make the opponent's next attack worse for the user, worst first, with the odds they make each: a
+ * Pokémon of theirs evolves one stage (they had it in play before that turn) into a card they are known to hold, or have among
+ * their unnamed hand cards, their draw and what their Abilities show them. The copies are the average in decks that play the
+ * Pokémon it evolves from (evolution-counts.json; the deck types in decks.ts list no Pokémon), or as many as they have shown,
+ * less those already used. Searches and Rare Candy don't count, so the odds read low. None on the first turn of the
+ * player who went second (they can't evolve then).
+ */
+function replyEvolutions(b: SimBoard, c: EvalCtx, base: Reply): Evolved[] {
+  const o = c.opp;
+  if (!o || c.seq === undefined || c.seq < 2) return [];
+  const cost = (r: Reply) => W.prizes * (r.prizes - r.back) + W.win * (r.pWin - r.backWin);
+  const copies = (evo: string) => Math.max(EVOLUTIONS[evo] ?? 0, c.oppSeen[evo] ?? 0) - (o.out[evo] ?? 0);
+  const names = new Set([...o.handKnown, ...Object.keys(c.oppSeen), ...Object.keys(EVOLUTIONS)]);
+  const looks = o.handUnknown + 1 + Math.round(oppAbilityLooks(b, c));
+  const found: (Evolved & { more: number })[] = [];
+  const tried = new Set<string>();
+  for (const m of mons(b.opp)) for (const evo of names) {
+    if (!pokemon(evo) || evolvesFrom(c.k, evo) !== m.name) continue;
+    const key = `${evo}|${m.uid === b.opp.active?.uid}|${m.damage}|${[...m.energy].sort().join()}|${m.tools.join()}`;
+    if (tried.has(key)) continue;
+    tried.add(key);
+    const p = o.handKnown.includes(evo) ? 1 : pAny(o.unknown, copies(evo), looks);
+    if (p <= 0) continue;
+    const opp = cloneSide(b.opp);
+    const e = mons(opp).find(x => x.uid === m.uid)!;
+    // (It evolves on the turn it attacks: some attacks do more then, such as Kilowattrel's.)
+    e.name = evo; e.line.push(evo); clearConditions(e); e.lock = undefined; e.enteredTurn = c.seq + 1;
+    const reply = bestReply(b.me, opp, c);
+    const more = p * (cost(reply) - cost(base));
+    if (more <= 1e-9) continue;
+    if (reply.a0?.uid === m.uid) reply.evolves = { from: m.name, p, q: reply.q, pWin: reply.pWin };
+    found.push({ p, opp, reply, more });
+  }
+  return found.sort((x, y) => y.more - x.more).slice(0, EVO_TRIES);
+}
+
+type Look = { reply: number; followUp: number; exposure: number; detail?: LookDetail };
+
+/** Two more turns played out from the end of this one. Replaces the one-turn "exposure" estimate. Where the opponent may
+ *  evolve into a better attack first, both boards are played out and weighed by the odds (replyEvolutions). */
+function lookAhead(b: SimBoard, c: EvalCtx, next: NextOuts): Look {
   if (lineWins(b)) return { reply: 0, followUp: 0, exposure: 0 };
   const r = bestReply(b.me, b.opp, c);
+  const stay = playOut(b, c, next, r);
+  // They needn't evolve: not into a bigger target the user then Knocks Out for more than the attack was worth. Of the
+  // evolutions that do pay, the one that costs the user most by its odds.
+  const sum = (l: Look) => l.reply + l.followUp + l.exposure;
+  let best: { evo: Evolved; up: Look; cost: number } | null = null;
+  for (const evo of replyEvolutions(b, c, r)) {
+    const up = playOut({ ...b, opp: evo.opp }, c, next, evo.reply);
+    const cost = evo.p * (sum(stay) - sum(up));
+    if (cost > (best?.cost ?? 0)) best = { evo, up, cost };
+  }
+  if (!best) return stay;
+  const { evo, up } = best;
+  const mix = (x: number, y: number) => (1 - evo.p) * x + evo.p * y;
+  const [s, u] = [stay.detail!, up.detail!];
+  // The words come from the likelier board, or the one with an attack to name (reasonFor then says it takes an evolution).
+  const sr = evo.p > 0.5 || !s.reply.attacker ? u.reply : s.reply;
+  const sf = evo.p > 0.5 ? u.follow : s.follow;
+  const reply: Reply = { ...sr };
+  for (const f of ['q', 'prizes', 'pWin', 'self', 'back', 'backWin'] as const) reply[f] = mix(s.reply[f], u.reply[f]);
+  const follow: FollowUp = { ...sf };
+  for (const f of ['prizes', 'pWin', 'loss3'] as const) follow[f] = mix(s.follow[f], u.follow[f]);
+  // (Only where both boards' follow-ups aim at the same Pokémon do both count for it.)
+  const share = (x: FollowUp) => (x.tuid === follow.tuid ? x.koShare ?? 0 : 0);
+  follow.koShare = mix(share(s.follow), share(u.follow));
+  return { reply: mix(stay.reply, up.reply), followUp: mix(stay.followUp, up.followUp), exposure: mix(stay.exposure, up.exposure), detail: { reply, follow } };
+}
+
+/** The look-ahead from one board of theirs, with their reply `r` (bestReply) on it. */
+function playOut(b: SimBoard, c: EvalCtx, next: NextOuts, r: Reply): Look {
   // Their board after their turn: the attacker in front with its new Energy.
   const theirs = (s: SimSide, ko: boolean) => {
     const o = cloneSide(s);
@@ -1345,6 +1435,9 @@ function lookAhead(b: SimBoard, c: EvalCtx, next: NextOuts): { reply: number; fo
   const mix = (k: 'prizes' | 'pWin' | 'loss3') => pKoNoWin * f1[k] + (1 - r.q) * f0[k];
   const main = pKoNoWin > 1 - r.q ? f1 : f0;
   const follow: FollowUp = { prizes: mix('prizes'), pWin: mix('pWin'), loss3: mix('loss3'), by: main.by, target: main.target, tuid: main.tuid, value: 0 };
+  const aim = mons(b.opp).find(m => m.uid === follow.tuid);
+  const pv = aim ? Math.min(prizeValue(aim.name), b.me.prizesLeft) : 0;
+  if (pv > 0) follow.koShare = Math.min(1, follow.prizes / pv);
   return {
     reply: -(W.prizes * (r.prizes - r.back) + W.win * (r.pWin - r.backWin)),
     followUp: LOOK.follow * (W.prizes * follow.prizes + W.win * follow.pWin),
@@ -1362,9 +1455,7 @@ function evalDeep(b: SimBoard, c: EvalCtx, next: NextOuts): { total: number; ter
   const f = la.detail?.follow;
   const t = f?.tuid !== undefined ? mons(b.opp).find(m => m.uid === f.tuid) : undefined;
   if (t && t.damage > 0 && f) {
-    const pv = Math.min(prizeValue(t.name), b.me.prizesLeft);
-    const pKo = pv > 0 ? Math.min(1, f.prizes / pv) : 0;
-    terms.pressure -= W.pressure * prizeValue(t.name) * Math.min(1, t.damage / maxHp(c.k, t)) * pKo;
+    terms.pressure -= W.pressure * prizeValue(t.name) * Math.min(1, t.damage / maxHp(c.k, t)) * (f.koShare ?? 0);
   }
   return { total: Object.values(terms).reduce((a, x) => a + x, 0), terms, raw: one.raw, detail: la.detail };
 }
@@ -2417,8 +2508,13 @@ function reasonFor(best: Terms, actual: Terms, mine?: LookDetail, theirs?: LookD
     case 'win': return 'It wins the game on the spot.';
     case 'reply': {
       const r = mine?.reply;
+      const ko = (x: { q: number; pWin: number }) => (x.pWin > 0.3 ? ' and win the game' : x.q >= 0.5 ? ', a Knock Out' : '');
+      if (r?.evolves && r.attacker && r.target) {
+        const { from, p } = r.evolves;
+        return `It gives up less next turn. As you played it, ${p >= 1 ? '' : `about ${Math.max(1, Math.round(100 * p))}% of the time `}their ${from} can evolve into ${r.a0!.name} and hit ${r.target.name} for about ${r.dmg}${ko(r.evolves)}.`;
+      }
       return r?.attacker && r.target
-        ? `It gives up less next turn. As you played it, ${r.a0!.name} can hit ${r.target.name} for about ${r.dmg}${r.pWin > 0.3 ? ' and win the game' : r.q >= 0.5 ? ', a Knock Out' : ''}.`
+        ? `It gives up less next turn. As you played it, ${r.a0!.name} can hit ${r.target.name} for about ${r.dmg}${ko(r)}.`
         : 'It gives up less to their next attack.';
     }
     case 'followUp': {
@@ -4391,5 +4487,5 @@ export function planTurn(inp: PlanInput): PlanResult | null {
 export const __test = {
   generate, evalDeep, evalBoard, spreadVariants, escapeOdds, switchOdds, oppDisruption, oppTopDeck, bestFollowUp, gustOdds, energyOdds, oppCtx, counterVariants, checkup, bestReply, missedKoFloor, onlyAttacker,
   abilityDraws, knownPrizes, neededBy, copiesLeft, prizesAfter, withUnshown, withAttach, lossFrom, clawTakes, bestTake, publicView, cloneSide, promotedAfterKo,
-  searchVariants, afterBench, paysRetreat,
+  searchVariants, afterBench, paysRetreat, reasonFor,
 };
