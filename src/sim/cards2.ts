@@ -709,29 +709,6 @@ defineCont('scrapper2', (s, _p: PlayerId, picks) => {
   for (const [q, m] of mons) { s.p[q].discard.push(m.tool!); m.tool = null; }
 });
 
-TRAINERS['Blowtorch'] = { // discards a Basic Fire Energy to discard a Tool or Special Energy from an opponent's Pokémon, or a Stadium
-  can: (s, p) => named(s, s.p[p].hand, 'Basic Fire Energy').length > 0
-    && (!!s.stadium || inPlay(s.p[opp(p)]).some(m => m.tool !== null || m.energy.some(u => !isBasicEnergy(card(s, u))))),
-  play: (s, p) => {
-    const pl = s.p[p], q = opp(p), fire = named(s, pl.hand, 'Basic Fire Energy')[0];
-    removeFromHand(pl, fire);
-    pl.discard.push(fire);
-    const options = refsOf(s.p[q]).flatMap(r => {
-      const m = monAt(s.p[q], r)!, on = monLabel(s, s.p[q], r);
-      return [...m.tool === null ? [] : [m.tool], ...m.energy.filter(u => !isBasicEnergy(card(s, u)))].map(u => ({ label: `${nameOf(s, u)} on ${on}`, v: [r, u] }));
-    });
-    if (s.stadium) options.push({ label: `${nameOf(s, s.stadium.uid)} (Stadium)`, v: [-2, s.stadium.uid] });
-    ask(s, { player: p, kind: 'discardFrom', prompt: 'Blowtorch: discard which card?', options, min: 1, max: 1, cont: { fn: 'blowtorch2', d: p } });
-  },
-};
-defineCont('blowtorch2', (s, p: PlayerId, picks) => {
-  const [r, uid] = picks![0], q = opp(p);
-  if (r === -2) { s.p[s.stadium!.owner].discard.push(uid); s.stadium = null; return; }
-  const m = monAt(s.p[q], r)!;
-  if (m.tool === uid) m.tool = null; else m.energy = m.energy.filter(u => u !== uid);
-  s.p[q].discard.push(uid);
-});
-
 TRAINERS["N's Plan"] = { // up to 2 Energy from your Benched Pokémon to your Active Pokémon
   can: (s, p) => !!s.p[p].active && s.p[p].bench.some(m => m.energy.length > 0),
   play: (s, p) => {

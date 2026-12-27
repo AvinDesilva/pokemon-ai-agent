@@ -37,8 +37,8 @@ Avin's lists of 2026-12-01, in `src/sim/decks.ts` under `DECKS`, their effects i
 Ethan's Ho-Oh ex), `alakazam`, `excadrill` (Mega Excadrill ex, Metang, Genesect ex) and `kangaskhanOgerpon` (Mega
 Kangaskhan ex, Teal Mask Ogerpon ex, Area Zero Underdepths). Only one list came to 60 as sent. The fills, which Avin
 asked to favour Supporters and Tools with at most 4 copies, are: festival −1 Sacred Ash (61); kangaskhanRayquaza
-+1 each Crispin, Boss's Orders, Lillie's Determination (until 2026-12-27, now a Regionals list, see "Festival and Excadrill
-attack sooner"); alakazam +1 each Boss's Orders, Lillie's Pearl; excadrill +1
++1 each Crispin, Boss's Orders, Lillie's Determination (until 2026-12-27, now an average of Regionals lists, see "Festival and
+Excadrill attack sooner"); alakazam +1 each Boss's Orders, Lillie's Pearl; excadrill +1
 each Brock's Scouting, Judge, Boss's Orders; kangaskhanOgerpon +1 each Boss's Orders, Cyrano.
 
 They brought rules the first two decks didn't need, now in the engine: Special Energy (what it provides, effects when
@@ -1262,42 +1262,48 @@ Excited Dive, and Boss's Orders spent on what Phantom Dive's counters take anywa
 Tried on seed 43000001 and left out, with no clear gain: judging the Knock Out by Prizes alone, leaving out the every-turn Abilities
 (Festival fell to 38%), searching for Seaking like Dipplin, and playing Unfair Stamp as soon as the opponent holds four cards.
 
-### Festival and Excadrill attack sooner, and Kangaskhan/Rayquaza plays a Regionals list (2026-12-27)
+### Festival and Excadrill attack sooner, and Kangaskhan/Rayquaza plays an average Regionals list (2026-12-27)
 
-After the Boss's Orders change, Kangaskhan/Rayquaza had the most gap left: 54% against 43% at Regionals. Two causes were found.
+After the Boss's Orders change, Kangaskhan/Rayquaza had the most gap left: 54% against 43% at Regionals.
 
 **Slow opponents.** Festival attacked by its third turn in 63% of games (real 79%) and Excadrill in 63% (real 79%), because their
 searches took the wrong card. Three rules changed (`cardValue` and the main-menu scores in `src/sim/agents.ts`):
 
 - A search takes the evolution that lets the Active attack this turn, with an Energy from the hand if it needs one
-  (`evolvesIntoAttack`): Dipplin or Seaking with Boom Boom Groove.
+  (`evolvesIntoAttack`): Dipplin or Seaking with Boom Boom Groove. Not on the player's first turn, when nothing evolves, nor before a
+  Basic while the Bench is empty.
 - The first Energy for the plan's main line comes before a further evolution, when the hand has none.
 - Team Rocket's Petrel for Precious Trolley comes before a Buddy-Buddy Poffin when the Trolley finds three or more missing Basics.
 
-**The list.** Avin's list had 57 cards, and the simulator filled it with a third Crispin, Boss's Orders and Lillie's Determination. The
-bot now plays one of the three saved lists from Stuttgart and Las Vegas, the only one whose cards the simulator can all play once
-Blowtorch is added: +1 Fire Energy, Blowtorch and Hero's Cape, -1 Crispin, Lillie's Determination and Unfair Stamp. Blowtorch is played
-only with another Fire Energy left in the hand.
+**The list.** Avin's list had 57 cards and three fills. The bot now plays the average of the real ones: Stuttgart and Las Vegas have 27
+published lists (`docs/regionals-lists/kangaskhan-rayquaza.json`), 21 of them the same build (49 or more of 60 cards shared with the
+Las Vegas 8th-place list; the others run Terapagos ex, Mega Audino ex and the like). Each card's average is rounded down, then the
+largest remainders fill up to 60, with one ACE SPEC. The rule was fixed before its win rate was seen. Against the old list that is +1
+Fire Energy, +1 Switch and -2 Lillie's Determination.
+
+A first version of this change played the 8th-place list itself, with Blowtorch and Hero's Cape. It moved the win rate further (54%
+to 52% and 55% to 52%), but it is no more typical than the old list (both share 52 of 60 cards with the 27 on average), so it is out,
+and Blowtorch with it.
 
 Heuristic bots, 1,500 games a matchup on seeds not used while tuning, before at 54e42fb:
 
-| | Regionals | Before, 65000001 | Now | Before, 67000001 | Now |
+| | Regionals | Before, 69000001 | Now | Before, 73000001 | Now |
 |---|---|---|---|---|---|
-| Dragapult | 51% | 53% | 52% | 52% | 52% |
-| N's Zoroark | 53% | 48% | 48% | 47% | 47% |
-| Festival | 45% | 44% | 47% | 45% | 47% |
-| Kangaskhan/Rayquaza | 43% | 54% | 52% | 55% | 52% |
-| Alakazam | 46% | 52% | 52% | 53% | 53% |
-| Excadrill | 53% | 51% | 53% | 52% | 53% |
-| Kangaskhan/Ogerpon | 51% | 45% | 45% | 45% | 45% |
-| Mean gap over the 21 matchups | | 8.0 | 7.2 | 8.3 | 7.3 |
-| Reasons the gate fails | 0 | 15 | 13 | 13 | 11 |
+| Dragapult | 51% | 53% | 53% | 52% | 51% |
+| N's Zoroark | 53% | 48% | 48% | 49% | 48% |
+| Festival | 45% | 44% | 46% | 44% | 47% |
+| Kangaskhan/Rayquaza | 43% | 53% | 51% | 55% | 53% |
+| Alakazam | 46% | 53% | 52% | 53% | 53% |
+| Excadrill | 53% | 52% | 53% | 51% | 54% |
+| Kangaskhan/Ogerpon | 51% | 45% | 45% | 46% | 45% |
+| Mean gap over the 21 matchups | | 7.4 | 7.0 | 7.7 | 7.3 |
+| Reasons the gate fails | 0 | 15 | 13 | 14 | 11 |
 
-Festival now attacks by its third turn in 70% of games and has its first Knock Out in 47% (42% before, real 68%). Excadrill's move is
-smaller: 63% to 65%.
+Festival now attacks by its third turn in 67 to 69% of games (62 to 64% before) and has its first Knock Out in 46 to 47% (42% before,
+real 68%). Excadrill's move is smaller: 63% to 65%.
 
-Worse by more than noise: Kangaskhan/Rayquaza's own pace. It attacks by its third turn in 72% of games, 76% before, real 85%, so by
-rule 6 of the tuning loop the change needs Avin's go-ahead. The list is Avin's too.
+Worse by more than noise: Kangaskhan/Rayquaza's own pace. It attacks by its third turn in 73 to 74% of games, 75 to 76% before, real
+85%, so by rule 6 of the tuning loop the change needs Avin's go-ahead. The list is Avin's too.
 
 Two tries on seed 63000001 were left out. Benching Genesect ex before Beldum made Excadrill faster still but won it 59 to 61% (Regionals
 53%). A Regionals list for N's Zoroark (4 N's PP Up, Secret Box, 2 Pecharunt ex) lowered it from 47% to 44%, further from its 53%, and

@@ -1,7 +1,7 @@
 // Simple agents for the simulator: a uniform random one, and a scripted one that plays like a beginner (develop the
 // board, then attack with the hardest-hitting attack). They are opponents and baselines for self-play, not the policy.
 import { cardByKey, energyType, type Attack, type PokemonCard, type TypeLetter } from '../engine/cards';
-import { ATTACKS, PROVIDES, abilitiesWork, abilityInPlay, benchMax, card, canPayAttack, energyNames, hpOf, isEx, retreatCost, monAt, monCard, monName, nameOf, opp, ownerOf, stadiumIs } from './engine';
+import { ATTACKS, PROVIDES, abilitiesWork, abilityInPlay, benchMax, card, canPayAttack, energyNames, hpOf, isEx, isFirstTurnOf, retreatCost, monAt, monCard, monName, nameOf, opp, ownerOf, stadiumIs } from './engine';
 import { attackPref, attackWindow, isEngine, ownTurn, planFill, planGap, planOf, plannedAttackers, planRank } from './setup';
 import type { Choice, GameState, Mon, Option, PlayerId } from './types';
 
@@ -625,8 +625,6 @@ export const heuristicAgent = (seed: number): Agent => {
           const now = def && ready(s, active, def) >= hpLeft(s, def) ? prizeOf(s, def) : 0;
           return s.p[opp(p)].bench.some(m => !koable(m) && prizeOf(s, m) > now && ready(s, active, m, { mochi: true }) >= hpLeft(s, m)) ? 65.5 : -1;
         }
-        // Blowtorch costs a Fire Energy: after this turn's attaching, and only with another left in the hand.
-        if (label === 'Play Blowtorch') return pl.hand.filter(u => nameOf(s, u) === 'Basic Fire Energy').length > 1 ? 52 : -1;
         // N's PP Up before a Supporter shuffles it back.
         if (label === "Play N's PP Up") return 61.2;
         const stad = card(s, o.v[1]);
@@ -965,10 +963,13 @@ const ppUpTarget = (s: GameState, p: PlayerId): boolean => {
   return pl.bench.some(m => line(m.stack[0]) && missing(plan?.loadCost?.join('') ?? '', energyNames(s, m)) > 0)
     || (pl.bench.length < benchMax(s, p) && pl.hand.some(line));
 };
-/** Whether evolving `p`'s Active into `uid` now makes an attack of 40 or more ready, with this turn's Energy from the hand. */
+/**
+ * Whether evolving `p`'s Active into `uid` now makes an attack of 40 or more ready, with this turn's Energy from the hand.
+ * Not on the player's first turn (nothing evolves), nor with an empty Bench (a Basic comes first).
+ */
 function evolvesIntoAttack(s: GameState, p: PlayerId, uid: number): boolean {
   const pl = s.p[p], act = pl.active, c = card(s, uid) as PokemonCard;
-  if (s.cur !== p || s.phase !== 'main' || !planOf(s, p)?.load || !act || c.ef !== monName(s, act) || act.playedTurn >= s.turn || ready(s, act) >= 40) return false;
+  if (s.cur !== p || s.phase !== 'main' || isFirstTurnOf(s, p) || !planOf(s, p)?.load || !act || !pl.bench.length || c.ef !== monName(s, act) || act.playedTurn >= s.turn || ready(s, act) >= 40) return false;
   const works = (energy: number[]) => {
     const m: Mon = { ...act, stack: [...act.stack, uid], energy };
     return c.at.some(a => canPayAttack(s, m, a) && printedOf(a) >= 40);

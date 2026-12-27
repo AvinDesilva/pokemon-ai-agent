@@ -362,20 +362,6 @@ describe('tech cards from the 2026-12-11 rules check', () => {
     expect(s.p[0].bench[0].energy).toHaveLength(0);
   });
 
-  it('Blowtorch discards a Basic Fire Energy, then a Tool, a Special Energy or the Stadium', () => {
-    const at = (hand: string[]) => board({ a: KANGA, b: ABRA, toolB: LUCKY, energyB: ['sv05-161', P], stadium: 'me02-85', hand });
-    expect(labels(at(['me02-86']))).not.toContain('Play Blowtorch'); // no Fire Energy to pay with
-    for (const [name, gone] of [['Lucky Helmet', LUCKY], ['Mist Energy', 'sv05-161'], ['Battle Cage', 'me02-85']]) {
-      const s = at(['me02-86', 'mee-10']);
-      pick(s, 'Play Blowtorch');
-      expect(s.p[0].discard.map(u => s.keys[u])).toContain('mee-10');
-      expect(s.pending!.options).toHaveLength(3); // the basic Psychic Energy isn't a choice
-      pick(s, new RegExp(`^${name}`));
-      expect([...s.p[0].discard, ...s.p[1].discard].map(u => s.keys[u])).toContain(gone);
-      expect([s.p[1].active!.tool === null, s.p[1].active!.energy.length === 1, s.stadium === null].filter(Boolean)).toHaveLength(1);
-    }
-  });
-
   it("Eri shows the opponent's hand and discards up to 2 Items from it", () => {
     const s = board({ a: KANGA, b: ABRA, hand: ['sv08.5-136'] });
     s.p[1].hand = ['me04-115', 'me04-108', 'sv10.5b-83'].map(k => give(s, k));

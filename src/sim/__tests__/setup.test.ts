@@ -46,6 +46,20 @@ describe('opening plans', () => {
     expect(groove(['sv06-44'], [], [])).toMatch(/Energy/);
   });
 
+  it('searches for no evolution on its first turn, or before a Basic while the Bench is empty', () => {
+    // Poké Pad (a Pokémon without a Rule Box) with Goldeen Active and its Energy on it.
+    const pad = (o: { first?: boolean; benchA?: string[][] }) => {
+      const s = board({ deckA: DECKS.festival, a: ['sv06-44'], energyA: ['mee-1'], b: ['me01-104'], benchA: o.benchA, hand: ['me03-81'] });
+      if (o.first) { s.turn = 2; s.first = 1; }
+      pick(s, 'Play Poké Pad');
+      return s.pending!.options[heuristicAgent(1)(s, s.pending!)[0]].label;
+    };
+    const bench = [['sv06-14'], ['sv05-23']];
+    expect(pad({ benchA: bench })).toBe('Seaking');
+    expect(pad({ benchA: bench, first: true })).not.toBe('Seaking');
+    expect(pad({})).not.toBe('Seaking');
+  });
+
   // Kangaskhan/Ogerpon holds back the Pokémon it seldom uses (`wait`).
   const ko = (b: string, hand: string[], benchA: string[][] = [['sv08-76']]) => board({ deckA: DECKS.kangaskhanOgerpon, a: ['me01-104'], b: [b], benchA, hand });
   /** The Pokémon the bot benches from its hand this turn. */
