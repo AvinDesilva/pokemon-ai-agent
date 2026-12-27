@@ -433,7 +433,7 @@ import {
   isRetreatTool, energyBackBonus, toolHelps, turnBoost, boostDamage, energySearchSupporter, returnsToHand, attacksTwice,
   accelFits, onEvolveAttach, attackLock, attackShield, snipeAttack, tutor, benchItem, benchTutor, handOnly, energyAccel, accelTargets, type Accel,
   drawAbility, energyItem, counterPlace, selfShuffleSwitch, evolveGust, megaFullHeal, effectAttack, evolveHeal, boardAttack, copiesAttack, devolveItem,
-  spreadCounters, itemLockOdds, supporterDraws, evolvesSameTurn, retreatDiscard, attackSelf, defenderEffect, pushesOut, scoopsUp,
+  spreadCounters, itemLockOdds, activeItemLock, supporterDraws, evolvesSameTurn, retreatDiscard, attackSelf, defenderEffect, pushesOut, scoopsUp,
 } from './effects';
 
 export type Label = 'Best' | 'Good' | 'Inaccuracy' | 'Mistake' | 'Unrated';
@@ -3177,7 +3177,10 @@ export function reviewGame(parsed: ParsedLog, snaps: Snapshot[], k0: Knowledge, 
 
     // A search Item that fills the Bench (Buddy-Buddy Poffin), finding a Basic that attacks this turn instead of what the user
     // took. Searching shows the whole deck, so a Pokémon the user's own search showed to be a Prize card isn't there to find.
-    if (!first && !itemsLocked && res.some(benchItem)) {
+    // (Nor while an Ability of their Active stops Items: Oceanic Curse. A line that first brings up another Pokémon isn't tried.)
+    const theirActive = st.snap.sides[opp].active;
+    const abilityLock = !!theirActive && activeItemLock(theirActive.name) && abilitiesOn(theirActive.name, st.snap.stadium);
+    if (!first && !itemsLocked && !abilityLock && res.some(benchItem)) {
       const own = new Map<string, string[]>();
       let at = st.at;
       for (const e of plays) {

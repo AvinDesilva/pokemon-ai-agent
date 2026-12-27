@@ -2,7 +2,7 @@
 // attack this turn. From Itchy's game (2026-12-26): on turn 1 going second, Poffin for Budew opened Itchy Pollen, and the
 // engine only ever used the Froakie and N's Zorua the log showed.
 import { it, expect, describe } from 'vitest';
-import { benchItem } from '../effects';
+import { activeItemLock, benchItem } from '../effects';
 import { lineHand, orderLine, searchedFor } from '../drawOrder';
 import { __test } from '../policy';
 import { reviewOk } from './reviewed';
@@ -153,6 +153,14 @@ PlayerTwo's Budew used Itchy Pollen on PlayerOne's Meowth ex for 10 damage.`;
   // (The same turn with no lock does offer it, so the lock is what stops it.)
   expect(poffinOn(later('PlayerTwo ended their turn.'), 2).length).toBeGreaterThan(0);
   expect(poffinOn(later(budew), 2)).toEqual([]);
+});
+
+it('offers no Poffin while an Ability of their Active stops Items', () => {
+  expect(['Jellicent ex', 'Tyranitar', 'Dreepy'].map(activeItemLock)).toEqual([true, true, false]);
+  const facing = (name: string) => later('PlayerTwo ended their turn.').replaceAll('Dreepy', name);
+  expect(poffinOn(facing('Snorlax'), 2).length).toBeGreaterThan(0);
+  expect(poffinOn(facing('Jellicent ex'), 2)).toEqual([]);
+  expect(poffinOn(facing('Tyranitar'), 2)).toEqual([]);
 });
 
 it('counts lines that differ only in what Poffin found beside the attacker as one', () => {

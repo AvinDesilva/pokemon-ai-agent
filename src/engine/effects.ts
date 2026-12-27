@@ -473,6 +473,11 @@ export function itemLockOdds(text: string | undefined): number {
   return /flip a coin\. if heads, during/i.test(text!) ? 0.5 : 1;
 }
 
+/** An Ability that keeps the other player from playing Items while its Pokémon is Active (Jellicent ex's Oceanic Curse, Tyranitar's Daunting Gaze). */
+export function activeItemLock(name: string): boolean {
+  return !!pokemon(name)?.ab?.some(a => /As long as this Pok[eé]mon is in the Active Spot, your opponent can['’]t play any Item cards/i.test(a.t ?? ''));
+}
+
 /** Energy this Pokemon provides, counting boosted Basic Energy twice. */
 export function energyUnits(energies: string[], boost: TypeLetter[] = []): number {
   let n = 0;
