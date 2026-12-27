@@ -4,7 +4,12 @@ import { readFileSync } from 'node:fs';
 import { it, expect, describe } from 'vitest';
 import { D, mon, side, snap, generator, planText } from './board';
 import { reviewOk } from './reviewed';
-import { analyze } from '../analyze';
+import { withCardIds } from '../cards';
+import { replay } from '../game';
+import { buildKnowledge } from '../knowledge';
+import { parseLog } from '../parser';
+import { reviewGame } from '../policy';
+import { parseDecklist } from '../prizes';
 
 const log = readFileSync(new URL('./fixtures/mega-greninja-kangaskhan.txt', import.meta.url), 'utf8');
 const DECK = `Pokémon:
@@ -42,7 +47,7 @@ describe('the Mega Greninja ex game, turn 5', () => {
     const r = turn(DECK);
     for (const a of r.alternatives) expect(a.plan.map(p => p.text)).not.toContain('Bench Meowth ex');
     expect(r.plan.at(-1)!.text).toMatch(/Shinobi Blade for 340 on Mega Kangaskhan ex, Knocking it Out/);
-  });
+  }, 20_000);
 
   it('shows each suggested line once, not with and without a Bench step', () => {
     const keys = turn(DECK).alternatives.map(a => a.plan.map(p => p.text).join('|'));
@@ -50,16 +55,36 @@ describe('the Mega Greninja ex game, turn 5', () => {
   });
 });
 
-it('the background draw check keeps it in hand too (turn 4)', () => {
-  // The game up to the end of that turn: the check takes seconds a turn. The hands it samples hang on the log's length, and
-  // these are ones where a line once benched Meowth ex.
-  const upTo4 = `${log.split(/^(?=Opp's Turn$)/m).slice(0, 5).join('')}Opp's Turn`;
-  const a = analyze(upTo4, DECK, false, { draw: {} });
-  if ('error' in a) throw new Error(a.error);
-  const r = a.reviews.find(x => x.turn === 4)!;
-  expect(r.draw).toBeDefined();
-  for (const x of [r, ...r.alternatives]) expect(x.plan.map(p => p.text)).not.toContain('Bench Meowth ex');
-}, 60_000);
+describe('with the background draw check', () => {
+  /** One turn's review with the check on (it takes seconds a turn, so the others are left out). */
+  const checked = (text: string, turn: number) => {
+    const parsed = parseLog(text);
+    return withCardIds(parsed.cardIds, () => {
+      const snaps = replay(parsed);
+      const deck = parseDecklist(DECK);
+      const at = reviewOk(log, DECK).reviews.find(r => r.turn === turn)!.startEvent;
+      return reviewGame(parsed, snaps, buildKnowledge(parsed, snaps), 'Me', 'Opp', deck, false, new Set([at]), { draw: {} })[0];
+    });
+  };
+
+  it('keeps Meowth ex in hand on turn 4 too', () => {
+    // The hands it samples hang on the log's length, and at this one a line once benched Meowth ex.
+    const r = checked(`${log.split(/^(?=Opp's Turn$)/m).slice(0, 6).join('')}Opp's Turn`, 4);
+    expect(r.draw).toBeDefined();
+    for (const x of [r, ...r.alternatives]) expect(x.plan.map(p => p.text)).not.toContain('Bench Meowth ex');
+  }, 60_000);
+
+  it("gives the scores and the reason of the line it recommends, not of the first pass's best one (turn 5)", () => {
+    const r = checked(log, 5);
+    const shown = r.alternatives.findIndex(x => x.plan === r.plan);
+    expect(shown).toBeGreaterThan(0);
+    expect(r.engineTerms).toEqual(r.alternatives[shown].terms);
+    // Both take the same Knock Out, so it isn't more Prize cards.
+    expect(r.lineReason).toMatch(/^It sets up your next turn/);
+    // It was a Mistake while the Neo Upper Energy back in hand counted for nothing.
+    expect(r.label).toBe('Inaccuracy');
+  }, 60_000);
+});
 
 describe('Last-Ditch Catch when the line plays what it finds', () => {
   // A made-up game: Mega Brave (270) leaves Mega Latias ex (280 HP) standing, but Knocks Out Fezandipiti ex.

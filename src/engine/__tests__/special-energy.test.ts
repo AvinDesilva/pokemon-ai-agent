@@ -1,12 +1,14 @@
 // What a Special Energy provides, read from its text: how many Energy, and of which types, on which Pokémon.
+import { readFileSync } from 'node:fs';
 import { it, expect } from 'vitest';
 import { bestAttack } from '../knowledge';
 import { canPay, energyOn, energyOfType, givesType } from '../cards';
 import { energyBackCost, retreatDiscard } from '../effects';
-import { __test } from '../policy';
+import { planTurn, __test } from '../policy';
 import { wantedEnergy } from '../decks';
 import { playLine } from '../../components/lineSteps';
 import { D, P, k, mon, side, snap, generator, planText } from './board';
+import { reviewOk } from './reviewed';
 
 const NEO = 'Neo Upper Energy';
 const gen = generator();
@@ -89,4 +91,26 @@ it('plays a retreat back with one Special Energy that pays 2', () => {
   const line = gen(start).find(c => /Retreat Mega Venusaur ex for Talonflame ex/.test(planText(c)) && c.plan.some(p => p.discards))!;
   const shown = playLine(start, line.plan, 'me', 'opp').at(-1)!.board.sides.me;
   expect(shown.bench.find(m => m.name === 'Mega Venusaur ex')!.energy).toEqual([D]);
+});
+
+it("counts a Neo Upper Energy put back into the hand as next turn's attachment (Ninja Spinner)", () => {
+  // Itchy's Mega Greninja ex game, turn 5: the same Knock Out as the engine's line, which leaves the Energy attached.
+  const log = readFileSync(new URL('./fixtures/mega-greninja-kangaskhan.txt', import.meta.url), 'utf8');
+  const r = reviewOk(log).reviews.find(x => x.turn === 5)!;
+  const same = r.alternatives.find(x => x.plan.some(p => /uses Ninja Spinner for 240 on Ethan's Ho-Oh ex/.test(p.text)))!;
+  expect(r.actualTerms.readyNext).toBe(same.terms.readyNext);
+  expect(r.actualTerms.energy).toBeLessThan(same.terms.energy);
+}, 20_000);
+
+it('holds an Energy that a line itself takes back (planTurn, and the draw check the same way)', () => {
+  // The Knock Out needs Ninja Spinner's 200, which puts the Neo Upper Energy back. One more in hand then changes nothing for
+  // "attackers ready": the turn's attachment is done.
+  const best = (hand: string[]) => planTurn({
+    start: snap(side('me', mon('Mega Greninja ex', [NEO]), [], { energyAttached: true }), side('opp', mon('Dragapult ex', [], 120), [mon('Dreepy')])),
+    user: 'me', opp: 'opp', k, ownTurn: 3, hand, pool: { 'Basic Water Energy': 10, 'Poké Pad': 10 }, attachDone: true,
+  })!;
+  const [none, one] = [best([]), best([NEO])];
+  expect(none.plan.at(-1)!.text).toMatch(/Ninja Spinner for 200 on .*putting Neo Upper Energy back into your hand/);
+  expect(one.plan).toEqual(none.plan);
+  expect(none.score).toBeCloseTo(one.score);
 });

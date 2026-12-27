@@ -6,7 +6,7 @@ import type { PlanStep, TurnReview } from '../policy';
 import { withCardIds } from '../cards';
 import { halfTurns, playedEvents } from '../summary';
 import { turnStartSnap, type LogEvent } from '../parser';
-import { recommended } from '../../components/lineNames';
+import { offeredFirst, recommended } from '../../components/lineNames';
 import { playLine, playOwnLine, type PlayStep } from '../../components/lineSteps';
 import { lineDiff, type LineDiff } from '../../components/lineDiff';
 import { WhyBetter } from '../../components/Talk';
@@ -73,7 +73,7 @@ describe('where the engine\'s line parts from the player\'s turn', () => {
   it('names a play the turn left out, and what a shared attack does besides', () => {
     const said = diffOf(a, 4, [start(4), { text: 'Attach Basic Water Energy to Active Mega Greninja ex' }, { text: 'Mega Greninja ex uses Ninja Spinner for 200 on Dragapult ex, Knocking it Out, putting Basic Water Energy back into your hand' }]);
     expect(said?.both.at(-1)).toMatch(/, mine putting Basic Water Energy back into your hand$/);
-    expect(said).toMatchObject({ yours: [], mine: ['Attach Basic Water Energy to Active Mega Greninja ex'] });
+    expect(said).toMatchObject({ yours: ['Put Neo Upper Energy back into your hand'], mine: ['Attach Basic Water Energy to Active Mega Greninja ex'] });
   });
 
   it('leaves out draws the engine\'s line has no need of, but not a Supporter it plays another instead of', () => {
@@ -117,5 +117,32 @@ describe('Rotom on why a line is better', () => {
   it('knows when the draw check recommends another line than the engine\'s best', () => {
     expect(recommended(r, r.alternatives[0].plan)).toBe(true);
     expect(recommended({ ...r, plan: r.alternatives[1].plan }, r.alternatives[0].plan)).toBe(false);
+  });
+});
+
+describe('an attack that takes Energy back (Ninja Spinner, Mega Greninja ex game, turn 5)', () => {
+  const g = reviewOk(readFileSync(new URL('./fixtures/mega-greninja-kangaskhan.txt', import.meta.url), 'utf8'));
+  const plan = (step: string) => [g.reviews.find(r => r.turn === 5)!.alternatives.find(x => /second Trade/.test(x.plan[0].text))!.plan[0], { text: step }];
+  const spin = "Mega Greninja ex uses Ninja Spinner for 240 on Ethan's Ho-Oh ex, Knocking it Out";
+
+  it('says that only the player put the Energy back into their hand', () => {
+    const said = diffOf(g, 5, plan(spin))!;
+    expect(said.both).toEqual(["Use Mega Greninja ex's Ninja Spinner on Ethan's Ho-Oh ex"]);
+    expect(said.yours).toEqual(['Put Neo Upper Energy back into your hand']);
+    expect(said.mine).toEqual(['Keep Neo Upper Energy attached']);
+  });
+
+  it('puts the line the rating recommends first, though it was not the best of the first pass', () => {
+    const r = g.reviews.find(x => x.turn === 5)!;
+    const last = r.alternatives.length - 1;
+    const rows = [{ key: 'you', name: '', rest: '', accuracy: 100, label: r.label, yours: true }, ...r.alternatives.map((x, i) => ({ key: `e${i}`, name: '', rest: '', accuracy: 90, label: x.label, plan: x.plan }))];
+    expect(last).toBeGreaterThan(0);
+    const said = { ...r, engineBetter: true, plan: r.alternatives[last].plan };
+    expect(offeredFirst(said, rows).map(x => x.key)).toEqual([`e${last}`, 'you', ...r.alternatives.slice(0, -1).map((_, i) => `e${i}`)]);
+    expect(offeredFirst({ ...said, engineBetter: false }, rows)).toBe(rows);
+  });
+
+  it('finds no difference when both take it back', () => {
+    expect(diffOf(g, 5, plan(`${spin}, putting Neo Upper Energy back into your hand`))).toBeNull();
   });
 });
