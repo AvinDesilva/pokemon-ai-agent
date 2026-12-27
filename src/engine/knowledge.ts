@@ -2,7 +2,7 @@
 // (observed damage, KO thresholds) as a fallback for cards outside the database.
 import type { ParsedLog } from './parser';
 import type { Snapshot, Mon } from './game';
-import { pokemon, canPay, energyOn, energyType, type CardIds, type PokemonCard, type Attack, type TypeLetter } from './cards';
+import { pokemon, canPay, energyOn, energyOfType, energyType, type CardIds, type PokemonCard, type Attack, type TypeLetter } from './cards';
 import { energyUnits, exactCounterKO, hpBonus, retreatTools, attachedBoosts, boostDamage, snipeAttack, effectAttack, copiesAttack, isTera, teraBonus, benchBonus, conditionalBonus, bonusDiscardsEnergy, energyBackBonus, energyBackCost, discardAttack, discardable, boardCount, copiesTopDeckAttack, knocksOutBoth, attackDefence, type DamageBoost, type Snipe, type Stadium } from './effects';
 
 /** `ats`: where in the log each damage was seen (the event index), so a turn is judged only on the ones before it. */
@@ -158,7 +158,7 @@ function snipeDamage(card: PokemonCard, s: Snipe, me: Mon, ctx: AttackCtx): numb
   else if (s.per === 'target counters') count = (ctx.defender?.damage ?? 0) / 10;
   else if (s.per === 'prizes taken') count = ctx.defenderTaken ?? 0;
   // Boosted Energy counts twice: under Wild Growth a Basic Grass Energy is 2 Grass Energy (Bug's Cannon).
-  else if (s.per === 'own energy') count = energyUnits(s.energyType ? me.energy.filter(e => energyType(e) === s.energyType) : energyOn(me), ctx.myBoost);
+  else if (s.per === 'own energy') count = energyUnits(s.energyType ? energyOfType(me, s.energyType) : energyOn(me), ctx.myBoost);
   let dmg = s.n * count;
   if (dmg <= 0) return 0;
   if (ctx.benched) return weakened(me, ctx, dmg); // no Weakness or Resistance on the Bench, and boosts count only against the Active
@@ -230,7 +230,7 @@ function dbDamage(card: PokemonCard, a: Attack, me: Mon, ctx: AttackCtx, extra =
       // "for each Grass Energy attached to this Pokémon" (Giant Bouquet) counts only that type, boosted Energy twice.
       const ty = t.match(/for each (\w+) energy attached to this pok/)?.[1];
       const letter = ty ? energyType(`Basic ${ty} Energy`) : undefined;
-      count = letter && letter !== 'C' ? energyUnits(me.energy.filter(e => energyType(e) === letter), ctx.myBoost) : myE;
+      count = letter && letter !== 'C' ? energyUnits(energyOfType(me, letter), ctx.myBoost) : myE;
     }
     else if (/damage counter on your opponent's active/.test(t)) count = (ctx.defender?.damage ?? 0) / 10;
     else if (/damage counter on this pok/.test(t)) count = me.damage / 10;

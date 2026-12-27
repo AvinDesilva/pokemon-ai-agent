@@ -399,8 +399,15 @@
  *    attack all count it the same way (energyOn in cards.ts). The discard is applied to the player's own board and the
  *    engine's lines alike. Cards placed before a draw, partway through the turn, keep it: the attack after the draw can
  *    still use it.
+ * 52 (2026-12-26, PR #163): a Special Energy counted as 1 Colorless Energy (Ignition Energy aside), so the engine never
+ *    saw the attacks it pays for. Now its text is read: Neo Upper Energy provides 2 of any type on a Stage 2 Pokémon,
+ *    Prism Energy any type on a Basic, Legacy and Luminous Energy any type (Luminous only while it is the sole Special
+ *    Energy), Team Rocket's Energy 2 in any mix of Psychic and Darkness, Double Turbo Energy 2 Colorless, and the typed
+ *    ones (Growing Grass, Voltaic Lightning, Telepathic Psychic...) their type. It counts for attack and Retreat Costs,
+ *    for attacks and Abilities that count or need a type of Energy (Ninja Spinner returns a Neo Upper Energy to the
+ *    hand), and for the replay's check of which copy could attack. Reversal Energy still counts as 1 Colorless Energy.
  */
-export const ENGINE_VERSION = 51;
+export const ENGINE_VERSION = 52;
 import { deepCopy } from './copy';
 import { copyName, plainStep } from './copies';
 import { type ParsedLog, type LogEvent, isUnread, turnDraw } from './parser';
@@ -408,7 +415,7 @@ import { type Snapshot, type Side, type Mon, attachSource, evolvesFromDeck, atta
 import { type DeckEntry, deckSearchEvents, newPrizeSets, prizeSetAround } from './prizes';
 import { ORDER, MOVABLE, turnScript, tagStep, isRandomReveal, drawFrom, rng, seedOf, sampleHands, poolWithout, guessOwnList, valueOfWaiting, settled, orderText, type OrderCheck, type OrderLevel, type TurnStep } from './order';
 import type { MetaModel } from '../meta/meta';
-import { trainer, pokemon, energyType, energyOn, lastsOneTurn, canPay, evolutionCost, type TypeLetter } from './cards';
+import { trainer, pokemon, energyType, energyOn, energyOfType, givesType, isOfType, lastsOneTurn, canPay, evolutionCost, type TypeLetter } from './cards';
 import {
   borrowsBenchAttacks,
   type Knowledge, type AttackCtx, prizeValue, koChance, koOf, koSelfOf, hasRuleBox, bestAttack, attackCost, hpEstimate, maxHp,
@@ -518,6 +525,11 @@ export interface TurnReview {
   plan: PlanStep[];
   highlight: Highlight;
   reason: string;
+  /**
+   * Why the engine's best line (alternatives[0]) scored above the player's, from the score's terms. The draw check
+   * replaces `reason` with its own sentence; this stays. Absent when the player's turn did as well.
+   */
+  lineReason?: string;
   notes: string[];
   engineBetter: boolean;
   /** Cards the engine let itself use this turn. */
@@ -749,6 +761,9 @@ function oppTopDeck(c: EvalCtx): { name: string; p: number }[] | undefined {
   return out;
 }
 
+/** Does the Energy attached to this Pokémon pay its Retreat Cost? */
+const paysRetreat = (k: Knowledge, m: Mon, boost: TypeLetter[]) => retreatDiscard(m, retreatFor(k, m), boost) !== null;
+
 /** The end of this side's own turn, before Checkup: Energy that lasts one turn is discarded (Ignition Energy). */
 function endTurn(s: SimSide) {
   for (const m of mons(s)) if (m.energy.some(lastsOneTurn)) m.energy = m.energy.filter(e => !lastsOneTurn(e));
@@ -942,7 +957,7 @@ function readyNextTurn(m: Mon, c: EvalCtx, boost: TypeLetter[]): number {
 /** An Ability that needs an Energy type on its own Pokemon to work (Adrena-Brain: Darkness), switched on by that Energy. */
 function abilityOn(m: Mon, stadium: Stadium): boolean {
   const cm = counterMove(m.name);
-  return !!cm?.needType && abilitiesOn(m.name, stadium) && m.energy.some(e => energyType(e) === cm.needType);
+  return !!cm?.needType && abilitiesOn(m.name, stadium) && energyOfType(m, cm.needType).length > 0;
 }
 
 /**
@@ -1098,7 +1113,7 @@ function followUpCounters(me: SimSide, c: EvalCtx): number {
   let reach = 0;
   for (const m of mons(me)) {
     const cm = counterMove(m.name);
-    if (cm && abilitiesOn(m.name, c.stadium) && (!cm.needType || m.energy.some(e => energyType(e) === cm.needType))) reach += cm.count;
+    if (cm && abilitiesOn(m.name, c.stadium) && (!cm.needType || energyOfType(m, cm.needType).length > 0)) reach += cm.count;
   }
   return Math.min(own, reach) * 10;
 }
@@ -1442,7 +1457,7 @@ function placements(me: SimSide, pool: string[], to: 'any' | 'bench' | 'self' | 
     const put = (m: Mon, e: string) => { left.splice(left.indexOf(e), 1); gave.set(m.uid, [...(gave.get(m.uid) ?? []), e]); };
     for (const m of targets) {
       const need = counterMove(m.name)?.needType;
-      const e = need && !have(m).some(x => energyType(x) === need) ? left.find(x => energyType(x) === need) : undefined;
+      const e = need && !energyOfType({ name: m.name, energy: have(m) }, need).length ? left.find(x => energyType(x) === need) : undefined;
       if (e) put(m, e);
     }
     for (const m of all ? attackers : attackers.slice(0, 1)) {
@@ -1450,7 +1465,7 @@ function placements(me: SimSide, pool: string[], to: 'any' | 'bench' | 'self' | 
       for (let guard = 0; left.length && !canPay(cost, energyOn({ name: m.name, energy: have(m) }), boost) && guard < 8; guard++) {
         // An Energy of a type the cost still needs, else any (for Colorless).
         const unmet = [...cost].filter(c => c !== 'C');
-        for (const t of have(m).map(energyType)) { const i = unmet.indexOf(t); if (i >= 0) unmet.splice(i, 1); }
+        for (const u of energyOn({ name: m.name, energy: have(m) })) { const i = unmet.findIndex(t => isOfType(u, t as TypeLetter)); if (i >= 0) unmet.splice(i, 1); }
         const e = left.find(x => unmet.includes(energyType(x))) ?? left[0];
         put(m, e);
       }
@@ -1561,7 +1576,7 @@ function counterVariants(me: SimSide, op: SimSide, k: Knowledge, stadium: Stadiu
   out.push(...blastVariants(me, op, k, stadium, hand, spent));
   const users = mons(me).filter(m => {
     const cm = counterMove(m.name);
-    return !!cm && abilityLeft(spent, m, cm.ability) && abilitiesOn(m.name, stadium) && (!cm.needType || m.energy.some(e => energyType(e) === cm.needType));
+    return !!cm && abilityLeft(spent, m, cm.ability) && abilitiesOn(m.name, stadium) && (!cm.needType || energyOfType(m, cm.needType).length > 0);
   });
   const own = mons(me).reduce((n, m) => n + m.damage / 10, 0);
   if (!users.length || own <= 0) return out;
@@ -2128,20 +2143,22 @@ function generate({ start, user, opp, res, k, seq, ownTurn, canAttack, canSuppor
       const moveOpts: (EnergyMove | AbilityMove | null)[] = [null];
       const boost = boostedTypes(mons(me), stadium);
       const switchesOn = (r: Mon, e: string) => {
+        // `e` by what it gives on `r`, where it would be attached (a Neo Upper Energy is any type only on a Stage 2).
+        const moved = { name: r.name, energy: [...r.energy, e] };
         const need = counterMove(r.name)?.needType;
-        if (need && energyType(e) === need && !r.energy.some(x => energyType(x) === need)) return true;
+        if (need && givesType(moved, e, need) && !energyOfType(r, need).length) return true;
         // An attack it can't pay for yet that needs this type: the Energy pays it now, or with this turn's attachment or
         // a Kaleidowaltz.
-        return !!pokemon(r.name)?.at.some(x => (x.d || exactCounterKO(x.t)) && !canPay(x.c, energyOn(r), boost) && (canPay(x.c, energyOn(r, e), boost) || x.c.includes(energyType(e))));
+        return !!pokemon(r.name)?.at.some(x => (x.d || exactCounterKO(x.t)) && !canPay(x.c, energyOn(r), boost) && (canPay(x.c, energyOn(moved), boost) || [...x.c].some(t => givesType(moved, e, t as TypeLetter))));
       };
       for (const u of mons(me)) {
         const ab = abilitiesOn(u.name, stadium) ? energyMoveAbility(u.name) : null;
         if (!ab || !abilityLeft(spent, u, ab.ability)) continue;
-        const movable = (e: string) => (!ab.basicOnly || /^basic /i.test(e)) && (!ab.type || energyType(e) === ab.type);
+        const movable = (d: Mon, e: string) => (!ab.basicOnly || /^basic /i.test(e)) && (!ab.type || givesType(d, e, ab.type));
         const targets = ab.to === 'self' ? [u] : ab.to === 'active' ? (me.active ? [me.active] : []) : mons(me);
         for (const r of targets) {
           const donors: Mon[] = mons(me).filter(d => d.uid !== r.uid && (!ab.benchOnly || d !== me.active));
-          const pool: AbilityMove['parts'] = donors.flatMap(d => d.energy.filter(movable).map(e => ({ from: d.uid, e })));
+          const pool: AbilityMove['parts'] = donors.flatMap(d => d.energy.filter(e => movable(d, e)).map(e => ({ from: d.uid, e })));
           if (!pool.length) continue;
           const toActive = r.uid === me.active?.uid;
           if (!toActive && !pool.some(p => switchesOn(r, p.e))) continue;
@@ -4111,6 +4128,7 @@ export function reviewGame(parsed: ParsedLog, snaps: Snapshot[], k0: Knowledge, 
         : shownBetter ? reasonFor(best.e.terms, actual.terms, actual.detail, best.e.detail)
         : unrated ? "Not rated: you used an effect the engine can't simulate, and it found nothing better, so it can't confirm this was the best line."
         : 'Your turn matches or beats the engine on every count.',
+      ...(engineBetter && !unrated ? { lineReason: reasonFor(best.e.terms, actual.terms, actual.detail, best.e.detail) } : {}),
       notes, engineBetter: shownBetter, resources: res, inferred, alternatives,
       ...(start?.unsure?.length ? { uncertain: [...start.unsure] } : {}),
       ...(start?.liveBug?.length ? { liveBug: [...start.liveBug] } : {}),
@@ -4184,7 +4202,7 @@ function promoteCheck(r: TurnReview, parsed: ParsedLog, snaps: Snapshot[], k0: K
   const cards = d?.kind === 'draw' && d.card ? without(r.resources, [d.card]) : r.resources;
   if (!act) return undefined;
   const stuck = act.status === 'Asleep' || act.status === 'Paralyzed';
-  const payable = (m: Mon) => retreatFor(k, m) <= m.energy.length;
+  const payable = (m: Mon) => paysRetreat(k, m, boostedTypes(mons(mine), stadium));
   const escapes = cards.some(isSwitch) || (!stuck && (freeRetreat(mons(mine), act, stadium) || payable(act)
     || (!act.tools.length && cards.some(c => isRetreatTool(c) && payable({ ...act, tools: [c] })))));
   if (escapes) return undefined;
@@ -4278,5 +4296,5 @@ export function planTurn(inp: PlanInput): PlanResult | null {
 export const __test = {
   generate, evalDeep, evalBoard, spreadVariants, escapeOdds, switchOdds, oppDisruption, oppTopDeck, bestFollowUp, gustOdds, energyOdds, oppCtx, counterVariants, checkup, bestReply, missedKoFloor, onlyAttacker,
   abilityDraws, knownPrizes, neededBy, copiesLeft, prizesAfter, withUnshown, withAttach, lossFrom, clawTakes, bestTake, publicView, cloneSide, promotedAfterKo,
-  searchVariants, afterBench,
+  searchVariants, afterBench, paysRetreat,
 };
