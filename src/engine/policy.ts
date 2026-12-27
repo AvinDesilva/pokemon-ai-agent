@@ -406,8 +406,14 @@
  *    ones (Growing Grass, Voltaic Lightning, Telepathic Psychic...) their type. It counts for attack and Retreat Costs,
  *    for attacks and Abilities that count or need a type of Energy (Ninja Spinner returns a Neo Upper Energy to the
  *    hand), and for the replay's check of which copy could attack. Reversal Energy still counts as 1 Colorless Energy.
+ * 53 (2026-12-27, PR #165): the engine's lines benched every Basic Pokémon in hand, or every one worth a single Prize
+ *    card, so a line could bench Meowth ex for a card it already held and lose its Last-Ditch Catch for next turn. Now
+ *    a line benches a Pokémon that searches when it is benched only when that scores more than 30 points higher than
+ *    keeping it, in the first review and in the background draw check. A line with no exact twin is held to the best
+ *    line that ends on the same attack, unless it plays the card it found. The best line is also tried with each
+ *    Pokémon it benches, and with all of them, kept in hand, and keeps them there when that scores higher.
  */
-export const ENGINE_VERSION = 52;
+export const ENGINE_VERSION = 53;
 import { deepCopy } from './copy';
 import { copyName, plainStep } from './copies';
 import { type ParsedLog, type LogEvent, isUnread, turnDraw } from './parser';
