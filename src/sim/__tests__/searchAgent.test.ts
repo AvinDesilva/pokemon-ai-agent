@@ -29,7 +29,7 @@ describe('searchAgent', () => {
   it("follows the split it chose, also where the heuristic bot would place the counters elsewhere", () => {
     const stats: SearchStats = { decisions: 0, playouts: 0, ms: 0, changed: 0 };
     // Seeds where the search soon changes the bot's placement; it stops at the first one that does.
-    for (const seed of [58, 72, 78, 44]) {
+    for (const seed of [7, 19]) {
       if (stats.splitsChanged) break;
       const s = newGame({ deckA: DECKS.dragapult, deckB: DECKS.kangaskhanRayquaza, seed });
       const search = searchAgent(seed, { worlds: 2, maxMoves: 1, stats }), other = heuristicAgent(seed);

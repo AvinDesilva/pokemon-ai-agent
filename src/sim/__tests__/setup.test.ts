@@ -28,6 +28,24 @@ describe('opening plans', () => {
     expect(names).toEqual(['Beldum', 'Beldum', 'Beldum', 'Drilbur', 'Genesect ex']);
   });
 
+  it("plays Team Rocket's Petrel for Precious Trolley before a Buddy-Buddy Poffin that would find fewer", () => {
+    const s = board({ deckA: DECKS.excadrill, a: ['me05-46'], b: ['me01-54'], hand: ['sv05-144', 'sv10-176'] });
+    expect(s.pending!.options[heuristicAgent(1)(s, s.pending!)[0]].label).toBe("Play Team Rocket's Petrel");
+  });
+
+  // What Boom Boom Groove (any card) takes, with Festival's Active and hand as given.
+  const groove = (a: string[], energyA: string[], hand: string[]) => {
+    const s = board({ deckA: DECKS.festival, a, energyA, b: ['me01-104'], benchA: [['sv06-14', 'sv06-15'], ['sv05-23'], ['sv05-23']], hand, stadium: 'sv06-149' });
+    pick(s, /^Use Boom Boom Groove/);
+    return s.pending!.options[heuristicAgent(1)(s, s.pending!)[0]].label;
+  };
+
+  it("Boom Boom Groove takes the evolution that lets the Active attack this turn, else the line's first Energy", () => {
+    expect(groove(['sv06-44'], ['mee-1'], [])).toBe('Seaking');
+    expect(groove(['sv06-44'], [], ['mee-1'])).toBe('Seaking');
+    expect(groove(['sv06-44'], [], [])).toMatch(/Energy/);
+  });
+
   // Kangaskhan/Ogerpon holds back the Pokémon it seldom uses (`wait`).
   const ko = (b: string, hand: string[], benchA: string[][] = [['sv08-76']]) => board({ deckA: DECKS.kangaskhanOgerpon, a: ['me01-104'], b: [b], benchA, hand });
   /** The Pokémon the bot benches from its hand this turn. */
