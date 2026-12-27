@@ -1,7 +1,7 @@
 // Simple agents for the simulator: a uniform random one, and a scripted one that plays like a beginner (develop the
 // board, then attack with the hardest-hitting attack). They are opponents and baselines for self-play, not the policy.
 import { cardByKey, energyType, type Attack, type PokemonCard, type TypeLetter } from '../engine/cards';
-import { ATTACKS, PROVIDES, abilitiesWork, abilityInPlay, benchMax, card, canPayAttack, energyNames, hpOf, isEx, retreatCost, monAt, monCard, monName, nameOf, opp, ownerOf, stadiumIs } from './engine';
+import { ATTACKS, PROVIDES, abilitiesWork, abilityInPlay, benchMax, card, canPayAttack, energyNames, hpOf, isEx, isFirstTurnOf, retreatCost, monAt, monCard, monName, nameOf, opp, ownerOf, stadiumIs } from './engine';
 import { attackPref, attackWindow, isEngine, ownTurn, planFill, planGap, planOf, plannedAttackers, planRank } from './setup';
 import type { Choice, GameState, Mon, Option, PlayerId } from './types';
 
@@ -662,10 +662,10 @@ export const heuristicAgent = (seed: number): Agent => {
         // Crispin attaches a Basic Energy from the deck: ahead of other Supporters (Cyrano) when that readies an attacker.
         if (label === 'Play Crispin' && crispinReadies(s, p, def)) return 63;
         // Cards that put the opening plan's missing Basics into play (Precious Trolley), or find the card that does
-        // (Team Rocket's Petrel for Precious Trolley), go first.
+        // (Team Rocket's Petrel for Precious Trolley), go first: before Items that find fewer when it finds three or more.
         const tx = (card(s, o.v[1]) as { t?: string }).t ?? '';
         if (planFill(s, p, tx) > 0) return 62 + planFill(s, p, tx) / 10;
-        if (/Search your deck for a Trainer card/.test(tx) && trainerFill(s, p) > 0) return 61;
+        if (/Search your deck for a Trainer card/.test(tx) && trainerFill(s, p) > 0) return trainerFill(s, p) >= 3 ? 62 + trainerFill(s, p) / 10 : 61;
         return 60;
       }
       if (a === 5) { // retreat (after developing) for a Benched Pokémon that hits harder now
@@ -963,6 +963,19 @@ const ppUpTarget = (s: GameState, p: PlayerId): boolean => {
   return pl.bench.some(m => line(m.stack[0]) && missing(plan?.loadCost?.join('') ?? '', energyNames(s, m)) > 0)
     || (pl.bench.length < benchMax(s, p) && pl.hand.some(line));
 };
+/**
+ * Whether evolving `p`'s Active into `uid` now makes an attack of 40 or more ready, with this turn's Energy from the hand.
+ * Not on the player's first turn (nothing evolves), nor with an empty Bench (a Basic comes first).
+ */
+function evolvesIntoAttack(s: GameState, p: PlayerId, uid: number): boolean {
+  const pl = s.p[p], act = pl.active, c = card(s, uid) as PokemonCard;
+  if (s.cur !== p || s.phase !== 'main' || isFirstTurnOf(s, p) || !planOf(s, p)?.load || !act || !pl.bench.length || c.ef !== monName(s, act) || act.playedTurn >= s.turn || ready(s, act) >= 40) return false;
+  const works = (energy: number[]) => {
+    const m: Mon = { ...act, stack: [...act.stack, uid], energy };
+    return c.at.some(a => canPayAttack(s, m, a) && printedOf(a) >= 40);
+  };
+  return works(act.energy) || (!s.flags.energyAttached && pl.hand.some(u => card(s, u).s === 'E' && works([...act.energy, u])));
+}
 /** How much a card is worth taking into the hand now (searches, recoveries). */
 function cardValue(s: GameState, p: PlayerId, uid: number): number {
   const c = card(s, uid);
@@ -972,6 +985,8 @@ function cardValue(s: GameState, p: PlayerId, uid: number): number {
   // A card an Ability or attack of a Pokémon in play names ("if Festival Grounds is in play"), not yet in play or hand.
   if (c.s === 'T' && (s.stadium ? nameOf(s, s.stadium.uid) !== c.n : true) && !inHand(x => x.n === c.n)
     && inPlayOf(pl).some(m => (monCard(s, m).ab ?? []).some(a => a.t.includes(`${c.n} is in play`)))) return 6;
+  // The evolution that lets the Active attack this turn, with an Energy in the hand if it needs one (Dipplin on Applin).
+  if (c.s === 'P' && !inHand(x => x.n === c.n) && !picking[c.n] && evolvesIntoAttack(s, p, uid)) return 6.2;
   // The Energy that lets the Active attack this turn, with none in the hand.
   if (c.s === 'E' && s.cur === p && s.phase === 'main' && !s.flags.energyAttached && pl.active && planOf(s, p)?.load && !inHand(x => x.s === 'E')
     && ready(s, pl.active) === 0 && energyReadies(s, pl.active, uid)) return 6.1;
@@ -1007,7 +1022,12 @@ function cardValue(s: GameState, p: PlayerId, uid: number): number {
     if (c.s === 'E' && inHand(x => x.n === "N's PP Up") && ppUpTarget(s, p) && !pl.discard.some(u => card(s, u).s === 'E')) return 1;
     if (c.n === 'Buddy-Buddy Poffin' && pl.bench.length >= 3) return 1.2;
   }
-  if (c.s === 'E' && !inHand(x => x.n === c.n) && !picking[c.n] && loadNeeds(s, p).includes(energyType(gives(c.n)))) return 5.85;
+  if (c.s === 'E' && !inHand(x => x.n === c.n) && !picking[c.n] && loadNeeds(s, p).includes(energyType(gives(c.n)))) {
+    // The main line's first Energy comes before a further evolution (5.9), with none in the hand and this turn's still to attach.
+    const first = s.cur === p && s.phase === 'main' && !s.flags.energyAttached && !inHand(x => x.s === 'E')
+      && !inPlayOf(pl).some(m => planOf(s, p)?.load?.includes(card(s, m.stack[0]).n) && m.energy.length);
+    return first ? 6.05 : 5.85;
+  }
   // Teal Dance attaches a Grass Energy from the hand and draws, over this turn's attachment: keep one for each.
   if (c.n === 'Basic Grass Energy' && inPlayNames.has('Teal Mask Ogerpon ex')
     && pl.hand.filter(u => u !== uid && nameOf(s, u) === c.n).length + (picking[c.n] ?? 0) < inPlayOf(pl).filter(m => monName(s, m) === 'Teal Mask Ogerpon ex').length) return 4.4;

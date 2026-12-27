@@ -95,7 +95,10 @@ export const FESTIVAL = list([
   [2, 'me03-86'],     // Growing Grass Energy POR 86
 ]);
 
-/** Mega Kangaskhan ex with Mega Rayquaza ex (Fire and Lightning). The list had 57. */
+/**
+ * Mega Kangaskhan ex with Mega Rayquaza ex (Fire and Lightning). Since 2026-12-27 the average of 21 lists from Stuttgart and
+ * Las Vegas (docs/regionals-lists/kangaskhan-rayquaza.json).
+ */
 export const KANGASKHAN_RAYQUAZA = list([
   [4, 'me01-104'],    // Mega Kangaskhan ex MEG 104
   [2, 'me06-84'],     // Mega Rayquaza ex DLR 84
@@ -109,15 +112,15 @@ export const KANGASKHAN_RAYQUAZA = list([
   [4, 'me06-95'],     // Legendary Pyroduct DLR 95
   [4, 'me01-115'],    // Energy Switch MEG 115
   [3, 'sv08-170'],    // Cyrano SSP 170
-  [3, 'sv07-133'],    // Crispin SCR 133 (2, +1 fill)
-  [3, 'me01-114'],    // Boss's Orders MEG 114 (2, +1 fill)
+  [3, 'me01-114'],    // Boss's Orders MEG 114
+  [3, 'sv07-133'],    // Crispin SCR 133
   [2, 'me03-76'],     // Judge POR 76
-  [3, 'me01-119'],    // Lillie's Determination MEG 119 (2, +1 fill)
-  [1, 'me01-130'],    // Switch MEG 130
+  [1, 'me01-119'],    // Lillie's Determination MEG 119
+  [2, 'me01-130'],    // Switch MEG 130
   [1, 'me06-90'],     // Adventure Lantern DLR 90
   [1, 'me04-82'],     // Special Red Card CRI 82
   [1, 'sv06-165'],    // Unfair Stamp TWM 165
-  [9, 'mee-10'],      // Fire Energy MEE 10
+  [10, 'mee-10'],     // Fire Energy MEE 10
   [5, 'mee-12'],      // Lightning Energy MEE 12
 ]);
 
