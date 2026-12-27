@@ -48,7 +48,7 @@ export interface SetupPlan {
   /** Evolutions searched for ahead of the board's other Basics once two of what they evolve from, or the last, is down. */
   evolve?: string[];
   /**
-   * A Stadium real players often hold back. Against a Pokémon in `into` (whose Ability it turns off), it is played on
+   * A Stadium real players often hold back. Against a Pokémon in `into` (one it hinders), it is played on
    * `intoShare` of the turns the bot otherwise would, none before the player's turn `from`; against others on `share` of
    * them, `late` after turn 4.
    */
@@ -127,6 +127,10 @@ export const SETUP_PLANS: Record<string, SetupPlan> = {
     load: ['Abra'],
     loadCost: ['P'],
     choose: 'first',
+    // Battle Cage (no damage counters on Benched Pokémon from attacks and Abilities). Real players hold it back: 43 of 101
+    // sides ever played one, 3 of them on turn 1 and 11 to 13 on each of turns 2 to 4; the bot played it on a third of its
+    // first turns. Against Dragapult (Phantom Dive's counters) 5 of 12 sides had by turn 3.
+    stadium: { name: 'Battle Cage', into: ['Dragapult ex', 'Drakloak', 'Dreepy'], from: 2, intoShare: 0.4, share: 0.25, late: 0.15 },
     source: 'train window, 99 sides',
   },
   // 192 sides. Going second, turn 1 ends with 3 Beldum, 2 Drilbur and Genesect ex in 40 of 152 (Beldum 147, Drilbur

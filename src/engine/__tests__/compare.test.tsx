@@ -65,7 +65,10 @@ describe('where the two lines split', () => {
     const { mine, engine, at } = opening(2, 2);
     expect(mine.steps[1].text).toBe("Play Lillie's Determination");
     expect(engine.steps[0].text).toMatch(/^After your Lillie's Determination/);
-    expect(at).toEqual({ mine: 2, engine: 1 });
+    // Both then bench Yveltal, which is all the engine's line does: it stays there while yours goes on.
+    expect(mine.steps[2].text).toBe('Bench Yveltal');
+    expect(engine.steps.map(s => s.text).slice(1)).toEqual(['Bench Yveltal']);
+    expect(at).toEqual({ mine: 3, engine: 1 });
   });
   it('is the first step when the lines differ from the start, also in a log with Prize lines before the draw', () => {
     expect(opening(4, 3).at).toEqual({ mine: 0, engine: 0 });

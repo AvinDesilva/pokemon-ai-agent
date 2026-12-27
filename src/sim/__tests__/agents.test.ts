@@ -441,3 +441,108 @@ describe('openings closer to real players', () => {
     expect(plays(['sv06-128', 'sv06-129'], 13)).toBeLessThan(held);
   });
 });
+
+describe("Boss's Orders and Judge where real players use them", () => {
+  type S = ReturnType<typeof board>;
+  const BOSS = 'me01-114', JUDGE = 'me03-76', CAGE = 'me02-85';
+  const DREEPY = ['sv06-128'], DRAKLOAK = ['sv06-128', 'sv06-129'], KANGASKHAN = ['me01-104'];
+  /** Dragapult ex with Phantom Dive ready (200 damage), Boss's Orders in the hand. */
+  const gust = (b: string[], benchB: string[][], energyB: string[] = []) =>
+    board({ deckA: DECKS.dragapult, a: ['sv06-128', 'sv06-129', 'sv06-130'], b, benchB, energyA: ['mee-10', 'mee-13'], energyB, hand: [BOSS] });
+  /** Whom the bot brings up with Boss's Orders this turn, or null when it keeps the card. */
+  const broughtUp = (s: S): string | null => {
+    const bot = heuristicAgent(1);
+    let played = false;
+    for (let k = 0; k < 60 && s.pending && s.turn === 3; k++) {
+      const p = bot(s, s.pending), label = s.pending.options[p[0]]?.label ?? '';
+      if (played) return label;
+      played = s.pending.kind === 'main' && label === "Play Boss's Orders";
+      if (s.pending.kind === 'main' && /^Attack/.test(label)) return null;
+      step(s, p);
+    }
+    return null;
+  };
+
+  it('brings up a Drakloak that looks at the deck every turn, not a Dreepy with less HP', () => {
+    expect(broughtUp(gust(KANGASKHAN, [DREEPY, DRAKLOAK]))).toMatch(/Drakloak/);
+    // Also over a Dreepy in the Active Spot it could Knock Out instead.
+    expect(broughtUp(gust(DREEPY, [DREEPY, DRAKLOAK]))).toMatch(/Drakloak/);
+  });
+
+  it('keeps the card when the Active is worth as much', () => {
+    expect(broughtUp(gust(DRAKLOAK, [DREEPY, DRAKLOAK]))).toBeNull();
+    expect(broughtUp(gust(DREEPY, [DREEPY]))).toBeNull();
+  });
+
+  it('takes more Prizes first, however built up the Active is', () => {
+    // Meowth ex (2 Prizes) on the Bench; a Drakloak with ten Energy Active.
+    expect(broughtUp(gust(DRAKLOAK, [['me03-62']], Array(10).fill('mee-13')))).toMatch(/Meowth ex/);
+  });
+
+  it("plays Judge against Alakazam's hand of eight or more, whatever its own hand, and not against another deck", () => {
+    const own = ['me03-62', 'mee-10', 'mee-10', 'mee-13', 'mee-13', 'mee-13', JUDGE];
+    const judges = (b: string[], theirs: number) => {
+      const s = board({ deckA: DECKS.dragapult, a: ['sv06-128', 'sv06-129', 'sv06-130'], b, energyA: ['mee-10', 'mee-13'], hand: own });
+      s.p[1].hand = s.p[1].deck.splice(0, theirs);
+      const bot = heuristicAgent(1);
+      for (let k = 0; k < 60 && s.pending && s.turn === 3; k++) { const p = bot(s, s.pending); if (s.pending.options[p[0]]?.label === 'Play Judge') return true; step(s, p); }
+      return false;
+    };
+    expect(judges(['me01-54'], 8)).toBe(true); // an Abra: Alakazam is on the way
+    expect(judges(['me01-54'], 7)).toBe(false);
+    expect(judges(KANGASKHAN, 8)).toBe(false);
+  });
+
+  /** The main-menu moves of the rest of the turn. */
+  const menu = (s: S) => {
+    const bot = heuristicAgent(1), out: string[] = [];
+    for (let k = 0; k < 60 && s.pending && s.turn === 3; k++) { const p = bot(s, s.pending); if (s.pending.kind === 'main') out.push(s.pending.options[p[0]].label); step(s, p); }
+    return out;
+  };
+
+  it('plays the Items Judge would shuffle away first, then Judge rather than another Supporter', () => {
+    const s = board({ deckA: DECKS.zoroark, a: ['sv09-97', 'sv09-98'], b: ['me01-54'], benchA: [['sv09-97']], energyA: ['mee-15', 'mee-15'], hand: ['sv09-153', JUDGE] });
+    s.p[0].discard.push(s.keys.push('mee-15') - 1);
+    s.p[1].hand = s.p[1].deck.splice(0, 8);
+    s.flags.used.push(`${s.p[0].active!.stack[1]}:Trade`);
+    s.pending = null; run(s);
+    const seen = menu(s).filter(l => l.startsWith('Play '));
+    expect(seen.slice(0, 2)).toEqual(["Play N's PP Up", 'Play Judge']);
+    const d = board({ deckA: DECKS.dragapult, a: ['sv06-128', 'sv06-129', 'sv06-130'], b: ['me01-54'], energyA: ['mee-10', 'mee-13'], hand: ['sv05-144', 'me01-119', JUDGE] });
+    d.p[1].hand = d.p[1].deck.splice(0, 8);
+    expect(menu(d).filter(l => l.startsWith('Play ')).slice(0, 2)).toEqual(['Play Buddy-Buddy Poffin', 'Play Judge']);
+  });
+
+  it('gives no extra worth to an Ability that works only from the Active Spot (Run Errand)', () => {
+    const s = gust(['me06-84'], [KANGASKHAN]); // Mega Rayquaza ex Active, both in reach of Phantom Dive
+    s.p[1].active!.dmg = 80; s.p[1].bench[0].dmg = 100;
+    expect(broughtUp(s)).toBeNull();
+  });
+
+  it("leaves a Benched Pokémon to Phantom Dive's counters when the attack also Knocks Out the Active", () => {
+    const s = gust(DRAKLOAK, [['me03-62']]);
+    s.p[1].bench[0].dmg = 120; // Meowth ex on 50 HP: the counters take it
+    expect(broughtUp(s)).toBeNull();
+    s.p[1].bench[0].dmg = 60; // on 110 they don't
+    expect(broughtUp(s)).toMatch(/Meowth ex/);
+    // A Dreepy with 60 HP left Active and Meowth ex on 110: bringing up Meowth ex takes both.
+    const both = gust(DREEPY, [['me03-62'], DRAKLOAK]);
+    both.p[1].active!.dmg = 10;
+    expect(broughtUp(both)).toMatch(/Meowth ex/);
+  });
+
+  it('holds Battle Cage back: never on the first turn, and more often played against Dragapult', () => {
+    const plays = (b: string[], turn: number) => Array.from({ length: 60 }, (_, i) => {
+      const s = board({ deckA: DECKS.alakazam, a: ['me01-54'], b, hand: [CAGE] });
+      s.turn = turn;
+      const bot = heuristicAgent(i + 1);
+      for (let k = 0; k < 40 && s.pending && s.turn === turn; k++) { const p = bot(s, s.pending); if (s.pending.options[p[0]]?.label === 'Play Battle Cage') return true; step(s, p); }
+      return false;
+    }).filter(Boolean).length;
+    expect(plays(DREEPY, 1)).toBe(0);
+    const other = plays(KANGASKHAN, 5), dragapult = plays(DREEPY, 5);
+    expect(dragapult).toBeGreaterThan(other);
+    expect(other).toBeGreaterThan(3);
+    expect(dragapult).toBeLessThan(40);
+  });
+});

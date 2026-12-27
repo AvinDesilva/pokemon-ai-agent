@@ -112,7 +112,7 @@ describe('log lines', () => {
 
 describe("the opponent's cards next turn", () => {
   const o = (left: Record<string, number>, handKnown: string[] = []) => ({
-    deck: { key: 'test', name: 'Test', main: [], combos: [], cards: left } as never, left, unknown: 20, handKnown, handUnknown: 4, shownGusts: 0, shownEnergy: 0,
+    deck: { key: 'test', name: 'Test', main: [], combos: [], cards: left } as never, left, unknown: 20, handKnown, handUnknown: 4, out: {}, shownGusts: 0, shownEnergy: 0,
   });
 
   it('Seek Inspiration: Slowking attacks with what the top card may be, Destined Fight included', () => {
