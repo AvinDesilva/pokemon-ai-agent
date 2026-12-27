@@ -425,8 +425,13 @@
  *    to be a Prize card. Which Pokémon is best to set up is still not judged: only lines that attack with what they
  *    found are added, and none on a turn the opponent's last attack or their Active Pokémon's Ability (Oceanic Curse,
  *    Daunting Gaze) stops Items.
+ * 56 (2026-12-27, PR #173): "attackers ready" tried only one more Basic Energy on each Pokémon, so a Special Energy the
+ *    player still held never made one ready. In Itchy's Mega Greninja ex game, Ninja Spinner put Neo Upper Energy back
+ *    into the hand, and the engine counted Mega Greninja ex as out of Energy next turn. Now a Special Energy a line
+ *    keeps in hand is tried too. When the background draw check recommends another of the review's lines, the scores
+ *    and the reason shown are that line's.
  */
-export const ENGINE_VERSION = 55;
+export const ENGINE_VERSION = 56;
 import evolutionCounts from './evolution-counts.json';
 import { deepCopy } from './copy';
 import { copyName, plainStep } from './copies';
