@@ -444,9 +444,9 @@ import {
   type Stadium, type Disruption, type DamageBoost, abilitiesOn, accelAbility, eachKindAbility, eachKindFits, deckAttach, expectedDeckAttach, moveEnergy, energyMoveAbility, freeRetreat, boostedTypes,
   counterMove, exactCounterKO, abilitySwitch, healItem, handDisruption, attackDiscardsFromHand, energyUnits,
   isRetreatTool, energyBackBonus, toolHelps, turnBoost, boostDamage, energySearchSupporter, returnsToHand, attacksTwice,
-  accelFits, onEvolveAttach, attackLock, attackShield, snipeAttack, tutor, benchTutor, handOnly, energyAccel, accelTargets, type Accel,
+  accelFits, onEvolveAttach, attackLock, attackShield, snipeAttack, tutor, benchItem, benchTutor, handOnly, energyAccel, accelTargets, type Accel,
   drawAbility, energyItem, counterPlace, selfShuffleSwitch, evolveGust, megaFullHeal, effectAttack, evolveHeal, boardAttack, copiesAttack, devolveItem,
-  spreadCounters, itemLockOdds, supporterDraws, evolvesSameTurn, retreatDiscard, attackSelf, defenderEffect, pushesOut, scoopsUp,
+  spreadCounters, itemLockOdds, activeItemLock, supporterDraws, evolvesSameTurn, retreatDiscard, attackSelf, defenderEffect, pushesOut, scoopsUp,
 } from './effects';
 
 export type Label = 'Best' | 'Good' | 'Inaccuracy' | 'Mistake' | 'Unrated';
@@ -2757,6 +2757,50 @@ function searchVariants(res: string[], pool: Record<string, number>, found: Map<
     .filter(v => !seen.has(v.target) && !!seen.add(v.target)).slice(0, max);
 }
 
+/** What this Basic's best attack for one Energy at most is worth in the order targets are tried: an Item lock first, then
+ *  damage. 0 when it couldn't attack for anything the turn it comes into play. */
+const quickAttack = (c: string) => Math.max(0, ...(pokemon(c)?.at ?? []).filter(a => a.c.length <= 1).map(a => (parseInt(a.d, 10) || 0) + 1000 * itemLockOdds(a.t)));
+/** "When you play this Pokémon from your hand onto your Bench": it does nothing for one a search puts there. */
+const fromHandOnly = (c: string) => !!pokemon(c)?.ab?.some(a => /from your hand onto your Bench/i.test(a.t));
+
+/** Lines that put another Basic onto the Bench with a search Item, to attack with it this turn. `targets`: all it finds. */
+interface BenchVariant { res: string[]; step: PlanStep; card: string; targets: string[]; attacker: string }
+
+/**
+ * The turn's cards if a search Item that fills the Bench (Buddy-Buddy Poffin, Nest Ball) had found a Basic that can attack at
+ * once (Budew's Itchy Pollen). `found`: what the user's own play of each Item found: one of those makes way for the attacker
+ * when the Item can't find another. `inPlay`: names on the board (with a copy there, the attack doesn't need the search). An Item the user didn't play finds, beside the attacker, the Basic most of their deck evolves
+ * from. Only attackers: which Pokémon is best to set up depends on a plan the engine can't see, so it doesn't second-guess that.
+ */
+function benchVariants(res: string[], pool: Record<string, number>, found: Map<string, string[]>, inPlay: string[] = [], max = 6): BenchVariant[] {
+  const out: BenchVariant[] = [];
+  const evolvers = (c: string) => Object.entries(pool).reduce((n, [x, k]) => n + (pokemon(x)?.ef === c ? k : 0), 0);
+  for (const T of new Set(res)) {
+    const b = benchItem(T);
+    if (!b) continue;
+    const fits = Object.keys(pool).filter(c => {
+      const p = pokemon(c);
+      return !!p && p.st === 0 && pool[c] > 0 && (!b.maxHp || p.hp <= b.maxHp) && (!b.named || c.includes(b.named)) && !fromHandOnly(c);
+    });
+    const own = found.get(T);
+    const base = without(res, [T, ...(own ?? [])]);
+    for (const attacker of fits.filter(c => quickAttack(c) > 0 && !inPlay.includes(c) && !base.includes(c) && !own?.includes(c)).sort((x, y) => quickAttack(y) - quickAttack(x) || x.localeCompare(y))) {
+      const partner = fits.filter(c => c !== attacker && evolvers(c) > 0).sort((x, y) => evolvers(y) - evolvers(x) || x.localeCompare(y))[0];
+      const sets = own ? [...(own.length < b.count ? [[attacker, ...own]] : []), ...own.map((_, i) => [attacker, ...own.filter((__, j) => j !== i)])]
+        : [...(partner && b.count > 1 ? [[attacker, partner]] : []), [attacker]]; // (alone too: the Bench may have room for one)
+      const seen = new Set<string>();
+      for (const targets of sets) {
+        const key = [...targets].sort().join('|');
+        if (seen.has(key)) continue;
+        seen.add(key);
+        // (The found Pokémon first: they go down before the Bench fills up.)
+        out.push({ res: [...targets, ...base], step: { text: `${T}: search your deck for ${targets.join(', ')}` }, card: T, targets, attacker });
+      }
+    }
+  }
+  return out.slice(0, max);
+}
+
 /**
  * The user's Prize cards they know of before event `before`: once they have searched their deck (and so seen every
  * card in it), the cards still missing are their Prize cards. The engine can't see the deck, so it learns which cards
@@ -3092,6 +3136,10 @@ export function reviewGame(parsed: ParsedLog, snaps: Snapshot[], k0: Knowledge, 
       after?: { text: string; got: string[] };
     }
     const plays = evs.slice(startEvent + 1, endEvent + 1).filter(e => !e.sub && e.player === user);
+    // Itchy Pollen on their last turn: no Items this turn. (One played anyway means a coin flip failed.)
+    const itemsLocked = !plays.some(e => e.kind === 'playTrainer' && !!e.card && trainer(e.card)?.k === 'Item')
+      && evs.slice(headers[headers.indexOf(h) - 1]?.idx ?? 0, startEvent).some(e => e.player === opp && !e.sub && e.kind === 'attack' && !!e.card && !!e.attack
+        && !!snaps[e.idx]?.sides[opp] && itemLockOdds(attackText(snaps[e.idx].sides[opp], e.card, e.attack)) > 0);
     const nth = (n: number) => ['first', 'second', 'third', 'fourth', 'fifth'][n - 1] ?? `${n}th`;
     /** The event a stage opened by this one starts before: after its own lines and a new Active Pokémon's. */
     const settledAt = (i: number) => {
@@ -3236,6 +3284,34 @@ export function reviewGame(parsed: ParsedLog, snaps: Snapshot[], k0: Knowledge, 
             continue;
           }
           cands.push({ ...c, plan: [...v.steps, ...c.plan], uses: [...v.uses, ...c.uses] });
+        }
+      }
+    }
+
+    // A search Item that fills the Bench (Buddy-Buddy Poffin), finding a Basic that attacks this turn instead of what the user
+    // took. Searching shows the whole deck, so a Pokémon the user's own search showed to be a Prize card isn't there to find.
+    // (Nor while an Ability of their Active stops Items: Oceanic Curse. A line that first brings up another Pokémon isn't tried.)
+    const theirActive = st.snap.sides[opp].active;
+    const abilityLock = !!theirActive && activeItemLock(theirActive.name) && abilitiesOn(theirActive.name, st.snap.stadium);
+    if (!first && !itemsLocked && !abilityLock && res.some(benchItem)) {
+      const own = new Map<string, string[]>();
+      let at = st.at;
+      for (const e of plays) {
+        if (e.idx < st.at || e.kind !== 'playTrainer' || !e.card || !benchItem(e.card)) continue;
+        // (One that found nothing isn't among the searches, but it showed the deck too.)
+        if (!own.has(e.card)) own.set(e.card, st.searches.find(f => f.idx === e.idx)?.benched ?? []);
+        at = Math.max(at, e.idx + 1);
+      }
+      // Without a deck list the pool is what the game has shown, and this turn's Prize cards and what the attack found came too late.
+      const late = deck.length ? [] : [...gained, ...viaAttack];
+      const pool = deckPool(deck, userSeen, side0, st.snap.stadium, hidden[st.at] ?? [],
+        [...without(res, [...side0.handKnown, ...(hidden[st.at] ?? [])]), ...late], knownPrizes(snaps, user, searches, at, newSets));
+      for (const v of benchVariants(res, pool, own, monNames(side0))) {
+        for (const c of generate({ ...gen1, res: v.res, supporterGust: !playedSupporters.length || playedSupporters.some(isGust), supporterFree: !playedSupporters.length, played: playedSupporters,
+          // (What it found was never in the hand; the Item left it.)
+          handAfter: cs => gen1.handAfter(without(cs, v.targets)) - 1 })) {
+          if (!c.plan.some(p => p.text.startsWith(`${v.attacker} uses `)) || !v.targets.every(t => c.plan.some(p => p.text === `Bench ${t}`))) continue;
+          cands.push({ ...c, plan: [v.step, ...c.plan], uses: [v.card, ...c.uses] });
         }
       }
     }
@@ -3440,7 +3516,9 @@ export function reviewGame(parsed: ParsedLog, snaps: Snapshot[], k0: Knowledge, 
     const ctx0 = ctxFor([], false);
     // One line per plan, Bench steps aside (the best-scoring Bench for it), so near-copies don't crowd out a line only
     // the look-ahead tells apart.
-    const planKey = (c: Candidate) => c.plan.filter(p => !/^Bench /.test(p.text)).map(p => plainStep(p.text)).join('|');
+    // (What a search Item puts onto the Bench counts as Bench steps do.)
+    const benchCard = (t: string) => { const m = t.match(/^(.+?): search your deck for /); return m && benchItem(m[1]) ? m[1] : plainStep(t); };
+    const planKey = (c: Candidate) => c.plan.filter(p => !/^Bench /.test(p.text)).map(p => benchCard(p.text)).join('|');
     let best: { c?: Candidate; e: ReturnType<typeof evalDeep> } = { e: actual };
     type Scored = { c: Candidate; at: number; total: number; terms: Terms; look: LookParts; raw: Raw };
     const scored: Scored[] = [];
@@ -4493,5 +4571,5 @@ export function planTurn(inp: PlanInput): PlanResult | null {
 export const __test = {
   generate, evalDeep, evalBoard, spreadVariants, escapeOdds, switchOdds, oppDisruption, oppTopDeck, bestFollowUp, gustOdds, energyOdds, oppCtx, counterVariants, checkup, bestReply, missedKoFloor, onlyAttacker,
   abilityDraws, knownPrizes, neededBy, copiesLeft, prizesAfter, withUnshown, withAttach, lossFrom, clawTakes, bestTake, publicView, cloneSide, promotedAfterKo,
-  searchVariants, afterBench, paysRetreat, reasonFor,
+  searchVariants, benchVariants, afterBench, paysRetreat, reasonFor,
 };

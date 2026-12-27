@@ -313,7 +313,7 @@ export function applyStep(board: Snapshot, text: string, me: string, op: string,
     }
     // "Ultra Ball: search your deck for X" puts X in the hand.
     const searched = what.match(/search your deck for (.+)$/);
-    if (searched) toHand(my, [searched[1]]);
+    if (searched) toHand(my, searched[1].split(', '));
     // Cards the Ability or card draws (Teal Dance draws one once it attached), unnamed.
     // A step that says how many it draws ("Lillie's Determination: draw 8 cards") knows the case the card's text can't.
     const drawn = (!user && /^draw \d+ cards?$/.test(what) && draws(what)) || draws(abText ?? cardText) * (abText ? times : 1);
