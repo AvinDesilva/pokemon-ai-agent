@@ -1322,7 +1322,8 @@ function replyEvolutions(b: SimBoard, c: EvalCtx, base: Reply): Evolved[] {
     if (p <= 0) continue;
     const opp = cloneSide(b.opp);
     const e = mons(opp).find(x => x.uid === m.uid)!;
-    e.name = evo; e.line.push(evo); clearConditions(e); e.lock = undefined;
+    // (It evolves on the turn it attacks: some attacks do more then, such as Kilowattrel's.)
+    e.name = evo; e.line.push(evo); clearConditions(e); e.lock = undefined; e.enteredTurn = c.seq + 1;
     const reply = bestReply(b.me, opp, c);
     const more = p * (cost(reply) - cost(base));
     if (more <= 1e-9) continue;

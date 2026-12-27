@@ -69,6 +69,15 @@ describe('the opponent may evolve before their next attack', () => {
     expect(share([])).toBeCloseTo(0.5, 5);
   });
 
+  it('counts what an attack does more on the turn its Pokémon evolved', () => {
+    const L = 'Basic Lightning Energy';
+    const b = { me: __test.cloneSide(side('me', mon('Drakloak'), [mon('Frogadier')])), opp: __test.cloneSide(side('opp', mon('Wattrel', [L, L]))), prizesTaken: 0 };
+    const r = reply(ctx({ handKnown: ['Kilowattrel'] }), b);
+    expect(r).toMatchObject({ dmg: 120, q: 1 });
+    // One that evolved earlier gets no bonus.
+    expect(reply(ctx(), { ...b, opp: __test.cloneSide(side('opp', { ...mon('Kilowattrel', [L, L]), line: ['Wattrel', 'Kilowattrel'], enteredTurn: 4 })) }).q).toBe(0);
+  });
+
   it('counts the cards Recon Directive looks at', () => {
     const b = board(); b.opp.bench.push(mon('Drakloak'));
     expect(reply(ctx(), b).q).toBeGreaterThan(reply(ctx()).q);
