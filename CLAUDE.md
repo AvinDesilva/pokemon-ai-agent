@@ -100,6 +100,10 @@ and `npm run build`. Put their summary lines in your final message.
   branch the session was given keeps its name.
 - GitHub reviews aren't used between sessions: an account can't approve its own PR. A review by another session is
   a PR comment that names the session. Merging stays the owner's call.
+- Each PR body says which PRs it's tied to, on a line of its own: `**PR links:** after #108, ops#26 · with
+  pokemon-ai-agent#104`, or `**PR links:** none`. The words are `after` (merge that one first), `before`, `builds on`
+  and `with` (one change, goes together); `#N` is this repo and `ops#N` the ops repo. Keep it current, on the PR opened
+  first too. The Agent Throne PR map reads it. Details: ops repo README, "PR links".
 
 ## Cross-review between Avin's two projects
 
@@ -158,6 +162,8 @@ decided these rules on 2026-12-20; the ops repo README has the full table.
   run). Details: ops repo `agents/letters.md`.
 
 Changes:
+
+- 2026-12-25 (Avin): PR bodies carry a `PR links:` line. Before, links were written in whatever words, if at all.
 
 - 2026-12-24 (Avin): roles go by PR: Itchy builds and Scratchy verifies by default, and Avin can swap them. Before, Itchy
   led App and Engine, Scratchy led Sim and Solver, and an unclear part between them needed a question first.
