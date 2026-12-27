@@ -4,8 +4,11 @@ import { renderToString } from 'react-dom/server';
 import { analyze } from '../analyze';
 import { halfTurns, playedEvents } from '../summary';
 import { SAMPLE_LOG } from '../../sample/sampleLog';
-import { bothDone, stepBoth } from '../../components/compareSteps';
+import { bothDone, splitAt, stepBoth } from '../../components/compareSteps';
 import { CompareView } from '../../components/Compare';
+import { playLine, playOwnLine } from '../../components/lineSteps';
+import { turnDraw } from '../parser';
+import { reviewOk, realLog } from './reviewed';
 import type { Row } from '../../components/talkScenes';
 
 describe('stepping both lines', () => {
@@ -28,6 +31,51 @@ describe('stepping both lines', () => {
     expect(stepBoth({ mine: -1, engine: -1 }, 1, { mine: 0, engine: 1 })).toEqual({ mine: -1, engine: 0 });
     expect(bothDone({ mine: -1, engine: 0 }, { mine: 0, engine: 1 })).toBe(true);
   });
+  it('steps on side by side from a split that is further into one line than the other', () => {
+    const long = { mine: 6, engine: 4 }, split = { mine: 3, engine: 1 };
+    expect(stepBoth(split, 1, long, split)).toEqual({ mine: 4, engine: 2 });
+    expect(stepBoth(split, -1, long, split)).toEqual({ mine: 2, engine: 0 });
+    // From the start, the engine's line waits until yours has caught up with where it begins.
+    let at = { mine: -1, engine: -1 };
+    const seen: number[][] = [];
+    while (!bothDone(at, long)) { at = stepBoth(at, 1, long, split); seen.push([at.mine, at.engine]); }
+    expect(seen).toEqual([[0, -1], [1, -1], [2, 0], [3, 1], [4, 2], [5, 3]]);
+  });
+});
+
+describe('where the two lines split', () => {
+  /** Your turn and the engine's top line, as the split screen plays them, and the step each opens on. */
+  const opening = (n: 2 | 4, turn: number, swap = false) => {
+    const a = reviewOk(realLog(n), '', swap);
+    const t = halfTurns(a).find(x => x.mine && x.turn === turn)!;
+    const own = playedEvents(a, t);
+    const top = a.reviews.find(x => x.seq === t.seq)!.alternatives[0];
+    const start = a.snaps[turnDraw(a.parsed.events, t.start, a.user)!.idx + 1];
+    const mine = { start: a.snaps[own[0].idx], steps: playOwnLine(a.snaps, a.parsed.events, own, a.user, a.opponent, t.end) };
+    const engine = { start, steps: playLine(start, top.plan, a.user, a.opponent, top.highlight, a.k, a.snaps) };
+    return { mine, engine, at: splitAt(mine, engine) };
+  };
+  it('passes the steps both play', () => {
+    const { mine, engine, at } = opening(2, 1);
+    expect(mine.steps[0].text).toBe('Bench Pecharunt ex');
+    expect(engine.steps[0].text).toBe('Bench Pecharunt ex');
+    expect(at).toEqual({ mine: 1, engine: 1 });
+  });
+  it('passes all of your steps that an "After your ..." step covers', () => {
+    const { mine, engine, at } = opening(2, 2);
+    expect(mine.steps[1].text).toBe("Play Lillie's Determination");
+    expect(engine.steps[0].text).toMatch(/^After your Lillie's Determination/);
+    expect(at).toEqual({ mine: 2, engine: 1 });
+  });
+  it('is the first step when the lines differ from the start, also in a log with Prize lines before the draw', () => {
+    expect(opening(4, 3).at).toEqual({ mine: 0, engine: 0 });
+  });
+  it('is the start when the lines never part, and the last board of a line that ends first', () => {
+    const { mine } = opening(2, 1);
+    expect(splitAt(mine, mine)).toEqual({ mine: -1, engine: -1 });
+    expect(splitAt(mine, { ...mine, steps: mine.steps.slice(0, 1) })).toEqual({ mine: 1, engine: 0 });
+    expect(splitAt({ ...mine, steps: [] }, mine)).toEqual({ mine: -1, engine: 0 });
+  });
 });
 
 describe('the split screen', () => {
@@ -46,7 +94,7 @@ describe('the split screen', () => {
     expect(own.length).toBeGreaterThan(0);
     expect(r.alternatives.length).toBeGreaterThan(0);
     const html = draw(own);
-    expect(html.match(/class="mat"/g)).toHaveLength(2);
+    expect(html.match(/class="mat[ "]/g)).toHaveLength(2);
     const [yours, engines] = html.split('compare-half engines');
     expect(yours).toContain('aria-label="You"');
     expect(engines).toContain('aria-label="Engine"');
@@ -56,9 +104,10 @@ describe('the split screen', () => {
   it('gives each half a strip of its intro and steps, to read back and ahead', () => {
     const [yours] = draw(own).split('compare-half engines');
     expect(yours.match(/class="strip-step /g)).toHaveLength(own.length + 1);
-    // Before the first step the intro is the current one, with the steps to come after it.
+    // It opens on the first step, where this turn and the engine's line already differ, with the steps to come after it.
     expect(yours).toContain('class="strip-step current"');
-    expect(yours.match(/class="strip-step next"/g)).toHaveLength(own.length);
+    expect(yours.match(/class="strip-step past"/g)).toHaveLength(1);
+    expect(yours.match(/class="strip-step next"/g)).toHaveLength(own.length - 1);
   });
   it('shows the board as you left it when you played nothing', () => {
     expect(draw([])).toContain('You didn&#x27;t play anything');

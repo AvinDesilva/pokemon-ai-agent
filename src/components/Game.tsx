@@ -1,6 +1,7 @@
 // A game's guided review (summary, key turns, a page per half-turn, the full replay) and the replay itself. Used for
 // the player's own games, and for gold games on the calibration and admin pages, where labeling is the point.
 import { useEffect, useMemo, useRef, useState, useCallback } from 'react';
+import { turnStartSnap } from '../engine/parser';
 import { gameAccuracy, type Analysis } from '../engine/analyze';
 import type { TurnReview } from '../engine/policy';
 import { Mat } from './Mat';
@@ -247,7 +248,7 @@ function ReviewScreen({ a, onEditDeck, labelMode, labels, peeked, onSaveLabel, i
   };
   const engineOn = showEngine && !labeling;
   // When showing the engine line, show the board at the start of that turn with the engine's targets marked.
-  const engineAt = engineOn && review && a.snaps[review.startEvent + 2] ? review.startEvent + 2 : idx + 1;
+  const engineAt = engineOn && review ? turnStartSnap(a.parsed.events, review.startEvent, a.user) : idx + 1;
   const engineSnap = a.snaps[engineAt];
   const activeNames = ev ? [ev.card, ev.target].filter(Boolean) as string[] : [];
 
