@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { it, expect, describe } from 'vitest';
 import { D, mon, side, snap, generator, planText } from './board';
 import { reviewOk } from './reviewed';
+import { analyze } from '../analyze';
 
 const log = readFileSync(new URL('./fixtures/mega-greninja-kangaskhan.txt', import.meta.url), 'utf8');
 const DECK = `Pokémon:
@@ -46,6 +47,71 @@ describe('the Mega Greninja ex game, turn 5', () => {
   it('shows each suggested line once, not with and without a Bench step', () => {
     const keys = turn(DECK).alternatives.map(a => a.plan.map(p => p.text).join('|'));
     expect(new Set(keys).size).toBe(keys.length);
+  });
+});
+
+it('the background draw check keeps it in hand too (turn 4)', () => {
+  // The game up to the end of that turn: the check takes seconds a turn.
+  const upTo4 = log.split(/^(?=Opp's Turn$)/m).slice(0, 5).join('');
+  const a = analyze(upTo4, DECK, false, { draw: {} });
+  if ('error' in a) throw new Error(a.error);
+  const r = a.reviews.find(x => x.turn === 4)!;
+  expect(r.draw).toBeDefined();
+  for (const x of [r, ...r.alternatives]) expect(x.plan.map(p => p.text)).not.toContain('Bench Meowth ex');
+}, 60_000);
+
+describe('Last-Ditch Catch when the line plays what it finds', () => {
+  // A made-up game: Mega Brave (270) leaves Mega Latias ex (280 HP) standing, but Knocks Out Fezandipiti ex.
+  const list = `Pokémon: 3
+4 Mega Lucario ex
+4 Riolu
+1 Meowth ex
+Trainer: 1
+2 Boss's Orders
+Energy: 1
+49 Basic Fighting Energy`;
+  const made = `Setup
+Player chose heads for the opening coin flip.
+Player won the coin toss.
+Player decided to go first.
+Player drew 7 cards for the opening hand.
+Opponent drew 7 cards for the opening hand.
+Player played Riolu to the Active Spot.
+Player played Riolu to the Bench.
+Opponent played Mega Latias ex to the Active Spot.
+Opponent played Fezandipiti ex to the Bench.
+
+Player's Turn
+Player drew Basic Fighting Energy.
+Player attached Basic Fighting Energy to Riolu in the Active Spot.
+Player ended their turn.
+
+Opponent's Turn
+Opponent drew a card.
+Opponent ended their turn.
+
+Player's Turn
+Player drew Mega Lucario ex.
+Player evolved Riolu to Mega Lucario ex in the Active Spot.
+Player attached Basic Fighting Energy to Mega Lucario ex in the Active Spot.
+Player ended their turn.
+
+Opponent's Turn
+Opponent drew a card.
+Opponent ended their turn.
+
+Player's Turn
+Player drew Meowth ex.
+Player's Mega Lucario ex used Mega Brave on Opponent's Mega Latias ex for 270 damage.
+
+Opponent's Turn
+Opponent drew a card.
+Opponent ended their turn.
+`;
+  it("still benches Meowth ex for a Boss's Orders that takes a Knock Out", () => {
+    const plan = reviewOk(made, list).reviews.at(-1)!.alternatives[0].plan.map(p => p.text);
+    expect(plan[plan.indexOf('Bench Meowth ex') + 1]).toBe("Meowth ex: Last-Ditch Catch; you get Boss's Orders");
+    expect(plan).toContain("Boss's Orders on Fezandipiti ex");
   });
 });
 

@@ -640,6 +640,9 @@ export const ADDED: Record<string, AddedTerm> = Object.fromEntries(ADDED_TERMS.m
 
 /** The most a line can trail the engine's best and still get each label (points of score). */
 export const LABEL_GAPS = { best: 15, good: 60, inaccuracy: 150 };
+/** A line benches a Pokémon whose Ability searches when it is benched (Meowth ex) only when that scores more than this over
+ *  keeping it in hand. Set by hand, clear of the 15 to 20 points one more Pokémon on the Bench is often worth. */
+export const BENCH_SEARCH_BAR = 30;
 /** Accuracy (0-100) for a line that trails the best by `gap` points: 100 at no gap, falling to 1/e (about 37) at ACCURACY_SCALE. */
 export const ACCURACY_SCALE = 250;
 export const accuracyFor = (gap: number) => Math.round(100 * Math.exp(-gap / ACCURACY_SCALE));
@@ -3340,6 +3343,14 @@ export function reviewGame(parsed: ParsedLog, snaps: Snapshot[], k0: Knowledge, 
       const found = benched(c).flatMap(b => { const bt = benchTutor(b); return bt ? [`${b}: ${bt.ability}${FOUND}`] : []; });
       return planKey({ ...c, plan: c.plan.filter(p => !found.some(f => p.text.startsWith(f))) });
     };
+    /** The attack a line ends on, or '' without one. */
+    const attackStep = (c: Candidate) => { const p = c.plan.findLast(x => / uses /.test(x.text)); return p ? plainStep(p.text) : ''; };
+    /** Does the line play the card that benching this Pokémon found? */
+    const playsFound = (c: Candidate, name: string) => {
+      const by = `${name}: ${benchTutor(name)?.ability}${FOUND}`;
+      const at = c.plan.findIndex(p => p.text.startsWith(by));
+      return at >= 0 && c.plan.slice(at + 1).some(p => p.text.includes(c.plan[at].text.slice(by.length)));
+    };
     const evals = new Map<Candidate, ReturnType<typeof evalDeep>>();
     let bestLine: { c: Candidate; st: Stage; score: (c: Candidate) => Scored[]; lines: Scored[] } | undefined;
     for (const st of stages) {
@@ -3378,22 +3389,36 @@ export function reviewGame(parsed: ParsedLog, snaps: Snapshot[], k0: Knowledge, 
       };
       const top = (xs: Scored[]) => Math.max(...xs.map(x => x.total));
       // The same lines with a Pokémon whose Ability searches when it is benched (Meowth ex) kept in hand: its one search is
-      // still there next turn. A line benches it only when that scores more than a Best gap higher.
+      // still there next turn. A line benches it only when that scores more than BENCH_SEARCH_BAR higher. A line
+      // can have no such twin (it attaches to it, or a search filled the room it left): unless it plays what it found, it is
+      // held to the best line that keeps the Pokémon and ends on the same attack.
       const searchers = new Set(shortlist.flatMap(x => benched(x.c)).filter(benchTutor));
       const keeping = new Map<string, Candidate>();
+      const keepingAttack = new Map<string, Candidate>();
       if (searchers.size) {
         for (const x of linesFrom(st, c => searchers.has(c)).map(c => ({ c, one: evalBoard(c.board, ctx1).total })).sort((x, y) => y.one - x.one)) {
-          const key = heldKey(x.c);
+          const key = heldKey(x.c), attack = attackStep(x.c);
           if (!keeping.has(key)) keeping.set(key, x.c);
+          if (!keepingAttack.has(attack)) keepingAttack.set(attack, x.c);
         }
       }
+      const keptScores = new Map<Candidate, Scored[]>();
+      const inPool = new Set<string>();
       for (const { c } of shortlist) {
-        let mine = scoreLine(c); let from = c;
-        const keep = benched(c).some(b => searchers.has(b)) ? keeping.get(heldKey(c)) : undefined;
+        let from = c;
+        let mine = scoreLine(c);
+        const mineSearch = benched(c).filter(b => searchers.has(b));
+        const keep = !mineSearch.length ? undefined
+          : keeping.get(heldKey(c)) ?? (mineSearch.some(b => playsFound(c, b)) ? undefined : keepingAttack.get(attackStep(c)));
         if (keep) {
-          const kept = scoreLine(keep);
-          if (top(mine) - top(kept) <= LABEL_GAPS.best) { mine = kept; from = keep; }
+          const kept = keptScores.get(keep) ?? scoreLine(keep);
+          keptScores.set(keep, kept);
+          if (top(mine) - top(kept) <= BENCH_SEARCH_BAR) { mine = kept; from = keep; }
         }
+        // (Two lines can come down to the same one once neither benches it.)
+        const text = from.plan.map(p => p.text).join('|');
+        if (inPool.has(text)) continue;
+        inPool.add(text);
         scored.push(...mine);
         for (const x of mine) if (x.total > best.e.total) { best = { c: x.c, e: evals.get(x.c)! }; bestLine = { c: from, st, score: scoreLine, lines: mine }; }
       }
@@ -3405,7 +3430,9 @@ export function reviewGame(parsed: ParsedLog, snaps: Snapshot[], k0: Knowledge, 
       const names = benched(line); const key = heldKey(line);
       for (const hold of [...names.map(n => (c: string) => c === n), ...(names.length > 1 ? [() => true] : [])]) {
         // (A Pokémon the line already keeps in hand stays there.)
-        const c = linesFrom(st, x => hold(x) || (!!benchTutor(x) && !names.includes(x))).find(x => heldKey(x) === key);
+        const cx = ctxFor(st.ds, false);
+        const c = linesFrom(st, x => hold(x) || (!!benchTutor(x) && !names.includes(x))).filter(x => heldKey(x) === key)
+          .map(c => ({ c, one: evalBoard(c.board, cx).total })).sort((x, y) => y.one - x.one)[0]?.c;
         if (!c) continue;
         const kept = score(c);
         if (Math.max(...kept.map(x => x.total)) <= best.e.total) continue;
@@ -3700,7 +3727,14 @@ export function reviewGame(parsed: ParsedLog, snaps: Snapshot[], k0: Knowledge, 
      * only what the player could at that moment: `deckLeft` is the deck this hand leaves, never the real end of the turn's.
      */
     const bestFinish = (f: FinishFrom, hand: string[], deckLeft: Record<string, number>): Finish => {
-      const cs = generate({ ...gen, start: f.snap, res: hand, canSupporter: f.supporter, supporterGust: f.supporter, supporterFree: f.supporter, played: [],
+      const free = finishWith(f, hand, deckLeft);
+      if (!free.by || !benched(free.by).some(benchTutor)) return free;
+      // The review's own rule for a Pokémon that searches when it is benched.
+      const kept = finishWith(f, hand, deckLeft, c => !!benchTutor(c));
+      return free.score - kept.score <= BENCH_SEARCH_BAR ? kept : free;
+    };
+    const finishWith = (f: FinishFrom, hand: string[], deckLeft: Record<string, number>, hold?: (card: string) => boolean): Finish => {
+      const cs = generate({ ...gen, hold, start: f.snap, res: hand, canSupporter: f.supporter, supporterGust: f.supporter, supporterFree: f.supporter, played: [],
         attachDone: f.snap.sides[user].energyAttached, retreatDone: f.retreated, ...f.spent, handAfter: cs => hand.length + (f.unnamed ?? 0) - cs.length });
       const seenKeys = new Set<string>();
       const taken = f.taken ?? 0;
@@ -3821,6 +3855,8 @@ export function reviewGame(parsed: ParsedLog, snaps: Snapshot[], k0: Knowledge, 
           // The best two other ways to place them. Drawing first is the order check's question, which leaves the label alone.
           const seenKeys = new Set<string>();
           const cs = generate({ ...gen, start: snaps[placing.at], res: placing.hand, canAttack: false, canSupporter: false, supporterGust: false, supporterFree: false, midTurn: true, played: [],
+            // (No search is made here, so one that searches when benched waits for the finish after the draw.)
+            hold: c => !!benchTutor(c),
             attachDone: snaps[placing.at].sides[user].energyAttached, retreatDone: retreatedBy(placing.at), ...placing.spent })
             .filter(c => c.plan.length && c.plan.every(p => /^(Bench |Attach |Evolve |Retreat |Rare Candy)/.test(plainStep(p.text))))
             .map(c => ({ c, one: evalBoard(c.board, mine.from.cx).total })).sort((x, y) => y.one - x.one)
@@ -4027,6 +4063,7 @@ export function reviewGame(parsed: ParsedLog, snaps: Snapshot[], k0: Knowledge, 
         if (!o.via) placements.push({ snap: snapD, hand: cost === 'none' ? handNow : [], before: [], retreated: retreatedD });
         if (o.via || cost !== 'none') {
           const cs = generate({ ...gen, start: snapD, res: handNow, canAttack: false, canSupporter: false, supporterGust: false, supporterFree: false, midTurn: true, played: [],
+            hold: c => !!benchTutor(c) && c !== o.via,
             attachDone: sideD.energyAttached, retreatDone: retreatedD, ...spentD })
             // Only commitments go first (bench, attach, evolve, retreat, Rare Candy): a draw or search before the Supporter
             // would bring what it really found, which the player only saw later.
