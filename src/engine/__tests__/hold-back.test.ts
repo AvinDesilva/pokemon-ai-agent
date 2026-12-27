@@ -51,8 +51,9 @@ describe('the Mega Greninja ex game, turn 5', () => {
 });
 
 it('the background draw check keeps it in hand too (turn 4)', () => {
-  // The game up to the end of that turn: the check takes seconds a turn.
-  const upTo4 = log.split(/^(?=Opp's Turn$)/m).slice(0, 5).join('');
+  // The game up to the end of that turn: the check takes seconds a turn. The hands it samples hang on the log's length, and
+  // these are ones where a line once benched Meowth ex.
+  const upTo4 = `${log.split(/^(?=Opp's Turn$)/m).slice(0, 5).join('')}Opp's Turn`;
   const a = analyze(upTo4, DECK, false, { draw: {} });
   if ('error' in a) throw new Error(a.error);
   const r = a.reviews.find(x => x.turn === 4)!;
