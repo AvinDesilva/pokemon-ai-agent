@@ -308,6 +308,26 @@ export const REGIONAL_RECORDS: Record<string, Record<string, [number, number, nu
   alakazam: { excadrill: [48, 34, 23], kangaskhanOgerpon: [58, 58, 25] },
   excadrill: { kangaskhanOgerpon: [110, 79, 15] },
 };
+/**
+ * The same matchups in online tournaments on play.limitlesstcg.com, since Delta Reign came out (2026-11-06), read on 2026-12-28
+ * from `/decks/<deck>/matchups?format=standard&rotation=2026&set=DLR`. `[wins, losses, ties]`. These are best of one (96% of the
+ * players in the 120 largest since November played best-of-one rounds; only top cuts are longer), so a rate is a single-game rate as it
+ * stands. The gate uses them only where Regionals has few matches (`THIN_MATCHES`, gate.ts; docs/simulator.md, "The online check").
+ */
+export const ONLINE_RECORDS: Record<string, Record<string, [number, number, number]>> = {
+  dragapult: { zoroark: [311, 352, 20], festival: [177, 105, 16], kangaskhanRayquaza: [458, 330, 6], alakazam: [289, 217, 19], excadrill: [265, 302, 8], kangaskhanOgerpon: [320, 406, 16] },
+  zoroark: { festival: [40, 93, 2], kangaskhanRayquaza: [272, 129, 9], alakazam: [155, 151, 8], excadrill: [150, 212, 5], kangaskhanOgerpon: [242, 195, 5] },
+  festival: { kangaskhanRayquaza: [92, 96, 3], alakazam: [74, 45, 5], excadrill: [68, 92, 2], kangaskhanOgerpon: [83, 80, 1] },
+  kangaskhanRayquaza: { alakazam: [202, 201, 2], excadrill: [171, 186, 1], kangaskhanOgerpon: [270, 276, 9] },
+  alakazam: { excadrill: [146, 90, 3], kangaskhanOgerpon: [174, 145, 4] },
+  excadrill: { kangaskhanOgerpon: [184, 192, 5] },
+};
+/** What `a`'s win rate against `b` was in online tournaments (ties left out), and how many games that rests on. Null for an unknown pair. */
+export function onlineRate(a: string, b: string): { rate: number; games: number } | null {
+  const r = ONLINE_RECORDS[a]?.[b];
+  const [w, l] = r ?? [...(ONLINE_RECORDS[b]?.[a] ?? [0, 0])].slice(0, 2).reverse();
+  return w + l ? { rate: w / (w + l), games: w + l } : null;
+}
 /** The chance to win one game that gives a chance `match` to win a best of three (`p²(3 − 2p)`, inverted). */
 export function gameRate(match: number): number {
   let lo = 0, hi = 1;

@@ -688,12 +688,13 @@ What the bots must match, checked by `scripts/planner-calibrate.ts` (`src/sim/ga
 **The bots pass** when, at 400 games a matchup on seeds not used to make the change:
 
 1. every deck is within 10 points of its Regionals rate over all its opponents;
-2. no matchup is more than 5 points off after noise is taken off;
+2. no matchup is more than 5 points off after noise is taken off (with under 100 Regionals matches, only if online
+   tournaments show it too: "The online check" below);
 3. each deck's pace is within 10 points of real players', by the end of its own third turn: an attacker ready, a first attack
    with one, a first Knock Out (`src/sim/pace.ts`).
 
 The target is the average Regionals player (`REGIONAL_RECORDS`; "Regionals as a second target" below says where it comes
-from). Our own real games are printed for context and decide nothing. With fewer games, missing matchups or no pace, the
+from). Our own real games are printed for context and decide nothing. Online tournaments never set the target. With fewer games, missing matchups or no pace, the
 report gives no verdict.
 
 **The bots judged** are the heuristic bot for every deck (`GATE_BOTS`), and what the script plays unless told otherwise. Runs with stronger bots get no
@@ -706,6 +707,20 @@ GitHub](https://github.com/AvinDesilva/pokemon-ai-agent/actions/runs/51718951991
 conversion). What is left is the gap less that 95% margin. A gap is worth fixing when it is 5 points or more, clears its
 own margin, and passes Benjamini-Hochberg over all matchups (about 1 in 10 flagged gaps is expected to be luck). The deck
 with the most left over its flagged matchups comes first. Noise can't show an unfair comparison, such as different lists.
+
+**The online check** (`P2-Q5`). 10 of the 21 matchups have under 100 Regionals matches (`THIN_MATCHES`), four of them under 50, where
+the margin is about 10 points. There a gap is worth fixing, or fails the bots, only if online tournaments show it too: the bots 5 points
+or more off there as well, on the same side. With 100 matches or more, Regionals decides alone. The online results are
+`ONLINE_RECORDS` (`src/sim/compare.ts`): 119 to 788 decided games a matchup from play.limitlesstcg.com since Delta Reign came out on
+2026-11-06, read on 2026-12-28. They need reading again when the Regionals change. Four things to know:
+
+- They are single games. Of the players in the 120 largest tournaments since November, 96% played best-of-one rounds; only top cuts are longer.
+- They sit close to Regionals: 3.5 points apart on average over the 21 matchups. The furthest are Festival v Kangaskhan/Ogerpon
+  (51% online, 39% at Regionals) and N's Zoroark v Kangaskhan/Rayquaza (68% v 76%).
+- The set matters. Alakazam beat N's Zoroark in 56% of games under the set before (Pitch Black), and in 49% since.
+- The check only takes gaps away. It doesn't add one that only the online results show.
+
+On the bots of 9d84b00 (1,500 games a matchup, seeds 81000001 and 83000001) it changes nothing: online shows every flagged gap too.
 
 **A change to the bots may go ahead** when the mean gap shrinks and no deck, matchup or pace mark gets worse by more than
 noise can explain. Save a run with `--json`, then give it to the next with `--before`, on the same seed. Anything else is Avin's call.
@@ -736,6 +751,8 @@ Both fail. PR 133 closes most gaps but opens one by more than noise: N's Zoroark
 
 Changes:
 
+- 2026-12-27 (Avin, `P2-Q5`): a matchup with under 100 Regionals matches counts as off only if online tournaments agree. Before, Regionals
+  alone decided every matchup.
 - 2026-12-25 (Avin, `P2-Q5`): the gate judges the heuristic bot for every deck. Before, it judged the search bot for
   Kangaskhan/Ogerpon and Excadrill and the heuristic bot for the other five.
 - 2026-12-24 (Avin, `P2-Q5`): the gate is the three checks above. Before, it checked the bots against our own real games
