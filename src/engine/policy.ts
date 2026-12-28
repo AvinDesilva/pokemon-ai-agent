@@ -3995,6 +3995,51 @@ export function reviewGame(parsed: ParsedLog, snaps: Snapshot[], k0: Knowledge, 
     interface StageCheck { draws: StageDraw[]; gap: number; choiceGap: number; tailGap: number; tail?: typeof scored[number]; plan?: PlanStep[]; from?: number; byLine?: Candidate; /** byLine is a play without the draw, that takes more Prize cards than the draw does on average. */ sure?: boolean; pool: 'list' | 'guessed'; unseen: Record<string, number> }
     const countedDown = (pool: Record<string, number>) => Object.fromEntries(Object.entries(pool).filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])));
     const onBoardNames = (sd: SimSide) => mons(sd).flatMap(m => [...m.line, ...m.energy, ...m.tools]);
+    /** A hand's cards, the one worth least to a board first (a draw's price). */
+    const worthOn = (side: Side) => {
+      const board = onBoardNames(cloneSide(side));
+      return (hand: string[]) => leastWorth(hand, playable, isGust, c => { const b = evolvesFrom(k, c); return !!b && board.includes(b); });
+    };
+    /** The draws the board's other Abilities still have this turn, one after the other, from the top of `stream` (it is used up). */
+    const drawOn = (from: FinishFrom, held: string[], stream: string[], worth: (hand: string[]) => string[]): { hand: string[]; drew: string[]; spent: Map<number, Set<string>> } => {
+      let hand = [...held]; const drew: string[] = [];
+      const side = cloneSide(from.snap.sides[user]);
+      const spent = new Map(from.spent.spent ?? []);
+      for (const m of mons(side)) {
+        const a = abilitiesOn(m.name, from.snap.stadium) ? drawAbility(m.name) : null;
+        if (!a || a.energy || a.ownEnergy || a.leaves || (a.active && side.active?.uid !== m.uid) || (a.needKo && !koLastTurn) || (a.needs && !mons(side).some(x => x.name === a.needs))) continue;
+        if (!abilityLeft(spent, m, a.name) || hand.length < a.cards) continue;
+        // Its price is the card worth least to the hand at that point, picked before its own draw.
+        for (let j = 0; j < a.cards; j++) hand = without(hand, [worth(hand)[0]]);
+        const got = stream.splice(0, a.until !== undefined ? Math.max(0, a.until - hand.length - (from.unnamed ?? 0)) : a.draws + (side.active?.uid === m.uid ? a.activeMore : 0));
+        drew.push(...got); hand.push(...got);
+        spent.set(m.uid, new Set([...(spent.get(m.uid) ?? []), a.name])); spent.set(-1, new Set([...(spent.get(-1) ?? []), a.name]));
+      }
+      return { hand, drew, spent };
+    };
+    /**
+     * What the player really went on to do after the draw at `D` is one more finish from there: the engine can miss a line they
+     * found (an attack it can't fully read). It counts only on hands that hold the cards it took, and is scored with that hand's
+     * own leftovers, never the ones the player really drew: so where the engine finds the line too, what came changes nothing.
+     * Their searches still find the same. Only for their own choice, so it can only raise it. `post`: the first event after the
+     * draw; `pool`: the unseen cards at it. Gives the score for a hand (`held` before the draw), or -Infinity.
+     */
+    const ownLine = (D: number, post: number, pool: Record<string, number>) => {
+      const usedAfter = without(used.filter((_, i) => usedAt[i] >= post), neverHeld);
+      const searchedAfter = finds.filter(f => f.idx > D && !f.random).flatMap(f => f.gains);
+      const handGone = plays.some(e => e.idx > D && e.kind === 'playTrainer' && !!e.card && drawCost(e.card) !== 'none');
+      const cache = new Map<string, number>();
+      return (held: string[], hand: string[], drew: string[]): number => {
+        if (without(usedAfter.filter(playable), [...held, ...searchedAfter, ...drew]).length) return -Infinity;
+        const key = `${hand.length}|${hand.filter(playable).sort().join(',')}`;
+        let own = cache.get(key);
+        if (own === undefined) {
+          const left = [...(handGone ? [] : without([...hand, ...searchedAfter], usedAfter)), ...tookBack];
+          cache.set(key, own = rateActual(outsFor(left, actualBoard, ctxFor(actualDis, actualClaw, actualTake).opp, undefined, undefined, poolWithout(pool, drew)), left).total);
+        }
+        return own;
+      };
+    };
     function checkStageDraws(): StageCheck | string | undefined {
       if (!otherDraws.length) return undefined;
       const supAt = plays.find(e => e.kind === 'playTrainer' && !!e.card && isSupporter(e.card) && (supporterDraws(e.card, 0, 6) !== null) && e.idx < attackAt)?.idx ?? -1;
@@ -4048,8 +4093,7 @@ export function reviewGame(parsed: ParsedLog, snaps: Snapshot[], k0: Knowledge, 
         const choices: Choice[] = [];
         // Costs: another card for the price (Trade's discard), the two worth least to the hand.
         const paid = ability?.cards === 1 ? R.lost[0] : undefined;
-        const board = onBoardNames(cloneSide(pre));
-        const worth = (hand: string[]) => leastWorth(hand, playable, isGust, c => { const b = evolvesFrom(k, c); return !!b && board.includes(b); });
+        const worth = worthOn(pre);
         if (paid) {
           for (const y of worth(handD).filter(c => c !== paid).slice(0, DRAW.costs)) {
             const side = { ...now, discard: [...without(now.discard, [paid]), y] };
@@ -4104,14 +4148,7 @@ export function reviewGame(parsed: ParsedLog, snaps: Snapshot[], k0: Knowledge, 
         const gone = Object.entries(poolD).some(([c, n]) => n > (poolS[c] ?? 0)); // cards went back into the deck since
         const r = rng(seedOf(`${parsed.events.length}|${h.idx}|${D}|draws`));
         const cache = new Map<string, Finish>();
-        // What the player really went on to do is one more finish from here: the engine can miss a line they found (an attack it
-        // can't fully read). It counts only on hands that hold the cards it took, and is scored with that hand's own leftovers,
-        // never the ones the player really drew: so where the engine finds the line too, what came changes nothing. Their
-        // searches still find the same. Only for their own choice, so it can only raise it.
-        const usedAfter = without(used.filter((_, i) => usedAt[i] >= post), neverHeld);
-        const searchedAfter = finds.filter(f => f.idx > D && !f.random).flatMap(f => f.gains);
-        const handGone = plays.some(e => e.idx > D && e.kind === 'playTrainer' && !!e.card && drawCost(e.card) !== 'none');
-        const ownCache = new Map<string, number>();
+        const ownFinish = ownLine(D, post, poolD);
         const deals: string[][] = [];
         const deal = (i: number) => { while (deals.length <= i) deals.push(drawFrom(gone ? poolD : poolS, DRAW.deep, r)); return deals[i]; };
         /** A choice's finish on hand `i`: its draw, then the draws its other Abilities still have, one after the other. */
@@ -4119,28 +4156,13 @@ export function reviewGame(parsed: ParsedLog, snaps: Snapshot[], k0: Knowledge, 
           const stream = [...deal(i)];
           if (!gone && c.late) for (const x of found) { const j = stream.indexOf(x); if (j >= 0) stream.splice(j, 1); }
           let hand = [...c.hand]; const drew: string[] = [];
-          const draw = (n: number) => { const got = stream.splice(0, n); drew.push(...got); hand.push(...got); };
-          draw(c.n);
-          const side = cloneSide(c.from.snap.sides[user]);
-          const sp = new Map(c.from.spent.spent ?? []);
-          for (const m of mons(side)) {
-            const a = abilitiesOn(m.name, c.from.snap.stadium) ? drawAbility(m.name) : null;
-            if (!a || a.energy || a.ownEnergy || a.leaves || (a.active && side.active?.uid !== m.uid) || (a.needKo && !koLastTurn) || (a.needs && !mons(side).some(x => x.name === a.needs))) continue;
-            if (!abilityLeft(sp, m, a.name) || hand.length < a.cards) continue;
-            // Its price is the card worth least to the hand at that point, picked before its own draw.
-            for (let j = 0; j < a.cards; j++) hand = without(hand, [worth(hand)[0]]);
-            draw(a.until !== undefined ? Math.max(0, a.until - hand.length - (c.from.unnamed ?? 0)) : a.draws + (side.active?.uid === m.uid ? a.activeMore : 0));
-            sp.set(m.uid, new Set([...(sp.get(m.uid) ?? []), a.name])); sp.set(-1, new Set([...(sp.get(-1) ?? []), a.name]));
-          }
+          const got = stream.splice(0, c.n); drew.push(...got); hand.push(...got);
+          const more = drawOn(c.from, hand, stream, worth);
+          hand = more.hand; drew.push(...more.drew);
           const key = `${c.key}|${hand.length}|${hand.filter(playable).sort().join(',')}`;
           let f = cache.get(key);
-          if (!f) cache.set(key, f = bestFinish({ ...c.from, spent: { ...c.from.spent, spent: sp } }, hand, poolWithout(gone || c.late ? poolD : poolS, drew)));
-          if (c.key !== 'mine' || without(usedAfter.filter(playable), [...c.hand, ...searchedAfter, ...drew]).length) return f;
-          let own = ownCache.get(key);
-          if (own === undefined) {
-            const left = [...(handGone ? [] : without([...hand, ...searchedAfter], usedAfter)), ...tookBack];
-            ownCache.set(key, own = rateActual(outsFor(left, actualBoard, ctxFor(actualDis, actualClaw, actualTake).opp, undefined, undefined, poolWithout(poolD, drew)), left).total);
-          }
+          if (!f) cache.set(key, f = bestFinish({ ...c.from, spent: { ...c.from.spent, spent: more.spent } }, hand, poolWithout(gone || c.late ? poolD : poolS, drew)));
+          const own = c.key === 'mine' ? ownFinish(c.hand, hand, drew) : -Infinity;
           return own > f.score ? { score: own, plan: [], prizes: prizesTaken } : f;
         };
         const hands = (from: number, n: number) => Array.from({ length: n }, (_, i) => from + i);
@@ -4202,9 +4224,10 @@ export function reviewGame(parsed: ParsedLog, snaps: Snapshot[], k0: Knowledge, 
     }
     /**
      * What each of the player's own decisions cost (stepCheck.ts): the best finish from the board before it, less the best
-     * finish from the board after it, with only the hand held then. Only the steps after the turn's
-     * last draw are graded, both played out with the real hand. The draws themselves are never graded (checkStageDraws and
-     * checkDrawSupporters do that). Notes only: no label, gap or score reads it.
+     * finish from the board after it, with only the hand held then. After the turn's last draw both are played out with the
+     * real hand. Before a draw both are averaged over the same sampled draws, so what was really drawn changes nothing. The
+     * draws themselves are never graded (checkStageDraws and checkDrawSupporters do that). Notes only: no label, gap or score
+     * reads it.
      */
     function checkSteps(): StepCost[] | undefined {
       // Where the engine can't follow the turn, its misreading would look like the player's mistake.
@@ -4265,7 +4288,6 @@ export function reviewGame(parsed: ParsedLog, snaps: Snapshot[], k0: Knowledge, 
       for (const { at, next } of runs) {
         const run = steps.filter(e => e.idx >= at && (next === undefined || e.idx < next));
         if (!run.length) continue;
-        // (Only the steps after the last draw: nothing drawn later could change what they were worth.)
         if (next === undefined) {
           // Only where the review's own lines from here beat the player's too, and no more than they do: a turn is never
           // called Best with a costly finish.
@@ -4282,7 +4304,105 @@ export function reviewGame(parsed: ParsedLog, snaps: Snapshot[], k0: Knowledge, 
             const s = spotAt(e.idx);
             return finishWith(s.from, s.hand, s.pool, undefined, c => c.plan.length === 1 && c.plan[0].text.startsWith(`${e.card} uses ${e.attack}`)).score;
           });
+          continue;
         }
+        const R = turnScript(evs, startEvent + 1, endEvent, user).find(d => d.idx === run[run.length - 1].idx && d.how === 'draw' && d.drew > 0);
+        // (A run that ends at a Prize card, a look at the deck or cards the player put on top isn't graded.)
+        if (!R || run.length < 2 || stacked(R.idx)) continue;
+        const ev = evs[R.idx];
+        const name = R.what === 'ability' ? ev.attack! : R.card!;
+        const ability = R.what === 'ability' ? drawAbility(R.card!) : null;
+        if (R.what === 'ability' && (!ability || ability.energy || ability.ownEnergy)) continue;
+        const pre = snaps[R.idx].sides[user]; const post = snaps[settledAt(R.idx + 1)].sides[user];
+        const has = (sd: Side, uid: number) => [sd.active, ...sd.bench].find(m => m?.uid === uid);
+        const drawer = ability && [pre.active, ...pre.bench].find(m => !!m && m.name === R.card && m.abilityUsed !== h.seq && (ability.leaves ? !has(post, m.uid) : has(post, m.uid)?.abilityUsed === h.seq));
+        if (ability && !drawer) continue;
+        const worth = worthOn(pre);
+        const base = spotAt(at);
+        const atR = unseenAt(listAt(R.idx, opts.draw!.meta), R.idx);
+        const gone = Object.entries(atR).some(([c, n]) => n > (base.pool[c] ?? 0)); // cards went back into the deck since
+        const r = rng(seedOf(`${parsed.events.length}|${h.idx}|${R.idx}|steps`));
+        const deals: string[][] = [];
+        const deal = (i: number) => { while (deals.length <= i) deals.push(drawFrom(gone ? atR : base.pool, DRAW.deep, r)); return [...deals[i]]; };
+        const own = ownLine(R.idx, settledAt(R.idx + 1), atR);
+        /** The draw made from a board and hand of this run: undefined where it couldn't be. */
+        const drawFromSpot = (key: string, at: number, from: FinishFrom, held: string[], pool: Record<string, number>): ((i: number) => Finish) | undefined => {
+          const sd = deepCopy(from.snap.sides[user]);
+          let hand = [...held]; let n = R.drew;
+          const spent = new Map(from.spent.spent ?? []);
+          if (ability) {
+            const who = has(sd, drawer!.uid);
+            if (!who || who.name !== R.card || (ability.active && sd.active?.uid !== who.uid) || (ability.leaves && sd.active?.uid === who.uid) || hand.length < ability.cards) return undefined;
+            if (!abilityLeft(spent, mons(cloneSide(sd)).find(m => m.uid === who.uid)!, name)) return undefined;
+            if (ability.leaves) sd.bench = sd.bench.filter(m => m.uid !== who.uid);
+            for (let j = 0; j < ability.cards; j++) hand = without(hand, [hand.includes(R.lost[j]) ? R.lost[j] : worth(hand)[0]]);
+            if (ability.until !== undefined) n = Math.max(0, ability.until - hand.length - (from.unnamed ?? 0));
+            spent.set(-1, new Set([...(spent.get(-1) ?? []), name])); spent.set(who.uid, new Set([...(spent.get(who.uid) ?? []), name]));
+          } else {
+            if (!hand.includes(name) || (isSupporter(name) && sd.supporterPlayed)) return undefined;
+            hand = without(hand, [name]);
+            if (R.cost === 'hand') hand = [];
+            else if (R.lost.some(c => !hand.includes(c))) return undefined;
+            else hand = without(hand, R.lost);
+            if (isSupporter(name)) { n = supporterDraws(name, hand.length + (from.unnamed ?? 0), sd.prizesLeft) ?? n; sd.supporterPlayed = true; }
+          }
+          const next: FinishFrom = { ...from, snap: { ...from.snap, sides: { ...from.snap.sides, [user]: sd } }, supporter: from.supporter && !sd.supporterPlayed,
+            unnamed: R.cost === 'hand' ? 0 : from.unnamed, spent: { ...from.spent, spent } };
+          // Cards the run had searched out by then aren't there to draw.
+          const found = gone ? [] : Object.entries(base.pool).flatMap(([c, k]) => Array<string>(Math.max(0, k - (pool[c] ?? 0))).fill(c));
+          const cache = new Map<string, Finish>();
+          return i => {
+            const stream = deal(i);
+            for (const x of found) { const j = stream.indexOf(x); if (j >= 0) stream.splice(j, 1); }
+            const got = stream.splice(0, n);
+            const more = drawOn(next, [...hand, ...got], stream, worth);
+            const k2 = `${key}|${more.hand.length}|${more.hand.filter(playable).sort().join(',')}`;
+            let v = cache.get(k2);
+            if (v === undefined) cache.set(k2, v = bestFinish({ ...next, spent: { ...next.spent, spent: more.spent } }, more.hand, poolWithout(gone ? atR : pool, [...got, ...more.drew])));
+            return at === R.idx ? { ...v, score: Math.max(v.score, own(hand, more.hand, [...got, ...more.drew])) } : v;
+          };
+        };
+        const spots = run.map(e => ({ e, ...spotAt(e.idx) }));
+        const tries = spots.map(s => {
+          const list: { what: string; finish: (i: number) => Finish }[] = [];
+          const now = drawFromSpot('now', s.e.idx, s.from, s.hand, s.pool);
+          if (now) list.push({ what: `${name} first`, finish: now });
+          // A draw that takes the hand leaves nothing to play after it: the best other ways to place cards first.
+          if (R.cost === 'hand' && s.e.idx < R.idx) {
+            const side0 = s.from.snap.sides[user];
+            const seenKeys = new Set<string>();
+            const cs = generate({ ...gen, start: s.from.snap, res: without(s.hand, [name]), canAttack: false, canSupporter: false, supporterGust: false, supporterFree: false, midTurn: true, played: [],
+              hold: c => !!benchTutor(c), attachDone: side0.energyAttached, retreatDone: s.from.retreated, ...s.from.spent })
+              .filter(c => c.plan.length && c.plan.every(p => /^(Bench |Attach |Evolve |Retreat |Rare Candy)/.test(plainStep(p.text))))
+              .map(c => ({ c, one: evalBoard(c.board, s.from.cx).total })).sort((x, y) => y.one - x.one)
+              .filter(x => !seenKeys.has(planKey(x.c)) && !!seenKeys.add(planKey(x.c))).slice(0, DRAW.placements);
+            for (const { c } of cs) {
+              const me = c.board.me;
+              const placed = [...without(onBoardNames(me), onBoardNames(cloneSide(side0))), ...c.uses.filter(x => !!trainer(x) && trainer(x)!.k !== 'Pokémon Tool')];
+              const attached = c.plan.some(p => /^Attach .*Energy/.test(plainStep(p.text)));
+              const snap = { ...s.from.snap, sides: { ...s.from.snap.sides, [user]: { ...side0, active: me.active, bench: me.bench, energyAttached: side0.energyAttached || attached } as Side } };
+              const f = drawFromSpot(`place|${planKey(c)}`, s.e.idx, { ...s.from, snap, retreated: s.from.retreated || c.plan.some(p => /^Retreat /.test(plainStep(p.text))) }, without(s.hand, placed), s.pool);
+              if (f) list.push({ what: `${c.plan.map(p => p.text).join(', then ')}, then ${name}`, finish: f });
+            }
+          }
+          return list;
+        });
+        // The best choice at each step on one set of hands, its cost on another: so a lucky set of hands marks nothing.
+        const setA = Array.from({ length: DRAW.samples }, (_, i) => i); const setB = setA.map(i => i + DRAW.samples);
+        const picked = tries.map(list => list.map(t => ({ t, v: mean(setA.map(i => t.finish(i).score)) })).filter(x => Number.isFinite(x.v)).sort((x, y) => y.v - x.v)[0]);
+        const last = picked[picked.length - 1];
+        // Nothing to mark when no board of the run beats the one the draw was made from.
+        if (!last || picked.every(x => !x || x.v - last.v <= STEP.edge)) continue;
+        const values = picked.map(x => x && setB.map(i => x.t.finish(i).score));
+        settle(run.slice(0, -1), values.slice(0, -1), values[values.length - 1]!, i => {
+          const x = picked[i];
+          if (!x) return undefined;
+          // The finish it leads to, when most hands lead to the same one.
+          const times = new Map<string, number>();
+          for (const j of setB) { const t = planLine(x.t.finish(j).plan); times.set(t, (times.get(t) ?? 0) + 1); }
+          const [usual, n] = [...times].sort((a, b) => b[1] - a[1])[0];
+          return `${x.t.what}${n > setB.length / 2 ? `, then usually: ${usual}` : ''}`;
+        });
       }
       return out.sort((x, y) => x.idx - y.idx);
     }
