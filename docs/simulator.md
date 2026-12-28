@@ -718,7 +718,12 @@ or more off there as well, on the same side. With 100 matches or more, Regionals
 - They sit close to Regionals: 3.5 points apart on average over the 21 matchups. The furthest are Festival v Kangaskhan/Ogerpon
   (51% online, 39% at Regionals) and N's Zoroark v Kangaskhan/Rayquaza (68% v 76%).
 - The set matters. Alakazam beat N's Zoroark in 56% of games under the set before (Pitch Black), and in 49% since.
-- The check only takes gaps away. It doesn't add one that only the online results show.
+- The check only takes gaps away, and seldom: it is not a looser rule for thin matchups. A thin matchup already needs a gap of about 12 to
+  16 points to fail, so online has to differ from Regionals by about as much. With the bots' rate swept from 0 to 100% in each thin
+  matchup (400 games, the others as on seed 81000001), it drops a failure in one, Festival v Kangaskhan/Ogerpon with the bots at 53 to
+  55%, and a gap worth fixing in four, over 2 to 8 points of the bots' rate. Found by Scratchy in the review of PR 175.
+- Kangaskhan/Ogerpon online is the simulator's build too: of 1,426 published "Basic Box" lists in the 150 largest tournaments since Delta
+  Reign came out, 1,366 play Crispin and 8 Tera Orb.
 
 On the bots of 9d84b00 (1,500 games a matchup, seeds 81000001 and 83000001) it changes nothing: online shows every flagged gap too.
 
