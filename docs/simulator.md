@@ -1376,3 +1376,40 @@ from 0 to 4 points.
 |---|---|---|---|
 | Attacker ready | 69% | 70 to 71% | 74 to 75% |
 | First attack | 64% | 67% | 70% |
+
+### Budew comes out for Itchy Pollen (2026-12-28)
+
+Dragapult is off in five of its six matchups. Avin asked to trace every earlier Dragapult change before adding a new rule. The bots of
+PRs 122, 132, 133, 156, 160, 164, 172 and 174 were replayed on the same 480 deals each. Recon Directive before Dragapult ex (97% of
+evolutions), Dragapult ex ready by turns 3 and 4 (39% and 57%, real 40% and 62%) and the Alakazam bot's Battle Cage (played by turn 3
+in 45% of games against Dragapult, real 5 of 12) still do what they were made for, and the Phantom Dive counter rule is unchanged.
+
+One rule never did. Since PR 132 Budew holds the Active Spot, but nothing retreated for it at the cost of the Dreepy line's Energy. Since
+PR 133 an Active one Energy short of a retreat gets that Energy, so the bot attached it to retreat for Budew and then refused to.
+With Budew Benched behind an Active Dreepy or Drakloak, real players end their first turn with it Active 73% of the time and their
+second 80% (70 and 61 turns, training games); the bot did on 0 of 122, and now does on 67% and 86%. It now pays for that retreat through turn 2 (`pays` in
+`SETUP_PLANS`); on turn 3 real players do it on 22%, and it still doesn't.
+
+| Dragapult, all opponents | Real | Before | Now |
+|---|---|---|---|
+| Budew in play, no Dragapult ex ready: ends turn 1 with Budew Active | 82% | 70% | 82% |
+| The same, turn 2 | 88% | 56% | 88% |
+| Itchy Pollen on turn 2 | 61% | 36% | 56% |
+| Drakloak's Dragon Headbutt on turn 2 | 3% | 19% | 10% |
+
+It doesn't bring the results closer. Heuristic bots, 1,500 games a matchup on fresh seeds, before at ab96e71:
+
+| Dragapult v | Regionals | Before, 85000001 | Now | Before, 87000001 | Now |
+|---|---|---|---|---|---|
+| N's Zoroark | 46% | 56% | 57% | 55% | 56% |
+| Festival | 67% | 61% | 61% | 61% | 62% |
+| Kangaskhan/Rayquaza | 57% | 54% | 55% | 52% | 53% |
+| Alakazam | 59% | 49% | 50% | 51% | 51% |
+| Excadrill | 48% | 50% | 50% | 47% | 49% |
+| Kangaskhan/Ogerpon | 45% | 54% | 56% | 54% | 56% |
+| Mean gap over the 21 matchups | | 7.1 | 7.2 | 7.3 | 7.3 |
+| Reasons the gate fails | 0 | 13 | 13 | 13 | 13 |
+
+Worse by more than noise: Dragapult's first Knock Out by the end of turn 3, 36% to 34% and 35% to 33% (real 38%, inside the gate's 10
+points). So by rule 6 of the tuning loop it needs Avin's go-ahead. On the practice seed 63000001 the mean gap of Dragapult's six
+matchups had gone from 7.1 to 6.5, which the fresh seeds don't confirm.

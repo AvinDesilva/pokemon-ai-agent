@@ -248,6 +248,18 @@ describe('opening plans', () => {
     expect(play(['mee-10', 'mee-13'])).toBe('Dragapult ex');
   });
 
+  it('retreats Drakloak for a Benched Budew on turn 2, with the Energy it needs for that, but not on turn 3', () => {
+    const play = (turn: number) => {
+      const s = board({ deckA: DECKS.dragapult, a: [DREEPY, DRAKLOAK], b: ['me05-46'], benchA: [['me02.5-16'], [DREEPY]], hand: ['mee-10'] });
+      s.turn = turn;
+      const bot = heuristicAgent(1);
+      for (let k = 0; k < 40 && s.pending && s.turn === turn && s.pending.player === 0; k++) step(s, bot(s, s.pending));
+      return monName(s, s.p[0].active!);
+    };
+    expect(play(3)).toBe('Budew'); // player 1's second turn
+    expect(play(5)).toBe('Drakloak');
+  });
+
   // N's Zoroark ex (real: two Energy on it by turn 3 in 70% of games).
   const ZORUA = 'sv09-97', ZOROARK_EX = 'sv09-98', ZEKROM = 'me02.5-155', DARK = 'mee-15';
 

@@ -672,9 +672,9 @@ export const heuristicAgent = (seed: number): Agent => {
       }
       if (a === 5) { // retreat (after developing) for a Benched Pokémon that hits harder now
         if (held) {
-          // Out for the plan's holder (Budew), unless the retreat would cost the main line its Energy.
+          // Out for the plan's holder (Budew). After the first turns, not when the retreat would cost the main line its Energy.
           const line = !!active && !!planOf(s, p)?.load?.includes(card(s, active.stack[0]).n);
-          return held === active || (line && active.energy.length) ? -1 : 70.5;
+          return held === active || (line && active.energy.length && ownTurn(s, p) > planOf(s, p)!.hold!.pays) ? -1 : 70.5;
         }
         if (switchFirst) return 49;
         if (back) return 60.35; // once the Trainers and Energy have readied nothing: a turn has one retreat

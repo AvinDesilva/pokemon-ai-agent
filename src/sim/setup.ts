@@ -36,9 +36,10 @@ export interface SetupPlan {
   loadCost?: TypeLetter[];
   /**
    * A Pokémon that holds the Active Spot through the player's turn `to`, until the attacker `until` is ready (Budew's
-   * Itchy Pollen stops the opponent's Items).
+   * Itchy Pollen stops the opponent's Items). Through turn `pays`, a Pokémon of the main line retreats for it even when that
+   * costs its Energy.
    */
-  hold?: { name: string; until: string; to: number };
+  hold?: { name: string; until: string; to: number; pays: number };
   /**
    * Pokémon that stay in the hand (from the opening set-up on) and out of searches, as each is one more Prize target on the
    * Bench: put down only against an Active weak to their type, when nothing else is on the Bench, or (Fezandipiti ex) to
@@ -69,10 +70,11 @@ export const SETUP_PLANS: Record<string, SetupPlan> = {
     match: ['Dragapult ex', 'Dreepy'],
     board: { Dreepy: 3, Budew: 1, Dunsparce: 1, Munkidori: 1 },
     // With Budew in play and no Dragapult ex holding Fire and Psychic, Budew ends the turn Active on 226 of 277 first
-    // turns, 273 of 309 second and 125 of 155 third.
+    // turns, 273 of 309 second and 125 of 155 third. When it is on the Bench behind an Active of the Dreepy line, they
+    // retreat for it on 73% of first turns and 80% of second ones, Energy or not, and on 22% of third ones.
     load: ['Dreepy'],
     loadCost: ['R', 'P'],
-    hold: { name: 'Budew', until: 'Dragapult ex', to: 3 },
+    hold: { name: 'Budew', until: 'Dragapult ex', to: 3, pays: 2 },
     evolve: ['Drakloak', 'Dragapult ex'],
     source: 'train window, 434 sides',
   },
