@@ -611,6 +611,9 @@ export const heuristicAgent = (seed: number): Agent => {
         // the Energy, which it would shuffle away, and in place of the other Supporters. Real players play it against
         // Alakazam on 9.8% of turns, 6.0% otherwise.
         if (label === 'Play Judge' && bigHand) return 59.94;
+        // Unfair Stamp leaves the opponent two cards, so it answers a hand of seven or more whatever the player's own hand, at
+        // the same place in the turn. Real players' median is a hand of seven (208 plays).
+        if (label === 'Play Unfair Stamp' && s.p[opp(p)].hand.length >= 7 && !lowDeck) return 59.94;
         if (/Lillie|Judge|Unfair Stamp/.test(label) && (lowDeck || pl.hand.length >= 6)) {
           // These shuffle the hand back first, so a hand of 6 or more doesn't thin the deck. A full hand that can't
           // attack and has no Energy to attach still draws for a new one.

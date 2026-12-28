@@ -1413,3 +1413,34 @@ It doesn't bring the results closer. Heuristic bots, 1,500 games a matchup on fr
 Worse by more than noise: Dragapult's first Knock Out by the end of turn 3, 36% to 34% and 35% to 33% (real 38%, inside the gate's 10
 points). So by rule 6 of the tuning loop it needs Avin's go-ahead. On the practice seed 63000001 the mean gap of Dragapult's six
 matchups had gone from 7.1 to 6.5, which the fresh seeds don't confirm.
+
+### Unfair Stamp answers a big hand (2026-12-28)
+
+Dragapult's own play is close to real, so its opponents were checked next, against training games. Budew's Item block works
+(no Items on a blocked turn), and Alakazam, N's Zoroark and Kangaskhan/Ogerpon Knock Out about as often as real players do in
+most turns. What stood out was on Dragapult's side again: real Dragapult plays Unfair Stamp 48 times in 100 games, half of them
+into a hand of seven or more. The bots played it 20 times. They refused it with six or more cards in their own hand, a rule
+made for draw cards, so it stayed in the hand while the opponent held a big one. Now they play it into a hand of seven or more, whatever
+their own, in Judge's place in the turn: 26 times in 100 games, 39 against Alakazam (25 before).
+
+Heuristic bots, 1,500 games a matchup on fresh seeds, before at 8f8427e. Kangaskhan/Rayquaza is the other deck with the card:
+
+| First deck's wins | Regionals | Before, 89000001 | Now | Before, 91000001 | Now |
+|---|---|---|---|---|---|
+| Dragapult v Alakazam | 59% | 50% | 53% | 48% | 50% |
+| Dragapult v N's Zoroark | 46% | 56% | 57% | 55% | 56% |
+| Dragapult v Festival | 67% | 61% | 62% | 61% | 62% |
+| Dragapult v Kangaskhan/Rayquaza | 57% | 51% | 51% | 51% | 51% |
+| Dragapult v Excadrill | 48% | 48% | 49% | 49% | 49% |
+| Dragapult v Kangaskhan/Ogerpon | 45% | 53% | 54% | 55% | 57% |
+| Kangaskhan/Rayquaza v Alakazam | 51% | 59% | 60% | 59% | 61% |
+| Festival v Kangaskhan/Rayquaza | 50% | 39% | 38% | 40% | 39% |
+| Mean gap over the 21 matchups | | 6.8 | 6.9 | 7.3 | 7.4 |
+| Reasons the gate fails | 0 | 10 | 11 | 15 | 15 |
+
+Nothing got worse by more than noise, but the mean gap didn't shrink, so rule 6 leaves it to Avin.
+
+Tried and left out: N's Zoroark keeping Budew Active until N's Zoroark ex is ready. Real players use Itchy Pollen on 18% and 20% of
+their first two turns (233 sides), the bots on 9% and 12%. On the practice seed 63000001, 1,000 games a matchup, the mean gap of its six
+matchups went from 9.4 to 9.3, and to 9.6 when it also searched for Budew. Not followed up: Kangaskhan/Ogerpon attacks on 59% of second turns,
+real players on 77% (144 sides, several lists).

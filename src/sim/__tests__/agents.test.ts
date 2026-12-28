@@ -493,6 +493,20 @@ describe("Boss's Orders and Judge where real players use them", () => {
     expect(judges(KANGASKHAN, 8)).toBe(false);
   });
 
+  it('plays Unfair Stamp into a hand of seven or more, whatever its own hand, after a Knock Out', () => {
+    const own = ['me03-62', 'mee-10', 'mee-10', 'mee-13', 'mee-13', 'mee-13', 'sv06-165'];
+    const stamps = (theirs: number, knockedOut = true) => {
+      const s = board({ deckA: DECKS.dragapult, a: ['sv06-128', 'sv06-129', 'sv06-130'], b: KANGASKHAN, energyA: ['mee-10', 'mee-13'], hand: own });
+      s.p[1].hand = s.p[1].deck.splice(0, theirs);
+      if (knockedOut) s.p[0].koTurn = s.turn - 1;
+      s.pending = null; run(s);
+      return menu(s).includes('Play Unfair Stamp');
+    };
+    expect(stamps(7)).toBe(true);
+    expect(stamps(6)).toBe(false);
+    expect(stamps(7, false)).toBe(false);
+  });
+
   /** The main-menu moves of the rest of the turn. */
   const menu = (s: S) => {
     const bot = heuristicAgent(1), out: string[] = [];
