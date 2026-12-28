@@ -480,7 +480,11 @@ export const TERM_LABEL: Record<keyof Terms, string> = {
 };
 
 /** `from`: the step opens a line that starts partway through the turn, on the board just before this event (its snapshot). */
-export type PlanStep = Step & { from?: number };
+export type PlanStep = Step & {
+  from?: number;
+  /** Which of two same-named Pokémon a gust brings up, by what it carries: for a step's note, where the text names neither. */
+  which?: string;
+};
 export interface Highlight { attacker?: string; target?: string; attachTo?: string; gust?: string; benched?: string[]; evolved?: string[] }
 /** Another line the engine scored for the turn: its steps, its score and how it compares with the engine's best. */
 /**
@@ -2242,9 +2246,11 @@ function generate({ start, user, opp, res, k, seq, ownTurn, canAttack, canSuppor
       if (g !== null) {
         if (gustCard && isSupporter(gustCard) && uses.some(isSupporter)) continue; // one Supporter per turn
         const t = op.bench[g];
+        const twin = mons(op).some(m => m !== t && m.name === t.name);
+        const which = twin ? [t.damage ? `${t.damage} damage` : 'undamaged', t.energy.length ? `${t.energy.join(' and ')} attached` : 'no Energy', ...t.tools].join(', ') : undefined;
         op.bench.splice(g, 1); if (op.active) { clearConditions(op.active); op.active.lock = undefined; op.active.shield = undefined; op.bench.push(op.active); }
         op.active = { ...t, status: gustCard && /new Active Pok[eé]mon is now Confused/i.test(gustText(gustCard)) ? 'Confused' : undefined };
-        plan.push({ text: `${gustBy} on ${t.name}` }); hl.gust = t.name; if (gustCard) uses.push(gustCard);
+        plan.push({ text: `${gustBy} on ${t.name}`, ...(which ? { which } : {}) }); hl.gust = t.name; if (gustCard) uses.push(gustCard);
       }
 
       // Energy Abilities that cost damage counters (Psychic Embrace), onto the attacker: until it can attack, or, when its
@@ -4207,8 +4213,9 @@ export function reviewGame(parsed: ParsedLog, snaps: Snapshot[], k0: Knowledge, 
      * checkDrawSupporters do that). Notes only: no label, gap or score reads it.
      */
     function checkSteps(): StepCost[] | undefined {
-      // Where the engine can't follow the turn, its misreading would look like the player's mistake.
-      if (blind || first || snaps.slice(startEvent + 1, endEvent + 2).some(s => s.unsure?.length || s.liveBug?.length)) return undefined;
+      // Where the engine can't follow the turn, its misreading would look like the player's mistake. A doubt that only comes
+      // up during the turn doesn't count, as for the turn's rating (TurnReview.uncertain).
+      if (blind || first || start.unsure?.length || snaps.slice(startEvent + 1, endEvent + 2).some(s => s.liveBug?.length)) return undefined;
       // A turn called Best never lists a costly step: the two would contradict each other.
       if ((drawCheck?.label ?? label) === 'Best') return undefined;
       const isAttackLine = (e: LogEvent) => e.kind === 'attack' || (e.kind === 'ability' && !!pokemon(e.card ?? '')?.at.some(a => a.n === e.attack));
@@ -4239,7 +4246,7 @@ export function reviewGame(parsed: ParsedLog, snaps: Snapshot[], k0: Knowledge, 
         return t.what === 'trainer' ? playable(e.card ?? '') : t.what !== 'ability';
       };
       const mean = (xs: number[]) => xs.reduce((a, x) => a + x, 0) / xs.length;
-      const planLine = (plan: PlanStep[]) => plan.map(p => (p.text === 'Pass' ? 'End your turn without it' : p.text)).join(', then ');
+      const planLine = (plan: PlanStep[]) => plan.map(p => (p.text === 'Pass' ? 'End your turn without it' : p.which ? `${p.text} (the one: ${p.which})` : p.text)).join(', then ');
       const out: StepCost[] = [];
       /** Backwards over a run of steps: a step's after is the next one's before, and never beats it, since what the player
        *  went on to do was open to them all along. */
