@@ -114,6 +114,9 @@ const RULES: Rule[] = [
 
   { re: /^(.+?) played (.+?) to the (Active Spot|Bench)\.?$/i, make: m => ({ kind: 'playToSpot', player: m[1], card: m[2], spot: spotOf(m[3]) }) },
   { re: /^(.+?) played (.+?) to the Stadium spot\.?$/i, make: m => ({ kind: 'playStadium', player: m[1], card: m[2] }) },
+  // Worded as a card played when none was: the Bench shrinking back to 5 after Area Zero Underdepths leaves play (TCG Live
+  // and fullbench, seen 2026-12). The discard lines under it do the work.
+  { re: /^(.+?) played a card\.?$/i, make: m => ({ kind: 'info', player: m[1] }) },
   { re: /^(.+?) played (.+?)\.$/i, make: m => ({ kind: 'playTrainer', player: m[1], card: m[2] }) },
 
   { re: /^(.+?) attached (.+?) to (.+?)'s (.+?) (in the Active Spot|on the Bench)\.?$/i, make: m => ({ kind: 'attach', player: m[1], card: m[2], targetOwner: m[3], target: m[4], spot: spotOf(m[5]) }) },
