@@ -453,6 +453,7 @@ import {
   isBasicPokemon, evolvesFrom, basicOf, retreatFor, locked, knowledgeBefore, type PlannedAttack,
 } from './knowledge';
 import { returned, turnFinds, orderLine, lineHand, searchedFor, monNames, FOUND, type TurnFind, type Step, type LineHand } from './drawOrder';
+import { STEP, type StepCost } from './stepCheck';
 import { DRAW, chance, drawCost, drawPlan, drawText, leastWorth, meanDiff, type DrawCheck, type DrawOption, type StageDraw } from './drawCheck';
 import { isGust, gustBasicOnly, isSupporter, comebacksTurnedOn, type Comeback, type PrizeState } from './format';
 import {
@@ -608,6 +609,8 @@ export interface TurnReview {
   draw?: DrawCheck;
   /** Why the draw-Supporter check didn't run on this turn, when it was asked for ('no deck list'). */
   drawSkipped?: string;
+  /** The player's own steps that cost points, in order (stepCheck.ts). Set with ReviewOptions.draw, when any did; notes only. */
+  steps?: StepCost[];
   /**
    * The Pokemon the user put in front after their Active was Knocked Out on the opponent's turn, when another Benched
    * Pokemon would have given this turn a better best line (by more than a Good gap). See promoteCheck.
@@ -3953,9 +3956,10 @@ export function reviewGame(parsed: ParsedLog, snaps: Snapshot[], k0: Knowledge, 
       const kept = finishWith(f, hand, deckLeft, c => !!benchTutor(c));
       return free.score - kept.score <= BENCH_SEARCH_BAR ? kept : free;
     };
-    const finishWith = (f: FinishFrom, hand: string[], deckLeft: Record<string, number>, hold?: (card: string) => boolean): Finish => {
-      const cs = generate({ ...gen, hold, start: f.snap, res: hand, canSupporter: f.supporter, supporterGust: f.supporter, supporterFree: f.supporter, played: [],
+    const finishWith = (f: FinishFrom, hand: string[], deckLeft: Record<string, number>, hold?: (card: string) => boolean, only?: (c: Candidate) => boolean): Finish => {
+      const all = generate({ ...gen, hold, start: f.snap, res: hand, canSupporter: f.supporter, supporterGust: f.supporter, supporterFree: f.supporter, played: [],
         attachDone: f.snap.sides[user].energyAttached, retreatDone: f.retreated, ...f.spent, handAfter: cs => hand.length + (f.unnamed ?? 0) - cs.length });
+      const cs = only ? all.filter(only) : all;
       const seenKeys = new Set<string>();
       const taken = f.taken ?? 0;
       const short = cs.map(c => (taken || f.lost ? { ...c, board: { ...c.board, prizesTaken: c.board.prizesTaken + taken, lostLast: f.lost, ...(taken ? { koOdds: 1 } : {}) } } : c))
@@ -4196,6 +4200,92 @@ export function reviewGame(parsed: ParsedLog, snaps: Snapshot[], k0: Knowledge, 
       return { draws: out, gap: Math.max(tailGap, choice.gap), choiceGap: choice.gap, tailGap, tail, pool: deck.length ? 'list' : 'guessed', unseen: unseen!,
         ...(byTail ? (tail && tailGap > DRAW.edge ? { plan: tail.c.plan, byLine: tail.c } : {}) : { plan: choice.plan, from: choice.from, byLine: choice.by, sure: !!choice.by }) };
     }
+    /**
+     * What each of the player's own decisions cost (stepCheck.ts): the best finish from the board before it, less the best
+     * finish from the board after it, with only the hand held then. Only the steps after the turn's
+     * last draw are graded, both played out with the real hand. The draws themselves are never graded (checkStageDraws and
+     * checkDrawSupporters do that). Notes only: no label, gap or score reads it.
+     */
+    function checkSteps(): StepCost[] | undefined {
+      // Where the engine can't follow the turn, its misreading would look like the player's mistake.
+      if (blind || first || snaps.slice(startEvent + 1, endEvent + 2).some(s => s.unsure?.length || s.liveBug?.length)) return undefined;
+      // A turn called Best never lists a costly step: the two would contradict each other.
+      if ((drawCheck?.label ?? label) === 'Best') return undefined;
+      const isAttackLine = (e: LogEvent) => e.kind === 'attack' || (e.kind === 'ability' && !!pokemon(e.card ?? '')?.at.some(a => a.n === e.attack));
+      // (An attack ends the turn: what the log lists after it, a second Festival Lead attack or the end itself, is no choice.)
+      const attacked = plays.find(isAttackLine)?.idx ?? Infinity;
+      const steps = plays.filter(e => e.idx <= attacked && (isAttackLine(e) || e.kind === 'endTurn' || tagStep(e)));
+      const listed = listAt(startEvent + 1, opts.draw!.meta);
+      if (!steps.length || !listed.length) return undefined;
+      /** The board and hand before event `at`, and what the turn had used up by then. */
+      const spotAt = (at: number): { from: FinishFrom; hand: string[]; pool: Record<string, number> } => {
+        const side = snaps[at].sides[user];
+        const before = plays.filter(e => e.idx < at);
+        const ds = before.flatMap(e => (e.kind === 'playTrainer' && e.card && handDisruption(e.card)) || []);
+        return {
+          from: { snap: snaps[at], cx: ctxFor(ds, false), retreated: before.some(e => e.kind === 'retreat'), supporter: !side.supporterPlayed, spent: spentBy(at),
+            unnamed: Math.max(0, side.handUnknown - (hidden[at]?.length ?? 0)), taken: start.sides[user].prizesLeft - side.prizesLeft, lost: lostBefore(at) },
+          hand: inHand(at), pool: unseenAt(listAt(at, opts.draw!.meta), at),
+        };
+      };
+      /** Can the engine tell what this step is worth? A Trainer it doesn't play, or a search for a card it can't use, would
+       *  only show as the cards it cost. */
+      const graded = (e: LogEvent) => {
+        if (isRandomReveal(e) || e.kind === 'playStadium') return false;
+        if (isAttackLine(e) || e.kind === 'endTurn') return true;
+        const t = tagStep(e)!;
+        const found = finds.filter(f => f.idx === e.idx).flatMap(f => f.gains);
+        if (t.how) return found.length > 0 && found.every(playable);
+        return t.what === 'trainer' ? playable(e.card ?? '') : t.what !== 'ability';
+      };
+      const mean = (xs: number[]) => xs.reduce((a, x) => a + x, 0) / xs.length;
+      const planLine = (plan: PlanStep[]) => plan.map(p => (p.text === 'Pass' ? 'End your turn without it' : p.text)).join(', then ');
+      const out: StepCost[] = [];
+      /** Backwards over a run of steps: a step's after is the next one's before, and never beats it, since what the player
+       *  went on to do was open to them all along. */
+      const settle = (run: LogEvent[], values: (number[] | undefined)[], end: number[], better: (i: number) => string | undefined, room = Infinity, asRated?: (i: number) => number) => {
+        let after = end; let left = room;
+        for (let i = run.length - 1; i >= 0; i--) {
+          const v = values[i];
+          if (!v || !v.every(Number.isFinite)) continue;
+          const d = meanDiff(v.map((x, j) => x - after[j]));
+          if (d.mean <= 0) continue;
+          after = v;
+          if (d.mean - 2 * d.se <= STEP.edge || !graded(run[i])) continue;
+          const text = better(i);
+          const cost = Math.round(Math.min(d.mean, left, asRated ? mean(v) - asRated(i) : Infinity));
+          if (!text || cost <= STEP.edge) continue;
+          left -= cost;
+          out.push({ idx: run[i].idx, cost, better: text });
+        }
+      };
+      // The turn is cut where the player saw cards they couldn't have chosen: each run of steps ends at one, or at the turn's end.
+      const cuts = stages.slice(1).map(st => st.at);
+      const runs = [startEvent + 1, ...cuts].map((at, i) => ({ at, next: cuts[i] as number | undefined }));
+      for (const { at, next } of runs) {
+        const run = steps.filter(e => e.idx >= at && (next === undefined || e.idx < next));
+        if (!run.length) continue;
+        // (Only the steps after the last draw: nothing drawn later could change what they were worth.)
+        if (next === undefined) {
+          // Only where the review's own lines from here beat the player's too, and no more than they do: a turn is never
+          // called Best with a costly finish.
+          const room = Math.max(...scored.filter(x => x.at >= at).map(x => x.total)) - actual.total;
+          if (!(room > STEP.edge)) continue;
+          const fs = run.map(e => { const s = spotAt(e.idx); return bestFinish(s.from, s.hand, s.pool); });
+          // The turn as it ended, rated with the same deck as the finishes (without a saved list the review's own has less in it).
+          const left = unseenAt(listAt(endEvent + 1, opts.draw!.meta), endEvent + 1);
+          const ended = rateActual(outsFor(endHand, actualBoard, ctxFor(actualDis, actualClaw, actualTake).opp, undefined, undefined, left), endHand).total;
+          settle(run, fs.map(f => [f.score]), [ended], i => planLine(fs[i].plan), room, i => {
+            // An attack is worth at least what the engine expects of it, so a coin flip or a card it turned up costs nothing.
+            const e = run[i];
+            if (!isAttackLine(e)) return -Infinity;
+            const s = spotAt(e.idx);
+            return finishWith(s.from, s.hand, s.pool, undefined, c => c.plan.length === 1 && c.plan[0].text.startsWith(`${e.card} uses ${e.attack}`)).score;
+          });
+        }
+      }
+      return out.sort((x, y) => x.idx - y.idx);
+    }
     // The draw-Supporter check (drawCheck.ts): each draw Supporter the turn could play, valued over the hands it could
     // draw, never the one it did. Judged at the moment the player played their draw Supporter (the board and hand just
     // before it), or from the start of the turn when they played none.
@@ -4208,6 +4298,7 @@ export function reviewGame(parsed: ParsedLog, snaps: Snapshot[], k0: Knowledge, 
       if (typeof r === 'string') drawSkipped = r;
       else if (r) { drawCheck = r.check; drawPlanSteps = r.plan; }
     }
+    const stepCosts = opts.draw ? checkSteps() : undefined;
     /** The label for a gap one of the checks found. `by`: the line that beat the player's, for the missed Knock Out rule.
      *  `taken`: the player's Prize cards for that rule; 0 for a choice judged before its draw, whatever the draw then gave. */
     function checkedLabel(g: number, by: Candidate | undefined, taken = prizesTaken): Label {
@@ -4449,7 +4540,7 @@ export function reviewGame(parsed: ParsedLog, snaps: Snapshot[], k0: Knowledge, 
       ...(start?.unsure?.length ? { uncertain: [...start.unsure] } : {}),
       ...(start?.liveBug?.length ? { liveBug: [...start.liveBug] } : {}),
       ...(order ? { order } : {}), ...(orderSkipped ? { orderSkipped } : {}),
-      ...(drawCheck ? { draw: drawCheck } : {}), ...(drawSkipped ? { drawSkipped } : {}),
+      ...(drawCheck ? { draw: drawCheck } : {}), ...(drawSkipped ? { drawSkipped } : {}), ...(stepCosts?.length ? { steps: stepCosts } : {}),
       // (scored is sorted best first above.)
       ...(opts.noPromoteCheck && scored.length ? { lineBest: { score: Math.round(scored[0].total), plan: scored[0].c.plan.length ? scored[0].c.plan : [{ text: 'Pass' }] } } : {}),
     });
