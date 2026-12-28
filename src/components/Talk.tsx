@@ -83,7 +83,10 @@ export function WhyBetter({ review, diff }: { review: TurnReview; diff?: LineDif
   );
 }
 
-const costText = (s: StepCost) => `−${s.cost}`;
+/** A step's cost, beside its text in a list of steps. */
+export function CostMark({ step }: { step: StepCost }) {
+  return <b className="step-cost"><span className="sr-only">cost {step.cost} points</span><span aria-hidden>−{step.cost}</span></b>;
+}
 
 /** The steps of yours that cost points, each with what would have been better at that moment (stepCheck.ts). */
 export function StepCosts({ costs, own }: { costs: StepCost[]; own: PlayedStep[] }) {
@@ -92,7 +95,7 @@ export function StepCosts({ costs, own }: { costs: StepCost[]; own: PlayedStep[]
   return (
     <section className="step-costs">
       <h3>Steps that cost points</h3>
-      <ul>{costs.map(s => <li key={s.idx}><p>{name(s)} <b className="step-cost"><span className="sr-only">cost {s.cost} points</span><span aria-hidden>{costText(s)}</span></b></p><p className="muted">Better: {s.better}</p></li>)}</ul>
+      <ul>{costs.map(s => <li key={s.idx}><p>{name(s)} <CostMark step={s} /></p><p className="muted">Better: {s.better}</p></li>)}</ul>
     </section>
   );
 }
@@ -237,7 +240,7 @@ export function TurnTalk({ review, head, rows, own, say, mood, labelMode, mine, 
     // Your line's steps come from `own`, in the same order.
     const mark = (i: number) => {
       const s = r?.yours ? review.steps?.find(x => x.idx === own[i]?.idx) : undefined;
-      return s && <> <b className="step-cost"><span className="sr-only">cost {s.cost} points</span><span aria-hidden>{costText(s)}</span></b></>;
+      return s && <> <CostMark step={s} /></>;
     };
     const diff = r && !r.yours && r.accuracy !== null && yours?.accuracy != null ? r.accuracy - yours.accuracy : null;
     words = !r ? null : <>

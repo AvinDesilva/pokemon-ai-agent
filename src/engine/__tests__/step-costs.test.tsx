@@ -1,7 +1,10 @@
 // What each of the player's steps cost (stepCheck.ts; checkSteps in policy.ts), from the board and hand at that moment.
 import { renderToString } from 'react-dom/server';
 import { it, expect, describe } from 'vitest';
+import { CompareView } from '../../components/Compare';
 import { StepCosts } from '../../components/Talk';
+import { withCardIds } from '../cards';
+import { halfTurns, playedEvents } from '../summary';
 import { DEMO_DECKLIST, DEMO_LOG } from '../../sample/demoGame';
 import { analyze } from '../analyze';
 
@@ -116,4 +119,61 @@ it('names each step on the page, with its cost and the better choice', () => {
   const html = renderToString(<StepCosts own={[{ idx: 4, text: "Play Boss's Orders" }]} costs={[{ idx: 4, cost: 120, better: 'Trade first' }, { idx: 9, cost: 40, better: 'Retreat' }]} />);
   const text = html.replace(/<!-- -->/g, '');
   expect(text).toMatch(/Boss&#x27;s Orders.*cost 120 points.*Better: Trade first.*End your turn.*cost 40 points.*Better: Retreat/);
+});
+
+/** Two Riolu on each Bench, the opponent's told apart by an Energy. */
+const twins = (turn: string, hand = `${E}, Poké Pad, Poké Pad, Poké Pad`) => `Setup
+Player chose tails for the opening coin flip.
+Opponent won the coin toss.
+Opponent decided to go first.
+Player drew 7 cards for the opening hand.
+- 7 drawn cards.
+   • Mega Lucario ex, Riolu, Riolu, ${hand}
+Opponent drew 7 cards for the opening hand.
+- 7 drawn cards.
+Player played Mega Lucario ex to the Active Spot.
+Player played Riolu to the Bench.
+Player played Riolu to the Bench.
+Opponent played Mega Lucario ex to the Active Spot.
+Opponent played Riolu to the Bench.
+Opponent played Riolu to the Bench.
+
+Opponent's Turn
+Opponent drew a card.
+Opponent attached ${E} to Riolu on the Bench.
+Opponent ended their turn.
+
+Player's Turn
+Player drew Poké Pad.
+${turn}
+Opponent's Turn
+Opponent drew a card.
+Opponent ended their turn.
+`;
+
+it('still marks a turn whose doubt only comes up during it, as the turn is still rated', () => {
+  // Attaching to one of two alike Riolu by name leaves the later boards unsure, not the turn's start.
+  const a = analyze(twins(`${attach('Riolu on the Bench')}${attach('Riolu on the Bench')}${END}`), DECK, false, { draw: {} });
+  if ('error' in a) throw new Error(a.error);
+  expect(a.snaps.some(s => s.unsure?.length)).toBe(true);
+  expect(a.reviews[0].uncertain).toBeUndefined();
+  expect(a.reviews[0].steps?.length).toBeGreaterThan(0);
+});
+
+it('says which of two same-named Pokémon a gust brings up', () => {
+  const a = analyze(twins(wrong + END, `${E}, Boss's Orders, Poké Pad, Poké Pad`), DECK, false, {});
+  if ('error' in a) throw new Error(a.error);
+  const gust = a.reviews[0].alternatives.flatMap(x => x.plan).find(p => p.text === "Boss's Orders on Riolu");
+  expect(gust?.which).toMatch(/Basic Fighting Energy attached|no Energy/);
+});
+
+it('marks your line on the split screen too', () => {
+  const a = analyze(DEMO_LOG, DEMO_DECKLIST, false, { draw: {} });
+  if ('error' in a) throw new Error(a.error);
+  const r = a.reviews.find(x => x.turn === 5)!;
+  const t = halfTurns(a).find(x => x.mine && x.seq === r.seq)!;
+  const own = playedEvents(a, t);
+  const rows = [{ key: 'you', name: '', rest: '', accuracy: r.accuracy, label: r.label, yours: true }, { key: 'e0', name: '', rest: '', accuracy: 100, label: r.label, plan: r.alternatives[0].plan, yours: false }];
+  const html = withCardIds(a.parsed.cardIds, () => renderToString(<CompareView a={a} t={t} rows={rows} own={own} engineKey="e0" onClose={() => {}} costs={r.steps} />));
+  expect(html.match(/cost \d+ points|cost <!-- -->\d+<!-- --> points/g)).toHaveLength(1);
 });
