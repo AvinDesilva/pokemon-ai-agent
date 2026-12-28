@@ -1440,6 +1440,9 @@ Heuristic bots, 1,500 games a matchup on fresh seeds, before at 8f8427e. Kangask
 
 Nothing got worse by more than noise, but the mean gap didn't shrink, so rule 6 leaves it to Avin.
 
+Together with the Budew change above, on the same seeds against ab96e71: the mean gap went from 6.8 to 6.9 and from 7.2 to 7.4, the
+gate's reasons from 10 to 11 and from 13 to 15, and Dragapult's first Knock Out by the end of turn 3 from 36% to 33% on both (real 38%).
+
 Tried and left out: N's Zoroark keeping Budew Active until N's Zoroark ex is ready. Real players use Itchy Pollen on 18% and 20% of
 their first two turns (233 sides), the bots on 9% and 12%. On the practice seed 63000001, 1,000 games a matchup, the mean gap of its six
 matchups went from 9.4 to 9.3, and to 9.6 when it also searched for Budew. Not followed up: Kangaskhan/Ogerpon attacks on 59% of second turns,
