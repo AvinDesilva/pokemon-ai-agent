@@ -2,7 +2,7 @@
 // docs/simulator.md, "The gate"). It compares the bots with Regionals matches (REGIONAL_RECORDS, compare.ts) and with how soon
 // real decks get going (REAL_PACE, pace.ts), and it takes the noise of both sides off each gap, so a gap is only chased, or
 // a change only blamed, when luck can't explain it. scripts/planner-calibrate.ts plays the games and prints this.
-import { gameRate, regionalDeck, regionalTarget } from './compare';
+import { gameRate, onlineRate, regionalDeck, regionalTarget } from './compare';
 import { PACE_GAP, PACE_MARKS, REAL_PACE, addPace, noPace, type PaceCount, type PaceMark } from './pace';
 
 /** Games a matchup the gate needs. At 100, the bots' own luck is the larger part of the noise. */
@@ -11,6 +11,11 @@ export const GATE_GAMES = 400;
 export const DECK_GAP = 0.1;
 /** How far a matchup may still be off once noise is taken off, and the smallest gap worth fixing. */
 export const PAIR_GAP = 0.05;
+/**
+ * With fewer Regionals matches than this, a matchup's gap counts only if online tournaments agree (Avin, 2026-12-27): the bots are
+ * 5 points or more off there too, on the same side.
+ */
+export const THIN_MATCHES = 100;
 /** Of the gaps called real, the share expected to be luck (Benjamini-Hochberg). */
 const FALSE_SHARE = 0.1;
 const Z95 = 1.96;
@@ -54,7 +59,11 @@ export interface PairGap {
   left: number;
   /** The gap clears the noise test: its own margin, and Benjamini-Hochberg over all matchups at once. */
   clears: boolean;
-  /** Worth fixing: it clears the noise test and is 5 points or more. */
+  /** `a`'s win rate against `b` in online tournaments, and the games behind it. */
+  online: { rate: number; games: number } | null;
+  /** The gap may count: Regionals has enough matches, or online tournaments agree with it (`THIN_MATCHES`). */
+  agreed: boolean;
+  /** Worth fixing: it clears the noise test, is 5 points or more, and is agreed. */
   fix: boolean;
 }
 
@@ -87,9 +96,11 @@ export function pairGaps(run: Run, names: string[]): PairGap[] {
     if (bots === undefined || !t) return;
     const se = Math.sqrt(variance(bots, run.games) + realSe(a, b) ** 2), gap = bots - t.rate;
     ps.push(luck(gap / se));
-    out.push({ a, b, bots, real: t.rate, matches: t.games, gap, noise: Z95 * se, left: Math.max(0, Math.abs(gap) - Z95 * se), clears: false, fix: false });
+    const online = onlineRate(a, b), off = online ? bots - online.rate : 0;
+    const agreed = t.games >= THIN_MATCHES || (Math.abs(off) >= PAIR_GAP && off > 0 === gap > 0);
+    out.push({ a, b, bots, real: t.rate, matches: t.games, gap, noise: Z95 * se, left: Math.max(0, Math.abs(gap) - Z95 * se), online, agreed, clears: false, fix: false });
   }));
-  discoveries(ps).forEach((ok, i) => { const g = out[i]; g.clears = ok && g.left > 0; g.fix = g.clears && Math.abs(g.gap) >= PAIR_GAP; });
+  discoveries(ps).forEach((ok, i) => { const g = out[i]; g.clears = ok && g.left > 0; g.fix = g.clears && g.agreed && Math.abs(g.gap) >= PAIR_GAP; });
   return out.sort((x, y) => y.left - x.left || Math.abs(y.gap) - Math.abs(x.gap));
 }
 /** The decks by how much gap is left over the matchups worth fixing, most first: the first is the one to fix next. */
@@ -127,6 +138,8 @@ export interface Verdict {
   pass: boolean | null;
   why: string[];
 }
+/** A matchup that fails the gate. */
+const misses = (g: PairGap) => g.left > PAIR_GAP && g.agreed;
 /** The gate itself. `names`: every deck it covers. */
 export function gate(run: Run, names: string[]): Verdict {
   const gaps = pairGaps(run, names), short: string[] = [];
@@ -137,7 +150,7 @@ export function gate(run: Run, names: string[]): Verdict {
   if (short.length) return { pass: null, why: short };
   const why = [
     ...deckGaps(run, names).filter(d => !d.ok).map(d => `${d.deck} wins ${pts(d.bots - d.real)} Regionals overall`),
-    ...gaps.filter(g => g.left > PAIR_GAP).map(g => `${g.a} v ${g.b} is still ${(100 * g.left).toFixed(0)} points off after noise`),
+    ...gaps.filter(misses).map(g => `${g.a} v ${g.b} is still ${(100 * g.left).toFixed(0)} points off after noise`),
     ...paceGaps(run, names).filter(p => !p.ok).map(p => `${p.deck}'s pace (${MARK[p.mark]}) is ${pts(p.bots - p.real)} real players`),
   ];
   return { pass: why.length === 0, why };
@@ -193,9 +206,10 @@ export function gateReport(run: Run, names: string[], tag: (deck: string) => str
   const out = [
     v.pass === null ? `No gate verdict: ${v.why.join('; ')}.` : v.pass ? 'Gate passes.' : `Gate fails: ${v.why.length} reasons.`,
     ...(v.pass === false ? ['', ...v.why.map(w => `- ${w}`)] : []),
-    '', 'Matchups against Regionals (best-of-three rates turned into single-game ones), the most gap left after noise first:', '',
-    '| Matchup (first deck wins) | Bots | Regionals | Matches | Gap | Noise | Left | Real gap |', '|---|---|---|---|---|---|---|---|',
-    ...gaps.map(g => `| ${tag(g.a)} v ${tag(g.b)} | ${pct(g.bots)} | ${pct(g.real)} | ${g.matches} | ${(100 * g.gap).toFixed(0)} | ±${(100 * g.noise).toFixed(0)} | ${(100 * g.left).toFixed(0)}${g.left > PAIR_GAP ? ' miss' : ''} | ${g.fix ? 'fix' : g.clears ? 'yes, small' : 'could be luck'} |`),
+    '', 'Matchups against Regionals (best-of-three rates turned into single-game ones), the most gap left after noise first.',
+    `Under ${THIN_MATCHES} matches, a gap counts only if online tournaments (best of one) show it too:`, '',
+    '| Matchup (first deck wins) | Bots | Regionals | Matches | Gap | Noise | Left | Online | Real gap |', '|---|---|---|---|---|---|---|---|---|',
+    ...gaps.map(g => `| ${tag(g.a)} v ${tag(g.b)} | ${pct(g.bots)} | ${pct(g.real)} | ${g.matches} | ${(100 * g.gap).toFixed(0)} | ±${(100 * g.noise).toFixed(0)} | ${(100 * g.left).toFixed(0)}${misses(g) ? ' miss' : ''} | ${g.online ? `${pct(g.online.rate)} (${g.online.games})` : ''} | ${g.clears && !g.agreed ? 'not online' : g.fix ? 'fix' : g.clears ? 'yes, small' : 'could be luck'} |`),
     '', order.length ? `Fix next: ${order[0].deck}. Gap left by deck, in points: ${order.map(d => `${d.deck} ${(100 * d.left).toFixed(0)} (${d.pairs} matchups)`).join(', ')}.` : 'No gap is worth fixing: none is 5 points or more and clears the noise test.',
     '', '| Deck | Bots | Regionals | Matches | Check |', '|---|---|---|---|---|',
     ...decks.map(d => `| ${tag(d.deck)} | ${pct(d.bots)} | ${pct(d.real)} | ${d.matches} | ${d.ok ? 'ok' : 'miss'} |`),

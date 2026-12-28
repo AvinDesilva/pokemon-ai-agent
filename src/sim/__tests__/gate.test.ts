@@ -1,7 +1,7 @@
 // The gate (src/sim/gate.ts) and the pace it checks (src/sim/pace.ts).
 import { describe, expect, it } from 'vitest';
 import { cardByKey } from '../../engine/cards';
-import { regionalTarget } from '../compare';
+import { ONLINE_RECORDS, regionalTarget } from '../compare';
 import { GATE_BOTS, botsOf, compareRuns, discoveries, fixOrder, gate, gateReport, joinRuns, luck, pairGaps, type Rates, type Run } from '../gate';
 import { DECKS, heuristicAgent, newGame, step } from '../index';
 import { PACE_ATTACKERS, PACE_MARKS, PaceGame, PaceSide, REAL_PACE, paysFor } from '../pace';
@@ -196,5 +196,35 @@ describe('pace', () => {
     expect(total.ready).toBeGreaterThanOrEqual(total.attacked);
     expect(total.attacked).toBeGreaterThan(0);
     expect(total.ko).toBeGreaterThan(0);
+  });
+});
+
+describe('the online check', () => {
+  // The pair needs under 100 Regionals matches: N's Zoroark v Alakazam has 87.
+  const pair = 'zoroark|alakazam';
+  it('counts a gap on few Regionals matches when online tournaments show it too', () => {
+    const r = run({ [pair]: -0.2 });
+    expect(find(r, 'zoroark', 'alakazam')).toMatchObject({ agreed: true, fix: true });
+    expect(gate(r, names).why).toContainEqual(expect.stringContaining('zoroark v alakazam'));
+  });
+
+  it("leaves out one that online tournaments don't show, unless Regionals has 100 matches", () => {
+    const real = ONLINE_RECORDS.zoroark.alakazam;
+    try {
+      // Online players at the bots' rate: 20 points under Regionals.
+      const at = Math.round(1000 * (regionalTarget('zoroark', 'alakazam')!.rate - 0.2));
+      ONLINE_RECORDS.zoroark.alakazam = [at, 1000 - at, 0];
+      const r = run({ [pair]: -0.2 });
+      expect(find(r, 'zoroark', 'alakazam')).toMatchObject({ agreed: false, clears: true, fix: false });
+      expect(gate(r, names).why.join()).not.toContain('zoroark v alakazam');
+      expect(gateReport(r, names).join('\n')).toMatch(/zoroark v alakazam .* not online \|/);
+    } finally { ONLINE_RECORDS.zoroark.alakazam = real; }
+    expect(find(run({ 'dragapult|zoroark': 0.2 }), 'dragapult', 'zoroark')).toMatchObject({ agreed: true, fix: true });
+  });
+
+  it('has online results for every matchup, near Regionals', () => {
+    const gaps = pairGaps(run(), names);
+    expect(gaps.every(g => g.online && g.online.games >= 100)).toBe(true);
+    expect(gaps.reduce((n, g) => n + Math.abs(g.online!.rate - g.real), 0) / gaps.length).toBeLessThan(0.05);
   });
 });
