@@ -10,13 +10,15 @@ import { HandView, LabelBadge } from './Panels';
 import { Mat } from './Mat';
 import { PixelIcon } from './PixelIcon';
 import { playLine, playOwnLine, STEP_MS, LEAD_MS, type PlayStep } from './lineSteps';
-import { bothDone, splitAt, stepBoth, type Pair } from './compareSteps';
+import { bothDone, playedBefore, splitAt, stepBoth, type Pair } from './compareSteps';
 import type { Row } from './talkScenes';
 
 const reducedMotion = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 /** One line as its half shows it: the board before its first step (and that board's place in the log), then its steps. */
-interface Line { row: Row; start: Snapshot; startAt: number; steps: PlayStep[]; intro: string }
+interface Line { row: Row; start: Snapshot; startAt: number; steps: PlayStep[]; intro: string;
+  /** What you had already played on the line's first board, when it starts partway through the turn. */
+  before?: string[] }
 
 /**
  * The line as a strip that slides as it plays: the step on the board in the middle, the ones before it to its left and the
@@ -98,6 +100,7 @@ function Half({ a, line, who, step, onStep }: { a: Analysis; line: Line; who: st
             <span>All steps</span>
             <button type="button" className="btn small" onClick={() => setListing(false)}>Hide list</button>
           </div>
+          {!!line.before?.length && <p className="compare-before">You had already played: {line.before.join(' · ')}</p>}
           <ol className="plan playable">{steps.map((s, i) => (
             <li key={i} className={i === step ? 'current' : i < step ? 'done' : ''} aria-current={i === step ? 'step' : undefined}>
               <button type="button" className="step-btn" onClick={() => { onStep(i); setListing(false); }}>{s.text}</button>
@@ -150,8 +153,8 @@ export function CompareView({ a, t, rows, own, engineKey, onClose }: {
     // The start of the turn, after the draw, as on the turn's own page.
     // The draw check's line can start later: at the moment the player played their draw Supporter.
     const at = theirs.from ?? turnStartSnap(a.parsed.events, t.start, a.user);
-    return { row: theirs, start: a.snaps[at], startAt: at, steps: playLine(a.snaps[at], theirs.plan ?? [], a.user, a.opponent, theirs.hl, a.k, a.snaps), intro: theirs.from === undefined ? 'The start of the turn' : 'Just before your draw Supporter' };
-  }, [a, t, alts, key]);
+    return { row: theirs, start: a.snaps[at], startAt: at, steps: playLine(a.snaps[at], theirs.plan ?? [], a.user, a.opponent, theirs.hl, a.k, a.snaps), intro: theirs.from === undefined ? 'The start of the turn' : 'Just before your draw Supporter', before: playedBefore(own, theirs) };
+  }, [a, t, own, alts, key]);
 
   const lengths: Pair = { mine: mine?.steps.length ?? 0, engine: engine?.steps.length ?? 0 };
   // It opens on the first step where the two part, and again with each engine line chosen, until something moves it.

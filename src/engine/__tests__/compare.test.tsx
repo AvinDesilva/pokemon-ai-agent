@@ -4,10 +4,12 @@ import { renderToString } from 'react-dom/server';
 import { analyze } from '../analyze';
 import { halfTurns, playedEvents } from '../summary';
 import { SAMPLE_LOG } from '../../sample/sampleLog';
-import { bothDone, splitAt, stepBoth } from '../../components/compareSteps';
+import { bothDone, playedBefore, splitAt, stepBoth } from '../../components/compareSteps';
 import { CompareView } from '../../components/Compare';
 import { playLine, playOwnLine } from '../../components/lineSteps';
 import { turnDraw } from '../parser';
+import { Mat } from '../../components/Mat';
+import { k, mon, side, snap } from './board';
 import { reviewOk, realLog } from './reviewed';
 import type { Row } from '../../components/talkScenes';
 
@@ -114,5 +116,34 @@ describe('the split screen', () => {
   });
   it('shows the board as you left it when you played nothing', () => {
     expect(draw([])).toContain('You didn&#x27;t play anything');
+  });
+});
+
+describe('what the engine\'s line already has on its first board', () => {
+  const own = [{ text: "N's Zoroark ex: Trade", idx: 10 }, { text: 'Attach Basic Water Energy to Frogadier', idx: 14 }, { text: "Play Lillie's Determination", idx: 15 }];
+  it('lists what you had played before a line from your draw Supporter, or from after a draw', () => {
+    expect(playedBefore(own, { from: 15 })).toEqual(["N's Zoroark ex: Trade", 'Attach Basic Water Energy to Frogadier']);
+    expect(playedBefore(own, { plan: [{ text: 'After your Trade', from: 14 }, { text: 'Pass' }] })).toEqual(["N's Zoroark ex: Trade"]);
+    expect(playedBefore(own, { plan: [{ text: 'Pass' }] })).toEqual([]);
+  });
+  it('says it above the list of steps, and only for a line that starts partway', () => {
+    const a = analyze(SAMPLE_LOG, '');
+    if ('error' in a) throw new Error(a.error);
+    const t = halfTurns(a).find(x => x.mine && x.turn === 4)!;
+    const steps = playedEvents(a, t);
+    const last = steps[steps.length - 1];
+    const html = (from?: number) => renderToString(<CompareView a={a} t={t} own={steps} engineKey="e0" onClose={() => {}} rows={[
+      { key: 'you', name: t.move, rest: '', accuracy: 50, label: 'Good', yours: true },
+      { key: 'e0', name: 'Line', rest: '', accuracy: 100, label: 'Best', plan: [{ text: 'Pass' }], ...(from === undefined ? {} : { from }) },
+    ]} />);
+    expect(html(last.idx).split('compare-half engines')[1]).toContain('You had already played:');
+    expect(html()).not.toContain('You had already played:');
+  });
+  it('draws one Neo Upper Energy as 2 Energy on a Stage 2, and as 1 on a Stage 1', () => {
+    const board = (name: string) => renderToString(<Mat snap={snap(side('me', mon(name, ['Neo Upper Energy'])), side('opp', mon('Budew')))}
+      user="me" opponent="opp" k={k} activeNames={[]} engine={null} />);
+    expect(board('Mega Greninja ex').match(/class="pip"/g)).toHaveLength(2);
+    expect(board('Mega Greninja ex')).toContain('Neo Upper Energy: provides 2 Energy');
+    expect(board('Frogadier').match(/class="pip"/g)).toHaveLength(1);
   });
 });

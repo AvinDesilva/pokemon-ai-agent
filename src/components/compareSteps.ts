@@ -46,6 +46,16 @@ export function sameBoard(a: Snapshot, b: Snapshot): boolean {
   });
 }
 
+/**
+ * What you had already played on the board an engine line starts from, which its steps don't list: a Water Energy attached
+ * before your draw Supporter, for a line from just before it, or before the Trade of a line that opens "After your Trade".
+ * `from`: where the line starts, when not at the start of the turn (Row.from).
+ */
+export function playedBefore(own: { text: string; idx: number }[], line: { from?: number; plan?: { text: string; from?: number }[] }): string[] {
+  const at = line.plan?.[0]?.from ?? line.from ?? 0;
+  return own.filter(s => s.idx < at).map(s => s.text);
+}
+
 /** A line's boards: the one before its first step, then the one after each. */
 export interface Boards { start: Snapshot; steps: { board: Snapshot }[] }
 
