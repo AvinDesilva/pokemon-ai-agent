@@ -41,9 +41,6 @@ export const FULLBENCH_RULES: ReaderRule[] = [
   // Evidence Gathering swaps a hand card with the top card of the deck: "Player moved Player's Vivillon to their deck."
   // (the hand card going on top), then "moved ... to their hand" for the top card.
   { re: /^(.+?) moved \1's (.+?) to their deck\.?$/i, make: m => ({ kind: 'shuffleN', player: m[1], count: 1, cards: [m[2]], target: 'top' }) },
-  // A step fullbench words as a card played when none was: the Bench shrinking back to 5 after Area Zero Underdepths
-  // leaves play. The discard lines under it do the work.
-  { re: /^(.+?) played a card\.?$/i, make: m => ({ kind: 'info', player: m[1] }) },
   { re: /^(.+?) didn't take an action in time\.?$/i, make: m => ({ kind: 'info', player: m[1] }) },
   // fullbench logs a Stadium twice: "Opp attached Legendary Pyroduct to Legendary Pyroduct." then "Opp played Legendary
   // Pyroduct to the Stadium spot." The second line is the real one.

@@ -156,8 +156,11 @@ function choose(pool: Mon[], chosen: Mon, why = 'name'): Mon {
   return use;
 }
 
-/** plain: flag a guess but leave replaying other copies to the caller (attachments, see replay). */
-function findMon(side: Side, name: string, spot?: Spot, plain = false): Mon | undefined {
+/**
+ * plain: flag a guess but leave replaying other copies to the caller (attachments, see replay). can: the copies the line
+ * can mean, when the rules leave some out; ignored when it leaves out every copy.
+ */
+function findMon(side: Side, name: string, spot?: Spot, plain = false, can: (m: Mon) => boolean = () => true): Mon | undefined {
   if (spot !== 'bench' && side.active?.name === name) {
     if (spot) return side.active;
     const pool = allMons(side).filter(m => m.name === name);
@@ -165,7 +168,8 @@ function findMon(side: Side, name: string, spot?: Spot, plain = false): Mon | un
     return choose(pool, side.active);
   }
   if (spot !== 'active') {
-    const m = side.bench.filter(b => b.name === name).sort((a, b) => a.enteredTurn - b.enteredTurn);
+    const all = side.bench.filter(b => b.name === name).sort((a, b) => a.enteredTurn - b.enteredTurn);
+    const m = all.some(can) ? all.filter(can) : all;
     if (m.length) {
       if (plain) { guessed(m); return m[0]; }
       return choose(m, m[0]);
@@ -719,8 +723,11 @@ function replayOnce(parsed: ParsedLog, hints: AttachHints, settled: Set<number> 
           }
           // No such Pokemon in the spot the line names: the replay has the wrong copy there (a later pick checks this).
           if (e.spot === 'active' ? owner.active?.name !== e.target : e.spot === 'bench' && !owner.bench.some(m => m.name === e.target)) conflict(owner, e.target);
-          let mon = user ?? findMon(owner, e.target, e.spot, true);
-          const twins = mon && !user ? (e.spot === 'active' ? [] : owner.bench).filter(m => m.name === e.target && m.uid !== mon!.uid) : [];
+          // A Pokémon holds one Tool: of same-named copies, a Tool goes to one without.
+          const isTool = trainer(e.card)?.k === 'Pokémon Tool';
+          const can = (m: Mon) => !isTool || !m.tools.length;
+          let mon = user ?? findMon(owner, e.target, e.spot, true, can);
+          const twins = mon && !user ? (e.spot === 'active' ? [] : owner.bench).filter(m => m.name === e.target && m.uid !== mon!.uid && can(m)) : [];
           const hinted = hints.has(e.idx) ? allMons(owner).find(m => m.uid === hints.get(e.idx)) : undefined;
           // A later line settled which copy it went to.
           if (hinted || settled.has(e.idx)) picks = [];
@@ -915,16 +922,22 @@ function replayOnce(parsed: ParsedLog, hints: AttachHints, settled: Set<number> 
           // nothing of damage.
           const onlyAttach = copiesNow.every(m => [...(unsureBy.get(m.uid) ?? [])].every(k => k === 'attach' || ((k === 'nowActive' || k === 'switch') && sd.active?.uid === mon.uid)));
           if (onlyAttach) for (const m of copiesNow) { unsure.delete(m.uid); unsureBy.delete(m.uid); unsureWith.delete(m.uid); unsureFrom.delete(m.uid); }
+          // Not a doubt between other Pokemon that share an earlier Stage's name (two Slowpoke, when a Slowking is Knocked
+          // Out): the list says nothing of them.
+          const known = new Set(copiesNow.map(m => m.uid));
+          const otherDoubt = (sn: Snapshot, x: string) => allMons(sn.sides[sd.name]).some(m => !known.has(m.uid) && sn.unsureTwins?.[m.uid] && `${sd.name}: ${m.name}` === x);
           for (let k = snaps.length - 1; onlyAttach && k >= 0 && snaps[k].unsure?.some(x => labels.has(x)); k--) {
-            const rest = snaps[k].unsure!.filter(x => !labels.has(x));
+            const sn = snaps[k];
+            const rest = sn.unsure!.filter(x => !labels.has(x) || otherDoubt(sn, x));
             snaps[k].unsure = rest.length ? rest : undefined;
           }
         }
-        // The damage that Knocked it Out was put on the other copy: they swap it.
-        if (guess && mon !== guess) [guess.damage, mon!.damage] = [mon!.damage, guess.damage];
-        // Knocked Out with less damage than its HP: some damage the replay put on a same-named copy was this one's.
+        // Knocked Out with less damage than its HP: some damage the replay put on a same-named copy was this one's. A
+        // board where the hits landed on the copy the list names (Boss's Orders brought up that one) has no such gap.
         const hp = mon ? pokemon(mon.name)?.hp : undefined;
         if (sd && mon && hp && mon.damage < hp) conflict(sd, mon.name);
+        // The damage that Knocked it Out was put on the other copy: they swap it.
+        if (guess && mon !== guess) [guess.damage, mon!.damage] = [mon!.damage, guess.damage];
         if (sd && mon) {
           // Energy the replay put on it that isn't listed went to a same-named copy (and listed Energy it lacks came off
           // one): remember those attachments for the next pass.
@@ -1001,7 +1014,7 @@ function replayOnce(parsed: ParsedLog, hints: AttachHints, settled: Set<number> 
         if (me) {
           const list = e.cards ?? [];
           // Replacing a Stadium logs a discard of the old one; playStadium already moved it.
-          if (lastTop?.kind === 'playStadium' && list.length === 1 && me.discard[me.discard.length - 1] === list[0]) break;
+          if (lastTop?.kind === 'playStadium' && list.length === 1 && trainer(list[0])?.k === 'Stadium' && me.discard[me.discard.length - 1] === list[0]) break;
           // After an attack (either player's: Claw of Darkness discards from the opponent's hand, others strip Energy) or an
           // Ability, an Energy or Tool still on a Pokemon came off it.
           // Not when the card text discards only from the hand (Mortal Shuriken's cost: "discard a Basic Water Energy card
@@ -1043,8 +1056,9 @@ function replayOnce(parsed: ParsedLog, hints: AttachHints, settled: Set<number> 
         const sd = side(e.targetOwner);
         // "Judge was discarded from Opp's hand." (an attack that discards from the opponent's hand, in this form).
         if (sd && e.card && /^hand$/i.test(e.target ?? '')) { fromHand(sd, e.card); sd.discard.push(e.card); break; }
-        // Under that Pokemon's own Knock Out line: the card already went to the discard pile with it.
-        if (e.sub && lastTop?.kind === 'ko' && lastTop.card === e.target && side(lastTop.owner) === sd) break;
+        // Under that Pokemon's own Knock Out line: the card already went to the discard pile with it. TCG Live writes this
+        // line without the "- " when the Pokemon had one card ("Duskull was discarded from Opp's Dusclops.").
+        if (lastTop?.kind === 'ko' && lastTop.card === e.target && side(lastTop.owner) === sd) break;
         // Of same-named copies, the one that holds the card (a retreat cost paid by the copy that just went to the Bench).
         const retreated = e.sub && lastTop?.kind === 'retreat' && lastTop.card === e.target && lastTop.player === sd?.name ? sd?.bench.at(-1) : undefined;
         const holder = sd && e.target ? (retreated?.name === e.target && (retreated.energy.includes(e.card!) || retreated.tools.includes(e.card!)) ? retreated
