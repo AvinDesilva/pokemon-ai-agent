@@ -1414,34 +1414,52 @@ Worse by more than noise: Dragapult's first Knock Out by the end of turn 3, 36% 
 points). So by rule 6 of the tuning loop it needs Avin's go-ahead. On the practice seed 63000001 the mean gap of Dragapult's six
 matchups had gone from 7.1 to 6.5, which the fresh seeds don't confirm.
 
-### Unfair Stamp answers a big hand (2026-12-28)
+### Unfair Stamp after a Knock Out (2026-12-28)
 
 Dragapult's own play is close to real, so its opponents were checked next, against training games. Budew's Item block works
 (no Items on a blocked turn), and Alakazam, N's Zoroark and Kangaskhan/Ogerpon Knock Out about as often as real players do in
-most turns. What stood out was on Dragapult's side again: real Dragapult plays Unfair Stamp 48 times in 100 games, half of them
-into a hand of seven or more. The bots played it 20 times. They refused it with six or more cards in their own hand, a rule
-made for draw cards, so it stayed in the hand while the opponent held a big one. Now they play it into a hand of seven or more, whatever
-their own, in Judge's place in the turn: 26 times in 100 games, 39 against Alakazam (25 before).
+most turns. What stood out was on Dragapult's side again. Three rules kept Unfair Stamp from being played:
 
-Heuristic bots, 1,500 games a matchup on fresh seeds, before at 8f8427e. Kangaskhan/Rayquaza is the other deck with the card:
+| Dragapult, all opponents | Real | Before | Now |
+|---|---|---|---|
+| Unfair Stamps played in 100 games | 48 | 20 | 46 |
+| Discarded unplayed | 1% of sides | 13% | 4% |
+| Played, when held on a turn after a Knock Out | 79% | 58% | 94% |
 
-| First deck's wins | Regionals | Before, 89000001 | Now | Before, 91000001 | Now |
+"Before" for the last two rows is at 5cbaba0, which already played it into a hand of seven or more (27 in 100). The real 79% comes from the 109
+such turns where the log shows the player's own hand. They play it into any hand: 47 of 60 turns at seven cards or more, 27 of 32
+at five or six, 12 of 17 below that.
+
+- The bots refused it with six or more cards in their own hand, a rule made for draw cards. Now they always play it when they can, unless it would thin a
+  deck about to run out.
+- Lillie's Determination or Judge went first and shuffled it back. Now they wait for it.
+- Ultra Ball discarded it, as `cardValue` gave it the same worth as any Item. Now it is worth about as much as the plan's Pokémon.
+
+Kangaskhan/Rayquaza, the other deck with the card, went from 17 to 39 plays in 100 games. Real sides play it 19 times, but only 11 of the 21
+Regionals lists behind the bot's average list have it, which is about 36 times for a list that does.
+
+On Dragapult's third turn the bot also attached an Energy to a Drakloak or Dreepy to retreat for Budew, then refused the retreat (found by Scratchy in
+review). It no longer attaches it for that.
+
+Heuristic bots, 1,500 games a matchup on fresh seeds, this and the Budew change above against main at 5d81576:
+
+| First deck's wins | Regionals | Before, 93000001 | Now | Before, 95000001 | Now |
 |---|---|---|---|---|---|
-| Dragapult v Alakazam | 59% | 50% | 53% | 48% | 50% |
-| Dragapult v N's Zoroark | 46% | 56% | 57% | 55% | 56% |
-| Dragapult v Festival | 67% | 61% | 62% | 61% | 62% |
-| Dragapult v Kangaskhan/Rayquaza | 57% | 51% | 51% | 51% | 51% |
-| Dragapult v Excadrill | 48% | 48% | 49% | 49% | 49% |
-| Dragapult v Kangaskhan/Ogerpon | 45% | 53% | 54% | 55% | 57% |
-| Kangaskhan/Rayquaza v Alakazam | 51% | 59% | 60% | 59% | 61% |
-| Festival v Kangaskhan/Rayquaza | 50% | 39% | 38% | 40% | 39% |
-| Mean gap over the 21 matchups | | 6.8 | 6.9 | 7.3 | 7.4 |
-| Reasons the gate fails | 0 | 10 | 11 | 15 | 15 |
+| Dragapult v Alakazam | 59% | 50% | 60% | 50% | 59% |
+| Dragapult v Festival | 67% | 60% | 62% | 60% | 63% |
+| Dragapult v Kangaskhan/Rayquaza | 57% | 51% | 54% | 51% | 55% |
+| Dragapult v Excadrill | 48% | 46% | 49% | 48% | 49% |
+| Dragapult v N's Zoroark | 46% | 54% | 56% | 53% | 57% |
+| Dragapult v Kangaskhan/Ogerpon | 45% | 51% | 55% | 55% | 59% |
+| Kangaskhan/Rayquaza v Alakazam | 51% | 60% | 67% | 58% | 67% |
+| Festival v Kangaskhan/Rayquaza | 50% | 40% | 37% | 39% | 37% |
+| Mean gap over the 21 matchups | | 7.7 | 7.8 | 7.6 | 7.9 |
+| Reasons the gate fails | 0 | 13 | 15 | 12 | 15 |
 
-Nothing got worse by more than noise, but the mean gap didn't shrink, so rule 6 leaves it to Avin.
-
-Together with the Budew change above, on the same seeds against ab96e71: the mean gap went from 6.8 to 6.9 and from 7.2 to 7.4, the
-gate's reasons from 10 to 11 and from 13 to 15, and Dragapult's first Knock Out by the end of turn 3 from 36% to 33% on both (real 38%).
+Dragapult v Alakazam now matches Regionals. The mean gap still doesn't shrink, because the card lifts Dragapult against everyone and
+Kangaskhan/Rayquaza against Alakazam. Worse by more than noise, both seeds joined: Dragapult overall (52% to 56%, Regionals 51%), Dragapult v
+Kangaskhan/Ogerpon, Kangaskhan/Rayquaza v Alakazam, and Dragapult's first Knock Out by the end of turn 3 (real 38%; 37% to 34% and 36% to
+33%). So rule 6 leaves it to Avin.
 
 Tried and left out: N's Zoroark keeping Budew Active until N's Zoroark ex is ready. Real players use Itchy Pollen on 18% and 20% of
 their first two turns (233 sides), the bots on 9% and 12%. On the practice seed 63000001, 1,000 games a matchup, the mean gap of its six

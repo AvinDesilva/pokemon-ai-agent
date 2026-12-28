@@ -282,6 +282,9 @@ const holder = (s: GameState, p: PlayerId): Mon | undefined => {
   const built = mons.some(m => monName(s, m) === hold.until && canPayAttack(s, m, topOf(s, m)));
   return built ? undefined : mons.find(m => monName(s, m) === hold.name);
 };
+/** After the plan's first turns (`pays`), a Pokémon of the main line doesn't pay Energy to retreat for the holder. */
+const keepsEnergy = (s: GameState, p: PlayerId, m: Mon) =>
+  !!planOf(s, p)?.load?.includes(card(s, m.stack[0]).n) && ownTurn(s, p) > planOf(s, p)!.hold!.pays;
 const asActive = (s: GameState, m: Mon, def: Mon | null | undefined) => {
   if (holder(s, ownerOf(s, m)) === m) return 2_000_000;
   const now = ready(s, m, def) + (leads(s, ownerOf(s, m), monCard(s, m)) ? 10 : 0);
@@ -532,6 +535,8 @@ export const heuristicAgent = (seed: number): Agent => {
     const koable = (m: Mon) => !!active && ready(s, active, m) >= hpLeft(s, m);
     const ko = canAttack && !switchFirst ? koPlan(s, c, def) : null;
     const bigHand = s.p[opp(p)].hand.length >= 8 && countsHand(s, opp(p));
+    // With five cards or more besides it, Unfair Stamp doesn't thin a deck about to run out.
+    const stamps = (!lowDeck || pl.hand.length > 5) && c.options.some(o => o.label === 'Play Unfair Stamp');
     const judges = bigHand && c.options.some(o => o.label === 'Play Judge');
     const keeps = c.options.some(o => o.v[0] === 2) ? candyKeeps(s, p) : null;
     const score = (o: Option): number => {
@@ -611,9 +616,10 @@ export const heuristicAgent = (seed: number): Agent => {
         // the Energy, which it would shuffle away, and in place of the other Supporters. Real players play it against
         // Alakazam on 9.8% of turns, 6.0% otherwise.
         if (label === 'Play Judge' && bigHand) return 59.94;
-        // Unfair Stamp leaves the opponent two cards, so it answers a hand of seven or more whatever the player's own hand, at
-        // the same place in the turn. Real players' median is a hand of seven (208 plays).
-        if (label === 'Play Unfair Stamp' && s.p[opp(p)].hand.length >= 7 && !lowDeck) return 59.94;
+        // Unfair Stamp too, whatever either hand: real players use it on 79% of the turns they hold it after a Knock Out, into
+        // big and small hands alike. Before a Supporter that would shuffle it back.
+        if (stamps && label === 'Play Unfair Stamp') return 59.94;
+        if (stamps && /^Play (Lillie's Determination|Judge)$/.test(label)) return 59.93;
         if (/Lillie|Judge|Unfair Stamp/.test(label) && (lowDeck || pl.hand.length >= 6)) {
           // These shuffle the hand back first, so a hand of 6 or more doesn't thin the deck. A full hand that can't
           // attack and has no Energy to attach still draws for a new one.
@@ -675,9 +681,8 @@ export const heuristicAgent = (seed: number): Agent => {
       }
       if (a === 5) { // retreat (after developing) for a Benched Pokémon that hits harder now
         if (held) {
-          // Out for the plan's holder (Budew). After the first turns, not when the retreat would cost the main line its Energy.
-          const line = !!active && !!planOf(s, p)?.load?.includes(card(s, active.stack[0]).n);
-          return held === active || (line && active.energy.length && ownTurn(s, p) > planOf(s, p)!.hold!.pays) ? -1 : 70.5;
+          // Out for the plan's holder (Budew).
+          return held === active || (active?.energy.length && keepsEnergy(s, p, active)) ? -1 : 70.5;
         }
         if (switchFirst) return 49;
         if (back) return 60.35; // once the Trainers and Energy have readied nothing: a turn has one retreat
@@ -853,8 +858,10 @@ function energyScore(s: GameState, p: PlayerId, ref: number, uid: number, canAtt
   }
   // An Active that can't attack, one Energy short of retreating for a Benched Pokémon that can: that Energy is an attack
   // this turn. So are two or more, when this turn can still attach the rest and the Benched attack is worth it.
+  // Not when it would then stay for the plan's holder (Budew).
   const short = retreatCost(s, m) - m.energy.length;
-  if (ref < 0 && !canAttack && now === 0 && !s.flags.retreated && !m.cond.asleep && !m.cond.paralyzed && short > 0
+  const stays = !!holder(s, p) && keepsEnergy(s, p, m);
+  if (ref < 0 && !stays && !canAttack && now === 0 && !s.flags.retreated && !m.cond.asleep && !m.cond.paralyzed && short > 0
     && (short === 1 ? pl.bench.some(b => ready(s, b, def) > 0) : short <= 1 + energyToCome(s, p, uid) && pl.bench.some(b => ready(s, b, def) >= 60))) return 84;
   // Latias ex is there to let the engine Pokémon retreat: real players put almost no Energy on it early.
   if (monName(s, m) === 'Latias ex' && isEnginePlan(s, p) && after > 0) return 57;
@@ -1096,6 +1103,8 @@ function cardValue(s: GameState, p: PlayerId, uid: number): number {
   if (c.s === 'T' && c.k === 'Item' && /onto your Bench/.test(c.t ?? '') && pl.bench.length < 3) return 4;
   // A Supporter found after this turn's Supporter (Team Rocket's Petrel) waits a turn: an Item or Stadium comes first.
   // One that adds damage is only for a Knock Out it makes; one that draws a hand is the one to keep.
+  // Real players almost never discard it (3 of 434 Dragapult sides; the bots did in 13% of games): it waits for a Knock Out.
+  if (c.n === 'Unfair Stamp') return 5.8;
   if (c.s === 'T' && BOOSTS[c.n]) return 2;
   if (c.s === 'T' && c.n === "Lillie's Determination" && !inHand(x => x.n === c.n) && !picking[c.n]) return 4.6 - (s.flags.supporterPlayed ? 0.5 : 0);
   if (c.s === 'T' && c.k === 'Supporter') return (inHand(x => x.s === 'T' && x.k === 'Supporter') ? 3.2 : 4.5) - (s.flags.supporterPlayed ? 2 : 0);

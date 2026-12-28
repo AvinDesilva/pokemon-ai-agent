@@ -260,6 +260,14 @@ describe('opening plans', () => {
     expect(play(5)).toBe('Drakloak');
   });
 
+  it('puts no Energy on the Active Drakloak on turn 3 for a retreat to Budew it will not make', () => {
+    const s = board({ deckA: DECKS.dragapult, a: [DREEPY, DRAKLOAK], b: ['me05-46'], benchA: [['me02.5-16'], [DREEPY]], hand: ['mee-15'] });
+    s.turn = 5; // player 1's third turn
+    const bot = heuristicAgent(1), drakloak = s.p[0].active!;
+    for (let k = 0; k < 40 && s.pending && s.turn === 5 && s.pending.player === 0; k++) step(s, bot(s, s.pending));
+    expect(drakloak.energy.map(u => s.keys[u])).not.toContain('mee-15');
+  });
+
   // N's Zoroark ex (real: two Energy on it by turn 3 in 70% of games).
   const ZORUA = 'sv09-97', ZOROARK_EX = 'sv09-98', ZEKROM = 'me02.5-155', DARK = 'mee-15';
 

@@ -2,7 +2,7 @@
 // scripted beginner; the deck-specific plays the calibration against real win rates turned up (docs/simulator.md).
 import { describe, expect, it } from 'vitest';
 import { DECKS, heuristicAgent, newGame, scriptedAgent, step } from '../index';
-import { hpOf, run } from '../engine';
+import { hpOf, nameOf, run } from '../engine';
 import { board, pick } from './board';
 
 const deckOuts = (make: typeof scriptedAgent, names: string[]) => {
@@ -493,26 +493,40 @@ describe("Boss's Orders and Judge where real players use them", () => {
     expect(judges(KANGASKHAN, 8)).toBe(false);
   });
 
-  it('plays Unfair Stamp into a hand of seven or more, whatever its own hand, after a Knock Out', () => {
-    const own = ['me03-62', 'mee-10', 'mee-10', 'mee-13', 'mee-13', 'mee-13', 'sv06-165'];
-    const stamps = (theirs: number, knockedOut = true) => {
-      const s = board({ deckA: DECKS.dragapult, a: ['sv06-128', 'sv06-129', 'sv06-130'], b: KANGASKHAN, energyA: ['mee-10', 'mee-13'], hand: own });
-      s.p[1].hand = s.p[1].deck.splice(0, theirs);
-      if (knockedOut) s.p[0].koTurn = s.turn - 1;
-      s.pending = null; run(s);
-      return menu(s).includes('Play Unfair Stamp');
-    };
-    expect(stamps(7)).toBe(true);
-    expect(stamps(6)).toBe(false);
-    expect(stamps(7, false)).toBe(false);
-  });
-
   /** The main-menu moves of the rest of the turn. */
   const menu = (s: S) => {
     const bot = heuristicAgent(1), out: string[] = [];
     for (let k = 0; k < 60 && s.pending && s.turn === 3; k++) { const p = bot(s, s.pending); if (s.pending.kind === 'main') out.push(s.pending.options[p[0]].label); step(s, p); }
     return out;
   };
+
+  /** Dragapult ex Active, Unfair Stamp in the hand with `own`, the opponent holding `theirs` cards. */
+  const stamp = (own: string[], theirs: number, knockedOut = true) => {
+    const s = board({ deckA: DECKS.dragapult, a: ['sv06-128', 'sv06-129', 'sv06-130'], b: KANGASKHAN, energyA: ['mee-10', 'mee-13'], hand: ['sv06-165', ...own] });
+    s.p[1].hand = s.p[1].deck.splice(0, theirs);
+    if (knockedOut) s.p[0].koTurn = s.turn - 1;
+    s.pending = null; run(s);
+    return menu(s).filter(l => l.startsWith('Play '));
+  };
+
+  it('plays Unfair Stamp after a Knock Out, whatever either hand holds', () => {
+    const full = ['me03-62', 'mee-10', 'mee-10', 'mee-13', 'mee-13', 'mee-13'];
+    expect(stamp(full, 7)).toContain('Play Unfair Stamp');
+    expect(stamp(full, 3)).toContain('Play Unfair Stamp');
+    expect(stamp([], 7, false)).not.toContain('Play Unfair Stamp');
+  });
+
+  it("plays Unfair Stamp before Lillie's Determination would shuffle it back", () => {
+    expect(stamp(['me01-119'], 5)[0]).toBe('Play Unfair Stamp');
+  });
+
+  it('keeps Unfair Stamp when Ultra Ball discards two cards', () => {
+    const s = board({ deckA: DECKS.dragapult, a: ['sv06-128', 'sv06-129'], b: KANGASKHAN, hand: ['me01-131', 'sv06-165', 'me03-71', 'me03-71', 'mee-15'] });
+    s.pending = { player: 0, kind: 'discard', prompt: 'Ultra Ball: discard 2 other cards', min: 2, max: 2, options: s.p[0].hand.slice(1).map(u => ({ label: nameOf(s, u), v: [u] })) } as unknown as S['pending'];
+    const names = heuristicAgent(1)(s, s.pending!).map(i => s.pending!.options[i].label);
+    expect(names).toHaveLength(2);
+    expect(names).not.toContain('Unfair Stamp');
+  });
 
   it('plays the Items Judge would shuffle away first, then Judge rather than another Supporter', () => {
     const s = board({ deckA: DECKS.zoroark, a: ['sv09-97', 'sv09-98'], b: ['me01-54'], benchA: [['sv09-97']], energyA: ['mee-15', 'mee-15'], hand: ['sv09-153', JUDGE] });
