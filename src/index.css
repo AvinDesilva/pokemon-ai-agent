@@ -601,6 +601,8 @@ button.rotom-next:hover::before, .rotom-next:focus-visible::before { animation: 
 .step-costs ul { list-style: none; padding: 0; }
 .step-costs li + li { margin-top: 10px; }
 .talk b.step-cost, .step-cost { color: var(--mistake); font-weight: 400; white-space: nowrap; }
+.report { margin: 6px 0 0; }
+.report textarea { display: block; width: 100%; box-sizing: border-box; margin-top: 4px; resize: vertical; }
 .talk-replies { list-style: none; margin: 14px 0 0; padding: 4px 0 4px 10px; border-left: 2px solid #8792ad; display: flex; flex-direction: column; gap: 2px; }
 .talk-reply {
   display: flex; align-items: center; gap: 8px; width: 100%; min-height: 40px; padding: 6px 8px; text-align: left;
