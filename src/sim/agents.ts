@@ -512,8 +512,7 @@ export const heuristicAgent = (seed: number): Agent => {
       const short = top ? missing(fullCost(top), energyNames(s, m)) : 0;
       return short > 0 ? 1000 - 100 * short + potential(s, m) / 10 : 0;
     })];
-    // Rare Candy: the Pokémon with the most Energy, the Active on a tie.
-    if (c.kind === 'evolve' && c.options.every(o => monAt(pl, o.v[1] ?? NaN))) return [best(c.options, o => monAt(pl, o.v[1])!.energy.length + (o.v[1] < 0 ? 0.5 : 0))];
+    if (c.kind === 'evolve' && c.options.every(o => monAt(pl, o.v[1] ?? NaN))) return [best(c.options, o => candyWorth(s, p, o.v[1], o.v[0]))]; // Rare Candy
     if (c.kind !== 'main') return fallback(s, c);
     const lowDeck = pl.deck.length < 12;
     const active = pl.active;
@@ -534,6 +533,7 @@ export const heuristicAgent = (seed: number): Agent => {
     const ko = canAttack && !switchFirst ? koPlan(s, c, def) : null;
     const bigHand = s.p[opp(p)].hand.length >= 8 && countsHand(s, opp(p));
     const judges = bigHand && c.options.some(o => o.label === 'Play Judge');
+    const keeps = c.options.some(o => o.v[0] === 2) ? candyKeeps(s, p) : null;
     const score = (o: Option): number => {
       const [a] = o.v;
       const label = o.label;
@@ -556,6 +556,8 @@ export const heuristicAgent = (seed: number): Agent => {
       // the 534 turns they evolved into Dragapult ex.
       const looks = (m: Mon) => (monCard(s, m).ab ?? []).some(x => x.n === 'Recon Directive');
       if (a === 2 && !lowDeck && looks(monAt(pl, o.v[2])!) && c.options.some(x => x.v[0] === 6 && /Recon/.test(x.label))) return 89 + monAt(pl, o.v[2])!.energy.length / 10;
+      // The Basic Rare Candy is for waits for the draw Abilities and Trainers, unless one of these shuffles the hand away.
+      if (a === 2 && o.v[2] === keeps && !c.options.some(x => /^Play (Lillie's Determination|Judge)/.test(x.label))) return 59.97;
       if (a === 2) { const m = monAt(pl, o.v[2]); return 100 + (m ? m.energy.length / 10 : 0) + (o.v[2] < 0 ? 0.05 : 0); }
       if (a === 8) return 85;
       if (a === 6 && /Solar Transfer/.test(label)) {
@@ -970,11 +972,57 @@ const ppUpTarget = (s: GameState, p: PlayerId): boolean => {
 function evolvesIntoAttack(s: GameState, p: PlayerId, uid: number): boolean {
   const pl = s.p[p], act = pl.active, c = card(s, uid) as PokemonCard;
   if (s.cur !== p || s.phase !== 'main' || isFirstTurnOf(s, p) || !planOf(s, p)?.load || !act || !pl.bench.length || c.ef !== monName(s, act) || act.playedTurn >= s.turn || ready(s, act) >= 40) return false;
+  return evolvedReady(s, p, -1, uid);
+}
+/** Whether `p`'s Pokémon at `ref`, evolved into `uid`, can pay for an attack of 40 or more with this turn's Energy from the hand. */
+function evolvedReady(s: GameState, p: PlayerId, ref: number, uid: number): boolean {
+  const pl = s.p[p], on = monAt(pl, ref)!, c = card(s, uid) as PokemonCard;
   const works = (energy: number[]) => {
-    const m: Mon = { ...act, stack: [...act.stack, uid], energy };
+    const m: Mon = { ...on, stack: [...on.stack, uid], energy };
     return c.at.some(a => canPayAttack(s, m, a) && printedOf(a) >= 40);
   };
-  return works(act.energy) || (!s.flags.energyAttached && pl.hand.some(u => card(s, u).s === 'E' && works([...act.energy, u])));
+  return works(on.energy) || (!s.flags.energyAttached && pl.hand.some(u => card(s, u).s === 'E' && works([...on.energy, u])));
+}
+/** Which Pokémon Rare Candy goes on: one it lets attack this turn, else the one with the most Energy, the Active on a tie. */
+const candyWorth = (s: GameState, p: PlayerId, ref: number, uid: number) =>
+  (evolvedReady(s, p, ref, uid) ? 10 : 0) + monAt(s.p[p], ref)!.energy.length + (ref < 0 ? 0.5 : 0);
+/**
+ * The Basic Rare Candy would go on (Abra into Alakazam) with half of the pair in the hand, Rare Candy or the Stage 2: it stays a
+ * Basic while the turn's Abilities and Trainers look for the other half, and the others evolve. Real Alakazam players keep one
+ * Abra back like this.
+ */
+function candyKeeps(s: GameState, p: PlayerId): number | null {
+  const pl = s.p[p];
+  if (s.cur !== p || isFirstTurnOf(s, p)) return null;
+  // The whole list, wherever its cards are, so this says nothing about what is in the deck or the Prizes.
+  const own = [...pl.hand, ...pl.deck, ...pl.prizes, ...pl.discard];
+  if (!own.some(u => nameOf(s, u) === 'Rare Candy')) return null;
+  const candy = pl.hand.some(u => nameOf(s, u) === 'Rare Candy');
+  let keep: number | null = null, top = -1;
+  for (const u of own) {
+    if (!candy && !pl.hand.includes(u)) continue;
+    const from = candyFrom(s, own, u);
+    for (const ref of from ? [-1, ...pl.bench.keys()] : []) {
+      const m = monAt(pl, ref);
+      if (!m || m.stack.length !== 1 || monName(s, m) !== from || m.playedTurn >= s.turn) continue;
+      const k = candyWorth(s, p, ref, u);
+      if (k > top) { top = k; keep = ref; }
+    }
+  }
+  return keep;
+}
+/** The Basic that Rare Candy evolves into Stage 2 card `uid`, read off the player's own list. */
+const candyFrom = (s: GameState, own: number[], uid: number): string | undefined => {
+  const c = card(s, uid);
+  if (c.s !== 'P' || c.st !== 2) return undefined;
+  return own.map(u => card(s, u)).find((x): x is PokemonCard => x.s === 'P' && x.n === c.ef)?.ef;
+};
+/** Whether Stage 2 card `uid` completes a Rare Candy in the hand for a Pokémon in play this turn. */
+function completesCandy(s: GameState, p: PlayerId, uid: number): boolean {
+  const pl = s.p[p];
+  if (s.cur !== p || s.phase !== 'main' || isFirstTurnOf(s, p) || !pl.hand.some(u => nameOf(s, u) === 'Rare Candy')) return false;
+  const from = candyFrom(s, [...pl.hand, ...pl.deck, ...pl.prizes, ...pl.discard], uid);
+  return !!from && inPlayOf(pl).some(m => m.stack.length === 1 && monName(s, m) === from && m.playedTurn < s.turn);
 }
 /** How much a card is worth taking into the hand now (searches, recoveries). */
 function cardValue(s: GameState, p: PlayerId, uid: number): number {
@@ -987,6 +1035,8 @@ function cardValue(s: GameState, p: PlayerId, uid: number): number {
     && inPlayOf(pl).some(m => (monCard(s, m).ab ?? []).some(a => a.t.includes(`${c.n} is in play`)))) return 6;
   // The evolution that lets the Active attack this turn, with an Energy in the hand if it needs one (Dipplin on Applin).
   if (c.s === 'P' && !inHand(x => x.n === c.n) && !picking[c.n] && evolvesIntoAttack(s, p, uid)) return 6.2;
+  // The Stage 2 for a Rare Candy in the hand (Alakazam on a Benched or Active Abra).
+  if (c.s === 'P' && c.st === 2 && !inHand(x => x.n === c.n) && !picking[c.n] && completesCandy(s, p, uid)) return 6.15;
   // The Energy that lets the Active attack this turn, with none in the hand.
   if (c.s === 'E' && s.cur === p && s.phase === 'main' && !s.flags.energyAttached && pl.active && planOf(s, p)?.load && !inHand(x => x.s === 'E')
     && ready(s, pl.active) === 0 && energyReadies(s, pl.active, uid)) return 6.1;

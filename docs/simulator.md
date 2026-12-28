@@ -1311,3 +1311,46 @@ one for Alakazam changed little (53% to 52%).
 
 Seen, not fixed: N's Zoroark ends its second turn holding N's PP Up with no Energy in the discard pile in a third of games, and plays it
 half as often as real players (14 against 28 per 100 turns).
+
+### Alakazam saves an Abra for Rare Candy (2026-12-27)
+
+Avin asked how real players play Alakazam and where the bot copies it. Real players (101 sides, training games) use Powerful Hand on
+their second turn in 18% of games; the bot did in 1%. It evolved every Abra into Kadabra before it played an Item, the Active first, so
+Rare Candy was left for an Abra without Energy: 65 of 76 second-turn Rare Candies. In the 18 real second-turn Powerful Hands, the player
+mostly evolves a Benched Abra into Kadabra for its cards, keeps one Abra back, looks for the missing half with Dawn, Hilda or Poké Pad, and
+then plays Rare Candy.
+
+Three rules changed in `src/sim/agents.ts`:
+
+- With Rare Candy or the Stage 2 in the hand, the Basic it would go on stays a Basic until the turn's draw Abilities and Trainers are
+  used (`candyKeeps`). Not when Lillie's Determination or Judge would shuffle the hand away first.
+- Rare Candy goes on a Pokémon it lets attack this turn, then on the one with the most Energy (`candyWorth`).
+- With Rare Candy in the hand, a search takes the Stage 2 it needs (`completesCandy`).
+
+The bot now uses Powerful Hand on its second turn in 13% of 300 games. Alakazam is the only simulator deck with Rare Candy, so the others play
+as before. Heuristic bots, 1,500 games a matchup on fresh seeds, before at 9d84b00:
+
+| | Regionals | Before, 81000001 | Now | Before, 83000001 | Now |
+|---|---|---|---|---|---|
+| Alakazam | 46% | 53% | 54% | 53% | 54% |
+| v Dragapult | 41% | 52% | 51% | 53% | 50% |
+| v N's Zoroark | 47% | 58% | 59% | 62% | 62% |
+| v Festival | 44% | 44% | 47% | 43% | 48% |
+| v Kangaskhan/Rayquaza | 49% | 38% | 42% | 37% | 41% |
+| v Kangaskhan/Ogerpon | 50% | 57% | 59% | 56% | 58% |
+| v Excadrill | 56% | 54% | 55% | 54% | 57% |
+| Mean gap over the 21 matchups | | 7.3 | 7.3 | 7.6 | 7.5 |
+| Reasons the gate fails | 0 | 12 | 12 | 13 | 12 |
+
+It plays more like the real deck, but the results are about as far from Regionals as before: Kangaskhan/Rayquaza's matchup moves closer, Festival's
+and Kangaskhan/Ogerpon's further. Alakazam had no tries left under the tuning loop's rules, and the total gap doesn't clearly shrink, so
+keeping this is Avin's call (rule 6).
+
+Worse by more than noise, the second reason it needs Avin: Alakazam's own pace, on both seeds. It was already a little faster than real
+players and is now faster still, though inside the gate's 10 points. With both seeds joined, Festival v Alakazam is flagged too: its gap goes
+from 0 to 4 points.
+
+| Alakazam, by the end of its third turn | Real | Before | Now |
+|---|---|---|---|
+| Attacker ready | 69% | 70 to 71% | 74 to 75% |
+| First attack | 64% | 67% | 70% |

@@ -306,3 +306,36 @@ describe("Excadrill's second turn", () => {
     expect(['Precious Trolley', 'Buddy-Buddy Poffin']).toContain(found);
   });
 });
+
+describe("Alakazam's Rare Candy", () => {
+  const [ABRA, ALAKAZAM, CANDY, PAD, PSYCHIC] = ['me01-54', 'me01-56', 'me01-125', 'me03-81', 'mee-13'];
+  // Turn 3 (its second), Abra Active with an Energy and two on the Bench; plays it out and returns the board and the labels.
+  const turn = (hand: string[], energyA = [PSYCHIC]) => {
+    const s = board({ deckA: DECKS.alakazam, a: [ABRA], energyA, b: ['me01-104'], benchA: [[ABRA], [ABRA]], hand });
+    const bot = heuristicAgent(1), did: string[] = [];
+    for (let k = 0; k < 60 && s.pending && s.turn === 3; k++) {
+      const c = s.pending, picks = bot(s, c);
+      if (c.player === 0) did.push(...picks.map(i => c.options[i].label));
+      step(s, picks);
+    }
+    return { s, did };
+  };
+
+  it('keeps the Active Abra for Rare Candy, evolves a Benched one into Kadabra, and attacks with Alakazam', () => {
+    const { s, did } = turn([ALAKAZAM, CANDY, 'me01-55']);
+    expect(did.find(l => /^Evolve Abra/.test(l))).toMatch(/Bench/);
+    expect(monName(s, s.p[0].active!)).toBe('Alakazam');
+    expect(did.some(l => /Powerful Hand/.test(l))).toBe(true);
+  });
+
+  it('looks for the Alakazam a Rare Candy in the hand needs', () => {
+    const { s, did } = turn([CANDY, PAD]);
+    expect(did[did.indexOf('Play Poké Pad') + 1]).toBe('Alakazam');
+    expect(monName(s, s.p[0].active!)).toBe('Alakazam');
+  });
+
+  it('evolves the Active into Kadabra when the turn finds no Rare Candy', () => {
+    const { s } = turn([ALAKAZAM, 'me01-55', 'me01-55']);
+    expect(monName(s, s.p[0].active!)).toBe('Kadabra');
+  });
+});
