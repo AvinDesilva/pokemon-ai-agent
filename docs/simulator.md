@@ -1339,9 +1339,18 @@ as before. Heuristic bots, 1,500 games a matchup on fresh seeds, before at 9d84b
 | v Kangaskhan/Rayquaza | 49% | 38% | 42% | 37% | 41% |
 | v Kangaskhan/Ogerpon | 50% | 57% | 59% | 56% | 58% |
 | v Excadrill | 56% | 54% | 55% | 54% | 57% |
-| Mean gap over the 21 matchups | | 7.3 | 7.3 | 7.5 | 7.3 |
+| Mean gap over the 21 matchups | | 7.3 | 7.3 | 7.6 | 7.5 |
 | Reasons the gate fails | 0 | 12 | 12 | 13 | 12 |
 
 It plays more like the real deck, but the results are about as far from Regionals as before: Kangaskhan/Rayquaza's matchup moves closer, Festival's
 and Kangaskhan/Ogerpon's further. Alakazam had no tries left under the tuning loop's rules, and the total gap doesn't clearly shrink, so
 keeping this is Avin's call (rule 6).
+
+Worse by more than noise, the second reason it needs Avin: Alakazam's own pace, on both seeds. It was already a little faster than real
+players and is now faster still, though inside the gate's 10 points. With both seeds joined, Festival v Alakazam is flagged too: its gap goes
+from 0 to 4 points.
+
+| Alakazam, by the end of its third turn | Real | Before | Now |
+|---|---|---|---|
+| Attacker ready | 69% | 70 to 71% | 74 to 75% |
+| First attack | 64% | 67% | 70% |
