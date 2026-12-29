@@ -16,7 +16,7 @@
 import { type LogEvent } from './parser';
 import { attachSource, type Snapshot, type Mon } from './game';
 import { pokemon, trainer } from './cards';
-import { plainStep } from './copies';
+import { copyName, findCopy, plainStep } from './copies';
 import { handOnly, tutor } from './effects';
 import { isRandomReveal } from './order';
 
@@ -164,9 +164,66 @@ interface Parsed {
   /** It names a copy ("2nd Benched X"), counted on the board as the line was written: it keeps its place after the
    *  steps before it that bring a Pokémon of that name into play or evolve one. */
   copy: boolean;
+  /** The user's Pokémon it names, by place in the text (refsIn), and the uid of one it benches. */
+  refs: Ref[]; uid: number;
 }
 
 const plain = (name: string) => plainStep(name).trim();
+
+/** The user's Pokémon in play by uid and name only, to follow which copy a step means while the steps change places. */
+interface Spots { active: { uid: number; name: string } | null; bench: { uid: number; name: string }[] }
+const spotsOf = (names: string[]): Spots => {
+  const all = names.map((name, uid) => ({ uid, name }));
+  return { active: all[0] ?? null, bench: all.slice(1) };
+};
+const spotted = (s: Spots, uid: number) => [...(s.active ? [s.active] : []), ...s.bench].find(m => m.uid === uid);
+
+/** The places in a step's text that name one of the user's own Pokémon in play (the forms policy.ts writes). */
+const NAMED = [
+  /^(.+?): /d, /^Attach .+? to (.+)$/d, /^(?:Evolve|Rare Candy) (.+) into /d, /^Retreat (.+?) for (.+?)(?: \(.*\))?$/d,
+  / Energy to ([^,()]+)/dg, /(?:: bring up | brings up )(.+?)(?: \(.*\))?$/d, /: move .+? from (.+?) to (?!the other )(.+?)(?: \([^()]+\))?$/d, /; (.+) moves up$/d,
+  / moves \d+ damage counters? from (.+?) to /d,
+];
+/** `sure`: false when a plain name fits several copies (some steps name none): its text is left as it is. */
+interface Ref { from: number; to: number; uid: number; sure: boolean }
+/** Those places, each with the Pokémon it means on this board. An attack names the attacker, always the Active, and theirs. */
+function refsIn(text: string, s: Spots): Ref[] {
+  const out: Ref[] = [];
+  if (/ uses /.test(text)) return out;
+  for (const re of NAMED) for (const m of re.global ? text.matchAll(re) : [re.exec(text)]) {
+    for (const span of (m?.indices ?? []).slice(1) as ([number, number] | undefined)[]) {
+      const mon = span && findCopy(s, text.slice(...span));
+      if (mon && !out.some(r => r.from < span[1] && span[0] < r.to)) out.push({ from: span[0], to: span[1], uid: mon.uid, sure: copyName(s, mon) === text.slice(...span) });
+    }
+  }
+  return out.sort((a, b) => a.from - b.from);
+}
+/** The step's text with each of those Pokémon named as it stands on this board. */
+function renamed(text: string, refs: Ref[], s: Spots): string {
+  return [...refs].reverse().reduce((t, r) => {
+    const mon = spotted(s, r.uid);
+    return mon && r.sure ? t.slice(0, r.from) + copyName(s, mon) + t.slice(r.to) : t;
+  }, text);
+}
+/** Plays a step's changes to who stands where. `uid`: for the Pokémon it benches. */
+function moveSpots(s: Spots, text: string, refs: Ref[], uid: number): void {
+  let m: RegExpMatchArray | null;
+  if ((m = text.match(/^Bench (.+)$/))) { s.bench.push({ uid, name: m[1] }); return; }
+  const first = refs[0] && spotted(s, refs[0].uid);
+  if ((m = text.match(/^(?:Evolve|Rare Candy) .+ into (.+)$/))) { if (first) first.name = m[1]; return; }
+  if (/ is Knocked Out: they take /.test(text) && first) {
+    if (s.active === first) s.active = null;
+    s.bench = s.bench.filter(x => x !== first);
+    return;
+  }
+  if (!/^Retreat |: bring up | brings up | moves up$/.test(text)) return;
+  const last = refs[refs.length - 1];
+  const up = last && s.bench.find(x => x.uid === last.uid);
+  if (!up) return;
+  s.bench = s.bench.filter(x => x !== up);
+  if (s.active && !/\(it goes into your deck\)/.test(text)) s.bench.push(s.active);
+  s.active = up;
+}
 
 /** The Energy a step's text says it attaches: "2 Basic Psychic Energy to Golett, Basic Fire Energy to Mew ex". */
 const energyIn = (what: string, times = 1) => what.split(/,\s*/).flatMap(part => {
@@ -180,7 +237,7 @@ function parse(text: string, inPlay: (n: string) => boolean): Parsed {
   // A step that names what it found ("Meowth ex: Last-Ditch Catch; you get Boss's Orders"): the step, and those cards to the hand.
   const sf = splitFound(t);
   if (sf.found.length) { const q = parse(sf.text, inPlay); q.text = text; q.toHand.push(...sf.found); return q; }
-  const p: Parsed = { text, needs: [], requires: [], last: false, toHand: [], fromPile: [], paid: [], copy: plainStep(t) !== t };
+  const p: Parsed = { text, needs: [], requires: [], last: false, toHand: [], fromPile: [], paid: [], copy: plainStep(t) !== t, refs: [], uid: -1 };
   let m: RegExpMatchArray | null;
   if (/ uses /.test(t) || /^Festival Lead:/.test(t) || /^Discard their /.test(t) || / goes back to your hand/.test(t)) { p.last = true; return p; }
   if ((m = t.match(/^Bench (.+)$/))) { p.needs = [m[1]]; p.gives = m[1]; return p; }
@@ -289,8 +346,12 @@ function orderWith(plan: Step[], startHand: string[], startMons: string[], finds
   const fromPile = (cs: string[]) => { for (const c of cs) if (pile[c]) pile[c]--; };
   const inPlay = (n: string) => (play[n] ?? 0) > 0;
   const has = (c: string, n = 1) => (hand[c] ?? 0) >= n;
-  const steps = plan.map((s): Parsed => {
+  // Who stands where as the line is written, to read which copy each step means; and as it is ordered, to name it there.
+  const written = spotsOf(startMons), spots = spotsOf(startMons);
+  const steps = plan.map((s, i): Parsed => {
     const p = parse(s.text, inPlay);
+    p.refs = refsIn(s.text, written); p.uid = startMons.length + i;
+    moveSpots(written, s.text, p.refs, p.uid);
     return { ...p, ...(s.discards ? { discards: s.discards } : {}), ...(s.returns ? { returns: s.returns, toHand: [...p.toHand, ...returned(s)] } : {}) };
   });
   // Nothing to order: every card the line plays was in hand at the start. (The common case: the line stays as written.)
@@ -322,8 +383,12 @@ function orderWith(plan: Step[], startHand: string[], startMons: string[], finds
   // `before`: the pending steps written ahead of it, for a step that names a copy.
   const ready = (s: Parsed, before: Parsed[] = []) => Object.entries(countOf(s.needs)).every(([c, n]) => has(c, n)) && s.requires.every(inPlay)
     && (!s.once || onceOk(s.once, s.requires[0]))
-    && (!s.copy || !before.some(b => s.requires.some(r => r === b.gives || r === b.replaces)));
+    && (!s.copy || !before.some(b => s.requires.some(r => r === b.gives || r === b.replaces)))
+    // A Retreat Cost paid with Energy the line attaches first.
+    && !(s.discards && before.some(b => /^Attach /.test(b.text) && b.refs[0]?.uid === s.refs[0]?.uid && b.needs.some(c => s.discards!.includes(c))));
   const apply = (s: Parsed) => {
+    const text = renamed(s.text, s.refs, spots);
+    moveSpots(spots, s.text, s.refs, s.uid);
     if (s.once) usedOnce[s.once] = (usedOnce[s.once] ?? 0) + 1;
     for (const c of s.needs) hand[c]--;
     toPile([...spent(s.needs), ...s.paid, ...(s.discards ?? [])]);
@@ -335,10 +400,10 @@ function orderWith(plan: Step[], startHand: string[], startMons: string[], finds
     // A step that names what it searched out (Petrel, Crispin) made its own search instead.
     const fi = s.trigger === undefined || s.toHand.length ? -1 : finds.findIndex((f, i) => !done[i] && allowed[i] && canRecover(f) && f.by === s.trigger
       && (!f.ability || !f.user || f.user === s.requires[0]));
-    if (fi < 0) { out.push({ text: s.text, ...(s.returns ? { returns: s.returns } : {}), ...(s.discards ? { discards: s.discards } : {}) }); benchFind(s); return; }
+    if (fi < 0) { out.push({ text, ...(s.returns ? { returns: s.returns } : {}), ...(s.discards ? { discards: s.discards } : {}) }); benchFind(s); return; }
     const f = finds[fi];
     take(fi);
-    out.push({ text: `${s.text}${foundText(f)}`, ...(s.discards ? { discards: s.discards } : {}) });
+    out.push({ text: `${text}${foundText(f)}`, ...(s.discards ? { discards: s.discards } : {}) });
   };
   // The user's search by an Ability that goes off as its Pokémon is benched from the hand (Meowth ex's Last-Ditch Catch):
   // written in right after the line benches that Pokémon, as its own step.

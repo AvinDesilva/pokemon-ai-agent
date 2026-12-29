@@ -83,6 +83,39 @@ describe('orderLine', () => {
     expect(texts(o)?.at(-1)).toMatch(/^2nd Benched/);
   });
 
+  it('names the copy a step means where it stands when the step is played', () => {
+    // Scratchy's review of PR 180: Subjugating Chains goes first, and "Benched N's Zorua" was then another copy.
+    const plan = ["Bench N's Zorua", "Bench N's Zorua", "Attach Basic Darkness Energy to Benched N's Zorua", "Pecharunt ex: Subjugating Chains brings up Benched N's Zorua (now Poisoned)", "N's Zorua uses Scratch for 60 on Budew"];
+    const poffin: Find = { by: 'Buddy-Buddy Poffin', ability: false, gains: ["N's Zorua"], lost: [] };
+    const hand = ["N's Zorua", 'Basic Darkness Energy', 'Buddy-Buddy Poffin'];
+    expect(texts(orderLine(steps(plan), hand, ['Pecharunt ex', "N's Zorua"], [poffin], true)))
+      .toEqual([plan[0], plan[3], "Buddy-Buddy Poffin; you get N's Zorua", plan[1], "Attach Basic Darkness Energy to Active N's Zorua", plan[4]]);
+    // The Active one gets the Energy found later, after it retreated behind its other copy.
+    const retreat = ['Attach Basic Water Energy to Active Froakie', "Retreat Active Froakie for N's Zorua (no Retreat Cost)"];
+    const hilda: Find = { by: 'Hilda', ability: false, gains: ['Basic Water Energy'], lost: [] };
+    expect(texts(orderLine(steps(retreat), ['Hilda'], ['Froakie', 'Froakie', "N's Zorua"], [hilda], true)))
+      .toEqual([retreat[1], 'Hilda; you get Basic Water Energy', 'Attach Basic Water Energy to 2nd Benched Froakie']);
+  });
+  it('leaves a plain name as it is when it could mean either copy', () => {
+    const plan = ['Munkidori: Adrena-Brain moves 3 damage counters from Budew to Duskull', 'Attach Basic Water Energy to Benched Munkidori'];
+    const board = ['Budew', 'Munkidori', 'Munkidori'];
+    expect(texts(orderLine(steps(plan), ['Basic Water Energy'], board, [], true))).toEqual(plan);
+  });
+  it('attaches the Energy that pays a Retreat Cost before the retreat', () => {
+    const plan = [{ text: 'Attach Basic Water Energy to Active Froakie' }, { text: "Retreat Active Froakie for N's Zorua", discards: ['Basic Water Energy'] }];
+    const hilda: Find = { by: 'Hilda', ability: false, gains: ['Basic Water Energy'], lost: [] };
+    expect(texts(orderLine(plan, ['Hilda'], ['Froakie', 'Froakie', "N's Zorua"], [hilda], true))).toEqual(['Hilda; you get Basic Water Energy', ...plan.map(p => p.text)]);
+  });
+  it('attacks with the copy that got the Energy, as the line plays on the board', () => {
+    // The third line of turn 3 from the other side of the same game.
+    const a = reviewOk(log, '', true);
+    const lines = a.reviews.find(r => r.turn === 3)!.alternatives.filter(x => x.plan.some(p => /N's Zorua uses Scratch/.test(p.text)));
+    expect(lines.length).toBeGreaterThan(0);
+    for (const x of lines) {
+      const played = playLine(a.snaps[0], x.plan, a.user, a.opponent, x.highlight, a.k, a.snaps);
+      expect(played.at(-1)!.board.sides[a.user].active).toMatchObject({ name: "N's Zorua", energy: ['Basic Darkness Energy'] });
+    }
+  });
   it('uses a once-per-turn draw Ability once per copy in play', () => {
     const quick = (gains: string[]): Find => ({ by: 'Quick Search', user: 'Pidgeot ex', ability: true, gains, lost: [] });
     const plan = steps(['Bench Pidgey', 'Bench Charmander']);

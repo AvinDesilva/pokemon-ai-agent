@@ -23,6 +23,7 @@ import { withCardIds } from '../engine/cards';
 import { lineDiff } from './lineDiff';
 import { playLine, playOwnLine, STEP_MS, LEAD_MS } from './lineSteps';
 import { CompareView } from './Compare';
+import { playedBefore, startText } from './compareSteps';
 
 const reducedMotion = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -414,6 +415,8 @@ export function TurnPage({ a, t, review, labelMode, mine, onSaveLabel, onNextUnl
   // An engine line shows on the board at the start of the turn, after the draw, with its targets marked.
   const engineAt = turnStartSnap(a.parsed.events, t.start, a.user);
   const engineStart = viewing?.from ?? engineAt;
+  const before = viewing?.from !== undefined ? playedBefore(ownAll, viewing) : [];
+  const engineFrom = `The engine's line from ${startText(a.parsed.events, viewing?.from, before)}${before.length ? `. You had already played: ${before.join(' · ')}` : ''}`;
   const snapIdx = viewing?.hl ? engineStart : idx + 1;
   // The line played out step by step from that board: the board after each step and the step's marker on the mat.
   // Your own line plays from the log's real boards instead, from just before your first step.
@@ -533,7 +536,7 @@ export function TurnPage({ a, t, review, labelMode, mine, onSaveLabel, onNextUnl
             <div className="event-text" aria-live="polite">
               {shown
                 ? <span><span className="step-count">Step {step + 1} of {played.length}</span> {shown.text}</span>
-                : <span className="engine-note">{ownLine ? 'Your line, from your first play' : viewing?.from === undefined ? "The engine's line from the start of the turn" : "The engine's line from your draw Supporter on"}</span>}
+                : <span className="engine-note">{ownLine ? 'Your line, from your first play' : engineFrom}</span>}
             </div>
             <button className="icon-btn" onClick={() => { if (step >= last) { setStep(-1); setPlaying(true); } else setPlaying(!running); }}
               aria-label={running ? 'Pause' : step >= last ? 'Play the line again' : 'Play the line'}>
@@ -545,7 +548,7 @@ export function TurnPage({ a, t, review, labelMode, mine, onSaveLabel, onNextUnl
         <div className="controls">
           <button className="icon-btn" onClick={() => go(t.start)} aria-label="Start of turn"><PixelIcon name="first" /></button>
           <button className="icon-btn" onClick={() => go(idx - 1)} aria-label="Previous"><PixelIcon name="prev" /></button>
-          <div className="event-text" aria-live="polite">{viewing?.hl ? <span className="engine-note">{viewing.from === undefined ? "The engine's line from the start of the turn" : "The engine's line from your draw Supporter on"}</span> : ev?.raw}</div>
+          <div className="event-text" aria-live="polite">{viewing?.hl ? <span className="engine-note">{engineFrom}</span> : ev?.raw}</div>
           <button className="icon-btn" onClick={() => go(idx + 1)} aria-label="Next"><PixelIcon name="next" /></button>
           <button className="icon-btn" onClick={() => go(t.end)} aria-label="End of turn"><PixelIcon name="last" /></button>
         </div>

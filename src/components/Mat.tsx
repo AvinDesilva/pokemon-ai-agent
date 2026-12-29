@@ -2,6 +2,7 @@ import type { Snapshot, Side, Mon } from '../engine/game';
 import type { Knowledge } from '../engine/knowledge';
 import { prizeValue, stageOf, hpEstimate } from '../engine/knowledge';
 import type { Highlight } from '../engine/policy';
+import { unitsOf } from '../engine/cards';
 import { energyColor } from './energy';
 import type { StepFx } from './lineSteps';
 import { useLayoutEffect, useRef } from 'react';
@@ -55,7 +56,14 @@ function MonCard({ mon, k, big, marks, mine }: { mon: Mon; k: Knowledge; big?: b
           the damage covering the name. */}
       <div className="mon-foot">
         <div className="pips">
-          {mon.energy.map((e, i) => <span key={i} className={i === newPip ? 'pip new' : 'pip'} style={{ background: energyColor(e) }} title={e} />)}
+          {/* One mark per card. A card that provides more than one Energy here (Neo Upper Energy on a Stage 2) has that many
+              dots, joined. */}
+          {mon.energy.map((e, i) => {
+            const n = unitsOf(mon, e).length;
+            const dot = (key: number, cls: string) => <span key={key} className={cls} style={{ background: energyColor(e) }} title={n > 1 ? undefined : e} />;
+            if (n <= 1) return dot(i, i === newPip ? 'pip new' : 'pip');
+            return <span key={i} className={i === newPip ? 'pip-group new' : 'pip-group'} title={`${e}: provides ${n} Energy`}>{Array.from({ length: n }, (_, j) => dot(j, 'pip'))}</span>;
+          })}
           {mon.tools.map((t, i) => <span key={'t' + i} className={i === newTool ? 'tool new' : 'tool'} title={t}>T</span>)}
         </div>
         {mon.damage > 0 && (

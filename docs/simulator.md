@@ -1376,3 +1376,92 @@ from 0 to 4 points.
 |---|---|---|---|
 | Attacker ready | 69% | 70 to 71% | 74 to 75% |
 | First attack | 64% | 67% | 70% |
+
+### Budew comes out for Itchy Pollen (2026-12-28)
+
+Dragapult is off in five of its six matchups. Avin asked to trace every earlier Dragapult change before adding a new rule. The bots of
+PRs 122, 132, 133, 156, 160, 164, 172 and 174 were replayed on the same 480 deals each. Recon Directive before Dragapult ex (97% of
+evolutions), Dragapult ex ready by turns 3 and 4 (39% and 57%, real 40% and 62%) and the Alakazam bot's Battle Cage (played by turn 3
+in 45% of games against Dragapult, real 5 of 12) still do what they were made for, and the Phantom Dive counter rule is unchanged.
+
+One rule never did. Since PR 132 Budew holds the Active Spot, but nothing retreated for it at the cost of the Dreepy line's Energy. Since
+PR 133 an Active one Energy short of a retreat gets that Energy, so the bot attached it to retreat for Budew and then refused to.
+With Budew Benched behind an Active Dreepy or Drakloak, real players end their first turn with it Active 73% of the time and their
+second 80% (70 and 61 turns, training games); the bot did on 0 of 122, and now does on 67% and 86%. It now pays for that retreat through turn 2 (`pays` in
+`SETUP_PLANS`); on turn 3 real players do it on 22%, and it still doesn't.
+
+| Dragapult, all opponents | Real | Before | Now |
+|---|---|---|---|
+| Budew in play, no Dragapult ex ready: ends turn 1 with Budew Active | 82% | 70% | 82% |
+| The same, turn 2 | 88% | 56% | 88% |
+| Itchy Pollen on turn 2 | 61% | 36% | 56% |
+| Drakloak's Dragon Headbutt on turn 2 | 3% | 19% | 10% |
+
+It doesn't bring the results closer. Heuristic bots, 1,500 games a matchup on fresh seeds, before at ab96e71:
+
+| Dragapult v | Regionals | Before, 85000001 | Now | Before, 87000001 | Now |
+|---|---|---|---|---|---|
+| N's Zoroark | 46% | 56% | 57% | 55% | 56% |
+| Festival | 67% | 61% | 61% | 61% | 62% |
+| Kangaskhan/Rayquaza | 57% | 54% | 55% | 52% | 53% |
+| Alakazam | 59% | 49% | 50% | 51% | 51% |
+| Excadrill | 48% | 50% | 50% | 47% | 49% |
+| Kangaskhan/Ogerpon | 45% | 54% | 56% | 54% | 56% |
+| Mean gap over the 21 matchups | | 7.1 | 7.2 | 7.3 | 7.3 |
+| Reasons the gate fails | 0 | 13 | 13 | 13 | 13 |
+
+Worse by more than noise: Dragapult's first Knock Out by the end of turn 3, 36% to 34% and 35% to 33% (real 38%, inside the gate's 10
+points). So by rule 6 of the tuning loop it needs Avin's go-ahead. On the practice seed 63000001 the mean gap of Dragapult's six
+matchups had gone from 7.1 to 6.5, which the fresh seeds don't confirm.
+
+### Unfair Stamp after a Knock Out (2026-12-28)
+
+Dragapult's own play is close to real, so its opponents were checked next, against training games. Budew's Item block works
+(no Items on a blocked turn), and Alakazam, N's Zoroark and Kangaskhan/Ogerpon Knock Out about as often as real players do in
+most turns. What stood out was on Dragapult's side again. Three rules kept Unfair Stamp from being played:
+
+| Dragapult, all opponents | Real | Before | Now |
+|---|---|---|---|
+| Unfair Stamps played in 100 games | 48 | 20 | 46 |
+| Discarded unplayed | 1% of sides | 13% | 4% |
+| Played, when held on a turn after a Knock Out | 79% | 58% | 94% |
+
+"Before" for the last two rows is at 5cbaba0, which already played it into a hand of seven or more (27 in 100). The real 79% comes from the 109
+such turns where the log shows the player's own hand. They play it into any hand: 47 of 60 turns at seven cards or more, 27 of 32
+at five or six, 12 of 17 below that.
+
+- The bots refused it with six or more cards in their own hand, a rule made for draw cards. Now they always play it when they can, unless it would thin a
+  deck about to run out.
+- Lillie's Determination or Judge went first and shuffled it back. Now they wait for it.
+- Ultra Ball discarded it, as `cardValue` gave it the same worth as any Item. Now it is kept like the plan's Pokémon. Searches still
+  rank it like any Item: real Kangaskhan/Rayquaza players take it with at most 13 of 165 Talon Hunts.
+
+Kangaskhan/Rayquaza, the other deck with the card, went from 17 to 26 plays in 100 games. Real sides play it 19 times, but only 11 of the 21
+Regionals lists behind the bot's average list have it, which is about 36 times for a list that does.
+
+On Dragapult's third turn the bot also attached an Energy to a Drakloak or Dreepy to retreat for Budew, then refused the retreat (found by Scratchy in
+review). It no longer attaches it for that.
+
+Heuristic bots, 1,500 games a matchup on fresh seeds, this and the Budew change above against main at 5d81576:
+
+| First deck's wins | Regionals | Before, 101000001 | Now | Before, 103000001 | Now |
+|---|---|---|---|---|---|
+| Dragapult v Alakazam | 59% | 50% | 58% | 48% | 60% |
+| Dragapult v Festival | 67% | 57% | 60% | 60% | 63% |
+| Dragapult v Kangaskhan/Rayquaza | 57% | 51% | 55% | 50% | 54% |
+| Dragapult v Excadrill | 48% | 51% | 53% | 48% | 51% |
+| Dragapult v N's Zoroark | 46% | 54% | 59% | 54% | 56% |
+| Dragapult v Kangaskhan/Ogerpon | 45% | 53% | 57% | 54% | 58% |
+| Kangaskhan/Rayquaza v Alakazam | 51% | 57% | 62% | 59% | 62% |
+| Festival v Kangaskhan/Rayquaza | 50% | 38% | 37% | 38% | 36% || Mean gap over the 21 matchups | | 7.8 | 8.0 | 7.6 | 7.5 |
+| Reasons the gate fails | 0 | 12 | 15 | 13 | 13 |
+
+Dragapult v Alakazam now matches Regionals. The mean gap stays flat, 7.7 before and after with both seeds joined, because the card lifts
+Dragapult against everyone and Kangaskhan/Rayquaza against Alakazam. Worse by more than noise on the joined run: Dragapult overall (52% to
+57%, Regionals 51%), Dragapult v Kangaskhan/Ogerpon, Kangaskhan/Rayquaza v Alakazam, and Dragapult's first Knock Out by the end of turn 3
+(36% to 34% on both, real 38%). So rule 6 leaves it to Avin.
+
+Tried and left out: N's Zoroark keeping Budew Active until N's Zoroark ex is ready. Real players use Itchy Pollen on 18% and 20% of
+their first two turns (233 sides), the bots on 9% and 12%. On the practice seed 63000001, 1,000 games a matchup, the mean gap of its six
+matchups went from 9.4 to 9.3, and to 9.6 when it also searched for Budew. Not followed up: Kangaskhan/Ogerpon attacks on 59% of second turns,
+real players on 77% (144 sides, several lists).

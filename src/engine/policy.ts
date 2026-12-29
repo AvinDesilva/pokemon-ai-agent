@@ -436,8 +436,14 @@
  *    copy the replay hadn't damaged counts against the pick of which copy came up. A Knock Out no longer settles a
  *    doubt between other Pokémon that share its earlier Stage. "X played a card." (the Bench cut to 5 when Area Zero
  *    Underdepths leaves play) is read as the discard it is, not as a Trainer named "a card".
+ * 58 (2026-12-29, PR #181): `orderLine` moves the steps that wait for a drawn card behind the ones that don't. A step
+ *    that names one of several same-named Pokémon ("Benched N's Zorua") kept its text when a retreat, a Switch or
+ *    Subjugating Chains moved ahead of it, so it then meant another copy: a line attached its Energy to one N's Zorua
+ *    and attacked with another. Each step now follows the Pokémon it means and names it where it stands when the step
+ *    is played. A retreat paid with Energy the line attaches first also waits for that Energy. The boards the lines are
+ *    scored on were right already, so this changes the text and order of a line's steps, not its score.
  */
-export const ENGINE_VERSION = 57;
+export const ENGINE_VERSION = 58;
 import evolutionCounts from './evolution-counts.json';
 import { deepCopy } from './copy';
 import { copyName, plainStep } from './copies';
