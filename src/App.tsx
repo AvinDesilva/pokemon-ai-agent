@@ -38,7 +38,7 @@ import {
   exportBundle, importBundle, newLabelsUnder, IMPORT_LIMITS, storageBytes, localDate, isDate, chooseDate, setPlayedOn, type GameRecord, type LabelRecord, type Source, type Store,
   addSeen, loadSeen, seenKey, type SeenTurns,
 } from './library';
-import { importReports, loadReports, reportKey, saveReports, upsertReport, type ReportRecord } from './reports';
+import { loadReports, reportKey, saveReports, upsertReport, type ReportRecord } from './reports';
 import { ReportsContext, type Reports } from './components/reportContext';
 
 const LS = { log: 'tcgr.log', deck: 'tcgr.deck' };
@@ -633,7 +633,6 @@ export default function App() {
                 // Into an account, records the database can't take are filled in or left out.
                 const fit = userId ? fitForAccount(r.games, r.labels) : { games: r.games, labels: r.labels, dropped: { games: 0, labels: 0 } };
                 commit(fit.games, fit.labels);
-                keepReports(importReports(reports, data, fit.games));
                 const left = fit.dropped.games + fit.dropped.labels;
                 const bad = left + r.skipped;
                 setMessage(`Imported ${r.added.games} games and ${r.added.labels} labels.${r.renamedTo ? ` Their labels are under “${r.renamedTo}”.` : ''}${bad ? ` ${bad} record${bad === 1 ? ' was' : 's were'} left out (incomplete, too big, or a game whose log doesn't match its id).` : ''}`);

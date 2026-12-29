@@ -10,5 +10,6 @@ export interface Reports {
 }
 export const ReportsContext = createContext<Reports | null>(null);
 
-/** The draw check's sentences, one list item for the Supporter and one for each stage ("Trade 1: ..."). */
-export const drawLines = (t: string) => t.split(/(?<=[.)]) (?=[A-Z][^.:]{1,60}: )/);
+/** The draw check's sentences, one list item for the Supporter and one for each stage ("Trade 1: ..."). A "Better: ..."
+ *  belongs to the verdict before it. */
+export const drawLines = (t: string) => t.split(/(?<=[.)]) (?=(?!Better: )[A-Z][^.:]{1,60}: )/);

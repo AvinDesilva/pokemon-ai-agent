@@ -1,5 +1,6 @@
 // "This seems wrong" reports on a step's cost or a draw verdict (ops#83). They stay in this browser and go out only in the
-// library's export. They are kept apart from turn labels: nothing that rates, shares or trains reads them.
+// library's export. They are kept apart from turn labels: nothing that rates, shares or trains reads them. An import leaves
+// them out: a report has no author, so another player's would read as yours.
 import type { GameRecord, Store } from './library';
 
 export const REPORTS_KEY = 'tcgr.reports';
@@ -11,7 +12,7 @@ export interface ReportRecord {
   seq: number;
   turn: number;
   on: 'step' | 'draw';
-  /** Which one in the turn: the step's log event, or the draw verdict's place in the check's text. */
+  /** For a step: its log event. For a draw verdict: its place in the check's text when it was reported. */
   n: number;
   /** What it is about: the step the player made, or the draw verdict. */
   what: string;
@@ -24,7 +25,8 @@ export interface ReportRecord {
   at: string;
 }
 
-export const reportKey = (r: Pick<ReportRecord, 'gameId' | 'seq' | 'on' | 'n'>) => `${r.gameId}#${r.seq}#${r.on}#${r.n}`;
+/** What a report is on. A draw verdict goes by its sentence: after an engine change, the one in its place can say something else. */
+export const reportKey = (r: Pick<ReportRecord, 'gameId' | 'seq' | 'on' | 'n' | 'what'>) => `${r.gameId}#${r.seq}#${r.on}#${r.on === 'draw' ? r.what : r.n}`;
 
 const isReport = (x: unknown): x is ReportRecord => {
   const r = x as ReportRecord;
@@ -65,13 +67,3 @@ export const reportsFor = (reports: ReportRecord[], games: Pick<GameRecord, 'id'
   const ids = new Set(games.map(g => g.id));
   return reports.filter(r => ids.has(r.gameId));
 };
-
-/** Merges an export's reports into the ones here, for games in the library; the newer of two on one thing wins. */
-export function importReports(reports: ReportRecord[], data: unknown, games: Pick<GameRecord, 'id'>[]): ReportRecord[] {
-  const theirs = (data as { reports?: unknown } | null)?.reports;
-  if (!Array.isArray(theirs)) return reports;
-  return reportsFor(theirs.slice(0, REPORT_LIMITS.reports).filter(isReport), games).reduce((all, r) => {
-    const old = all.find(x => reportKey(x) === reportKey(r));
-    return old && Date.parse(old.at) >= Date.parse(r.at) ? all : upsertReport(all, r);
-  }, reports);
-}

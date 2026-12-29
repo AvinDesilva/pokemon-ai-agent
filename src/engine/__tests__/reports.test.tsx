@@ -3,9 +3,9 @@ import { renderToString } from 'react-dom/server';
 import { describe, it, expect } from 'vitest';
 import { StepCosts } from '../../components/Talk';
 import { DrawReports } from '../../components/Report';
-import { ReportsContext } from '../../components/reportContext';
+import { ReportsContext, drawLines } from '../../components/reportContext';
 import { exportBundle, importBundle, hashLog, type GameRecord, type Store } from '../../library';
-import { importReports, loadReports, saveReports, upsertReport, reportKey, REPORT_LIMITS, REPORTS_KEY, type ReportRecord } from '../../reports';
+import { loadReports, saveReports, upsertReport, reportKey, REPORT_LIMITS, REPORTS_KEY, type ReportRecord } from '../../reports';
 import type { TurnReview } from '../policy';
 
 const log = 'a log';
@@ -19,7 +19,7 @@ const memory = (): Store => {
 describe('saving', () => {
   it('keeps one report for each thing, the latest, and cuts a long note', () => {
     const all = upsertReport(upsertReport([report], { ...report, note: 'x'.repeat(2000) }), { ...report, on: 'draw', n: 0 });
-    expect(all.map(reportKey)).toEqual([`${game.id}#3#step#40`, `${game.id}#3#draw#0`]);
+    expect(all.map(reportKey)).toEqual([`${game.id}#3#step#40`, `${game.id}#3#draw#${report.what}`]);
     expect(all[0].note).toHaveLength(REPORT_LIMITS.noteChars);
   });
   it('reads back what it saved, and skips what it cannot use', () => {
@@ -34,19 +34,25 @@ describe('saving', () => {
 });
 
 describe('the export', () => {
-  it('carries the reports on its games, and imports them', () => {
+  it('carries the reports on its games, and an import leaves them out', () => {
     const file = exportBundle([game], [], undefined, [report, { ...report, gameId: 'gone' }]);
     expect(file.reports).toEqual([report]);
     expect(exportBundle([game], [])).not.toHaveProperty('reports');
     const r = importBundle([], [], file);
     if ('error' in r) throw new Error(r.error);
+    expect(r).not.toHaveProperty('reports');
     expect(r.labels).toEqual([]);
-    expect(importReports([], file, r.games)).toEqual([report]);
   });
-  it('keeps the newer of two', () => {
-    const newer = { ...report, note: 'newer', at: '2026-12-29T00:00:00.000Z' };
-    expect(importReports([newer], exportBundle([game], [], undefined, [report]), [game])).toEqual([newer]);
-    expect(importReports([report], exportBundle([game], [], undefined, [newer]), [game])).toEqual([newer]);
+});
+
+describe('a draw verdict', () => {
+  it('keeps its suggestion with it', () => {
+    expect(drawLines('Trade 1: worth 5 points. Better: draw first, worth 9 points. Trade 2: fine.')).toEqual(['Trade 1: worth 5 points. Better: draw first, worth 9 points.', 'Trade 2: fine.']);
+  });
+  it('is known by its sentence, not its place', () => {
+    const draw: ReportRecord = { ...report, on: 'draw', n: 0, what: 'Trade 1: fine.' };
+    expect(reportKey(draw)).toBe(reportKey({ ...draw, n: 1 }));
+    expect(reportKey(draw)).not.toBe(reportKey({ ...draw, what: 'Trade 1: a mistake.' }));
   });
 });
 
