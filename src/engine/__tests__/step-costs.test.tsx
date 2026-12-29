@@ -82,9 +82,16 @@ describe('after the last draw', () => {
   });
 });
 
-it('leaves the steps before a draw alone', () => {
-  // The wrong attachment is made before Trade, and nothing after it could put it right.
-  expect(steps(game([E, ...PADS], wrong + trade('Poké Pad, Poké Pad') + END)).steps).toBeUndefined();
+describe('before a draw', () => {
+  it('marks the wrong attachment, whatever the draw then brought', () => {
+    const all = ['Poké Pad, Poké Pad', `${E}, ${E}`, "Boss's Orders, Poké Pad"].map(d => steps(game([E, ...PADS], wrong + trade(d) + END)).steps![0]);
+    expect(all[0].line).toBe(wrong.trim());
+    expect(all[0].better).toMatch(/^Trade first, then usually: .*Mega Lucario ex uses Aura Jab/);
+    for (const s of all) expect(s).toEqual(all[0]);
+  });
+  it('never marks the draw, or an attachment that was right', () => {
+    expect(steps(game([E, ...PADS], right + trade('Poké Pad, Poké Pad') + KO)).steps).toBeUndefined();
+  });
 });
 
 it('changes nothing about the rating', () => {

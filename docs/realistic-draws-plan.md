@@ -238,16 +238,21 @@ only after the player has rated the turn. No label, gap or score reads it. Your 
 - **Cost of a step** = the best finish from the board before it, less the best finish from the board after it, with only
   the hand held at that moment. A step is marked above 15 points (`STEP.edge`). What the player went on to do counts for
   every earlier step too, so one mistake is marked once.
-- **Only after the last draw** (piece 2 of ops#82). Both finishes use the real hand. All the marks together never add up
-  to more than the review's own best line from there gains over the player's. Steps before a draw aren't graded yet.
+- **After the last draw** both finishes use the real hand. All the marks together never add up to more than the review's
+  own best line from there gains over the player's.
+- **Before a draw** both finishes are averaged over the same sampled hands: 16 to pick the better choice, 16 new ones to
+  score it. The difference must clear 15 points by two standard errors. The real draw changes nothing. The draws of
+  Abilities and cards in the log are covered. A run of steps that ends at a Prize card or a look at the deck isn't graded.
 - **An attack** is worth at least what the engine expects of it, so a missed coin flip or a bad card turned up costs
   nothing.
-- **On 122 turns of 24 training games** (never the held-out set), measured 2026-12-28 on engine 57 with piece 2's code:
-  19 turns got marks, 24 marks in all. Every label, gap and score stayed the same.
-- **Quiet** on the first turn of the game, on a turn that starts on an uncertain board or has a TCG Live bug, and on a turn rated Best, where a
+- **On 122 turns of 24 training games** (never the held-out set), measured 2026-12-28 on engine 57: 22 turns got marks,
+  28 marks in all. Every label, gap and score stayed the same.
+- **Quiet** on the first turn of the game, on a turn that starts on an uncertain board or has a TCG Live bug, and on a
+  turn rated Best, where a
   costly step would contradict the label. Never graded: the draws, random searches, Stadiums, Abilities that aren't
   attacks, and Trainers the engine doesn't play.
-- **Limit.** A mistake in a turn that is still rated Best isn't shown.
+- **Limit.** A step before a draw can cost more than the turn's gap: the gap is about how the turn went, the cost about
+  what the step gave up on average. A mistake in a turn that is still rated Best isn't shown.
 
 ## Limits
 

@@ -10,7 +10,7 @@ import type { OrderJob, OrderMessage } from './orderWorker';
 export interface OrderProgress { results: Map<number, OrderResult>; done: number; total: number; finished: boolean; error?: string }
 
 /** What the check reports. Raise it when that grows without a new engine version, so saved results are worked out again. */
-const REPORT = 2;
+const REPORT = 3;
 const storeKey = (job: OrderJob) => `tcgr.order.v${ENGINE_VERSION}.r${REPORT}.${hashLog(`${job.swap}|${job.deck}|${job.log}`)}`;
 
 /**
