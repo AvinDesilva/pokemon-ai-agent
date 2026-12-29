@@ -2374,7 +2374,7 @@ function generate({ start, user, opp, res, k, seq, ownTurn, canAttack, canSuppor
             for (const m of mons(cv.me).filter(x => /^Mega .+ ex$/.test(x.name) && x.damage > 0)) {
               const me5 = cloneSide(cv.me); const t = mons(me5).find(x => x.uid === m.uid)!;
               t.damage = 0; t.energy = [];
-              const v: CounterVariant = { ...cv, me: me5, steps: [...cv.steps, { text: `${wally}: heal all damage from ${m.name}; its Energy goes to your hand`, returns: { to: 'hand', cards: [...m.energy] } }] };
+              const v: CounterVariant = { ...cv, me: me5, steps: [...cv.steps, { text: `${wally}: heal all damage from ${copyName(cv.me, m)}; its Energy goes to your hand`, returns: { to: 'hand', cards: [...m.energy] } }] };
               healed.add(v); cvs.push(v);
             }
           }

@@ -52,6 +52,10 @@ export interface Find {
   attached?: boolean;
 }
 
+/** It took cards back from the user's Pokémon in play (Wally's Compassion): on a line's board those are still where they
+ *  were, so a line gets them only by a step of its own that takes them off. */
+const fromPlay = (f: Find) => without(f.recovered ?? [], f.fromDiscard ?? []).length > 0;
+
 /** A Find of the turn itself: `idx`, the event that set it off; `random`, the player couldn't know what it would bring (a
  *  draw, a look at the top of the deck), so the review starts a new stage after it (Stage in policy.ts). */
 export type TurnFind = Find & { idx: number; random: boolean };
@@ -182,7 +186,7 @@ const spotted = (s: Spots, uid: number) => [...(s.active ? [s.active] : []), ...
 const NAMED = [
   /^(.+?): /d, /^Attach .+? to (.+)$/d, /^(?:Evolve|Rare Candy) (.+) into /d, /^Retreat (.+?) for (.+?)(?: \(.*\))?$/d,
   / Energy to ([^,()]+)/dg, /(?:: bring up | brings up )(.+?)(?: \(.*\))?$/d, /: move .+? from (.+?) to (?!the other )(.+?)(?: \([^()]+\))?$/d, /; (.+) moves up$/d,
-  / moves \d+ damage counters? from (.+?) to /d,
+  / moves \d+ damage counters? from (.+?) to /d, /: heal all damage from (.+?);/d,
 ];
 /** `sure`: false when a plain name fits several copies (some steps name none): its text is left as it is. */
 interface Ref { from: number; to: number; uid: number; sure: boolean }
@@ -397,8 +401,9 @@ function orderWith(plan: Step[], startHand: string[], startMons: string[], finds
     if (s.gives) play[s.gives] = (play[s.gives] ?? 0) + 1;
     for (const c of s.toHand) hand[c] = (hand[c] ?? 0) + 1;
     // The draw this step sets off, as the turn made it: the next one by the same card, or the same Ability of that Pokémon.
-    // A step that names what it searched out (Petrel, Crispin) made its own search instead.
-    const fi = s.trigger === undefined || s.toHand.length ? -1 : finds.findIndex((f, i) => !done[i] && allowed[i] && canRecover(f) && f.by === s.trigger
+    // A step that names what it searched out (Petrel, Crispin) made its own search instead, and one that takes cards back
+    // from play (Wally's Compassion) gets those of the Pokémon it names, even if that is none.
+    const fi = s.trigger === undefined || s.toHand.length || s.returns ? -1 : finds.findIndex((f, i) => !done[i] && allowed[i] && canRecover(f) && f.by === s.trigger
       && (!f.ability || !f.user || f.user === s.requires[0]));
     if (fi < 0) { out.push({ text, ...(s.returns ? { returns: s.returns } : {}), ...(s.discards ? { discards: s.discards } : {}) }); benchFind(s); return; }
     const f = finds[fi];
@@ -421,7 +426,7 @@ function orderWith(plan: Step[], startHand: string[], startMons: string[], finds
     const want = countOf(pending.flatMap(s => s.needs));
     const short = (c: string) => (want[c] ?? 0) > (hand[c] ?? 0);
     const triggers = new Set(pending.flatMap(s => s.trigger ? [s.trigger] : []));
-    const free = (f: Find, i: number) => !done[i] && allowed[i] && !triggers.has(f.by) && canRecover(f)
+    const free = (f: Find, i: number) => !done[i] && allowed[i] && !fromPlay(f) && !triggers.has(f.by) && canRecover(f)
       // (An on-Bench search goes off only as the line benches its Pokémon: benchFind, not here.)
       && (f.ability ? drawOnly(f) && !onBench(f) && inPlay(f.user ?? '') && onceOk(`${f.user}|${f.by}`, f.user ?? '')
         : has(f.by) && !(ownSupporter && isSupporter(f.by)));
@@ -519,7 +524,7 @@ export function lineHand(plan: Step[], startHand: string[], startMons: string[],
     const p = parse(f.text, () => false);
     // A draw written in with no text of its own ("Judge; you get ..."): the card itself is what the step plays.
     const bare = !p.trigger && !p.needs.length && f.found.length > 0 && !!trainer(f.text);
-    return { ...f, p, discards: s.discards ?? [], back: returned(s), sent: s.returns?.to === 'deck' ? s.returns.cards : [], by: bare ? f.text : p.trigger, needs: bare ? [f.text] : p.needs };
+    return { ...f, p, discards: s.discards ?? [], own: !!s.returns, back: returned(s), sent: s.returns?.to === 'deck' ? s.returns.cards : [], by: bare ? f.text : p.trigger, needs: bare ? [f.text] : p.needs };
   });
   const sameCards = (a: string[], b: string[]) => a.length === b.length && !without(a, b).length;
   steps.forEach((s, i) => {
@@ -527,7 +532,7 @@ export function lineHand(plan: Step[], startHand: string[], startMons: string[],
     // The user's draw the step makes: the one its text names, or (a line that needed nothing it found, so its text doesn't
     // say) the next one by the same card or Ability. A step that names what it searched out itself made no draw of theirs.
     const fi = s.found.length ? finds.findIndex((f, j) => by(f, j) && sameCards(f.gains, s.found))
-      : s.p.toHand.length || s.back.length || !s.by ? -1 : finds.findIndex((f, j) => by(f, j) && allowed(f));
+      : s.p.toHand.length || s.own || !s.by ? -1 : finds.findIndex((f, j) => by(f, j) && allowed(f));
     const f = fi >= 0 ? finds[fi] : undefined;
     if (f) done[fi] = true;
     // The line's own search with an Item that fills the Bench stands in for the user's play of that Item.
@@ -561,7 +566,7 @@ export function lineHand(plan: Step[], startHand: string[], startMons: string[],
   const playedSupporter = steps.some(s => s.needs.some(isSupporter));
   const lastWipe = finds.reduce((k, f, j) => done[j] && f.wipes ? j : k, -1);
   finds.forEach((f, j) => {
-    if (done[j] || !allowed(f) || j < lastWipe) return;
+    if (done[j] || !allowed(f) || fromPlay(f) || j < lastWipe) return;
     if (!f.ability && playedSupporter && isSupporter(f.by)) return;
     const found = brings(f);
     if (f.fromDiscard && !found.length) return;
