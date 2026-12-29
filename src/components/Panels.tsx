@@ -129,7 +129,8 @@ export function OrderDetail({ r }: { r: TurnReview }) {
   return <p className="muted small">Small edge: {r.order.text}</p>;
 }
 
-export function ReviewCard({ r, showEngine, onToggle, onJumpEnd }: { r: TurnReview; showEngine: boolean; onToggle: () => void; onJumpEnd: () => void }) {
+/** `before`: what you had already played where the engine's line starts, when that is partway through the turn. */
+export function ReviewCard({ r, before = [], showEngine, onToggle, onJumpEnd }: { r: TurnReview; before?: string[]; showEngine: boolean; onToggle: () => void; onJumpEnd: () => void }) {
   const keys = Object.keys(r.engineTerms) as (keyof Terms)[];
   // The draw check's sentence can be both the reason and a note: said once.
   const notes = r.notes.filter(n => n !== r.reason);
@@ -143,6 +144,7 @@ export function ReviewCard({ r, showEngine, onToggle, onJumpEnd }: { r: TurnRevi
         <>
           <p className="reason">{r.reason}</p>
           <div className="plan-title">Engine line</div>
+          {before.length > 0 && <p className="muted small">You had already played: {before.join(' · ')}</p>}
           <ol className="plan">{r.plan.map((p, i) => <li key={i}>{p.text}</li>)}</ol>
           <div className="row gap">
             <button className={`btn small ${showEngine ? 'on' : ''}`} onClick={onToggle}>{showEngine ? 'Hide' : 'Show'} on mat</button>
