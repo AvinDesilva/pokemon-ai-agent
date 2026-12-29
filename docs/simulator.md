@@ -1433,9 +1433,10 @@ at five or six, 12 of 17 below that.
 - The bots refused it with six or more cards in their own hand, a rule made for draw cards. Now they always play it when they can, unless it would thin a
   deck about to run out.
 - Lillie's Determination or Judge went first and shuffled it back. Now they wait for it.
-- Ultra Ball discarded it, as `cardValue` gave it the same worth as any Item. Now it is worth about as much as the plan's Pokémon.
+- Ultra Ball discarded it, as `cardValue` gave it the same worth as any Item. Now it is kept like the plan's Pokémon. Searches still
+  rank it like any Item: real Kangaskhan/Rayquaza players take it with at most 13 of 165 Talon Hunts.
 
-Kangaskhan/Rayquaza, the other deck with the card, went from 17 to 39 plays in 100 games. Real sides play it 19 times, but only 11 of the 21
+Kangaskhan/Rayquaza, the other deck with the card, went from 17 to 26 plays in 100 games. Real sides play it 19 times, but only 11 of the 21
 Regionals lists behind the bot's average list have it, which is about 36 times for a list that does.
 
 On Dragapult's third turn the bot also attached an Energy to a Drakloak or Dreepy to retreat for Budew, then refused the retreat (found by Scratchy in
@@ -1443,23 +1444,22 @@ review). It no longer attaches it for that.
 
 Heuristic bots, 1,500 games a matchup on fresh seeds, this and the Budew change above against main at 5d81576:
 
-| First deck's wins | Regionals | Before, 93000001 | Now | Before, 95000001 | Now |
+| First deck's wins | Regionals | Before, 101000001 | Now | Before, 103000001 | Now |
 |---|---|---|---|---|---|
-| Dragapult v Alakazam | 59% | 50% | 60% | 50% | 59% |
-| Dragapult v Festival | 67% | 60% | 62% | 60% | 63% |
-| Dragapult v Kangaskhan/Rayquaza | 57% | 51% | 54% | 51% | 55% |
-| Dragapult v Excadrill | 48% | 46% | 49% | 48% | 49% |
-| Dragapult v N's Zoroark | 46% | 54% | 56% | 53% | 57% |
-| Dragapult v Kangaskhan/Ogerpon | 45% | 51% | 55% | 55% | 59% |
-| Kangaskhan/Rayquaza v Alakazam | 51% | 60% | 67% | 58% | 67% |
-| Festival v Kangaskhan/Rayquaza | 50% | 40% | 37% | 39% | 37% |
-| Mean gap over the 21 matchups | | 7.7 | 7.8 | 7.6 | 7.9 |
-| Reasons the gate fails | 0 | 13 | 15 | 12 | 15 |
+| Dragapult v Alakazam | 59% | 50% | 58% | 48% | 60% |
+| Dragapult v Festival | 67% | 57% | 60% | 60% | 63% |
+| Dragapult v Kangaskhan/Rayquaza | 57% | 51% | 55% | 50% | 54% |
+| Dragapult v Excadrill | 48% | 51% | 53% | 48% | 51% |
+| Dragapult v N's Zoroark | 46% | 54% | 59% | 54% | 56% |
+| Dragapult v Kangaskhan/Ogerpon | 45% | 53% | 57% | 54% | 58% |
+| Kangaskhan/Rayquaza v Alakazam | 51% | 57% | 62% | 59% | 62% |
+| Festival v Kangaskhan/Rayquaza | 50% | 38% | 37% | 38% | 36% || Mean gap over the 21 matchups | | 7.8 | 8.0 | 7.6 | 7.5 |
+| Reasons the gate fails | 0 | 12 | 15 | 13 | 13 |
 
-Dragapult v Alakazam now matches Regionals. The mean gap still doesn't shrink, because the card lifts Dragapult against everyone and
-Kangaskhan/Rayquaza against Alakazam. Worse by more than noise, both seeds joined: Dragapult overall (52% to 56%, Regionals 51%), Dragapult v
-Kangaskhan/Ogerpon, Kangaskhan/Rayquaza v Alakazam, and Dragapult's first Knock Out by the end of turn 3 (real 38%; 37% to 34% and 36% to
-33%). So rule 6 leaves it to Avin.
+Dragapult v Alakazam now matches Regionals. The mean gap stays flat, 7.7 before and after with both seeds joined, because the card lifts
+Dragapult against everyone and Kangaskhan/Rayquaza against Alakazam. Worse by more than noise on the joined run: Dragapult overall (52% to
+57%, Regionals 51%), Dragapult v Kangaskhan/Ogerpon, Kangaskhan/Rayquaza v Alakazam, and Dragapult's first Knock Out by the end of turn 3
+(36% to 34% on both, real 38%). So rule 6 leaves it to Avin.
 
 Tried and left out: N's Zoroark keeping Budew Active until N's Zoroark ex is ready. Real players use Itchy Pollen on 18% and 20% of
 their first two turns (233 sides), the bots on 9% and 12%. On the practice seed 63000001, 1,000 games a matchup, the mean gap of its six

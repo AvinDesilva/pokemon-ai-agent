@@ -459,7 +459,7 @@ export const heuristicAgent = (seed: number): Agent => {
       picking = {};
       while (out.length < want) {
         let bi = -1, bk = -Infinity;
-        c.options.forEach((o, i) => { if (out.includes(i)) return; const k = cardValue(s, p, o.v[0]); if (k > bk) { bk = k; bi = i; } });
+        c.options.forEach((o, i) => { if (out.includes(i)) return; const k = cardValue(s, p, o.v[0], true); if (k > bk) { bk = k; bi = i; } });
         if (bi < 0) break;
         out.push(bi);
         const n = nameOf(s, c.options[bi].v[0]);
@@ -612,14 +612,14 @@ export const heuristicAgent = (seed: number): Agent => {
         return k;
       }
       if (a === 4) {
+        // Unfair Stamp after the Items and the Energy, whatever either hand holds: real players use it on 79% of the turns they hold it after a Knock Out, into
+        // big and small hands alike. Before a Supporter that would shuffle it back.
+        if (stamps && label === 'Play Unfair Stamp') return 59.94;
+        if (stamps && /^Play (Lillie's Determination|Judge)$/.test(label)) return 59.93;
         // Judge cuts the hand an attack counts (Powerful Hand) to four cards, whatever the player's own hand: after the Items and
         // the Energy, which it would shuffle away, and in place of the other Supporters. Real players play it against
         // Alakazam on 9.8% of turns, 6.0% otherwise.
         if (label === 'Play Judge' && bigHand) return 59.94;
-        // Unfair Stamp too, whatever either hand: real players use it on 79% of the turns they hold it after a Knock Out, into
-        // big and small hands alike. Before a Supporter that would shuffle it back.
-        if (stamps && label === 'Play Unfair Stamp') return 59.94;
-        if (stamps && /^Play (Lillie's Determination|Judge)$/.test(label)) return 59.93;
         if (/Lillie|Judge|Unfair Stamp/.test(label) && (lowDeck || pl.hand.length >= 6)) {
           // These shuffle the hand back first, so a hand of 6 or more doesn't thin the deck. A full hand that can't
           // attack and has no Energy to attach still draws for a new one.
@@ -1035,7 +1035,7 @@ function completesCandy(s: GameState, p: PlayerId, uid: number): boolean {
   return !!from && inPlayOf(pl).some(m => m.stack.length === 1 && monName(s, m) === from && m.playedTurn < s.turn);
 }
 /** How much a card is worth taking into the hand now (searches, recoveries). */
-function cardValue(s: GameState, p: PlayerId, uid: number): number {
+function cardValue(s: GameState, p: PlayerId, uid: number, searching = false): number {
   const c = card(s, uid);
   const pl = s.p[p];
   const inPlayNames = new Set([pl.active, ...pl.bench].filter((m): m is Mon => !!m).map(m => monName(s, m)));
@@ -1104,7 +1104,8 @@ function cardValue(s: GameState, p: PlayerId, uid: number): number {
   // A Supporter found after this turn's Supporter (Team Rocket's Petrel) waits a turn: an Item or Stadium comes first.
   // One that adds damage is only for a Knock Out it makes; one that draws a hand is the one to keep.
   // Real players almost never discard it (3 of 434 Dragapult sides; the bots did in 13% of games): it waits for a Knock Out.
-  if (c.n === 'Unfair Stamp') return 5.8;
+  // They rarely search for it: at most 13 of 165 Talon Hunts by Kangaskhan/Rayquaza.
+  if (c.n === 'Unfair Stamp' && !searching) return 5.8;
   if (c.s === 'T' && BOOSTS[c.n]) return 2;
   if (c.s === 'T' && c.n === "Lillie's Determination" && !inHand(x => x.n === c.n) && !picking[c.n]) return 4.6 - (s.flags.supporterPlayed ? 0.5 : 0);
   if (c.s === 'T' && c.k === 'Supporter') return (inHand(x => x.s === 'T' && x.k === 'Supporter') ? 3.2 : 4.5) - (s.flags.supporterPlayed ? 2 : 0);
