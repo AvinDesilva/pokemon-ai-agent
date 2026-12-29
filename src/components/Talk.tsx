@@ -12,6 +12,7 @@ import { HumanBadge, LabelBadge, OrderNote, OrderDetail, type LabelOpts } from '
 import { RotomSays, type Mood } from './Rotom';
 import type { LineDiff } from './lineDiff';
 import { talkReplies, SURE, type Reply, type Row, type Scene, type TalkCtx } from './talkScenes';
+import { playedBefore } from './compareSteps';
 
 /** The replies with their keys: their own (a rating's 1 to 4 and U) or their place in the list. */
 const keyed = (rs: Reply[]) => {
@@ -242,11 +243,13 @@ export function TurnTalk({ review, head, rows, own, say, mood, labelMode, mine, 
       const s = r?.yours ? review.steps?.find(x => x.idx === own[i]?.idx) : undefined;
       return s && <> <CostMark step={s} /></>;
     };
+    const before = r && !r.yours ? playedBefore(own, r) : [];
     const diff = r && !r.yours && r.accuracy !== null && yours?.accuracy != null ? r.accuracy - yours.accuracy : null;
     words = !r ? null : <>
       <p>{r.yours ? <>Here's what you did: <b>{r.name}</b>.</> : <><b>{r.name}</b>.</>}{r.rest && <> {r.rest}.</>}</p>
       {!r.yours && <p>It scores <b>{r.accuracy ?? '–'}</b> ({r.label}){diff === null ? '.' : diff > 0 ? `, ${diff} more than yours.` : diff < 0 ? `, ${-diff} less than yours.` : ', the same as yours.'}</p>}
       {r.solver !== undefined && <p className="muted">The learned solver gives it {Math.round(r.solver * 100)}% to win (experimental).</p>}
+      {before.length > 0 && <p className="muted">You had already played: {before.join(' · ')}</p>}
       {r.plan ? (
         <ol className={step !== undefined ? 'plan playable talk-plan' : 'plan talk-plan'}>{r.plan.map((p, i) => step === undefined
           ? <li key={i}>{p.text}{mark(i)}</li>
