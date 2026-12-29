@@ -6,6 +6,8 @@ import type { Analysis } from '../engine/analyze';
 import type { Snapshot } from '../engine/game';
 import { turnStartSnap } from '../engine/parser';
 import type { HalfTurn, PlayedStep } from '../engine/summary';
+import type { StepCost } from '../engine/stepCheck';
+import { CostMark } from './Talk';
 import { HandView, LabelBadge } from './Panels';
 import { Mat } from './Mat';
 import { PixelIcon } from './PixelIcon';
@@ -45,7 +47,11 @@ function StepStrip({ who, intro, steps, step, onStep, listing, onList }: {
   );
 }
 
-function Half({ a, line, who, step, onStep }: { a: Analysis; line: Line; who: string; step: number; onStep: (i: number) => void }) {
+function Half({ a, line, who, step, onStep, costs }: {
+  a: Analysis; line: Line; who: string; step: number; onStep: (i: number) => void;
+  /** What each of the line's steps cost, in the same order (stepCheck.ts): your line only. */
+  costs?: (StepCost | undefined)[];
+}) {
   const { row, steps, start } = line;
   const shown = step >= 0 ? steps[step] : null;
   const snap = shown?.board ?? start;
@@ -103,7 +109,7 @@ function Half({ a, line, who, step, onStep }: { a: Analysis; line: Line; who: st
           {!!line.before?.length && <p className="compare-before">You had already played: {line.before.join(' · ')}</p>}
           <ol className="plan playable">{steps.map((s, i) => (
             <li key={i} className={i === step ? 'current' : i < step ? 'done' : ''} aria-current={i === step ? 'step' : undefined}>
-              <button type="button" className="step-btn" onClick={() => { onStep(i); setListing(false); }}>{s.text}</button>
+              <button type="button" className="step-btn" onClick={() => { onStep(i); setListing(false); }}>{s.text}{costs?.[i] && <> <CostMark step={costs[i]} /></>}</button>
             </li>
           ))}</ol>
         </div>
@@ -116,8 +122,8 @@ function Half({ a, line, who, step, onStep }: { a: Analysis; line: Line; who: st
  * The split screen. `rows` are the turn's lines (yours and the engine's), `own` your steps with their log events, and
  * `engineKey` the engine's line to open with; the bar at the bottom changes it, and steps both halves together.
  */
-export function CompareView({ a, t, rows, own, engineKey, onClose }: {
-  a: Analysis; t: HalfTurn; rows: Row[]; own: PlayedStep[]; engineKey: string; onClose: () => void;
+export function CompareView({ a, t, rows, own, engineKey, onClose, costs }: {
+  a: Analysis; t: HalfTurn; rows: Row[]; own: PlayedStep[]; engineKey: string; onClose: () => void; costs?: StepCost[];
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   useEffect(() => {
@@ -191,7 +197,8 @@ export function CompareView({ a, t, rows, own, engineKey, onClose }: {
   return (
     <dialog ref={dialog} className="compare-view" tabIndex={-1} aria-label={`Your turn ${t.turn} next to the engine's line`} onClose={onClose}>
       <div className="compare-halves">
-        <Half a={a} line={mine} who="You" step={now.mine} onStep={i => byHand({ ...now, mine: i })} />
+        <Half a={a} line={mine} who="You" step={now.mine} onStep={i => byHand({ ...now, mine: i })}
+          costs={own.map(p => costs?.find(c => c.idx === p.idx))} />
         <Half a={a} line={engine} who="Engine" step={now.engine} onStep={i => byHand({ ...now, engine: i })} />
       </div>
       <div className="compare-bar">

@@ -229,6 +229,26 @@ turn, next to `checkDrawSupporters`, and `TurnReview.draw` carries both.
 - **After the last draw** the finish is judged on the real hand, as before. A line from before a draw is no longer
   compared with what the player ended with after it.
 
+### Verdicts on single steps (notes only)
+
+Requested in ops#82 (2026-12-28), and built on engine 57. `checkSteps` (`policy.ts`) runs with
+step 3's check and fills `TurnReview.steps`. The review page lists the steps that cost points, with the better choice,
+only after the player has rated the turn. No label, gap or score reads it. Your own line is marked there and on the split screen. A doubt that only comes up during a turn doesn't silence it, as it doesn't keep the turn from being rated.
+
+- **Cost of a step** = the best finish from the board before it, less the best finish from the board after it, with only
+  the hand held at that moment. A step is marked above 15 points (`STEP.edge`). What the player went on to do counts for
+  every earlier step too, so one mistake is marked once.
+- **Only after the last draw** (piece 2 of ops#82). Both finishes use the real hand. All the marks together never add up
+  to more than the review's own best line from there gains over the player's. Steps before a draw aren't graded yet.
+- **An attack** is worth at least what the engine expects of it, so a missed coin flip or a bad card turned up costs
+  nothing.
+- **On 122 turns of 24 training games** (never the held-out set), measured 2026-12-28 on engine 57 with piece 2's code:
+  19 turns got marks, 24 marks in all. Every label, gap and score stayed the same.
+- **Quiet** on the first turn of the game, on a turn that starts on an uncertain board or has a TCG Live bug, and on a turn rated Best, where a
+  costly step would contradict the label. Never graded: the draws, random searches, Stadiums, Abilities that aren't
+  attacks, and Trainers the engine doesn't play.
+- **Limit.** A mistake in a turn that is still rated Best isn't shown.
+
 ## Limits
 
 - **Order-only differences stay notes.** Avin decided on 2026-12-08 that order verdicts don't change labels
