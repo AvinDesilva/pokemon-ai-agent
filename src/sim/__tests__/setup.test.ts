@@ -3,12 +3,9 @@
 import { describe, expect, it } from 'vitest';
 import { DECKS, heuristicAgent, newGame, step } from '../index';
 import { placeCounters } from '../agents';
-import { monName, nameOf, run } from '../engine';
+import { monName, nameOf } from '../engine';
 import { planGap, planOf } from '../setup';
 import { board, pick } from './board';
-
-/** Builds the main menu again, after a change to the board. */
-const reask = (s: ReturnType<typeof board>) => { s.pending = null; run(s); };
 
 describe('opening plans', () => {
   it('fits each simulator deck to its own plan', () => {
@@ -179,21 +176,10 @@ describe('opening plans', () => {
     // Teal Mask Ogerpon ex needs Grass, so a Fighting Energy brings no planned attacker closer. It goes to Kangaskhan,
     // not to Latias ex: with "any planned attacker still unready" as the rule, Latias ex took it.
     const s = board({ deckA: DECKS.kangaskhanOgerpon, a: ['me01-104'], b: ['me05-46'], benchA: [['sv06-25'], ['sv08-76']], hand: ['mee-14'] });
-    s.flags.used.push('p0:Run Errand'); // no Pokémon drawn that would take it
-    reask(s);
     const bot = heuristicAgent(1);
     const attached = () => [s.p[0].active!, ...s.p[0].bench].filter(m => m.energy.length).map(m => monName(s, m));
     for (let k = 0; k < 30 && s.pending && s.turn === 3 && !attached().length; k++) step(s, bot(s, s.pending));
     expect(attached()).toEqual(['Mega Kangaskhan ex']);
-  });
-  it('attaches an Energy that readies no attack only after Cyrano has looked for a better Pokémon', () => {
-    const s = board({ deckA: DECKS.kangaskhanOgerpon, a: ['me01-104'], b: ['me05-46'], benchA: [['sv08-76']], hand: ['mee-14', 'sv08-170'] });
-    s.flags.used.push('p0:Run Errand');
-    reask(s);
-    const bot = heuristicAgent(1), menu: string[] = [];
-    for (let k = 0; k < 40 && s.pending && s.turn === 3; k++) { const p = bot(s, s.pending); if (s.pending.kind === 'main') menu.push(s.pending.options[p[0]].label); step(s, p); }
-    expect(menu.indexOf('Play Cyrano')).toBeGreaterThanOrEqual(0);
-    expect(menu.findIndex(l => l.startsWith('Attach'))).toBeGreaterThan(menu.indexOf('Play Cyrano'));
   });
 
   it('finds with Crispin the Energy types its attackers can use', () => {

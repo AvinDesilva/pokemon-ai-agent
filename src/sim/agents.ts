@@ -603,8 +603,9 @@ export const heuristicAgent = (seed: number): Agent => {
         const load = planOf(s, p)?.load;
         if (k < 80 && k > 61.5 && load && !inPlayOf(pl).some(m => load.includes(card(s, m.stack[0]).n))
           && c.options.some(x => x.v[0] === 4 && planFill(s, p, (card(s, x.v[1]) as { t?: string }).t ?? '') > 0)) return 61.5;
-        // An Energy that readies no attack now waits for the Trainers, which may find a better Pokémon for it.
-        if (k < 80 && k > 59.95) {
+        // An Energy that readies no attack now waits for the Trainers, which may find a better Pokémon for it. Not in an
+        // engine deck (Mega Kangaskhan ex): it costs Kangaskhan/Rayquaza early attacks and Knock Outs (docs/simulator.md).
+        if (k < 80 && k > 59.95 && !isEnginePlan(s, p)) {
           const m = monAt(pl, o.v[2])!, was = ready(s, m, def);
           m.energy.push(o.v[1]);
           const now = ready(s, m, def);
