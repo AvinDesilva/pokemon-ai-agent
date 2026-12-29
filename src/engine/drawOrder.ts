@@ -17,7 +17,7 @@ import { type LogEvent } from './parser';
 import { attachSource, type Snapshot, type Mon } from './game';
 import { pokemon, trainer } from './cards';
 import { copyName, findCopy, plainStep } from './copies';
-import { handOnly, tutor } from './effects';
+import { handOnly, isRetreatTool, tutor } from './effects';
 import { isRandomReveal } from './order';
 
 /** One of the user's own draws or searches this turn: what set it off, and what it put in their hand. */
@@ -205,6 +205,14 @@ function renamed(text: string, refs: Ref[], s: Spots): string {
     return mon && r.sure ? t.slice(0, r.from) + copyName(s, mon) + t.slice(r.to) : t;
   }, text);
 }
+/** Does step `b` put on the Pokémon that retreats in step `s` the Energy that pays for it, or a Tool that makes it cheaper? */
+function paysRetreat(b: Parsed, s: Parsed): boolean {
+  if (!/^Retreat /.test(s.text) || !s.refs.length) return false;
+  const paid = s.discards ?? [];
+  const moved = b.text.match(/: move (?:\d+ )?(.+? Energy) from /)?.[1];
+  return b.refs.some((r, i) => r.uid === s.refs[0].uid && (/^Attach /.test(b.text) ? b.needs.some(c => paid.includes(c) || isRetreatTool(c))
+    : moved ? i === b.refs.length - 1 && paid.includes(moved) : paid.some(c => b.text.slice(0, r.from).endsWith(`${c} to `))));
+}
 /** Plays a step's changes to who stands where. `uid`: for the Pokémon it benches. */
 function moveSpots(s: Spots, text: string, refs: Ref[], uid: number): void {
   let m: RegExpMatchArray | null;
@@ -384,8 +392,7 @@ function orderWith(plan: Step[], startHand: string[], startMons: string[], finds
   const ready = (s: Parsed, before: Parsed[] = []) => Object.entries(countOf(s.needs)).every(([c, n]) => has(c, n)) && s.requires.every(inPlay)
     && (!s.once || onceOk(s.once, s.requires[0]))
     && (!s.copy || !before.some(b => s.requires.some(r => r === b.gives || r === b.replaces)))
-    // A Retreat Cost paid with Energy the line attaches first.
-    && !(s.discards && before.some(b => /^Attach /.test(b.text) && b.refs[0]?.uid === s.refs[0]?.uid && b.needs.some(c => s.discards!.includes(c))));
+    && !before.some(b => paysRetreat(b, s));
   const apply = (s: Parsed) => {
     const text = renamed(s.text, s.refs, spots);
     moveSpots(spots, s.text, s.refs, s.uid);

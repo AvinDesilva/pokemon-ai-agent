@@ -4,7 +4,7 @@
 // start. The line now plays them after those draws, and says what each draw brought.
 import { readFileSync } from 'node:fs';
 import { it, expect, describe } from 'vitest';
-import { lineHand, orderLine, splitFound, turnFinds, type Find } from '../drawOrder';
+import { lineHand, orderLine, splitFound, turnFinds, type Find, type Step } from '../drawOrder';
 import { applyStep, playLine } from '../../components/lineSteps';
 import { withCardIds } from '../cards';
 import type { Snapshot } from '../game';
@@ -95,6 +95,24 @@ describe('orderLine', () => {
     const hilda: Find = { by: 'Hilda', ability: false, gains: ['Basic Water Energy'], lost: [] };
     expect(texts(orderLine(steps(retreat), ['Hilda'], ['Froakie', 'Froakie', "N's Zorua"], [hilda], true)))
       .toEqual([retreat[1], 'Hilda; you get Basic Water Energy', 'Attach Basic Water Energy to 2nd Benched Froakie']);
+  });
+  // Scratchy's review of PR 181: the card Hilda finds held the first step back, and the retreat went ahead of it.
+  it('retreats after an Ability, a moved Energy or an Air Balloon that pays for it', () => {
+    const found = (card: string): Find => ({ by: 'Hilda', ability: false, gains: [card], lost: [] });
+    const grass = 'Basic Grass Energy', oger = 'Teal Mask Ogerpon ex';
+    const order = (plan: Step[], card: string, board: string[]) => texts(orderLine(plan, ['Hilda'], board, [found(card)], true));
+    const dance = [{ text: `${oger}: Teal Dance (${grass} to ${oger})` }, { text: `Retreat ${oger} for N's Zorua`, discards: [grass] }];
+    expect(order(dance, grass, [oger, "N's Zorua"])).toEqual([`Hilda; you get ${grass}`, ...dance.map(p => p.text)]);
+    const move = [{ text: `Energy Switch: move ${grass} from N's Zorua to ${oger}` }, dance[1]];
+    expect(order(move, 'Energy Switch', [oger, "N's Zorua"])).toEqual(['Hilda; you get Energy Switch', ...move.map(p => p.text)]);
+    const balloon = steps(['Attach Air Balloon to Fezandipiti ex', 'Retreat Fezandipiti ex for Budew']);
+    expect(order(balloon, 'Air Balloon', ['Fezandipiti ex', 'Budew'])).toEqual(['Hilda; you get Air Balloon', ...balloon.map(p => p.text)]);
+  });
+  it('keeps a Tool on the copy a later switch brings up', () => {
+    const plan = steps(["Switch: bring up 2nd Benched N's Zorua", "Attach Binding Mochi to Active N's Zorua"]);
+    const hilda: Find = { by: 'Hilda', ability: false, gains: ['Switch'], lost: [] };
+    expect(texts(orderLine(plan, ['Hilda', 'Binding Mochi'], ['Budew', "N's Zorua", "N's Zorua"], [hilda], true)))
+      .toEqual(["Attach Binding Mochi to 2nd Benched N's Zorua", 'Hilda; you get Switch', plan[0].text]);
   });
   it('leaves a plain name as it is when it could mean either copy', () => {
     const plan = ['Munkidori: Adrena-Brain moves 3 damage counters from Budew to Duskull', 'Attach Basic Water Energy to Benched Munkidori'];
