@@ -1465,3 +1465,52 @@ Tried and left out: N's Zoroark keeping Budew Active until N's Zoroark ex is rea
 their first two turns (233 sides), the bots on 9% and 12%. On the practice seed 63000001, 1,000 games a matchup, the mean gap of its six
 matchups went from 9.4 to 9.3, and to 9.6 when it also searched for Budew. Not followed up: Kangaskhan/Ogerpon attacks on 59% of second turns,
 real players on 77% (144 sides, several lists).
+
+### Kangaskhan/Ogerpon readies its attack a turn sooner (2026-12-29)
+
+Second try of the tuning loop on Kangaskhan/Ogerpon. Its bot attacked on 52% of its second turns. The real 77% quoted so far counted two
+builds: the simulator's (Crispin) build attacks on 73% (81 sides), the Tera Orb build on 93% (41). Replaying the bots of PRs 122, 133, 156,
+160, 164 and 172 on the same deals gives 46, 49, 52, 52, 52 and 53%, so no past change took attacks away. Going second is where it fell short: 61%
+against 91%.
+
+Three choices kept Energy off its attackers. All three rules cover the decks built around Mega Kangaskhan ex, so Kangaskhan/Rayquaza too:
+
+- **Crispin** took its two Energy types without looking at who attacks: Grass and Fighting for a Lillie's Clefairy ex that needs Psychic. It now takes the
+  pair that lets a Pokémon attack this turn, else the one that brings planned attackers closest (`crispinPair`).
+- **The Energy from the hand** went on Mega Kangaskhan ex before Cyrano or Ultra Ball had looked for an attacker. An Energy that readies nothing now waits for
+  them, as in the other decks. When the opening plans were first written this cost early attacks, and
+  the round of PR 156 found sooner attacks but no more wins; with the other two rules it now helps.
+- **Meowth ex's Last-Ditch Catch** nearly always found Cyrano. It now finds Crispin when that would ready an attacker. Real players find Crispin with
+  it on 11% of second turns, the bot did on 3%.
+
+| Kangaskhan/Ogerpon attacks (480 bot games) | Real | Before | Now |
+|---|---|---|---|
+| Second turn | 73% | 52% | 61% |
+| Second turn, going first | 47% | 43% | 54% |
+| Second turn, going second | 91% | 61% | 69% |
+| Third turn | 84% | 74% | 78% |
+
+Heuristic bots, 1,500 games a matchup on fresh seeds, before at 508a901:
+
+| First deck's wins | Regionals | Before, 105000001 | Now | Before, 107000001 | Now |
+|---|---|---|---|---|---|
+| Dragapult v Kangaskhan/Ogerpon | 45% | 56% | 53% | 55% | 51% |
+| N's Zoroark v Kangaskhan/Ogerpon | 57% | 62% | 57% | 59% | 57% |
+| Festival v Kangaskhan/Ogerpon | 39% | 43% | 39% | 42% | 38% |
+| Kangaskhan/Rayquaza v Kangaskhan/Ogerpon | 47% | 60% | 60% | 60% | 59% |
+| Alakazam v Kangaskhan/Ogerpon | 50% | 61% | 59% | 59% | 57% |
+| Excadrill v Kangaskhan/Ogerpon | 55% | 57% | 58% | 59% | 58% |
+| Dragapult v Kangaskhan/Rayquaza | 57% | 54% | 57% | 54% | 57% |
+| N's Zoroark v Kangaskhan/Rayquaza | 76% | 56% | 58% | 57% | 60% |
+| Festival v Kangaskhan/Rayquaza | 50% | 41% | 37% | 34% | 34% |
+| Kangaskhan/Rayquaza v Alakazam | 51% | 65% | 63% | 61% | 61% |
+| Kangaskhan/Rayquaza v Excadrill | 46% | 57% | 57% | 56% | 56% |
+| Mean gap over the 21 matchups | | 7.5 | 6.7 | 7.5 | 6.6 |
+| Reasons the gate fails | 0 | 13 | 12 | 14 | 14 |
+
+With both seeds joined the mean gap goes from 7.4 to 6.6, and Kangaskhan/Ogerpon from 43% to 46% (Regionals 51%). Worse by more than noise: Kangaskhan/Rayquaza's
+first Knock Out by the end of turn 3, 67% to 65% (real 76%), which takes it just past the gate's 10 points. So by rule 6 the merge needs Avin's go-ahead.
+
+Tried on the practice seed 63000001 and left out, no clear gain: Ultra Ball finding Meowth ex for a Supporter (real players do that with 27% of
+theirs), keeping Energy Switch out of discards, keeping every Energy off Mega Kangaskhan ex while it helps another attacker, waiting only with the Energy meant for
+Mega Kangaskhan ex, and letting Raging Bolt ex down freely.

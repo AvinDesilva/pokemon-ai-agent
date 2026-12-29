@@ -451,6 +451,9 @@ export const heuristicAgent = (seed: number): Agent => {
     }
     // Recon Directive: the more useful of the two cards.
     if (c.kind === 'recon') return [best(c.options, o => cardValue(s, p, o.v[0]))];
+    // Crispin in a deck of many Energy types (Mega Kangaskhan ex): the two its attackers can use. A plan with a main line
+    // knows the types it needs (`loadCost`).
+    if (c.kind === 'search' && c.prompt.startsWith('Crispin') && c.options.length > 1 && isEnginePlan(s, p)) return crispinPair(s, p, c.options, def);
     // Searches and recoveries: take as much as allowed, the most useful cards first.
     if ((c.kind === 'search' || c.kind === 'recover') && c.options.length && typeof c.options[0].v[0] === 'number' && c.options.every(o => o.v.length === 1)) {
       const want = c.kind === 'recover' ? c.max : Math.max(c.min, c.max);
@@ -600,9 +603,8 @@ export const heuristicAgent = (seed: number): Agent => {
         const load = planOf(s, p)?.load;
         if (k < 80 && k > 61.5 && load && !inPlayOf(pl).some(m => load.includes(card(s, m.stack[0]).n))
           && c.options.some(x => x.v[0] === 4 && planFill(s, p, (card(s, x.v[1]) as { t?: string }).t ?? '') > 0)) return 61.5;
-        // An Energy that readies no attack now waits for the Trainers, which may find a better Pokémon for it. Not in an
-        // engine deck (Mega Kangaskhan ex): its Ultra Balls would discard the Energy (36% against 45% attacking on turn 2).
-        if (k < 80 && k > 59.95 && !isEnginePlan(s, p)) {
+        // An Energy that readies no attack now waits for the Trainers, which may find a better Pokémon for it.
+        if (k < 80 && k > 59.95) {
           const m = monAt(pl, o.v[2])!, was = ready(s, m, def);
           m.energy.push(o.v[1]);
           const now = ready(s, m, def);
@@ -938,6 +940,42 @@ function switchPlan(s: GameState, p: PlayerId, def: Mon | null | undefined): { r
   }
   return out;
 }
+/**
+ * Crispin's two Energy types: the pair that lets a Pokémon attack this turn (one attached, the other from the hand while the
+ * turn's attachment is still to make), else the one that brings planned attackers closest to their attacks.
+ */
+function crispinPair(s: GameState, p: PlayerId, options: Option[], def: Mon | null | undefined): number[] {
+  const pl = s.p[p], mons = inPlayOf(pl), planned = plannedAttackers(s, p), active = pl.active;
+  const canSwitch = !!active && !s.flags.retreated && active.energy.length >= retreatCost(s, active);
+  const short = (m: Mon) => { const top = topOf(s, m); return top ? missing(fullCost(top), energyNames(s, m)) : 0; };
+  const was = mons.map(short);
+  const held = new Set(pl.hand.map(u => nameOf(s, u)));
+  const rate = () => {
+    let now = 0, steps = 0;
+    mons.forEach((m, i) => {
+      const d = ready(s, m, def);
+      if (d >= 60 && (m === active || canSwitch)) now = Math.max(now, 100 + Math.min(d, 300) / 10);
+      steps += (was[i] - short(m)) * (planned.has(monName(s, m)) ? 10 : isEngine(s, p, monName(s, m)) ? 4 : 2);
+    });
+    return now + steps;
+  };
+  let out = [0, 1], most = -Infinity;
+  options.forEach((a, i) => options.forEach((b, j) => {
+    if (i === j) return;
+    for (const x of mons) {
+      x.energy.push(a.v[0]);
+      for (const y of s.flags.energyAttached ? [null] : mons) {
+        y?.energy.push(b.v[0]);
+        // A type the hand already holds comes last among equals.
+        const k = rate() - (held.has(nameOf(s, b.v[0])) ? 1 : 0);
+        y?.energy.pop();
+        if (k > most) { most = k; out = [i, j]; }
+      }
+      x.energy.pop();
+    }
+  }));
+  return out;
+}
 /** Whether one Basic Energy from the deck, attached by Crispin, would let a Pokémon of `p`'s that can't attack yet attack. */
 function crispinReadies(s: GameState, p: PlayerId, def: Mon | null | undefined): boolean {
   const pl = s.p[p];
@@ -1047,6 +1085,9 @@ function cardValue(s: GameState, p: PlayerId, uid: number, searching = false): n
   if (c.s === 'P' && !inHand(x => x.n === c.n) && !picking[c.n] && evolvesIntoAttack(s, p, uid)) return 6.2;
   // The Stage 2 for a Rare Candy in the hand (Alakazam on a Benched or Active Abra).
   if (c.s === 'P' && c.st === 2 && !inHand(x => x.n === c.n) && !picking[c.n] && completesCandy(s, p, uid)) return 6.15;
+  // Crispin while its Energy would ready an attacker (Meowth ex's Last-Ditch Catch, before Cyrano).
+  if (searching && c.n === 'Crispin' && isEnginePlan(s, p) && s.cur === p && s.phase === 'main' && !s.flags.supporterPlayed && !inHand(x => x.n === c.n)
+    && crispinReadies(s, p, s.p[opp(p)].active)) return 6.13;
   // The Energy that lets the Active attack this turn, with none in the hand.
   if (c.s === 'E' && s.cur === p && s.phase === 'main' && !s.flags.energyAttached && pl.active && planOf(s, p)?.load && !inHand(x => x.s === 'E')
     && ready(s, pl.active) === 0 && energyReadies(s, pl.active, uid)) return 6.1;

@@ -3,9 +3,12 @@
 import { describe, expect, it } from 'vitest';
 import { DECKS, heuristicAgent, newGame, step } from '../index';
 import { placeCounters } from '../agents';
-import { monName } from '../engine';
+import { monName, nameOf, run } from '../engine';
 import { planGap, planOf } from '../setup';
 import { board, pick } from './board';
+
+/** Builds the main menu again, after a change to the board. */
+const reask = (s: ReturnType<typeof board>) => { s.pending = null; run(s); };
 
 describe('opening plans', () => {
   it('fits each simulator deck to its own plan', () => {
@@ -176,11 +179,49 @@ describe('opening plans', () => {
     // Teal Mask Ogerpon ex needs Grass, so a Fighting Energy brings no planned attacker closer. It goes to Kangaskhan,
     // not to Latias ex: with "any planned attacker still unready" as the rule, Latias ex took it.
     const s = board({ deckA: DECKS.kangaskhanOgerpon, a: ['me01-104'], b: ['me05-46'], benchA: [['sv06-25'], ['sv08-76']], hand: ['mee-14'] });
+    s.flags.used.push('p0:Run Errand'); // no Pokémon drawn that would take it
+    reask(s);
     const bot = heuristicAgent(1);
     const attached = () => [s.p[0].active!, ...s.p[0].bench].filter(m => m.energy.length).map(m => monName(s, m));
     for (let k = 0; k < 30 && s.pending && s.turn === 3 && !attached().length; k++) step(s, bot(s, s.pending));
     expect(attached()).toEqual(['Mega Kangaskhan ex']);
   });
+  it('attaches an Energy that readies no attack only after Cyrano has looked for a better Pokémon', () => {
+    const s = board({ deckA: DECKS.kangaskhanOgerpon, a: ['me01-104'], b: ['me05-46'], benchA: [['sv08-76']], hand: ['mee-14', 'sv08-170'] });
+    s.flags.used.push('p0:Run Errand');
+    reask(s);
+    const bot = heuristicAgent(1), menu: string[] = [];
+    for (let k = 0; k < 40 && s.pending && s.turn === 3; k++) { const p = bot(s, s.pending); if (s.pending.kind === 'main') menu.push(s.pending.options[p[0]].label); step(s, p); }
+    expect(menu.indexOf('Play Cyrano')).toBeGreaterThanOrEqual(0);
+    expect(menu.findIndex(l => l.startsWith('Attach'))).toBeGreaterThan(menu.indexOf('Play Cyrano'));
+  });
+
+  it('finds with Crispin the Energy types its attackers can use', () => {
+    const found = (a: string, energyA: string[]) => {
+      const s = board({ deckA: DECKS.kangaskhanOgerpon, a: [a], b: ['me05-46'], energyA, hand: ['sv07-133'] });
+      const bot = heuristicAgent(1);
+      for (let k = 0; k < 40 && s.turn === 3; k++) {
+        const c = s.pending!, p = bot(s, c);
+        if (c.prompt.startsWith('Crispin')) return p.map(i => nameOf(s, c.options[i].v[0]));
+        step(s, p);
+      }
+      return [];
+    };
+    expect(found('sv09-56', ['mee-9'])).toContain('Basic Psychic Energy'); // Lillie's Clefairy ex: Psychic and one more
+    expect(found('sv05-123', []).sort()).toEqual(['Basic Fighting Energy', 'Basic Lightning Energy']); // Raging Bolt ex
+  });
+
+  it("finds Crispin, not Cyrano, with Meowth ex when its Energy readies an attack", () => {
+    const find = (energyA: string[]) => {
+      const s = board({ deckA: DECKS.kangaskhanOgerpon, a: ['me01-104'], b: ['me05-46'], energyA });
+      const options = ['sv08-170', 'sv07-133'].map(k => ({ label: k, v: [s.p[0].deck.find(u => s.keys[u] === k)!] }));
+      const c = { player: 0, kind: 'search', prompt: 'Last-Ditch Catch: search your deck for a Supporter', min: 0, max: 1, options } as unknown as NonNullable<typeof s.pending>;
+      return heuristicAgent(1)(s, c).map(i => options[i].label);
+    };
+    expect(find(['mee-9', 'mee-9'])).toEqual(['sv07-133']); // Rapid-Fire Combo (CCC) one short
+    expect(find([])).toEqual(['sv08-170']);
+  });
+
   it('retreats a badly damaged Mega Kangaskhan ex when Latias ex makes it free', () => {
     const s = kr([['me06-88'], ['sv08-76']]);
     s.p[0].active!.dmg = 200; // 100 HP left
