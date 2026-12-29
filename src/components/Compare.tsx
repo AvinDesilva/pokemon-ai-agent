@@ -10,7 +10,7 @@ import { HandView, LabelBadge } from './Panels';
 import { Mat } from './Mat';
 import { PixelIcon } from './PixelIcon';
 import { playLine, playOwnLine, STEP_MS, LEAD_MS, type PlayStep } from './lineSteps';
-import { bothDone, playedBefore, splitAt, stepBoth, type Pair } from './compareSteps';
+import { bothDone, startText, playedBefore, splitAt, stepBoth, type Pair } from './compareSteps';
 import type { Row } from './talkScenes';
 
 const reducedMotion = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -153,7 +153,9 @@ export function CompareView({ a, t, rows, own, engineKey, onClose }: {
     // The start of the turn, after the draw, as on the turn's own page.
     // The draw check's line can start later: at the moment the player played their draw Supporter.
     const at = theirs.from ?? turnStartSnap(a.parsed.events, t.start, a.user);
-    return { row: theirs, start: a.snaps[at], startAt: at, steps: playLine(a.snaps[at], theirs.plan ?? [], a.user, a.opponent, theirs.hl, a.k, a.snaps), intro: theirs.from === undefined ? 'The start of the turn' : 'Just before your draw Supporter', before: playedBefore(own, theirs) };
+    const before = playedBefore(own, theirs);
+    const intro = startText(a.parsed.events, theirs.from, before);
+    return { row: theirs, start: a.snaps[at], startAt: at, steps: playLine(a.snaps[at], theirs.plan ?? [], a.user, a.opponent, theirs.hl, a.k, a.snaps), intro: intro.charAt(0).toUpperCase() + intro.slice(1), before };
   }, [a, t, own, alts, key]);
 
   const lengths: Pair = { mine: mine?.steps.length ?? 0, engine: engine?.steps.length ?? 0 };

@@ -4,10 +4,12 @@ import { renderToString } from 'react-dom/server';
 import { analyze } from '../analyze';
 import { halfTurns, playedEvents } from '../summary';
 import { SAMPLE_LOG } from '../../sample/sampleLog';
-import { bothDone, playedBefore, splitAt, stepBoth } from '../../components/compareSteps';
+import { bothDone, playedBefore, startText, splitAt, stepBoth } from '../../components/compareSteps';
 import { CompareView } from '../../components/Compare';
 import { playLine, playOwnLine } from '../../components/lineSteps';
 import { turnDraw } from '../parser';
+import { ReviewCard } from '../../components/Panels';
+import type { LogEvent } from '../parser';
 import { Mat } from '../../components/Mat';
 import { k, mon, side, snap } from './board';
 import { reviewOk, realLog } from './reviewed';
@@ -125,6 +127,20 @@ describe('what the engine\'s line already has on its first board', () => {
     expect(playedBefore(own, { from: 15 })).toEqual(["N's Zoroark ex: Trade", 'Attach Basic Water Energy to Frogadier']);
     expect(playedBefore(own, { plan: [{ text: 'After your Trade', from: 14 }, { text: 'Pass' }] })).toEqual(["N's Zoroark ex: Trade"]);
     expect(playedBefore(own, { plan: [{ text: 'Pass' }] })).toEqual([]);
+  });
+  it('says where the line starts: at the draw it is judged from', () => {
+    const events = [{ kind: 'ability', attack: 'Trade' }, { kind: 'playTrainer', card: "Lillie's Determination" }, { kind: 'evolve', card: 'Frogadier' }] as LogEvent[];
+    expect(startText(events, 0, ['Bench Budew'])).toBe('just before your Trade');
+    expect(startText(events, 1, ['Bench Budew'])).toBe("just before your Lillie's Determination");
+    expect(startText(events, 2, ['Bench Budew'])).toBe('partway through your turn');
+    expect(startText(events, 0, [])).toBe('the start of the turn');
+    expect(startText(events, undefined, [])).toBe('the start of the turn');
+  });
+  it('says it on the Replay page too', () => {
+    const r = { ...reviewOk(SAMPLE_LOG, '').reviews[0], engineBetter: true };
+    const card = (before?: string[]) => renderToString(<ReviewCard r={r} before={before} showEngine={false} onToggle={() => {}} onJumpEnd={() => {}} />).replace(/<!-- -->/g, '');
+    expect(card(['Attach Basic Water Energy to Frogadier'])).toContain('You had already played: Attach Basic Water Energy to Frogadier');
+    expect(card()).not.toContain('You had already played');
   });
   it('says it above the list of steps, and only for a line that starts partway', () => {
     const a = analyze(SAMPLE_LOG, '');

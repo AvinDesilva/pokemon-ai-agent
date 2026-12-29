@@ -13,7 +13,9 @@ import { MenuButton } from './SiteNav';
 import { PixelIcon } from './PixelIcon';
 import { GameResults } from './GameResults';
 import { SummaryPage, KeyTurnsPage, TurnPage, PagerBar, type PageRef } from './Summary';
-import { winCurve, luck, halfTurns, keyTurnList } from '../engine/summary';
+import { drawRow } from './lineNames';
+import { playedBefore, startText } from './compareSteps';
+import { winCurve, luck, halfTurns, keyTurnList, playedEvents } from '../engine/summary';
 import { logHealth } from '../engine/health';
 import type { LabelRecord } from '../library';
 import { useOrderCheck } from '../useOrderCheck';
@@ -248,7 +250,13 @@ function ReviewScreen({ a, onEditDeck, labelMode, labels, peeked, onSaveLabel, i
   };
   const engineOn = showEngine && !labeling;
   // When showing the engine line, show the board at the start of that turn with the engine's targets marked.
-  const engineAt = engineOn && review ? turnStartSnap(a.parsed.events, review.startEvent, a.user) : idx + 1;
+  // The draw check's line can start later in the turn, on the board you had made by then.
+  const lineFrom = review ? drawRow(review)?.from : undefined;
+  const engineAt = engineOn && review ? lineFrom ?? turnStartSnap(a.parsed.events, review.startEvent, a.user) : idx + 1;
+  const before = useMemo(() => {
+    const t = review && halfTurns(a).find(x => x.seq === review.seq);
+    return t ? playedBefore(playedEvents(a, t), { from: lineFrom, plan: review.plan }) : [];
+  }, [a, review, lineFrom]);
   const engineSnap = a.snaps[engineAt];
   const activeNames = ev ? [ev.card, ev.target].filter(Boolean) as string[] : [];
 
@@ -272,7 +280,7 @@ function ReviewScreen({ a, onEditDeck, labelMode, labels, peeked, onSaveLabel, i
         <button className="icon-btn" onClick={() => go(-1)} aria-label="Start"><PixelIcon name="first" /></button>
         <button className="icon-btn" onClick={() => go(idx - 1)} aria-label="Previous"><PixelIcon name="prev" /></button>
         <div className="event-text" aria-live="polite">
-          {engineOn ? <span className="engine-note">Engine's line from the start of turn {review?.turn}</span> : ev ? ev.raw : 'Start of game'}
+          {engineOn ? <span className="engine-note">Engine's line from {startText(a.parsed.events, lineFrom, before)} (turn {review?.turn})</span> : ev ? ev.raw : 'Start of game'}
         </div>
         <button className="icon-btn" onClick={() => go(idx + 1)} aria-label="Next"><PixelIcon name="next" /></button>
         <button className="icon-btn" onClick={() => go(N - 1)} aria-label="End"><PixelIcon name="last" /></button>
@@ -305,7 +313,7 @@ function ReviewScreen({ a, onEditDeck, labelMode, labels, peeked, onSaveLabel, i
         />
       )}
       {review && labelMode && mine && !labeling && <CompareCard mine={mine} r={review} onEdit={labelOpts?.final ? undefined : () => setEditing(review.seq)} onNextUnlabeled={nextUnlabeled()} />}
-      {review && !labeling && <ReviewCard r={review} showEngine={showEngine} onToggle={() => setShowEngine(s => !s)} onJumpEnd={() => go(review.endEvent)} />}
+      {review && !labeling && <ReviewCard r={review} before={before} showEngine={showEngine} onToggle={() => setShowEngine(s => !s)} onJumpEnd={() => go(review.endEvent)} />}
       {!review && labelMode && (
         <p className="callout">Label mode: step into one of your turns (or tap a turn above), play it through, then rate it.{allLabeled ? ' Every turn is labeled.' : ''}</p>
       )}

@@ -1,6 +1,7 @@
 // Stepping two lines at once (Compare.tsx). A line of n steps stands anywhere from -1 (the board before its first step)
 // to n - 1 (its last). Kept apart from the component so it can be tested without rendering it.
 import type { Mon, Side, Snapshot } from '../engine/game';
+import type { LogEvent } from '../engine/parser';
 
 /** Where each line stands: the player's own, and the engine's. */
 export interface Pair { mine: number; engine: number }
@@ -54,6 +55,17 @@ export function sameBoard(a: Snapshot, b: Snapshot): boolean {
 export function playedBefore(own: { text: string; idx: number }[], line: { from?: number; plan?: { text: string; from?: number }[] }): string[] {
   const at = line.plan?.[0]?.from ?? line.from ?? 0;
   return own.filter(s => s.idx < at).map(s => s.text);
+}
+
+/**
+ * Where an engine line starts, in words: the start of the turn, or just before the draw it is judged from (your draw
+ * Supporter, or an Ability such as Trade). `before`: what you had already played there (playedBefore).
+ */
+export function startText(events: LogEvent[], from: number | undefined, before: string[]): string {
+  if (from === undefined || !before.length) return 'the start of the turn';
+  const e = events[from];
+  const name = e?.kind === 'playTrainer' ? e.card : e?.kind === 'ability' ? e.attack : undefined;
+  return name ? `just before your ${name}` : 'partway through your turn';
 }
 
 /** A line's boards: the one before its first step, then the one after each. */
