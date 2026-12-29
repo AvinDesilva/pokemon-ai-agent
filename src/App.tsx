@@ -38,6 +38,8 @@ import {
   exportBundle, importBundle, newLabelsUnder, IMPORT_LIMITS, storageBytes, localDate, isDate, chooseDate, setPlayedOn, type GameRecord, type LabelRecord, type Source, type Store,
   addSeen, loadSeen, seenKey, type SeenTurns,
 } from './library';
+import { loadReports, reportKey, saveReports, upsertReport, type ReportRecord } from './reports';
+import { ReportsContext, type Reports } from './components/reportContext';
 
 const LS = { log: 'tcgr.log', deck: 'tcgr.deck' };
 /**
@@ -247,6 +249,8 @@ export default function App() {
   const [openDeck, setOpenDeck] = useState(false);
   // This browser's library. Signed in, the account's library (below) is shown instead, and this one is left as it is.
   const [local, setLocal] = useState(() => ({ games: loadGames(store), labels: loadLabels(store) }));
+  // "This seems wrong" reports stay in this browser, signed in or not (ops#83): the database has no place for them.
+  const [reports, setReports] = useState<ReportRecord[]>(() => loadReports(store));
   // The box keeps what was typed; everything else uses the trimmed name.
   const [labelerInput, setLabeler] = useState(() => store.getItem(KEYS.labeler) || 'me');
   const labeler = labelerInput.trim() || 'me';
@@ -577,6 +581,21 @@ export default function App() {
     return commit(g, l);
   };
 
+  const keepReports = (next: ReportRecord[]) => {
+    setReports(next);
+    const err = saveReports(store, next);
+    if (err) setMessage(err);
+  };
+  const reporting: Reports | null = result && !('error' in result) ? {
+    gameId, reports,
+    save: r => {
+      // Like labeling, reporting on a game that isn't in the library yet saves it, so the export can carry the report.
+      if (!games.some(x => x.id === gameId)) commit(upsertGame(games, gameRecord(result, log, deck, swap, 'manual', chooseDate(pendingDate))), labels);
+      keepReports(upsertReport(reports, r));
+    },
+    remove: r => keepReports(reports.filter(x => reportKey(x) !== reportKey(r))),
+  } : null;
+
   const footer = (text?: React.ReactNode) => <SiteFooter note={text} signedIn={!!userId} />;
   const mb = (storageBytes(games, labels) / 1024 / 1024).toFixed(2);
 
@@ -601,7 +620,7 @@ export default function App() {
             pool={cloud && userId ? { shares, onShare: (g, a, m) => shareGame(a, g, m), onWithdraw: withdrawGame } : undefined}
             onOpen={(id, label) => openGame(id, label)}
             onPlayedOn={(id, date) => commit(setPlayedOn(games, id, date), labels)}
-            onExport={() => download(`battle-review-${new Date().toISOString().slice(0, 10)}.json`, JSON.stringify(exportBundle(games, labels), null, 1))}
+            onExport={() => download(`battle-review-${new Date().toISOString().slice(0, 10)}.json`, JSON.stringify(exportBundle(games, labels, undefined, reports), null, 1))}
             onImport={async f => {
               try {
                 const data: unknown = JSON.parse(await f.text());
@@ -639,6 +658,7 @@ export default function App() {
       case 'game':
         if (wanted === gameId && result && !('error' in result)) {
           return (
+            <ReportsContext.Provider key={gameId} value={reporting}>
             <GameScreen
               key={`${gameId}-${swap}-${deck.length}-${startPage.page}-${startPage.seq ?? ''}`} a={result} deck={deck}
               orderJob={{ log, deck, swap }}
@@ -658,6 +678,7 @@ export default function App() {
                   onShare={m => shareGame(result, { id: gameId, log, deck }, m)} onWithdraw={withdrawGame} />
               ) : undefined}
             />
+            </ReportsContext.Provider>
           );
         }
         return <GameMissing loading={account === 'loading'} error={wanted === gameId && result && 'error' in result ? result.error : undefined} footer={footer()} />;

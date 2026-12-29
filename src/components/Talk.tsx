@@ -10,6 +10,8 @@ import type { StepCost } from '../engine/stepCheck';
 import { stepText, type PlayedStep } from '../engine/summary';
 import { HumanBadge, LabelBadge, OrderNote, OrderDetail, type LabelOpts } from './Panels';
 import { RotomSays, type Mood } from './Rotom';
+import { DrawReports, ReportButton } from './Report';
+import { drawLines } from './reportContext';
 import type { LineDiff } from './lineDiff';
 import { talkReplies, SURE, type Reply, type Row, type Scene, type TalkCtx } from './talkScenes';
 import { playedBefore } from './compareSteps';
@@ -41,8 +43,6 @@ function gaps(r: TurnReview, sign: 1 | -1 = 1) {
  */
 const hasLineReason = (r: TurnReview, diff?: LineDiff | null) => r.engineBetter && diff !== undefined && !!r.lineReason && !r.reason.includes(r.lineReason);
 
-/** The draw check's sentences, one list item for the Supporter and one for each stage ("Trade 1: ..."). */
-const drawLines = (t: string) => t.split(/(?<=[.)]) (?=[A-Z][^.:]{1,60}: )/);
 
 const Plays = ({ who, plays, drew }: { who: string; plays: string[]; drew?: boolean }) => (
   <div className="why-side"><h4>{who}</h4>{plays.length ? <ul>{plays.map((x, i) => <li key={i}>{x}</li>)}</ul> : <p className="muted">{drew ? "Only draws and searches my line doesn't need" : 'Nothing more'}</p>}</div>
@@ -90,13 +90,15 @@ export function CostMark({ step }: { step: StepCost }) {
 }
 
 /** The steps of yours that cost points, each with what would have been better at that moment (stepCheck.ts). */
-export function StepCosts({ costs, own }: { costs: StepCost[]; own: PlayedStep[] }) {
+export function StepCosts({ costs, own, turn }: { costs: StepCost[]; own: PlayedStep[];
+  /** The turn the steps are from, for a report on one; without it there's no report button. */
+  turn?: { seq: number; turn: number } }) {
   // (Ending the turn isn't one of the steps played.)
   const name = (s: StepCost) => { const p = own.find(x => x.idx === s.idx); return p ? stepText(p) : 'End your turn'; };
   return (
     <section className="step-costs">
       <h3>Steps that cost points</h3>
-      <ul>{costs.map(s => <li key={s.idx}><p>{name(s)} <CostMark step={s} /></p><p className="muted">Better: {s.better}</p></li>)}</ul>
+      <ul>{costs.map(s => <li key={s.idx}><p>{name(s)} <CostMark step={s} /></p><p className="muted">Better: {s.better}</p>{turn && <ReportButton about={{ seq: turn.seq, turn: turn.turn, on: 'step', n: s.idx, what: name(s), better: s.better, cost: s.cost }} />}</li>)}</ul>
     </section>
   );
 }
@@ -266,7 +268,8 @@ export function TurnTalk({ review, head, rows, own, say, mood, labelMode, mine, 
     words = <>
       <p>{review.accuracy === null ? 'I could not score this turn.' : <>Your line scored <b>{review.actualScore}</b>; the best I found scored <b>{review.engineScore}</b>.</>}{!review.engineBetter && <> {review.reason}</>}</p>
       {review.engineBetter && <WhyBetter review={review} diff={diff} />}
-      {!!review.steps?.length && <div className="why"><StepCosts costs={review.steps} own={own} /></div>}
+      {!!review.steps?.length && <div className="why"><StepCosts costs={review.steps} own={own} turn={review} /></div>}
+      <DrawReports review={review} />
       {hasNotes && <ul className="notes talk-notes">{notes.map((n, i) => <li key={i}>{n}</li>)}<OrderNote r={review} />{review.uncertain && <li className="muted">{uncertainNote(review)}</li>}{review.liveBug && <li className="muted">{liveBugNote(review.liveBug)}</li>}</ul>}
       <OrderDetail r={review} />
     </>;

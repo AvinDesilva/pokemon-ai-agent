@@ -2,6 +2,7 @@
 // Pure functions over a small storage adapter, so they run in node tests too.
 import type { Label } from './engine/policy';
 import { parseLog, firstPlayer } from './engine/parser';
+import { reportsFor, type ReportRecord } from './reports';
 
 export type HumanLabel = 'Best' | 'Good' | 'Inaccuracy' | 'Mistake' | 'Unsure';
 export const HUMAN_LABELS: HumanLabel[] = ['Best', 'Good', 'Inaccuracy', 'Mistake', 'Unsure'];
@@ -193,10 +194,13 @@ export function removeGame(games: GameRecord[], labels: LabelRecord[], id: strin
   return { games: games.filter(g => g.id !== id), labels: labels.filter(l => l.gameId !== id) };
 }
 
-export interface Bundle { schema: 1; exportedAt: string; games: GameRecord[]; labels: LabelRecord[] }
+/** `reports`: "This seems wrong" reports on the games (reports.ts), there only when there are some. */
+export interface Bundle { schema: 1; exportedAt: string; games: GameRecord[]; labels: LabelRecord[]; reports?: ReportRecord[] }
 
-export const exportBundle = (games: GameRecord[], labels: LabelRecord[], now = new Date().toISOString()): Bundle =>
-  ({ schema: 1, exportedAt: now, games, labels });
+export const exportBundle = (games: GameRecord[], labels: LabelRecord[], now = new Date().toISOString(), reports: ReportRecord[] = []): Bundle => {
+  const theirs = reportsFor(reports, games);
+  return { schema: 1, exportedAt: now, games, labels, ...(theirs.length ? { reports: theirs } : {}) };
+};
 
 /**
  * Limits on what one imported file can bring in. Bundles can come from other players, so sizes are capped: a huge or
