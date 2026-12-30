@@ -122,7 +122,8 @@ describe('heuristicAgent', () => {
     expect(played).toContain('Play Energy Switch');
     expect(played.at(-1)).toMatch(/^Attack.*Rapid-Fire Combo/);
     expect(s.p[0].active!.energy.length).toBe(3);
-    expect(s.p[0].bench[0].energy.length).toBe(0);
+    // A Grass Energy drawn on the way may have gone there with Teal Dance.
+    expect(s.p[0].bench[0].energy.map(u => s.keys[u])).not.toContain('mee-14');
   });
   it('keeps a spare Drilbur in the hand when every Mega Excadrill ex left already has one to evolve', () => {
     // Two Drilbur on the Bench and at most two Mega Excadrill ex left: a third is only a Prize for a gust.

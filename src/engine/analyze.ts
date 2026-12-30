@@ -94,7 +94,7 @@ export function tryAnalyze(log: string, decklist: string, swap = false, opts: An
  * which the first pass in the app leaves out: TurnReview.sameEitherWay, or, when the boards disagree, the label, gap and
  * accuracy from their mean gap and TurnReview.boards (engine 35), which replace the first pass's.
  */
-export type OrderResult = { seq: number } & Partial<Pick<TurnReview, 'order' | 'orderSkipped' | 'draw' | 'drawSkipped' | 'label' | 'gap' | 'accuracy' | 'plan' | 'reason' | 'notes' | 'engineBetter' | 'engineScore' | 'sameEitherWay' | 'boards' | 'boardUnrated'>>;
+export type OrderResult = { seq: number } & Partial<Pick<TurnReview, 'order' | 'orderSkipped' | 'draw' | 'drawSkipped' | 'steps' | 'label' | 'gap' | 'accuracy' | 'plan' | 'reason' | 'notes' | 'engineBetter' | 'engineScore' | 'sameEitherWay' | 'boards' | 'boardUnrated'>>;
 
 /** The review's game accuracy (Analysis.accuracy): the mean over its rated turns. */
 export function gameAccuracy(reviews: TurnReview[]): number | null {
@@ -105,7 +105,7 @@ export function gameAccuracy(reviews: TurnReview[]): number | null {
 /**
  * The order check for a whole game, a turn at a time, for a background worker (src/orderWorker.ts): the turns most
  * likely to have an order problem first (a commitment before a draw), then the rest. `onTurn` reports each turn as it
- * finishes. The review itself is analyze's; this adds TurnReview.order, and the draw-Supporter check's verdict (TurnReview.draw). Throws like analyze on a broken game.
+ * finishes. The review itself is analyze's; this adds TurnReview.order, the draw-Supporter check's verdict (TurnReview.draw) and what single steps cost (TurnReview.steps). Throws like analyze on a broken game.
  */
 export function orderCheckGame(log: string, decklist: string, swap: boolean, order: NonNullable<AnalyzeOptions['order']>,
   onTurn?: (r: OrderResult, done: number, total: number) => void): OrderResult[] {
@@ -125,7 +125,7 @@ export function orderCheckGame(log: string, decklist: string, swap: boolean, ord
       const rv = reviewGame(a.parsed, a.snaps, a.k, a.user, a.opponent, a.deck, oppExported, new Set([r.startEvent]), { order, draw: order })[0];
       const res: OrderResult = {
         seq: r.seq, ...(rv?.order ? { order: rv.order } : {}), ...(rv?.orderSkipped ? { orderSkipped: rv.orderSkipped } : {}),
-        ...(rv?.drawSkipped ? { drawSkipped: rv.drawSkipped } : {}),
+        ...(rv?.drawSkipped ? { drawSkipped: rv.drawSkipped } : {}), ...(rv?.steps ? { steps: rv.steps } : {}),
         // The draw check's verdict replaces the first pass's label, plan and notes (the worlds check isn't re-run here).
         ...(rv?.draw ? { draw: rv.draw, label: rv.draw.label, gap: rv.gap, accuracy: rv.accuracy, plan: rv.plan, reason: rv.reason, notes: rv.notes, engineBetter: rv.engineBetter, engineScore: rv.engineScore } : {}),
       };
