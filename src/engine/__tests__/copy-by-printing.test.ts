@@ -54,3 +54,18 @@ PlayerMe's (me4_100) Mega Greninja ex is now in the Active Spot.
   expect([side.active?.print, side.active?.energy.length]).toEqual(['me4_100', 1]);
   expect(unsure).toEqual([]);
 });
+
+// The Knock Out takes the printing it names, not the Active copy of the same name, with or without its list of cards.
+const knockedOut = `PlayerMe attached (mee_3) Basic Water Energy to (me4_100) Mega Greninja ex on the Bench.
+PlayerMe's (me4_100) Mega Greninja ex was Knocked Out!
+`;
+it.each([
+  ['with', `- 2 cards were discarded from PlayerMe's (me4_100) Mega Greninja ex.
+   • (me4_20) Froakie, (mee_3) Basic Water Energy
+`],
+  ['without', ''],
+])('knocks out the Benched printing the line names, %s its list', (_, list) => {
+  const { side, unsure } = me(knockedOut + list);
+  expect(allMons(side).map(m => [m.print, side.active === m])).toEqual([['me4_22', true]]);
+  expect(unsure).toEqual([]);
+});

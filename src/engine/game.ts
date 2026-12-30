@@ -182,13 +182,15 @@ function choose(all: Mon[], first: Mon, why = 'name'): Mon {
  * can mean, when the rules leave some out; ignored when it leaves out every copy.
  */
 function findMon(side: Side, name: string, spot?: Spot, plain = false, can: (m: Mon) => boolean = () => true): Mon | undefined {
-  if (spot !== 'bench' && side.active?.name === name && (spot || ofPrint(allMons(side).filter(m => m.name === name)).includes(side.active))) {
+  // A spot doesn't outrank a printing: when the Active is another printing than the line's, a Benched copy is meant.
+  const otherPrint = side.active?.name === name && !ofPrint(allMons(side).filter(m => m.name === name)).includes(side.active);
+  if (spot !== 'bench' && side.active?.name === name && !otherPrint) {
     if (spot) return side.active;
     const pool = allMons(side).filter(m => m.name === name);
     if (plain) { guessed(pool); return side.active; }
     return choose(pool, side.active);
   }
-  if (spot !== 'active') {
+  if (spot !== 'active' || otherPrint) {
     const all = ofPrint(side.bench.filter(b => b.name === name)).sort((a, b) => a.enteredTurn - b.enteredTurn);
     const m = all.some(can) ? all.filter(can) : all;
     if (m.length) {
@@ -993,7 +995,7 @@ function replayOnce(parsed: ParsedLog, hints: AttachHints, settled: Set<number> 
         const sd = side(e.targetOwner);
         // Of same-named copies, one that holds all the cards (the copy that just retreated paying its cost).
         const holdsAll = (m: Mon) => { const pool = [...m.energy, ...m.tools]; return named.every(c => { const i = pool.indexOf(c); if (i < 0) return false; pool.splice(i, 1); return true; }); };
-        const mon = sd && e.target ? (allMons(sd).filter(m => m.name === e.target && holdsAll(m)).pop() ?? findMon(sd, e.target)) : undefined;
+        const mon = sd && e.target ? (ofPrint(allMons(sd).filter(m => m.name === e.target)).filter(holdsAll).pop() ?? findMon(sd, e.target)) : undefined;
         // Under that Pokemon's own Knock Out line the cards went with it (the list's order is not the replay's).
         const afterKo = lastTop?.kind === 'ko' && lastTop.card === e.target && side(lastTop.owner) === sd;
         if (sd && named.length && !afterKo && !allMons(sd).some(m => m.name === e.target && holdsAll(m)) && lastTop?.kind === 'retreat') conflict(sd, e.target!);
@@ -1059,7 +1061,7 @@ function replayOnce(parsed: ParsedLog, hints: AttachHints, settled: Set<number> 
           // was replaced. Its other cards follow in "N cards were discarded from Me's X." lines.
           const benchCut = e.sub && me.bench.length > 5 && s.stadium?.name !== 'Area Zero Underdepths';
           if (e.sub && list.length === 1 && ((fromMon && lastTop?.player === me.name && lastTop.card === list[0]) || benchCut)) {
-            const mon = benchCut ? me.bench.filter(m => m.name === list[0]).pop() : findMon(me, list[0]);
+            const mon = benchCut ? ofPrint(me.bench.filter(m => m.name === list[0])).pop() : findMon(me, list[0]);
             if (mon) {
               me.discard.push(mon.line[mon.line.length - 1]);
               mon.line = mon.line.slice(0, -1);
@@ -1089,7 +1091,7 @@ function replayOnce(parsed: ParsedLog, hints: AttachHints, settled: Set<number> 
         // Of same-named copies, the one that holds the card (a retreat cost paid by the copy that just went to the Bench).
         const retreated = e.sub && lastTop?.kind === 'retreat' && lastTop.card === e.target && lastTop.player === sd?.name ? sd?.bench.at(-1) : undefined;
         const holder = sd && e.target ? (retreated?.name === e.target && (retreated.energy.includes(e.card!) || retreated.tools.includes(e.card!)) ? retreated
-          : allMons(sd).find(m => m.name === e.target && (m.energy.includes(e.card!) || m.tools.includes(e.card!)))) : undefined;
+          : ofPrint(allMons(sd).filter(m => m.name === e.target)).find(m => m.energy.includes(e.card!) || m.tools.includes(e.card!))) : undefined;
         if (sd && e.card && e.target && (retreated ? holder !== retreated : !holder) && allMons(sd).some(m => m.name === e.target)) conflict(sd, e.target);
         const mon = sd && e.target ? (holder ?? findMon(sd, e.target)) : undefined;
         if (sd && e.card) {
