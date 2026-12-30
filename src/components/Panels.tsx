@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { DrawReports } from './Report';
 import type { Analysis } from '../engine/analyze';
 import type { TurnReview, Label, Terms } from '../engine/policy';
 import { TERM_LABEL, ENGINE_VERSION, uncertainNote, liveBugNote } from '../engine/policy';
@@ -153,6 +154,7 @@ export function ReviewCard({ r, before = [], showEngine, onToggle, onJumpEnd }: 
         </>
       ) : <p className="reason">{r.reason}</p>}
       {(notes.length > 0 || r.uncertain || r.order?.show === 'note' || r.liveBug) && <ul className="notes">{notes.map((n, i) => <li key={i}>{n}</li>)}<OrderNote r={r} />{r.uncertain && <li className="muted">{uncertainNote(r)}</li>}{r.liveBug && <li className="muted">{liveBugNote(r.liveBug)}</li>}</ul>}
+      <DrawReports review={r} />
       <details className="terms">
         <summary>Why? Score breakdown ({r.actualScore} yours vs {r.engineScore} engine)</summary>
         <OrderDetail r={r} />

@@ -6,9 +6,12 @@ import { ENGINE_VERSION, TERM_LABEL, uncertainNote, liveBugNote, type TurnReview
 import { distance, type CallRecord } from '../engine/agreement';
 import { ExpToast } from './ExpBar';
 import type { HumanLabel, LabelInput, LabelRecord } from '../library';
+import type { StepCost } from '../engine/stepCheck';
 import { stepText, type PlayedStep } from '../engine/summary';
 import { HumanBadge, LabelBadge, OrderNote, OrderDetail, type LabelOpts } from './Panels';
 import { RotomSays, type Mood } from './Rotom';
+import { DrawReports, ReportButton } from './Report';
+import { drawLines } from './reportContext';
 import type { LineDiff } from './lineDiff';
 import { talkReplies, SURE, type Reply, type Row, type Scene, type TalkCtx } from './talkScenes';
 import { playedBefore } from './compareSteps';
@@ -40,8 +43,6 @@ function gaps(r: TurnReview, sign: 1 | -1 = 1) {
  */
 const hasLineReason = (r: TurnReview, diff?: LineDiff | null) => r.engineBetter && diff !== undefined && !!r.lineReason && !r.reason.includes(r.lineReason);
 
-/** The draw check's sentences, one list item for the Supporter and one for each stage ("Trade 1: ..."). */
-const drawLines = (t: string) => t.split(/(?<=[.)]) (?=[A-Z][^.:]{1,60}: )/);
 
 const Plays = ({ who, plays, drew }: { who: string; plays: string[]; drew?: boolean }) => (
   <div className="why-side"><h4>{who}</h4>{plays.length ? <ul>{plays.map((x, i) => <li key={i}>{x}</li>)}</ul> : <p className="muted">{drew ? "Only draws and searches my line doesn't need" : 'Nothing more'}</p>}</div>
@@ -80,6 +81,25 @@ export function WhyBetter({ review, diff }: { review: TurnReview; diff?: LineDif
         <ul>{drawLines(review.reason).map((x, i) => <li key={i}>{x}</li>)}</ul>
       </details></section>}
     </div>
+  );
+}
+
+/** A step's cost, beside its text in a list of steps. */
+export function CostMark({ step }: { step: StepCost }) {
+  return <b className="step-cost"><span className="sr-only">cost {step.cost} points</span><span aria-hidden>−{step.cost}</span></b>;
+}
+
+/** The steps of yours that cost points, each with what would have been better at that moment (stepCheck.ts). */
+export function StepCosts({ costs, own, turn }: { costs: StepCost[]; own: PlayedStep[];
+  /** The turn the steps are from, for a report on one; without it there's no report button. */
+  turn?: { seq: number; turn: number } }) {
+  // (Ending the turn isn't one of the steps played.)
+  const name = (s: StepCost) => { const p = own.find(x => x.idx === s.idx); return p ? stepText(p) : 'End your turn'; };
+  return (
+    <section className="step-costs">
+      <h3>Steps that cost points</h3>
+      <ul>{costs.map(s => <li key={s.idx}><p>{name(s)} <CostMark step={s} /></p><p className="muted">Better: {s.better}</p>{turn && <ReportButton about={{ seq: turn.seq, turn: turn.turn, on: 'step', n: s.idx, what: name(s), better: s.better, cost: s.cost }} />}</li>)}</ul>
+    </section>
   );
 }
 
@@ -220,6 +240,11 @@ export function TurnTalk({ review, head, rows, own, say, mood, labelMode, mine, 
     const r = rows.find(x => x.key === shown.key);
     const yours = rows.find(x => x.yours);
     face = r?.yours ? 'standard' : 'inspired';
+    // Your line's steps come from `own`, in the same order.
+    const mark = (i: number) => {
+      const s = r?.yours ? review.steps?.find(x => x.idx === own[i]?.idx) : undefined;
+      return s && <> <CostMark step={s} /></>;
+    };
     const before = r && !r.yours ? playedBefore(own, r) : [];
     const diff = r && !r.yours && r.accuracy !== null && yours?.accuracy != null ? r.accuracy - yours.accuracy : null;
     words = !r ? null : <>
@@ -229,9 +254,9 @@ export function TurnTalk({ review, head, rows, own, say, mood, labelMode, mine, 
       {before.length > 0 && <p className="muted">You had already played: {before.join(' · ')}</p>}
       {r.plan ? (
         <ol className={step !== undefined ? 'plan playable talk-plan' : 'plan talk-plan'}>{r.plan.map((p, i) => step === undefined
-          ? <li key={i}>{p.text}</li>
+          ? <li key={i}>{p.text}{mark(i)}</li>
           : <li key={i} className={i === step ? 'current' : i < step ? 'done' : ''} aria-current={i === step ? 'step' : undefined}>
-              <button type="button" className="step-btn" onClick={() => onStep(i)}>{p.text}</button>
+              <button type="button" className="step-btn" onClick={() => onStep(i)}>{p.text}{mark(i)}</button>
             </li>)}</ol>
       ) : r.yours && <p className="muted">You didn't play anything this turn, so the board shows how you left it.</p>}
     </>;
@@ -243,6 +268,8 @@ export function TurnTalk({ review, head, rows, own, say, mood, labelMode, mine, 
     words = <>
       <p>{review.accuracy === null ? 'I could not score this turn.' : <>Your line scored <b>{review.actualScore}</b>; the best I found scored <b>{review.engineScore}</b>.</>}{!review.engineBetter && <> {review.reason}</>}</p>
       {review.engineBetter && <WhyBetter review={review} diff={diff} />}
+      {!!review.steps?.length && <div className="why"><StepCosts costs={review.steps} own={own} turn={review} /></div>}
+      <DrawReports review={review} />
       {hasNotes && <ul className="notes talk-notes">{notes.map((n, i) => <li key={i}>{n}</li>)}<OrderNote r={review} />{review.uncertain && <li className="muted">{uncertainNote(review)}</li>}{review.liveBug && <li className="muted">{liveBugNote(review.liveBug)}</li>}</ul>}
       <OrderDetail r={review} />
     </>;

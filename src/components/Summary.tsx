@@ -554,7 +554,7 @@ export function TurnPage({ a, t, review, labelMode, mine, onSaveLabel, onNextUnl
         </div>
         )}
       </div>
-      {comparing && <CompareView a={a} t={t} rows={rows} own={ownAll} engineKey={comparing} onClose={() => setComparing(null)} />}
+      {comparing && <CompareView a={a} t={t} rows={rows} own={ownAll} engineKey={comparing} onClose={() => setComparing(null)} costs={review?.steps} />}
     </section>
   );
 }

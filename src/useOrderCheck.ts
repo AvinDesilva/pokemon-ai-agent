@@ -9,7 +9,9 @@ import type { OrderJob, OrderMessage } from './orderWorker';
 
 export interface OrderProgress { results: Map<number, OrderResult>; done: number; total: number; finished: boolean; error?: string }
 
-const storeKey = (job: OrderJob) => `tcgr.order.v${ENGINE_VERSION}.${hashLog(`${job.swap}|${job.deck}|${job.log}`)}`;
+/** What the check reports. Raise it when that grows without a new engine version, so saved results are worked out again. */
+const REPORT = 3;
+const storeKey = (job: OrderJob) => `tcgr.order.v${ENGINE_VERSION}.r${REPORT}.${hashLog(`${job.swap}|${job.deck}|${job.log}`)}`;
 
 /**
  * The check runs once the agreement gate has passed (ORDER.ship). With it off, `?order=1` in the address (or the

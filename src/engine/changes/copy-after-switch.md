@@ -1,3 +1,0 @@
-# Name the right copy after a switch
-
-`orderLine` moves the steps that wait for a drawn card behind the ones that don't. A step that names one of several same-named Pokémon ("Benched N's Zorua") kept its text when a retreat, a Switch or Subjugating Chains moved ahead of it, so it then meant another copy: a line attached its Energy to one N's Zorua and attacked with another. Each step now follows the Pokémon it means and names it where it stands when the step is played. A retreat paid with Energy the line attaches first also waits for that Energy. The boards the lines are scored on were right already, so this changes the text and order of a line's steps, not its score.
