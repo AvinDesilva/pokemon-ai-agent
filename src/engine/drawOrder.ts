@@ -388,6 +388,8 @@ function orderWith(plan: Step[], startHand: string[], startMons: string[], finds
   const ready = (s: Parsed, before: Parsed[] = []) => Object.entries(countOf(s.needs)).every(([c, n]) => has(c, n)) && s.requires.every(inPlay)
     && (!s.once || onceOk(s.once, s.requires[0]))
     && (!s.copy || !before.some(b => s.requires.some(r => r === b.gives || r === b.replaces)))
+    // An attachment to a Pokémon the line heals first with a card that takes its Energy off (Wally's Compassion).
+    && !(/^Attach /.test(s.text) && before.some(b => b.returns && /: heal /.test(b.text) && b.refs[0]?.uid === s.refs[0]?.uid))
     // A Retreat Cost paid with Energy the line attaches first.
     && !(s.discards && before.some(b => /^Attach /.test(b.text) && b.refs[0]?.uid === s.refs[0]?.uid && b.needs.some(c => s.discards!.includes(c))));
   const apply = (s: Parsed) => {
