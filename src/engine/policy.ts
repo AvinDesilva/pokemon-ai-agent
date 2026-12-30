@@ -1715,7 +1715,7 @@ function chainSwitch(me: SimSide, newA: Mon, stadium: Stadium, spent?: GenArgs['
   return null;
 }
 
-interface CounterVariant { me: SimSide; op: SimSide; steps: PlanStep[]; taken: number; target?: string }
+interface CounterVariant { me: SimSide; op: SimSide; steps: PlanStep[]; taken: number; target?: string; attachTo?: string }
 
 /**
  * Damage-counter moves before the attack (Munkidori's Adrena-Brain: up to 3 counters from your most damaged Pokemon to
@@ -2392,14 +2392,25 @@ function generate({ start, user, opp, res, k, seq, ownTurn, canAttack, canSuppor
             for (const m of mons(cv.me).filter(x => /^Mega .+ ex$/.test(x.name) && x.damage > 0)) {
               const me5 = cloneSide(cv.me); const t = mons(me5).find(x => x.uid === m.uid)!;
               t.damage = 0; t.energy = [];
-              const v: CounterVariant = { ...cv, me: me5, steps: [...cv.steps, { text: `${wally}: heal all damage from ${m.name}; its Energy goes to your hand`, returns: { to: 'hand', cards: [...m.energy] } }] };
+              const v: CounterVariant = { ...cv, me: me5, steps: [...cv.steps, { text: `${wally}: heal all damage from ${copyName(cv.me, m)}; its Energy goes to your hand`, returns: { to: 'hand', cards: [...m.energy] } }] };
               healed.add(v); cvs.push(v);
+              // Then the turn's attachment, if the line hasn't made it: an Energy that came back, onto anyone, or one from the
+              // hand onto the healed Pokemon (attached before the heal, it would have come back too).
+              if (at || attachDone) continue;
+              const fromHand = energies.filter(e => (hand[e] ?? 0) > 0);
+              for (const to of mons(me5)) for (const e of new Set([...m.energy, ...(to === t ? fromHand : [])])) {
+                const me6 = cloneSide(me5); const r = mons(me6).find(x => x.uid === to.uid)!;
+                r.energy.push(e);
+                const w: CounterVariant = { ...v, me: me6, steps: [...v.steps, { text: `Attach ${e} to ${copyName(me6, r)}` }], attachTo: r.name };
+                healed.add(w); cvs.push(w);
+              }
             }
           }
         }
         for (const cv of cvs) {
           const me3 = cv.me; const op2 = cv.op; const hl2 = { ...hl }; const plan3 = [...plan2, ...cv.steps]; const uses3 = [...uses2];
           if (healed.has(cv)) uses3.push(wally!);
+          if (cv.attachTo) hl2.attachTo = cv.attachTo;
           // Their Active Knocked Out by damage counters: they put a new one up before the attack (and before any boost is chosen).
           if (!op2.active && me3.prizesLeft - cv.taken > 0.01) oppPromote(k, me3, op2, stadium, []);
           if (cv.target) hl2.target = cv.target;

@@ -175,6 +175,27 @@ describe('lineHand', () => {
     expect(held(plan, ['Switch'], [], { prizes: ['Mist Energy', 'Iono'] }).hand).toEqual(['Switch', 'Iono']);
   });
 
+  // a6dd1fce, the other side's turn 8: the player healed the Mega Froslass ex with the Energy, the line the one without.
+  it("gets no Energy from Wally's Compassion on a copy that has none, whatever the player's own got", () => {
+    const own: Find = { by: "Wally's Compassion", ability: false, gains: ['Basic Water Energy'], lost: [], recovered: ['Basic Water Energy'] };
+    const heal = { text: "Wally's Compassion: heal all damage from Benched Mega Froslass ex; its Energy goes to your hand", returns: { to: 'hand' as const, cards: [] as string[] } };
+    const board = ['Mega Froslass ex', 'Mega Froslass ex', 'Shaymin'];
+    expect(held([heal], ["Wally's Compassion"], [own], {}, board).hand).toEqual([]);
+    const plan = [heal, ...steps(['Attach Basic Water Energy to Shaymin'])];
+    expect(orderLine(plan, ["Wally's Compassion"], board, [own], true)).toBeNull();
+    // Nor by playing it off the page: the Energy is still on the Pokémon on the line's board.
+    expect(orderLine([plan[1]], ["Wally's Compassion"], board, [own], true)).toBeNull();
+    expect(held([], ["Wally's Compassion"], [own], {}, board).hand).toEqual(["Wally's Compassion"]);
+    const active = { text: heal.text.replace('Benched', 'Active'), returns: { to: 'hand' as const, cards: ['Basic Water Energy'] } };
+    expect(texts(orderLine([active, plan[1]], ["Wally's Compassion"], board, [own], true))).toEqual([active.text, plan[1].text]);
+  });
+
+  it("attaches to a Pokémon Wally's Compassion heals only after the heal", () => {
+    const plan = [{ text: "Wally's Compassion: heal all damage from Mega Froslass ex; its Energy goes to your hand", returns: { to: 'hand' as const, cards: [] as string[] } }, ...steps(['Attach Basic Water Energy to Mega Froslass ex'])];
+    const errand: Find = { by: 'Run Errand', user: 'Mega Kangaskhan ex', ability: true, gains: ["Wally's Compassion"], lost: [] };
+    expect(texts(orderLine(plan, ['Basic Water Energy'], ['Mega Kangaskhan ex', 'Mega Froslass ex'], [errand], true))!.slice(-2)).toEqual(plan.map(p => p.text));
+  });
+
   it('counts a card returned to the hand, and a discard paid with a card found later', () => {
     const wally = { text: "Wally's Compassion: heal all damage from Mega Lopunny ex; its Energy goes to your hand", returns: { to: 'hand' as const, cards: ['Mist Energy'] } };
     expect(held([wally], ["Wally's Compassion"], [], {}, ['Mega Lopunny ex']).hand).toEqual(['Mist Energy']);
