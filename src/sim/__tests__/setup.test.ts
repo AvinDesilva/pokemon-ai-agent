@@ -208,6 +208,35 @@ describe('opening plans', () => {
     expect(find([])).toEqual(['sv08-170']);
   });
 
+  /** The bot's choices for the rest of the turn. */
+  const playOut = (s: ReturnType<typeof board>) => {
+    const bot = heuristicAgent(1), out: string[] = [];
+    for (let k = 0; k < 60 && s.pending && s.turn === 3 && s.pending.player === 0; k++) { const p = bot(s, s.pending); if (s.pending.kind === 'main') out.push(s.pending.options[p[0]].label); step(s, p); }
+    return out;
+  };
+
+  it('evolves Metang into Metagross only with the Energy for Metallic Hammer, after Metal Maker', () => {
+    const evolves = (energy: string[]) => {
+      const s = board({ deckA: DECKS.excadrill, a: ['me05-46', 'me05-65'], b: ['me06-88'], energyA: ['mee-16', 'mee-16', 'mee-16', 'mee-16', 'mee-16'], benchA: [['sv05-113', 'sv05-114']], hand: ['me04-61'] });
+      s.p[0].bench[0].energy = energy.map(() => s.p[0].deck.splice(s.p[0].deck.findIndex(u => s.keys[u] === 'mee-16'), 1)[0]);
+      return playOut(s);
+    };
+    expect(evolves([]).some(l => l.startsWith('Evolve Metang'))).toBe(false);
+    const full = evolves(['mee-16', 'mee-16', 'mee-16', 'mee-16']);
+    const evolve = full.findIndex(l => l.startsWith('Evolve Metang'));
+    expect(evolve).toBeGreaterThan(full.findIndex(l => l.startsWith('Use Metal Maker')));
+    expect(full.findIndex(l => l.startsWith('Use Metal Maker'))).toBeGreaterThanOrEqual(0);
+  });
+
+  it("empties its hand for Gladion's Final Battle before Boom Boom Groove, for a Knock Out", () => {
+    const s = board({ deckA: DECKS.festival, a: ['sv06-17', 'sv06-18'], b: ['me06-88'], benchB: [['me05-46']], energyA: ['mee-9'],
+      benchA: [['sv06-14', 'sv06-15'], ['sv06-44'], ['sv05-23'], ['sv10-10'], ['sv06-126']], hand: ['me05-77', 'sv06-149', 'sv10.5w-80'] });
+    const plays = playOut(s), final = plays.indexOf("Play Gladion's Final Battle");
+    expect(final).toBeGreaterThan(plays.indexOf('Play Brave Bangle'));
+    expect(plays.findIndex(l => l.startsWith('Use Boom Boom Groove'))).toBeGreaterThan(final);
+    expect(s.p[0].prizes.length).toBe(4); // Talonflame ex: 280 HP, 130 twice without it
+  });
+
   it('retreats a badly damaged Mega Kangaskhan ex when Latias ex makes it free', () => {
     const s = kr([['me06-88'], ['sv08-76']]);
     s.p[0].active!.dmg = 200; // 100 HP left
