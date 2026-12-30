@@ -2435,7 +2435,7 @@ function generate({ start, user, opp, res, k, seq, ownTurn, canAttack, canSuppor
           for (const tb of [null, ...boostCards.filter(helps)]) {
             if (tb && (koWithout || (isSupporter(tb) && uses3.some(isSupporter)))) continue;
             const me4 = cloneSide(me3); const op4 = cloneSide(op2); const hl4 = { ...hl2 }; const plan4 = [...plan3]; const uses4 = [...uses3];
-            if (tool) { me4.active!.tools.push(tool); uses4.push(tool); plan4.push({ text: `Attach ${tool} to ${me4.active!.name}` }); }
+            if (tool) { me4.active!.tools.push(tool); uses4.push(tool); plan4.push({ text: `Attach ${tool} to ${copyName(me4, me4.active!)}` }); }
             const turn = [...boosts, ...(tb ? [turnBoost(tb)!] : [])];
             if (handAfter) me4.hand = Math.max(0, handAfter([...uses4, ...fromHand, ...(tb ? [tb] : []), ...(hl4.benched ?? []), ...(hl4.evolved ?? []), ...(at ? [at[1]] : [])]) + drew);
             if (tb) { uses4.push(tb); plan4.push({ text: `${tb}: attacks do ${turnBoost(tb)!.amount} more damage this turn${BOOST_VS[turnBoost(tb)!.vs]}` }); }
