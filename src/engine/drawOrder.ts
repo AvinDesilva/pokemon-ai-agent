@@ -17,7 +17,7 @@ import { type LogEvent } from './parser';
 import { attachSource, type Snapshot, type Mon } from './game';
 import { pokemon, trainer } from './cards';
 import { copyName, findCopy, plainStep } from './copies';
-import { handOnly, isRetreatTool, tutor } from './effects';
+import { freesRetreat, handOnly, isRetreatTool, tutor } from './effects';
 import { isRandomReveal } from './order';
 
 /** One of the user's own draws or searches this turn: what set it off, and what it put in their hand. */
@@ -205,9 +205,11 @@ function renamed(text: string, refs: Ref[], s: Spots): string {
     return mon && r.sure ? t.slice(0, r.from) + copyName(s, mon) + t.slice(r.to) : t;
   }, text);
 }
-/** Does step `b` put on the Pokémon that retreats in step `s` the Energy that pays for it, or a Tool that makes it cheaper? */
+/** Does step `b` put on the Pokémon that retreats in step `s` the Energy that pays for it, or a Tool that makes it cheaper?
+ *  Or bring in the Pokémon whose Ability makes it free (Latias ex)? */
 function paysRetreat(b: Parsed, s: Parsed): boolean {
   if (!/^Retreat /.test(s.text) || !s.refs.length) return false;
+  if (b.gives && freesRetreat(b.gives) && / \(no Retreat Cost\)$/.test(s.text)) return true;
   const paid = s.discards ?? [];
   const moved = b.text.match(/: move (?:\d+ )?(.+? Energy) from /)?.[1];
   return b.refs.some((r, i) => r.uid === s.refs[0].uid && (/^Attach /.test(b.text) ? b.needs.some(c => paid.includes(c) || isRetreatTool(c))

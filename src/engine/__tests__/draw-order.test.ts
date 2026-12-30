@@ -107,6 +107,8 @@ describe('orderLine', () => {
     expect(order(move, 'Energy Switch', [oger, "N's Zorua"])).toEqual(['Hilda; you get Energy Switch', ...move.map(p => p.text)]);
     const balloon = steps(['Attach Air Balloon to Fezandipiti ex', 'Retreat Fezandipiti ex for Budew']);
     expect(order(balloon, 'Air Balloon', ['Fezandipiti ex', 'Budew'])).toEqual(['Hilda; you get Air Balloon', ...balloon.map(p => p.text)]);
+    const latias = steps(['Bench Latias ex', 'Retreat Fezandipiti ex for Budew (no Retreat Cost)']);
+    expect(order(latias, 'Latias ex', ['Fezandipiti ex', 'Budew'])).toEqual(['Hilda; you get Latias ex', ...latias.map(p => p.text)]);
   });
   it('keeps a Tool on the copy a later switch brings up', () => {
     const plan = steps(["Switch: bring up 2nd Benched N's Zorua", "Attach Binding Mochi to Active N's Zorua"]);
