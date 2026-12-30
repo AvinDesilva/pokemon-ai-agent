@@ -3,7 +3,7 @@ import { analyze } from '../analyze';
 import { allMons } from '../game';
 
 // Two Mega Greninja ex of different printings (me4_100, me4_22). Every line says which printing it means, so which copy
-// is which is not a guess (ENGINE_NEXT:copy-by-printing).
+// is which is not a guess (59).
 const start = `
 Setup
 PlayerMe chose tails for the opening coin flip.
