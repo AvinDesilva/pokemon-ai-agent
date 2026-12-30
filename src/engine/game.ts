@@ -1,6 +1,6 @@
 // Replays parsed log events into a sequence of board snapshots.
 import type { LogEvent, ParsedLog, Spot } from './parser';
-import { canPay, effectText, energyOn, energyOfType, givesType, lookup, pokemon, trainer } from './cards';
+import { canPay, effectText, energyOn, energyOfType, givesType, lookup, nameKey, pokemon, trainer } from './cards';
 import { abilityNeedsEnergy, attackLock, attackShield, boostedTypes, defenderEffect, evolvesSameTurn, returnsToHand } from './effects';
 import { deepCopy } from './copy';
 
@@ -12,6 +12,8 @@ export interface Mon {
   tools: string[];
   damage: number;
   enteredTurn: number;   // global half-turn (seq) it entered play or last evolved
+  /** The set id a line printed for its top card ("me4_100"). A later line naming another printing means another copy. */
+  print?: string;
   status?: string;       // Asleep, Confused or Paralyzed on the Active; cleared when it leaves the Active Spot or evolves
   /** Poisoned and Burned: markers that stay beside `status` (rulebook p. 15) and clear the same way. */
   markers?: string[];
@@ -128,10 +130,27 @@ const TO_HAND_OFF_MON = /(energy|cards?) attached to (this|that|1 of your|each o
 /** What tells same-named copies apart on the board: two copies alike in all of it are interchangeable. */
 export const monState = (m: Mon) => `${m.damage}|${[...m.energy].sort().join('+')}|${[...m.tools].sort().join('+')}`;
 
+/** The printings the line being replayed names (LogEvent.prints). */
+let linePrints: Record<string, string[]> = {};
+/** The one printing of `name` the line names: none when it names no printing, or two (one copy switching with another). */
+const printFor = (name: string) => { const ids = [...new Set(linePrints[nameKey(name)])]; return ids.length === 1 ? ids[0] : undefined; };
+/** The copies a line can mean by the printing it names: not those known to be another printing. All of them when that
+ *  would leave none. */
+function ofPrint(pool: Mon[]): Mon[] {
+  const left = pool.filter(m => { const id = printFor(m.name); return !id || !m.print || m.print === id; });
+  return left.length ? left : pool;
+}
+
+/** The Active shares the name but is another printing than the line's, and a Benched copy is that printing. */
+function benchedPrint(side: Side, name: string): boolean {
+  const id = printFor(name);
+  return !!id && !!side.active?.print && side.active.print !== id && side.bench.some(m => m.name === name && m.print === id);
+}
+
 /** The copies each event picked one of by name alone, when they weren't alike (see `unsure` in replayOnce). */
 let picks: { pool: Mon[]; why: string }[] = [];
 /** Why a pick was a guess: 'name' (a line named the Pokemon alone), 'promote', 'ability', 'switch' (Energy Switch's source), 'evolve', 'hit' (a Benched copy took damage). */
-const guessed = (pool: Mon[], why = 'name') => { if (pool.length > 1 && new Set(pool.map(monState)).size > 1) picks.push({ pool, why }); };
+const guessed = (all: Mon[], why = 'name') => { const pool = ofPrint(all); if (pool.length > 1 && new Set(pool.map(monState)).size > 1) picks.push({ pool, why }); };
 
 /**
  * Every other pick among unlike copies (which Benched copy moved up, used an Ability, took a hit, gave up Energy Switch's
@@ -145,7 +164,9 @@ let pickLog: { key: string; chosen: number; others: number[]; families: string[]
 let pickIdx = -1;
 let pickN = 0;
 /** The copy to use of `pool` (the replay's own choice `chosen`, unless a replay world says otherwise); flags the guess. */
-function choose(pool: Mon[], chosen: Mon, why = 'name'): Mon {
+function choose(all: Mon[], first: Mon, why = 'name'): Mon {
+  const pool = ofPrint(all);
+  const chosen = pool.includes(first) || !all.includes(first) ? first : pool[0];
   if (pool.length < 2 || new Set(pool.map(monState)).size < 2 || !pool.includes(chosen)) { guessed(pool, why); return chosen; }
   const key = `${pickIdx}#${pickN++}`;
   const h = pickHints.get(key);
@@ -161,14 +182,14 @@ function choose(pool: Mon[], chosen: Mon, why = 'name'): Mon {
  * can mean, when the rules leave some out; ignored when it leaves out every copy.
  */
 function findMon(side: Side, name: string, spot?: Spot, plain = false, can: (m: Mon) => boolean = () => true): Mon | undefined {
-  if (spot !== 'bench' && side.active?.name === name) {
+  if (spot !== 'bench' && side.active?.name === name && (spot || ofPrint(allMons(side).filter(m => m.name === name)).includes(side.active))) {
     if (spot) return side.active;
     const pool = allMons(side).filter(m => m.name === name);
     if (plain) { guessed(pool); return side.active; }
     return choose(pool, side.active);
   }
   if (spot !== 'active') {
-    const all = side.bench.filter(b => b.name === name).sort((a, b) => a.enteredTurn - b.enteredTurn);
+    const all = ofPrint(side.bench.filter(b => b.name === name)).sort((a, b) => a.enteredTurn - b.enteredTurn);
     const m = all.some(can) ? all.filter(can) : all;
     if (m.length) {
       if (plain) { guessed(m); return m[0]; }
@@ -179,7 +200,8 @@ function findMon(side: Side, name: string, spot?: Spot, plain = false, can: (m: 
 }
 
 function makeMon(name: string, seq: number): Mon {
-  return { uid: uidSeq++, name, line: [name], energy: [], tools: [], damage: 0, enteredTurn: seq };
+  const print = printFor(name);
+  return { uid: uidSeq++, name, line: [name], energy: [], tools: [], damage: 0, enteredTurn: seq, ...(print ? { print } : {}) };
 }
 
 function knockOut(side: Side, mon: Mon) {
@@ -546,6 +568,7 @@ function replayOnce(parsed: ParsedLog, hints: AttachHints, settled: Set<number> 
     s.liveBug = undefined;
     picks = [];
     pickIdx = e.idx;
+    linePrints = e.prints ?? {};
     pickN = 0;
     s.eventIdx = e.idx;
     const me = side(e.player);
@@ -727,7 +750,7 @@ function replayOnce(parsed: ParsedLog, hints: AttachHints, settled: Set<number> 
           const isTool = trainer(e.card)?.k === 'Pokémon Tool';
           const can = (m: Mon) => !isTool || !m.tools.length;
           let mon = user ?? findMon(owner, e.target, e.spot, true, can);
-          const twins = mon && !user ? (e.spot === 'active' ? [] : owner.bench).filter(m => m.name === e.target && m.uid !== mon!.uid && can(m)) : [];
+          const twins = mon && !user ? ofPrint((e.spot === 'active' ? [] : owner.bench).filter(m => m.name === e.target && can(m))).filter(m => m.uid !== mon!.uid) : [];
           const hinted = hints.has(e.idx) ? allMons(owner).find(m => m.uid === hints.get(e.idx)) : undefined;
           // A later line settled which copy it went to.
           if (hinted || settled.has(e.idx)) picks = [];
@@ -762,8 +785,8 @@ function replayOnce(parsed: ParsedLog, hints: AttachHints, settled: Set<number> 
           else if (e.sub) removeFromHand(me, e.card);
           else fromHand(me, e.card);
           // Only a copy that has been in play since before this turn can evolve: when one copy is, there is no choice.
-          const pool = (e.spot === 'active' ? [me.active] : e.spot === 'bench' ? me.bench : allMons(me))
-            .filter((m): m is Mon => !!m && m.name === e.from && (m.enteredTurn < s.seq || evolvesSameTurn(s.stadium, m.name, e.card!))).sort((x, y) => x.enteredTurn - y.enteredTurn);
+          const pool = ofPrint((e.spot === 'active' ? [me.active] : e.spot === 'bench' ? me.bench : allMons(me))
+            .filter((m): m is Mon => !!m && m.name === e.from && (m.enteredTurn < s.seq || evolvesSameTurn(s.stadium, m.name, e.card!)))).sort((x, y) => x.enteredTurn - y.enteredTurn);
           const hinted = hints.has(e.idx) ? pool.find(m => m.uid === hints.get(e.idx)) : undefined;
           // With no spot named, the Active (if it is one of them) as before; otherwise the copy in play longest.
           let mon: Mon | undefined = hinted ?? (!e.spot && me.active && pool.includes(me.active) ? me.active : pool[0]);
@@ -774,7 +797,7 @@ function replayOnce(parsed: ParsedLog, hints: AttachHints, settled: Set<number> 
             const others = pool.filter(m => m.uid !== mon!.uid);
             ambiguous.push({ idx: e.idx, card: e.card, chosen: mon.uid, others: others.map(m => m.uid), unlike: others.some(o => monState(o) !== monState(mon!)) });
           }
-          if (mon) { mon.name = e.card; mon.line.push(e.card); mon.enteredTurn = s.seq; clearConditions(mon); mon.lock = undefined; mon.shield = undefined; }
+          if (mon) { mon.print = printFor(e.card); mon.name = e.card; mon.line.push(e.card); mon.enteredTurn = s.seq; clearConditions(mon); mon.lock = undefined; mon.shield = undefined; }
         }
         break;
       case 'devolve': {
@@ -782,7 +805,7 @@ function replayOnce(parsed: ParsedLog, hints: AttachHints, settled: Set<number> 
         const sd = side(e.owner) ?? me;
         const mon = sd && e.from ? findMon(sd, e.from, e.spot) ?? findMon(sd, e.from) : undefined;
         const at = mon && e.card ? mon.line.lastIndexOf(e.card) : -1;
-        if (mon && at >= 0) { mon.line = mon.line.slice(0, at + 1); mon.name = e.card!; mon.enteredTurn = s.seq; clearConditions(mon); }
+        if (mon && at >= 0) { mon.print = undefined; mon.line = mon.line.slice(0, at + 1); mon.name = e.card!; mon.enteredTurn = s.seq; clearConditions(mon); }
         break;
       }
       case 'retreat':
@@ -798,7 +821,7 @@ function replayOnce(parsed: ParsedLog, hints: AttachHints, settled: Set<number> 
         }
         break;
       case 'nowActive':
-        if (me && e.card && me.active?.name !== e.card) { promote(me, e.card); if (me.active) me.active.upSeq = s.seq; }
+        if (me && e.card && (me.active?.name !== e.card || benchedPrint(me, e.card))) { promote(me, e.card); if (me.active) me.active.upSeq = s.seq; }
         break;
       case 'switch': {
         // "A was switched with B to become the Active Pokémon." Real logs name the new Active first (Pecharunt ex's
@@ -808,6 +831,10 @@ function replayOnce(parsed: ParsedLog, hints: AttachHints, settled: Set<number> 
         if (!owner) break;
         const benched = (n?: string) => !!n && owner.bench.some(b => b.name === n);
         const wasUp = owner.active?.uid;
+        // Two printings of one name switching: the one coming up is the printing the Active isn't.
+        const both = e.card === e.target && e.card ? linePrints[nameKey(e.card)] ?? [] : [];
+        const incoming = both.filter(id => id !== owner.active?.print);
+        if (e.card && both.length === 2 && incoming.length === 1) linePrints = { ...linePrints, [nameKey(e.card)]: incoming };
         if (benched(e.card) && owner.active?.name === e.target) promote(owner, e.card);
         else if (benched(e.target) && owner.active?.name === e.card) promote(owner, e.target);
         else if (benched(e.target)) promote(owner, e.target);
@@ -841,7 +868,7 @@ function replayOnce(parsed: ParsedLog, hints: AttachHints, settled: Set<number> 
         // already hit goes to another copy if there is one.
         if (lastTop && hit.top !== lastTop.idx) hit = { top: lastTop.idx, uids: new Set() };
         const unhit = e.sub && !e.player && tgtSide && e.target
-          ? allMons(tgtSide).filter(m => m.name === e.target && !hit.uids.has(m.uid)).sort((x, y) => Number(x !== tgtSide.active) - Number(y !== tgtSide.active))
+          ? ofPrint(allMons(tgtSide).filter(m => m.name === e.target && !hit.uids.has(m.uid))).sort((x, y) => Number(x !== tgtSide.active) - Number(y !== tgtSide.active))
           : [];
         let spread = unhit[0];
         // The Active is the attack's main target, so a "took N damage" line on a name it shares is a Benched copy's: which
@@ -880,11 +907,11 @@ function replayOnce(parsed: ParsedLog, hints: AttachHints, settled: Set<number> 
         const to = side(counterMoveTargetOwner(e, lastTop, Object.keys(s.sides)));
         const n = 10 * (e.count ?? 0);
         // With two Pokemon of the same name, the counters can only come off one that has them.
-        const src = from && e.card ? allMons(from).filter(m => m.name === e.card).sort((a, b) => b.damage - a.damage)[0] : undefined;
+        const src = from && e.card ? ofPrint(allMons(from).filter(m => m.name === e.card)).sort((a, b) => b.damage - a.damage)[0] : undefined;
         if (src) src.damage = Math.max(0, src.damage - n);
         // Onto which copy is the mover's pick (Adrena-Brain): a guess among unlike copies, settled by later lines (a Knock
         // Out only the other copy's damage adds up to; the simulator's rules check found one).
-        const onto = to && e.target ? allMons(to).filter(m => m.name === e.target) : [];
+        const onto = to && e.target ? ofPrint(allMons(to).filter(m => m.name === e.target)) : [];
         const first = to && e.target ? findMon(to, e.target, undefined, true) : undefined;
         const dst = onto.length > 1 && first ? choose(onto, first, 'hit') : first;
         if (dst) dst.damage += n;
@@ -893,7 +920,7 @@ function replayOnce(parsed: ParsedLog, hints: AttachHints, settled: Set<number> 
       case 'ko': {
         const sd = side(e.owner);
         // With several copies, the one Knocked Out is the most damaged (two Benched Munkidori both hit by one attack).
-        const copies = sd && e.card ? allMons(sd).filter(m => m.name === e.card) : [];
+        const copies = sd && e.card ? ofPrint(allMons(sd).filter(m => m.name === e.card)) : [];
         const top = copies.length > 1 ? Math.max(...copies.map(m => m.damage)) : 0;
         // The lines right after the Knock Out list the cards it had.
         const listed: string[] = [];
