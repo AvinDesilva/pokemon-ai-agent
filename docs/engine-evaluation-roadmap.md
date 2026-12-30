@@ -14,7 +14,7 @@ These phases are lettered so they don't collide with the validation plan's Phase
 
 - **One phase, one PR, one new `ENGINE_VERSION`.** Since 2026-12-19 the number is given at merge: the PR adds its changelog text as `src/engine/changes/<slug>.md` and leaves `ENGINE_VERSION` and the changelog in `src/engine/policy.ts` alone (`docs/engine-versions.md`).
 - **Judge each turn only on what the player could know at that moment.** No feature may read a later part of the log. The full log can be used to measure luck or to check a model, never to decide a verdict.
-- **New score terms start at weight 0** until Phase B lets `tuning.ts` fit them. Until then they appear only as notes or in the "why" text, and don't change labels. One exception (Avin, 2026-12-24): `itemLock` started at 100 points, measured with the simulator (`docs/item-lock-value.md`).
+- **New score terms start at weight 0** until Phase B lets `tuning.ts` fit them. Until then they appear only as notes or in the "why" text, and don't change labels. Two exceptions, both measured with the simulator: `itemLock` started at 100 points (Avin, 2026-12-24, `docs/item-lock-value.md`) and `benchRoom` at 10 (Avin, 2026-12-30, `docs/bench-room-value.md`).
 - **Pokémon-specific numbers are starting values, not facts.** None of the sources gives a measured weight.
 - **Tests:** each change gets a unit or scenario test, in the style of `src/engine/__tests__/policy-absol.test.ts`. Run `npm test`, `npm run lint` and `npm run build` before opening the PR.
 
@@ -133,7 +133,7 @@ Add new `evalBoard`/`Terms` terms, each fitted by Phase B's tuner. This is #7.
 | `retention` | Last copies of needed cards discarded (engine 24 adds it at weight 0) |
 | `engineOnline` | Draw or search Abilities in play, for both sides. Discount those on Colorless Pokémon by the chance the opponent plays Team Rocket's Watchtower |
 | `benchLiability` | Benched Pokémon that can be gusted and KO'd (Prize value × chance of gust), plus those in spread-damage range |
-| bench-slot value | Free Bench space, plus a third "hold back" bench option in `generate` (`policy.ts`) |
+| `benchRoom` | A Bench spot still open while a Pokémon like Fezandipiti ex or Meowth ex is to come (`ENGINE_NEXT:open-bench-spot`: 10 points, `docs/bench-room-value.md`). Lines that hold a Basic back came in engine 53 |
 | `deckOutMargin` | Cards left in deck: a three-card guard |
 
 Two more items:

@@ -1,0 +1,84 @@
+// The last open Bench spot: 10 points while Fezandipiti ex or Meowth ex is still to come (docs/bench-room-value.md). From
+// Itchy's Mega Greninja ex game (2026-12-30): on turn 3 the engine's line benched Budew as a fifth Pokémon.
+import { readFileSync } from 'node:fs';
+import { describe, expect, it } from 'vitest';
+import { benchCaller } from '../effects';
+import { ADDED, __test, termLabel } from '../policy';
+import { k, mon, side } from './board';
+import { reviewOk } from './reviewed';
+
+const log = readFileSync(new URL('./fixtures/mega-greninja-bench-room.txt', import.meta.url), 'utf8');
+/** A list that holds every card of the game; `last` fills the final slots. */
+const deck = (last: string) => `Pokémon:
+4 Froakie
+3 Frogadier
+3 Mega Greninja ex
+1 Greninja ex
+4 N's Zorua
+4 N's Zoroark ex
+1 Budew
+1 Bruxish
+${last}
+Trainer:
+4 Buddy-Buddy Poffin
+4 Poké Pad
+2 Rare Candy
+2 Air Balloon
+4 Ultra Ball
+2 Boss's Orders
+2 Hilda
+2 Wally's Compassion
+2 AZ's Tranquility
+1 Special Red Card
+3 Lillie's Determination
+1 Lana's Aid
+1 Energy Retrieval
+1 Surfing Beach
+Energy:
+6 Basic Water Energy
+1 Neo Upper Energy`;
+
+it('knows which Pokémon players keep a spot for', () => {
+  expect(['Fezandipiti ex', 'Meowth ex'].every(benchCaller)).toBe(true);
+  expect(['Budew', "N's Zorua", "N's Zoroark ex", 'Munkidori', 'Alakazam'].some(benchCaller)).toBe(false);
+});
+
+describe('turn 3 of the Mega Greninja ex game', () => {
+  const turn = (last: string) => reviewOk(log, deck(last)).reviews.find(r => r.turn === 3)!;
+  const steps = (last: string) => turn(last).plan.map(p => p.text);
+
+  it('keeps Budew in hand while Fezandipiti ex and Meowth ex are to come', () => {
+    const r = turn('1 Fezandipiti ex\n1 Meowth ex');
+    expect(steps('1 Fezandipiti ex\n1 Meowth ex')).not.toContain('Bench Budew');
+    expect(steps('1 Fezandipiti ex\n1 Meowth ex').filter(x => x === "Bench N's Zorua")).toHaveLength(2);
+    expect([r.engineRaw.benchRoom, r.actualRaw.benchRoom]).toEqual([1, 1]);
+    expect(termLabel('added', r)).toBe('Open Bench spot');
+  });
+
+  it('still fills the Bench when the deck has nothing to keep a spot for', () => {
+    const r = turn('2 Tatsugiri');
+    expect(steps('2 Tatsugiri')).toContain('Bench Budew');
+    expect([r.engineRaw.benchRoom, r.actualRaw.benchRoom]).toEqual([0, 0]);
+  });
+});
+
+describe('the term', () => {
+  const five = ['Froakie', 'Froakie', 'Froakie', 'Froakie', 'Froakie'].map(n => mon(n));
+  const room = (bench: ReturnType<typeof mon>[], callers?: Record<string, number>) =>
+    __test.evalBoard({ me: __test.cloneSide(side('me', mon('Munkidori'), bench)), opp: __test.cloneSide(side('opp', mon('Munkidori'))), prizesTaken: 0 },
+      { k, pGust: 0, pAttach: 0, stadium: undefined, oppSeen: {}, myEnergy: [], callers }).raw.benchRoom;
+
+  it('counts an open spot only while a copy is still to come', () => {
+    expect(ADDED.benchRoom.w).toBe(10);
+    expect(room(five.slice(1), { 'Fezandipiti ex': 1 })).toBe(1);
+    expect(room(five, { 'Fezandipiti ex': 1 })).toBe(0);
+    expect(room(five.slice(1), {})).toBe(0);
+    expect(room(five.slice(1))).toBe(0);
+    expect(room([mon('Fezandipiti ex')], { 'Fezandipiti ex': 1 })).toBe(0);
+  });
+
+  it('wants one Fezandipiti ex, but a second Meowth ex still searches', () => {
+    expect(room([mon('Fezandipiti ex')], { 'Fezandipiti ex': 2 })).toBe(0);
+    expect(room([mon('Meowth ex')], { 'Meowth ex': 2 })).toBe(1);
+  });
+});

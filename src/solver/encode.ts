@@ -17,8 +17,9 @@ import { winFeatures, WIN_KEYS } from '../engine/summary';
  *    on an Evolution Pokémon.
  * 6: the same terms count what every Special Energy's text says it provides (Neo Upper Energy: 2 of any type on a Stage 2).
  * 7: "attackers ready" counts a Special Energy the line keeps in hand, as next turn's attachment.
+ * 8: the added terms count a Bench spot left open for Fezandipiti ex or Meowth ex (docs/bench-room-value.md).
  */
-export const SOLVER_SCHEMA = 7;
+export const SOLVER_SCHEMA = 8;
 
 const BOARD = WIN_KEYS.filter(k => k !== 'intercept');
 const TERMS: (keyof Terms)[] = ['prizes', 'win', 'reply', 'followUp', 'exposure', 'readyNext', 'pressure', 'evolution', 'bench', 'energy', 'added'];

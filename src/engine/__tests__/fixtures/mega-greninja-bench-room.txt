@@ -1,0 +1,149 @@
+Setup
+Me chose heads for the opening coin flip.
+Me won the coin toss.
+Me decided to go first.
+Me drew 7 cards for the opening hand.
+- 7 drawn cards.
+   • (me1_125) Rare Candy, (sv6_155) Lana's Aid, (sv9_97) N's Zorua, (mee_3) Basic Water Energy, (me1_129) Surfing Beach, (me3_81) Poké Pad, (sv1_196) Ultra Ball
+Opp drew 7 cards for the opening hand.
+- 7 drawn cards.
+Opp took a mulligan.
+- Cards revealed from Mulligan 1
+   • (mee_3) Basic Water Energy, (sm1_161) Ultra Ball, (me1_167) Buddy-Buddy Poffin, (sv7_136) Grand Tree, (sv6-5_19) Dusclops, (rsv10-5_164) Hilda, (sm2_165) Rare Candy
+Opp took 2 mulligans.
+- Cards revealed from Mulligan 2
+   • (me4_89) Frogadier, (sm1_161) Ultra Ball, (mee_3) Basic Water Energy, (sv6_223) Buddy-Buddy Poffin, (me1_184) Lillie's Determination, (mee_3) Basic Water Energy, (me2-5_256) Boss's Orders
+Me drew 2 more cards because Opp took at least 1 mulligan.
+- Me drew 2 cards.
+   • (sv2_172) Boss's Orders, (me4_82_ph) Special Red Card
+Me played (sv9_97) N's Zorua to the Active Spot.
+Opp played (me4_88) Froakie to the Active Spot.
+
+Me's Turn
+Me drew (mee_3) Basic Water Energy.
+Me played (me3_81) Poké Pad.
+- Me drew (me4_20) Froakie.
+- Me shuffled their deck.
+Me played (me4_20) Froakie to the Bench.
+Me attached (mee_3) Basic Water Energy to (sv9_97) N's Zorua in the Active Spot.
+Me ended their turn.
+
+Opp's Turn
+Opp drew a card.
+Opp played (me3_113) Poké Pad.
+- Opp drew (me4_20) Froakie.
+- Opp shuffled their deck.
+Opp played (me4_20) Froakie to the Bench.
+Opp played (sm1_161) Ultra Ball.
+- Opp discarded 2 cards.
+   • (me2-5_261) Jamming Tower, (sv5_129) Dudunsparce
+- Opp drew (me3_107) Meowth ex.
+- Opp shuffled their deck.
+Opp played (me3_107) Meowth ex to the Bench.
+Opp's (me3_107) Meowth ex used Last-Ditch Catch.
+- Opp drew (sv6-5_57) Colress's Tenacity.
+- Opp shuffled their deck.
+Opp ended their turn.
+
+Me's Turn
+Me drew (sv6_106) Greninja ex.
+Me played (me1_125) Rare Candy.
+- Me evolved (me4_20) Froakie to (sv6_106) Greninja ex on the Bench.
+Me retreated (sv9_97) N's Zorua to the Bench.
+- (mee_3) Basic Water Energy was discarded from Me's (sv9_97) N's Zorua.
+Me's (sv6_106) Greninja ex is now in the Active Spot.
+Me attached (mee_3) Basic Water Energy to (sv6_106) Greninja ex in the Active Spot.
+Me played (sv1_196) Ultra Ball.
+- Me discarded 2 cards.
+   • (me4_82_ph) Special Red Card, (me1_129) Surfing Beach
+- Me drew (sv9_98) N's Zoroark ex.
+- Me shuffled their deck.
+Me evolved (sv9_97) N's Zorua to (sv9_98) N's Zoroark ex on the Bench.
+Me's (sv9_98) N's Zoroark ex used Trade.
+- Me discarded (sv6_155) Lana's Aid.
+- Me drew 2 cards.
+   • (sv1_196) Ultra Ball, (me4_100) Mega Greninja ex
+Me played (sv2_172) Boss's Orders.
+- Opp's (me3_107) Meowth ex was switched with Opp's (me4_88) Froakie to become the Active Pokémon.
+Opp's (me3_107) Meowth ex is now in the Active Spot.
+Me's (sv6_106) Greninja ex used Shinobi Blade on Opp’s (me3_107) Meowth ex for 340 damage. Opp's (me3_107) Meowth ex took 170 more damage because of Fighting Weakness.
+- Damage breakdown:
+   • Base damage: 170 damage
+   • Weakness to Fighting: 170 damage
+   • Total damage: 340 damage
+
+- Me drew (me1_119) Lillie's Determination.
+- Me shuffled their deck.
+Opp's (me3_107) Meowth ex was Knocked Out!
+Me took 2 Prize cards.
+(me4_21) Frogadier was added to Me's hand.
+(me1_129) Surfing Beach was added to Me's hand.
+Opp's (me4_88) Froakie is now in the Active Spot.
+
+Opp's Turn
+Opp drew a card.
+Opp evolved (me4_20) Froakie to (me4_89) Frogadier on the Bench.
+Opp played (sv6-5_57) Colress's Tenacity.
+- Opp drew 2 cards.
+   • (sv7_136) Grand Tree, (mee_3) Basic Water Energy
+- Opp shuffled their deck.
+Opp played (sv7_136) Grand Tree to the Stadium spot.
+Opp played Grand Tree.
+- Opp evolved (me4_88) Froakie to (me4_89) Frogadier in the Active Spot.
+- Opp evolved (me4_89) Frogadier to (sv6_106) Greninja ex in the Active Spot.
+- Opp shuffled their deck.
+Opp attached (mee_3) Basic Water Energy to (sv6_106) Greninja ex in the Active Spot.
+Opp's (sv6_106) Greninja ex used Shinobi Blade on Me’s (sv6_106) Greninja ex for 170 damage.
+- Opp drew a card.
+- Opp shuffled their deck.
+
+Me's Turn
+Me drew (sv9_98) N's Zoroark ex.
+Me's (sv9_98) N's Zoroark ex used Trade.
+- Me discarded (me1_129) Surfing Beach.
+- Me drew 2 cards.
+   • (me1_132) Wally's Compassion, (me4_76_ph) AZ's Tranquility
+Me played (sv1_196) Ultra Ball.
+- Me discarded 2 cards.
+   • (me4_21) Frogadier, (sv9_98) N's Zoroark ex
+- Me drew (me4_20) Froakie.
+- Me shuffled their deck.
+Me played (me4_20) Froakie to the Bench.
+Me played (me1_119) Lillie's Determination.
+- Me shuffled 3 cards into their deck.
+   • (me4_100) Mega Greninja ex, (me1_132) Wally's Compassion, (me4_76_ph) AZ's Tranquility
+- Me drew 6 cards.
+   • (zsv10-5_79) Air Balloon, (me1_167) Buddy-Buddy Poffin, (sv1_196) Ultra Ball, (mee_3) Basic Water Energy, (sv8-5_4) Budew, (me4_22) Mega Greninja ex
+Me played (me1_167) Buddy-Buddy Poffin.
+- Me drew 2 cards and played them to the Bench.
+   • (sv9_97) N's Zorua, (sv9_97) N's Zorua
+- Me shuffled their deck.
+Me attached (mee_3) Basic Water Energy to (sv6_106) Greninja ex in the Active Spot.
+Me attached (zsv10-5_79) Air Balloon to (sv6_106) Greninja ex in the Active Spot.
+Me's (sv6_106) Greninja ex used Shinobi Blade on Opp’s (sv6_106) Greninja ex for 170 damage.
+- Me drew (me3_62) Meowth ex.
+- Me shuffled their deck.
+
+Opp's Turn
+Opp drew a card.
+Opp evolved (me4_89) Frogadier to (sv6_106) Greninja ex on the Bench.
+Opp attached (mee_3) Basic Water Energy to (sv6_106) Greninja ex on the Bench.
+Opp played (me1_184) Lillie's Determination.
+- Opp shuffled 2 cards into their deck.
+- Opp drew 8 cards.
+Opp played (me4_20) Froakie to the Bench.
+Opp played (me2-5_221) Budew to the Bench.
+Opp's (sv6_106) Greninja ex used Shinobi Blade on Me’s (sv6_106) Greninja ex for 170 damage.
+- Opp drew a card.
+- Opp shuffled their deck.
+Me's (sv6_106) Greninja ex was Knocked Out!
+- 4 cards were discarded from Me's (sv6_106) Greninja ex.
+   • (mee_3) Basic Water Energy, (mee_3) Basic Water Energy, (me4_20) Froakie, (zsv10-5_79) Air Balloon
+Opp took 2 Prize cards.
+A card was added to Opp's hand.
+A card was added to Opp's hand.
+Me's (sv9_97) N's Zorua is now in the Active Spot.
+
+Me's Turn
+Me drew (rsv10-5_164) Hilda.
+Opponent conceded. Me wins.

@@ -1,0 +1,3 @@
+# Keep a Bench spot for Fezandipiti ex or Meowth ex
+
+a line that filled the last Bench spot gave nothing up, so the engine could bench a fifth Pokémon for a few points and leave no room for Fezandipiti ex or Meowth ex later. Now a line that leaves a spot open scores 10 points while such a Pokémon (one whose Ability searches the deck as it is benched, or draws after a Knock Out) is still to come by the player's deck list or, without one, the cards they had shown. The size was measured with the simulator (docs/bench-room-value.md). It doesn't count under Area Zero Underdepths, or in the simulator's planner. The score breakdown names each added term.

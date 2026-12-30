@@ -426,6 +426,12 @@ export function drawAbility(name: string): DrawAbility | null {
   return null;
 }
 
+/**
+ * A Basic Pokémon players keep a Bench spot for until its moment comes: its Ability searches the deck as it is benched
+ * (Meowth ex) or draws after a Knock Out (Fezandipiti ex).
+ */
+export const benchCaller = (name: string): boolean => pokemon(name)?.st === 0 && (!!benchTutor(name) || !!drawAbility(name)?.needKo);
+
 /** An Item that puts a Basic Energy card of this kind ("Basic Fighting Energy") into the hand, and from where: the deck
  *  (Fighting Gong, Energy Search) or the discard pile (Night Stretcher). Not one with a condition or a coin. Null when it doesn't. */
 export function energyItem(card: string, kind: string): 'deck' | 'discard' | null {
