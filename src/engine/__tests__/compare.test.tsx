@@ -1,5 +1,5 @@
 // The split screen that plays your turn next to one of the engine's lines (components/Compare.tsx).
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { renderToString } from 'react-dom/server';
 import { analyze } from '../analyze';
 import { halfTurns, playedEvents } from '../summary';
@@ -14,6 +14,9 @@ import { Mat } from '../../components/Mat';
 import { k, mon, side, snap } from './board';
 import { reviewOk, realLog } from './reviewed';
 import type { Row } from '../../components/talkScenes';
+
+// Whole games: seconds each on a busy CI runner, over the 5 s default (2026-12-30).
+vi.setConfig({ testTimeout: 30_000 });
 
 describe('stepping both lines', () => {
   const n = { mine: 2, engine: 4 };

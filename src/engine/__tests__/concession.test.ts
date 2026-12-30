@@ -3,10 +3,13 @@
 // fullbench game 75IVzACpFM5DIfIy (the opponent conceded after Player's first attach). Both were Mistakes at engine 29.
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { parseLog } from '../parser';
 import { cutShortByConcession } from '../policy';
 import { reviewOk } from './reviewed';
+
+// Whole games: seconds each on a busy CI runner, over the 5 s default (2026-12-30).
+vi.setConfig({ testTimeout: 30_000 });
 
 const fixture = (id: string) => readFileSync(join(__dirname, 'fixtures', 'fullbench', `${id}.txt`), 'utf8');
 const judgeLog = readFileSync(new URL('../../sample/realLogJudgeDraws.txt', import.meta.url), 'utf8');

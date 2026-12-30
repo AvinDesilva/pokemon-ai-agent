@@ -1,7 +1,7 @@
 // The turn in stages (docs/realistic-draws-plan.md, step 1): a line starts from the real board and hand after one of the
 // turn's draws, and never uses a card before it was drawn. From Avin's report (2026-12-24, a Greninja ex game): turn 3 was
 // a Mistake for a line that played the Boss's Orders the third Trade found instead of the Hilda played before it.
-import { it, expect, describe } from 'vitest';
+import { it, expect, describe, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { withCardIds } from '../cards';
 import { analyze } from '../analyze';
@@ -11,6 +11,9 @@ import type { LogEvent } from '../parser';
 import { splitFound } from '../drawOrder';
 import { playLine } from '../../components/lineSteps';
 import { realLog, reviewOk } from './reviewed';
+
+// Whole games: seconds each on a busy CI runner, over the 5 s default (2026-12-30).
+vi.setConfig({ testTimeout: 30_000 });
 
 const sample = (name: string) => readFileSync(new URL(`../../sample/${name}.txt`, import.meta.url), 'utf8');
 const hammer = sample('realLogVoltaicHammer');

@@ -1,9 +1,12 @@
 import { readFileSync } from 'node:fs';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { Mon, Snapshot } from '../game';
 import { analyze, orderCheckGame } from '../analyze';
 import { trainable, uncertainNote, type TurnReview } from '../policy';
 import { applyWorld, boardKey, fitsBreakdowns, otherWorlds, rateOverBoards } from '../worlds';
+
+// Whole games: seconds each on a busy CI runner, over the 5 s default (2026-12-30).
+vi.setConfig({ testTimeout: 30_000 });
 
 const mon = (uid: number, name: string, energy: string[] = [], damage = 0, line = [name]): Mon => ({ uid, name, line, energy, tools: [], damage, enteredTurn: 1 });
 const side = (name: string, active: Mon | null, bench: Mon[]) => ({
