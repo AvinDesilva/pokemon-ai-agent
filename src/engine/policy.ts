@@ -445,8 +445,15 @@
  * 59 (2026-12-30, PR #186): Lines in the log name the printing they mean, such as (me4_100) Mega Greninja ex. Of
  *    same-named Pokémon of different printings, the replay now picks the one the line names instead of guessing by
  *    name, so those turns are no longer marked uncertain for that.
+ * 60 (2026-12-30, PR #183): A line that played Wally's Compassion named the Pokémon without saying which copy when two
+ *    shared its name. If the line healed a copy with no Energy, it was also given the Energy the player's own Wally's
+ *    Compassion had returned from the other copy, and could attach it. The step now names the copy, and the line gets
+ *    back only the Energy that copy had. A line also no longer attaches Energy that the player's own play took off a
+ *    Pokémon in play while that Energy is still on it on the line's board. Lines that needed such Energy are no longer
+ *    offered. The usual way to play the card, heal and then attach an Energy again, is now a line of the engine's own,
+ *    scored on the healed board.
  */
-export const ENGINE_VERSION = 59;
+export const ENGINE_VERSION = 60;
 import evolutionCounts from './evolution-counts.json';
 import { deepCopy } from './copy';
 import { copyName, plainStep } from './copies';
