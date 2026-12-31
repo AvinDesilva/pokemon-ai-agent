@@ -1,9 +1,12 @@
 // The search bot (src/sim/searchAgent.ts): tries each main-menu move on re-dealt copies and plays them out.
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { heuristicAgent } from '../agents';
 import { DECKS, newGame, step } from '../index';
 import { searchAgent, type SearchStats } from '../searchAgent';
 import { board } from './board';
+
+// Whole games: seconds each on a busy CI runner, over the 5 s default (2026-12-30).
+vi.setConfig({ testTimeout: 30_000 });
 
 describe('searchAgent', () => {
   it('takes the Knock Out that wins the game', () => {
