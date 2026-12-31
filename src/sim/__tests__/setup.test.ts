@@ -208,6 +208,41 @@ describe('opening plans', () => {
     expect(find([])).toEqual(['sv08-170']);
   });
 
+  /** The bot's choices for the rest of the turn. */
+  const playOut = (s: ReturnType<typeof board>) => {
+    const bot = heuristicAgent(1), out: string[] = [];
+    for (let k = 0; k < 60 && s.pending && s.turn === 3 && s.pending.player === 0; k++) { const p = bot(s, s.pending); if (s.pending.kind === 'main') out.push(s.pending.options[p[0]].label); step(s, p); }
+    return out;
+  };
+
+  it("empties its hand for Gladion's Final Battle before Boom Boom Groove, for a Knock Out", () => {
+    const s = board({ deckA: DECKS.festival, a: ['sv06-17', 'sv06-18'], b: ['me06-88'], benchB: [['me05-46']], energyA: ['mee-9'],
+      benchA: [['sv06-14', 'sv06-15'], ['sv06-44'], ['sv05-23'], ['sv10-10'], ['sv06-126']], hand: ['me05-77', 'sv06-149', 'sv10.5w-80'] });
+    const plays = playOut(s), final = plays.indexOf("Play Gladion's Final Battle");
+    expect(final).toBeGreaterThan(plays.indexOf('Play Brave Bangle'));
+    expect(plays.findIndex(l => l.startsWith('Use Boom Boom Groove'))).toBeGreaterThan(final);
+    expect(s.p[0].prizes.length).toBe(4); // Talonflame ex: 280 HP, 130 twice without it
+  });
+
+  // Scratchy's review of PR 187: with Festival Grounds in play, the plan threw away what its attack needed.
+  const finale = (energyA: string[], hand: string[]) => {
+    const s = board({ deckA: DECKS.festival, a: ['sv06-17', 'sv06-18'], b: ['me06-88'], benchB: [['me05-46']], energyA, stadium: 'sv06-149',
+      benchA: [['sv06-14', 'sv06-15'], ['sv06-44'], ['sv05-23'], ['sv10-10'], ['sv06-126']], hand });
+    return { s, plays: playOut(s) };
+  };
+
+  it("attaches the Energy its attack needs before it discards for Gladion's Final Battle", () => {
+    const { s, plays } = finale([], ['me05-77', 'mee-9', 'sv06-14']);
+    expect(plays.some(l => l.startsWith('Attach'))).toBe(true);
+    expect(s.p[1].active?.dmg ?? 0).toBeGreaterThanOrEqual(200);
+  });
+
+  it("keeps Festival Grounds in play while it empties its hand for Gladion's Final Battle", () => {
+    const { s, plays } = finale(['mee-9'], ['me05-77', 'me01-117']);
+    expect(plays).not.toContain('Play Forest of Vitality');
+    expect(s.p[1].active?.dmg ?? 0).toBeGreaterThanOrEqual(200);
+  });
+
   it('retreats a badly damaged Mega Kangaskhan ex when Latias ex makes it free', () => {
     const s = kr([['me06-88'], ['sv08-76']]);
     s.p[0].active!.dmg = 200; // 100 HP left

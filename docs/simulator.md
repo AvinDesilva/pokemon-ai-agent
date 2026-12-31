@@ -1524,3 +1524,41 @@ won no more with it. Scratchy's review of PR 182 found this.
 Tried on the practice seed 63000001 and left out, no clear gain: Ultra Ball finding Meowth ex for a Supporter (real players do that with 27% of
 theirs), keeping Energy Switch out of discards, keeping every Energy off Mega Kangaskhan ex while it helps another attacker, waiting only with the Energy meant for
 Mega Kangaskhan ex, and letting Raging Bolt ex down freely.
+
+### Festival's last card (2026-12-30)
+
+Kangaskhan/Rayquaza had the most gap left (53%, Regionals 43%), so this round started with its own play. Real players attack with Talonflame ex on
+45% of its second turns (221 sides), the bot on about 20%, and none of 11 past versions came closer. The Energy went to the hardest hitter, and
+on turn 1 it went down before Cyrano had looked for Talonflame ex. Giving Talonflame ex the Energy first, and waiting for Cyrano while none is in play, brings
+that to 36%, but the deck then wins more: the mean gap over all 21 matchups went from 7.2 to 8.3 on the practice seed 63000001. It is left out until its
+opponents play better: in real games they take 1.1 Prizes on their third turn against it (54 games), in the simulator 0.6.
+
+**Festival never set up Gladion's Final Battle**, playable only as the last card in the hand. Real players play it in 50 of 90 games and take a
+Knock Out on 47 of those 58 turns. They play their hand off, discard the rest with Secret Box or Ultra Ball, and keep Boom Boom Groove for after it. The bot
+now does that for a Knock Out worth 2 Prizes or more (`lastCardPlan`): 263 plays in 1,200 games, a Knock Out each time. For any Knock Out it played it
+more often and won less (46.1% to 44.5% on practice games).
+
+What the attack itself needs is played before any discard: this turn's Energy when the attack can't be paid without it, and Festival Grounds for the second
+attack. Forest of Vitality never replaces Festival Grounds. The first version threw these away (Scratchy's review of PR 187): 25 of 355 planned turns
+ended without an attack, now none of 317. Of the 61 planned turns that end without the
+card, 56 still take a Prize, often because Brave Bangle alone makes the Knock Out.
+
+Heuristic bots on seeds 125000001, 127000001 and 131000001 joined, 4,500 games a matchup, before at f4668d7 and eeaaad7 (the same bots):
+
+| First deck's wins | Regionals | Before | Now |
+|---|---|---|---|
+| Dragapult v Festival | 67% | 63% | 61% |
+| N's Zoroark v Festival | 24% | 31% | 31% |
+| Festival v Kangaskhan/Rayquaza | 50% | 37% | 39% |
+| Festival v Alakazam | 56% | 53% | 53% |
+| Festival v Excadrill | 42% | 38% | 43% |
+| Festival v Kangaskhan/Ogerpon | 39% | 41% | 43% |
+| Mean gap over the 21 matchups | | 6.8 | 6.7 |
+| Reasons the gate fails | 0 | 10 | 10 |
+
+Festival goes from 44% to 46% overall (Regionals 45%), and its first Knock Out by turn 3 from 46% to 49% (real 68%). Nothing got worse by more than noise.
+
+Tried and left out: **Excadrill's Metagross.** The bot evolves Metang too soon: 80% of its evolutions leave Metal Makers unused (real players 13% of 93), and
+73% are of a Metang without Energy (real players have 4 or more on 75%). Evolving only with 4 Energy and after every Metal Maker overshoots: 27 evolutions
+in 100 games by Scratchy's count, where real players make 48 and the bot without the rule 71. Metallic Hammer isn't used more, and Excadrill v Kangaskhan/Ogerpon goes
+from 57% to 62% (Regionals 55%).

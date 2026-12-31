@@ -237,7 +237,7 @@ const ready = (s: GameState, m: Mon, def?: Mon | null, extra: Extra = {}) => {
 const twice = (s: GameState, m: Mon) => {
   if (!(monCard(s, m).ab ?? []).some(a => a.n === 'Festival Lead')) return 1;
   const pl = s.p[ownerOf(s, m)];
-  return s.stadium && nameOf(s, s.stadium.uid) === 'Festival Grounds' || pl.hand.some(u => nameOf(s, u) === 'Festival Grounds') ? 2 : 1;
+  return s.stadium && nameOf(s, s.stadium.uid) === 'Festival Grounds' || !s.flags.stadiumPlayed && pl.hand.some(u => nameOf(s, u) === 'Festival Grounds') ? 2 : 1;
 };
 /** The best printed attack in a Pokémon's line from here: its own, or a card of its owner's that evolves from it. */
 const potential = (s: GameState, m: Mon) => {
@@ -352,9 +352,55 @@ const waits = (s: GameState, p: PlayerId, c: PokemonCard) => {
 };
 const GUSTS = /Boss's Orders|Prime Catcher|Counter Catcher|Pokémon Catcher/;
 
+const GLADION = "Gladion's Final Battle";
+/**
+ * Gladion's Final Battle is playable only as the last card in the hand. The way there, when it would make a Knock Out: the cards
+ * that can be played off (`shed`), the plays the attack itself needs, which come before any discard (`first`), the card Boom Boom
+ * Groove fetches first (`fetch`), or null when there is none, and whether every other card is needed for the discards (`tight`). For 2 Prizes or more: real players (58 turns) take a Knock Out on 81%
+ * of the turns they play it, seldom for a single Prize, and it costs the whole hand.
+ */
+function lastCardPlan(s: GameState, c: Choice, def: Mon | null | undefined): { shed: Set<string>; first: Set<Option>; fetch: string | null; tight: boolean } | null {
+  const p = c.player, pl = s.p[p], active = pl.active;
+  if (!active || !def || s.flags.supporterPlayed || prizeOf(s, def) < 2) return null;
+  const need = hpLeft(s, def), out = c.options.some(o => o.v[0] === 5);
+  const paid = (m: Mon, x: Extra, o: Option) => { m.energy.push(o.v[1]); const d = ready(s, m, def, x); m.energy.pop(); return d; };
+  const pays = (m: Mon) => c.options.filter(o => o.v[0] === 3 && monAt(pl, o.v[2]) === m);
+  const most = (m: Mon, x: Extra) => Math.max(ready(s, m, def, x), ...pays(m).map(o => paid(m, x, o)));
+  const able = [active, ...(out ? pl.bench : [])].filter(m => !isEx(s, m));
+  if (inPlayOf(pl).some(m => (m === active || out) && most(m, {}) >= need) || !able.some(m => most(m, { plain: 80 }) >= need)) return null;
+  // What the attack needs is played, not discarded: this turn's Energy, and Festival Grounds for the second attack.
+  const first = new Set<Option>(able.some(m => ready(s, m, def, { plain: 80 }) >= need) ? [] : able.flatMap(m => pays(m).filter(o => paid(m, { plain: 80 }, o) >= need)));
+  const attach = first.size > 0;
+  const grounds = c.options.find(o => o.label === 'Play Festival Grounds');
+  if (grounds) first.add(grounds);
+  const festival = !!grounds || !!s.stadium && nameOf(s, s.stadium.uid) === 'Festival Grounds';
+  const inDeck = (n: string) => pl.deck.some(u => nameOf(s, u) === n);
+  const grooves = c.options.filter(o => o.v[0] === 6 && /Boom Boom Groove/.test(o.label)).length;
+  const left = [...pl.hand], at = left.findIndex(u => nameOf(s, u) === GLADION), held = at >= 0;
+  if (held) left.splice(at, 1);
+  const shed = new Set<string>();
+  let room = benchMax(s, p) - pl.bench.length, energy = 1, balls = 0, boxes = 0, stuck = 0;
+  const seen: Record<string, number> = {};
+  for (const u of left) {
+    const n = nameOf(s, u), os = c.options.filter(o => [1, 2, 3, 4].includes(o.v[0]) && nameOf(s, o.v[1]) === n), has = (a: number) => os.some(o => o.v[0] === a);
+    const nth = seen[n] = (seen[n] ?? 0) + 1;
+    const goes = n === 'Ultra Ball' ? !!++balls : n === 'Secret Box' ? !!++boxes
+      : has(2) ? nth <= new Set(os.filter(o => o.v[0] === 2).map(o => o.v[2])).size : has(1) ? room-- > 0 : has(3) ? energy-- > 0
+        : has(4) && !(festival && n === 'Forest of Vitality') && (card(s, u) as { k?: string }).k !== 'Supporter' && !['Night Stretcher', 'Switch', 'Rare Candy', 'Sacred Ash'].includes(n) && (nth === 1 || !/Festival Grounds|Forest of Vitality/.test(n));
+    if (goes) shed.add(n); else stuck++;
+  }
+  const toDiscard = 2 * balls + 3 * boxes, others = left.length - balls - boxes - (attach ? 1 : 0) - (grounds ? 1 : 0);
+  if (others >= toDiscard && stuck <= toDiscard && (held || (boxes || grooves) && inDeck(GLADION))) return { shed, first, fetch: null, tight: toDiscard > 0 && others <= toDiscard };
+  if (grooves && inDeck('Secret Box') && others >= toDiscard + 3 && stuck <= toDiscard + 3 && (held || inDeck(GLADION))) return { shed, first, fetch: 'Secret Box', tight: others <= toDiscard + 3 };
+  if (grooves && inDeck('Ultra Ball') && others >= toDiscard + 2 && stuck <= toDiscard + 2 && (held || grooves > 1 && inDeck(GLADION))) return { shed, first, fetch: 'Ultra Ball', tight: others <= toDiscard + 2 };
+  return null;
+}
+
 export const heuristicAgent = (seed: number): Agent => {
   const fallback = scriptedAgent(seed);
   let plan: ReturnType<typeof switchPlan> = null;
+  // The turn this bot is emptying its hand in (`lastCardPlan`), and what Boom Boom Groove fetches for it.
+  let emptying = -1, fetching: string | null = null, sheds = new Set<string>();
   return (s, c) => {
     const p = c.player;
     const pl = s.p[p];
@@ -444,6 +490,20 @@ export const heuristicAgent = (seed: number): Agent => {
         if (cuts) return (o.v[0] < 0 && ready(s, m, def) === 0 ? 1000 : 0) + retreatCost(s, m) * 10 - ready(s, m, def) / 100;
         return potential(s, m) + (o.v[0] < 0 && ready(s, m, def) > 0 ? 1000 : 0);
       })];
+    }
+    // Emptying the hand for Gladion's Final Battle: find it, the card that discards the rest or a Brave Bangle, and take nothing else.
+    if (emptying === s.turn && c.kind === 'search') {
+      const find = (n: string | null) => c.options.findIndex(o => o.v.length === 1 && nameOf(s, o.v[0]) === n);
+      for (const i of [/^Boom Boom/.test(c.prompt) ? find(fetching) : -1, pl.hand.some(u => nameOf(s, u) === GLADION) ? -1 : find(GLADION), pl.active?.tool === null ? find('Brave Bangle') : -1]) if (i >= 0) return [i];
+      if (c.min === 0 && !/Bench/.test(c.prompt)) return [];
+    }
+    // And discard what can't be played this turn first.
+    if (emptying === s.turn && c.kind === 'discard' && /^(Ultra Ball|Secret Box):/.test(c.prompt)) {
+      const keep = (u: number) => {
+        const n = nameOf(s, u);
+        return n === GLADION ? 9 : n === 'Ultra Ball' || n === 'Secret Box' ? 4 : !sheds.has(n) ? 0 : card(s, u).s === 'E' ? 1 : 2;
+      };
+      return c.options.map((o, i) => ({ i, k: keep(o.v[0]) })).sort((x, y) => x.k - y.k).slice(0, c.min).map(x => x.i);
     }
     // Discards (Ultra Ball, Trade): the least useful cards.
     if (c.kind === 'discard' && c.options.length && c.options.every(o => o.v.length === 1)) {
@@ -537,6 +597,8 @@ export const heuristicAgent = (seed: number): Agent => {
     const switchFirst = !held && !drawing && !(canAttack && pl.bench.every(token)) && c.options.some(o => o.v[0] === 5) && Math.max(0, ...pl.bench.map(rankOf)) > (active ? rankOf(active) : 0);
     const koable = (m: Mon) => !!active && ready(s, active, m) >= hpLeft(s, m);
     const ko = canAttack && !switchFirst ? koPlan(s, c, def) : null;
+    const last = lastCardPlan(s, c, def);
+    emptying = last ? s.turn : -1; fetching = last?.fetch ?? null; sheds = last?.shed ?? new Set();
     const bigHand = s.p[opp(p)].hand.length >= 8 && countsHand(s, opp(p));
     // With five cards or more besides it, Unfair Stamp doesn't thin a deck about to run out.
     const stamps = (!lowDeck || pl.hand.length > 5) && c.options.some(o => o.label === 'Play Unfair Stamp');
@@ -546,6 +608,17 @@ export const heuristicAgent = (seed: number): Agent => {
       const [a] = o.v;
       const label = o.label;
       if (a === 0) return 0;
+      if (last) { // emptying the hand for Gladion's Final Battle
+        if (last.first.has(o)) return 104;
+        if (a === 4 && (card(s, o.v[1]) as { k?: string }).k === 'Supporter' && !ko?.has(o)) return label.startsWith("Play Gladion's") ? 91 : -1;
+        if (a === 6 && last.fetch && /Boom Boom Groove/.test(label)) return last.tight ? 103 : 90;
+        // A search into the hand (Boom Boom Groove) waits until the card is played.
+        if (a === 6 && /Search your deck|Draw/i.test((monCard(s, monAt(pl, o.v[1])!).ab ?? [])[o.v[2]]?.t ?? '') && !last.fetch && pl.hand.length > 0) return -1;
+        if ((a === 4 || a === 1 || a === 3) && last.shed.has(nameOf(s, o.v[1]))) {
+          if (/^Play (Ultra Ball|Secret Box)/.test(label)) return last.tight && !last.fetch ? 102 : 60.9;
+          return a === 3 ? 61.5 + energyScore(s, p, o.v[2], o.v[1], canAttack, def) / 1000 : a === 1 ? 81 : 62;
+        }
+      }
       if (ko?.has(o)) return 91; // ahead of Trade, which could discard the card
       if (a === 7 || a === 9) {
         if (switchFirst) return 10; // retreat first, then attack with the stronger Pokémon
@@ -738,7 +811,7 @@ const GUST_MARGIN = 100;
 
 const TYPE_OF: Record<string, string> = { Grass: 'G', Fire: 'R', Water: 'W', Lightning: 'L', Psychic: 'P', Fighting: 'F', Darkness: 'D', Metal: 'M' };
 /** Supporters that add damage to this turn's attacks. */
-const BOOSTS: Record<string, Extra> = { "Black Belt's Training": { ex: 40 }, Kieran: { ex: 30 }, "Gladion's Final Battle": { plain: 80 } };
+const BOOSTS: Record<string, Extra> = { "Black Belt's Training": { ex: 40 }, Kieran: { ex: 30 }, [GLADION]: { plain: 80 } };
 /**
  * The plays that turn this turn's attack into a Knock Out it wouldn't make: a Supporter that adds damage, Binding Mochi
  * for a Poisoned attacker, Subjugating Chains (switches in a Benched attacker, Poisoned) for one that holds or can be
