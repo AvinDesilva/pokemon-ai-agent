@@ -1525,41 +1525,40 @@ Tried on the practice seed 63000001 and left out, no clear gain: Ultra Ball find
 theirs), keeping Energy Switch out of discards, keeping every Energy off Mega Kangaskhan ex while it helps another attacker, waiting only with the Energy meant for
 Mega Kangaskhan ex, and letting Raging Bolt ex down freely.
 
-### Excadrill's Metagross, and Festival's last card (2026-12-30)
+### Festival's last card (2026-12-30)
 
 Kangaskhan/Rayquaza had the most gap left (53%, Regionals 43%), so this round started with its own play. Real players attack with Talonflame ex on
 45% of its second turns (221 sides), the bot on about 20%, and none of 11 past versions came closer. The Energy went to the hardest hitter, and
 on turn 1 it went down before Cyrano had looked for Talonflame ex. Giving Talonflame ex the Energy first, and waiting for Cyrano while none is in play, brings
 that to 36%, but the deck then wins more: the mean gap over all 21 matchups went from 7.2 to 8.3 on the practice seed 63000001. It is left out until its
-opponents play better: in real games they take 1.1 Prizes on their third turn against it (54 games), in the simulator 0.6. Two of them changed:
+opponents play better: in real games they take 1.1 Prizes on their third turn against it (54 games), in the simulator 0.6.
 
-- **Excadrill evolved Metang too soon.** 80% of the bot's evolutions into Metagross left Metal Makers unused, 73% were of a Metang without Energy, and
-  Metallic Hammer (300 with its discard) was never used. Real players evolve with 4 Energy or more on 75% of 93 evolutions and leave a Metal Maker unused
-  on 13%; 57 of 195 sides use Metallic Hammer. Metang now evolves only with 4 Energy, after every Metal Maker, and takes Energy for it once a Mega
-  Excadrill ex has all of its own.
-- **Festival never set up Gladion's Final Battle**, playable only as the last card in the hand. Real players play it in 50 of 90 games and take a
-  Knock Out on 47 of those 58 turns. They play their hand off, discard the rest with Secret Box or Ultra Ball, and keep Boom Boom Groove for after it. The bot
-  now does that for a Knock Out worth 2 Prizes or more (`lastCardPlan`): 67 plays in 360 games (2 before), a Knock Out each time. For any Knock Out it
-  played it more often and won less (46.1% to 44.5% on practice games).
+**Festival never set up Gladion's Final Battle**, playable only as the last card in the hand. Real players play it in 50 of 90 games and take a
+Knock Out on 47 of those 58 turns. They play their hand off, discard the rest with Secret Box or Ultra Ball, and keep Boom Boom Groove for after it. The bot
+now does that for a Knock Out worth 2 Prizes or more (`lastCardPlan`): 263 plays in 1,200 games, a Knock Out each time. For any Knock Out it played it
+more often and won less (46.1% to 44.5% on practice games).
 
-Heuristic bots on fresh seeds 125000001 and 127000001 joined, 3,000 games a matchup, before at f4668d7:
+What the attack itself needs is played before any discard: this turn's Energy when the attack can't be paid without it, and Festival Grounds for the second
+attack. Forest of Vitality never replaces Festival Grounds. The first version threw these away (Scratchy's review of PR 187): 25 of 355 planned turns
+ended without an attack, now none of 317. Of the 61 planned turns that end without the
+card, 56 still take a Prize, often because Brave Bangle alone makes the Knock Out.
+
+Heuristic bots on seeds 125000001, 127000001 and 131000001 joined, 4,500 games a matchup, before at f4668d7 and eeaaad7 (the same bots):
 
 | First deck's wins | Regionals | Before | Now |
 |---|---|---|---|
-| Dragapult v Festival | 67% | 65% | 63% |
-| Dragapult v Excadrill | 48% | 50% | 46% |
-| N's Zoroark v Festival | 24% | 31% | 32% |
-| N's Zoroark v Excadrill | 44% | 46% | 42% |
-| Festival v Kangaskhan/Rayquaza | 50% | 38% | 37% |
-| Festival v Alakazam | 56% | 54% | 54% |
-| Festival v Excadrill | 42% | 38% | 41% |
-| Festival v Kangaskhan/Ogerpon | 39% | 40% | 40% |
-| Kangaskhan/Rayquaza v Excadrill | 46% | 57% | 54% |
-| Alakazam v Excadrill | 56% | 53% | 51% |
-| Excadrill v Kangaskhan/Ogerpon | 55% | 57% | 62% |
-| Mean gap over the 21 matchups | | 6.5 | 6.7 |
+| Dragapult v Festival | 67% | 63% | 61% |
+| N's Zoroark v Festival | 24% | 31% | 31% |
+| Festival v Kangaskhan/Rayquaza | 50% | 37% | 39% |
+| Festival v Alakazam | 56% | 53% | 53% |
+| Festival v Excadrill | 42% | 38% | 43% |
+| Festival v Kangaskhan/Ogerpon | 39% | 41% | 43% |
+| Mean gap over the 21 matchups | | 6.8 | 6.7 |
 | Reasons the gate fails | 0 | 10 | 10 |
 
-So the bots play more like real players, and the results are no closer. Excadrill goes from 52% to 55% overall (Regionals 53%), Festival from 43% to 44% (45%), and
-Kangaskhan/Rayquaza stays at 52%. Excadrill's first attack by turn 3 goes from 65% to 69% (real 79%). Worse by more than noise: Excadrill v Kangaskhan/Ogerpon.
-By rule 6 the merge needs Avin's go-ahead.
+Festival goes from 44% to 46% overall (Regionals 45%), and its first Knock Out by turn 3 from 46% to 49% (real 68%). Nothing got worse by more than noise.
+
+Tried and left out: **Excadrill's Metagross.** The bot evolves Metang too soon: 80% of its evolutions leave Metal Makers unused (real players 13% of 93), and
+73% are of a Metang without Energy (real players have 4 or more on 75%). Evolving only with 4 Energy and after every Metal Maker overshoots: 27 evolutions
+in 100 games by Scratchy's count, where real players make 48 and the bot without the rule 71. Metallic Hammer isn't used more, and Excadrill v Kangaskhan/Ogerpon goes
+from 57% to 62% (Regionals 55%).

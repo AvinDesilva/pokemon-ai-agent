@@ -108,8 +108,6 @@ function damageNow(s: GameState, p: PlayerId, m: Mon, atk: Attack): number {
   if (atk.n === 'Night Joker') return jokerBest(s, p);
   const per = /Place (\d+) damage counters on your opponent's Active Pokémon for each card in your hand/.exec(atk.t ?? '');
   if (per) return +per[1] * 10 * s.p[p].hand.length;
-  // "You may discard 3 Metal Energy ... 150 more damage" (Metagross).
-  if (atk.n === 'Metallic Hammer') return 300;
   const base = ATTACKS[atk.n]?.base;
   if (!base) return printedOf(atk);
   // "200+, flip a coin until tails": the bot can't see the coins, so it counts on the printed floor (as real players do:
@@ -239,7 +237,7 @@ const ready = (s: GameState, m: Mon, def?: Mon | null, extra: Extra = {}) => {
 const twice = (s: GameState, m: Mon) => {
   if (!(monCard(s, m).ab ?? []).some(a => a.n === 'Festival Lead')) return 1;
   const pl = s.p[ownerOf(s, m)];
-  return s.stadium && nameOf(s, s.stadium.uid) === 'Festival Grounds' || pl.hand.some(u => nameOf(s, u) === 'Festival Grounds') ? 2 : 1;
+  return s.stadium && nameOf(s, s.stadium.uid) === 'Festival Grounds' || !s.flags.stadiumPlayed && pl.hand.some(u => nameOf(s, u) === 'Festival Grounds') ? 2 : 1;
 };
 /** The best printed attack in a Pokémon's line from here: its own, or a card of its owner's that evolves from it. */
 const potential = (s: GameState, m: Mon) => {
@@ -357,17 +355,25 @@ const GUSTS = /Boss's Orders|Prime Catcher|Counter Catcher|Pokémon Catcher/;
 const GLADION = "Gladion's Final Battle";
 /**
  * Gladion's Final Battle is playable only as the last card in the hand. The way there, when it would make a Knock Out: the cards
- * that can be played off (`shed`), the card Boom Boom Groove fetches first (`fetch`), or null when there is none, and whether
- * every other card is needed for the discards (`tight`). For 2 Prizes or more: real players (58 turns) take a Knock Out on 81%
+ * that can be played off (`shed`), the plays the attack itself needs, which come before any discard (`first`), the card Boom Boom
+ * Groove fetches first (`fetch`), or null when there is none, and whether every other card is needed for the discards (`tight`). For 2 Prizes or more: real players (58 turns) take a Knock Out on 81%
  * of the turns they play it, seldom for a single Prize, and it costs the whole hand.
  */
-function lastCardPlan(s: GameState, c: Choice, def: Mon | null | undefined): { shed: Set<string>; fetch: string | null; tight: boolean } | null {
+function lastCardPlan(s: GameState, c: Choice, def: Mon | null | undefined): { shed: Set<string>; first: Set<Option>; fetch: string | null; tight: boolean } | null {
   const p = c.player, pl = s.p[p], active = pl.active;
   if (!active || !def || s.flags.supporterPlayed || prizeOf(s, def) < 2) return null;
   const need = hpLeft(s, def), out = c.options.some(o => o.v[0] === 5);
-  const most = (m: Mon, x: Extra) => Math.max(ready(s, m, def, x), ...c.options.filter(o => o.v[0] === 3 && monAt(pl, o.v[2]) === m).map(o => { m.energy.push(o.v[1]); const d = ready(s, m, def, x); m.energy.pop(); return d; }));
+  const paid = (m: Mon, x: Extra, o: Option) => { m.energy.push(o.v[1]); const d = ready(s, m, def, x); m.energy.pop(); return d; };
+  const pays = (m: Mon) => c.options.filter(o => o.v[0] === 3 && monAt(pl, o.v[2]) === m);
+  const most = (m: Mon, x: Extra) => Math.max(ready(s, m, def, x), ...pays(m).map(o => paid(m, x, o)));
   const able = [active, ...(out ? pl.bench : [])].filter(m => !isEx(s, m));
   if (inPlayOf(pl).some(m => (m === active || out) && most(m, {}) >= need) || !able.some(m => most(m, { plain: 80 }) >= need)) return null;
+  // What the attack needs is played, not discarded: this turn's Energy, and Festival Grounds for the second attack.
+  const first = new Set<Option>(able.some(m => ready(s, m, def, { plain: 80 }) >= need) ? [] : able.flatMap(m => pays(m).filter(o => paid(m, { plain: 80 }, o) >= need)));
+  const attach = first.size > 0;
+  const grounds = c.options.find(o => o.label === 'Play Festival Grounds');
+  if (grounds) first.add(grounds);
+  const festival = !!grounds || !!s.stadium && nameOf(s, s.stadium.uid) === 'Festival Grounds';
   const inDeck = (n: string) => pl.deck.some(u => nameOf(s, u) === n);
   const grooves = c.options.filter(o => o.v[0] === 6 && /Boom Boom Groove/.test(o.label)).length;
   const left = [...pl.hand], at = left.findIndex(u => nameOf(s, u) === GLADION), held = at >= 0;
@@ -380,13 +386,13 @@ function lastCardPlan(s: GameState, c: Choice, def: Mon | null | undefined): { s
     const nth = seen[n] = (seen[n] ?? 0) + 1;
     const goes = n === 'Ultra Ball' ? !!++balls : n === 'Secret Box' ? !!++boxes
       : has(2) ? nth <= new Set(os.filter(o => o.v[0] === 2).map(o => o.v[2])).size : has(1) ? room-- > 0 : has(3) ? energy-- > 0
-        : has(4) && (card(s, u) as { k?: string }).k !== 'Supporter' && !['Night Stretcher', 'Switch', 'Rare Candy', 'Sacred Ash'].includes(n) && (nth === 1 || !/Festival Grounds|Forest of Vitality/.test(n));
+        : has(4) && !(festival && n === 'Forest of Vitality') && (card(s, u) as { k?: string }).k !== 'Supporter' && !['Night Stretcher', 'Switch', 'Rare Candy', 'Sacred Ash'].includes(n) && (nth === 1 || !/Festival Grounds|Forest of Vitality/.test(n));
     if (goes) shed.add(n); else stuck++;
   }
-  const toDiscard = 2 * balls + 3 * boxes, others = left.length - balls - boxes;
-  if (others >= toDiscard && stuck <= toDiscard && (held || (boxes || grooves) && inDeck(GLADION))) return { shed, fetch: null, tight: toDiscard > 0 && others <= toDiscard };
-  if (grooves && inDeck('Secret Box') && others >= toDiscard + 3 && stuck <= toDiscard + 3 && (held || inDeck(GLADION))) return { shed, fetch: 'Secret Box', tight: others <= toDiscard + 3 };
-  if (grooves && inDeck('Ultra Ball') && others >= toDiscard + 2 && stuck <= toDiscard + 2 && (held || grooves > 1 && inDeck(GLADION))) return { shed, fetch: 'Ultra Ball', tight: others <= toDiscard + 2 };
+  const toDiscard = 2 * balls + 3 * boxes, others = left.length - balls - boxes - (attach ? 1 : 0) - (grounds ? 1 : 0);
+  if (others >= toDiscard && stuck <= toDiscard && (held || (boxes || grooves) && inDeck(GLADION))) return { shed, first, fetch: null, tight: toDiscard > 0 && others <= toDiscard };
+  if (grooves && inDeck('Secret Box') && others >= toDiscard + 3 && stuck <= toDiscard + 3 && (held || inDeck(GLADION))) return { shed, first, fetch: 'Secret Box', tight: others <= toDiscard + 3 };
+  if (grooves && inDeck('Ultra Ball') && others >= toDiscard + 2 && stuck <= toDiscard + 2 && (held || grooves > 1 && inDeck(GLADION))) return { shed, first, fetch: 'Ultra Ball', tight: others <= toDiscard + 2 };
   return null;
 }
 
@@ -394,7 +400,7 @@ export const heuristicAgent = (seed: number): Agent => {
   const fallback = scriptedAgent(seed);
   let plan: ReturnType<typeof switchPlan> = null;
   // The turn this bot is emptying its hand in (`lastCardPlan`), and what Boom Boom Groove fetches for it.
-  let emptying = -1, fetching: string | null = null;
+  let emptying = -1, fetching: string | null = null, sheds = new Set<string>();
   return (s, c) => {
     const p = c.player;
     const pl = s.p[p];
@@ -416,8 +422,6 @@ export const heuristicAgent = (seed: number): Agent => {
       const boost = c.options.findIndex(o => o.v[0] === 1), swap = c.options.findIndex(o => o.v[0] === 0);
       return [swap < 0 || (pl.active && def && ready(s, pl.active, def, { ex: 30 }) >= hpLeft(s, def)) ? boost : swap];
     }
-    // Metallic Hammer: discard the 3 Energy unless it Knocks Out without.
-    if (c.prompt.startsWith('Metallic Hammer:')) return [pl.active && def && dealt(s, pl.active, def, 150) >= hpLeft(s, def) ? 1 : 0];
     // Torrential Pump: give up the 3 Energy only for a Knock Out on the Bench.
     if (c.kind === 'yesno' && c.prompt.startsWith('Torrential Pump:')) return [benchKO(s, p, 120) ? 0 : 1];
     // Energy Switch: the move switchPlan found (which Energy, then where to).
@@ -497,7 +501,7 @@ export const heuristicAgent = (seed: number): Agent => {
     if (emptying === s.turn && c.kind === 'discard' && /^(Ultra Ball|Secret Box):/.test(c.prompt)) {
       const keep = (u: number) => {
         const n = nameOf(s, u);
-        return n === GLADION ? 9 : n === 'Ultra Ball' || n === 'Secret Box' ? 4 : n === 'Night Stretcher' || (card(s, u) as { k?: string }).k === 'Supporter' ? 0 : card(s, u).s === 'E' ? 1 : 2;
+        return n === GLADION ? 9 : n === 'Ultra Ball' || n === 'Secret Box' ? 4 : !sheds.has(n) ? 0 : card(s, u).s === 'E' ? 1 : 2;
       };
       return c.options.map((o, i) => ({ i, k: keep(o.v[0]) })).sort((x, y) => x.k - y.k).slice(0, c.min).map(x => x.i);
     }
@@ -594,7 +598,7 @@ export const heuristicAgent = (seed: number): Agent => {
     const koable = (m: Mon) => !!active && ready(s, active, m) >= hpLeft(s, m);
     const ko = canAttack && !switchFirst ? koPlan(s, c, def) : null;
     const last = lastCardPlan(s, c, def);
-    emptying = last ? s.turn : -1; fetching = last?.fetch ?? null;
+    emptying = last ? s.turn : -1; fetching = last?.fetch ?? null; sheds = last?.shed ?? new Set();
     const bigHand = s.p[opp(p)].hand.length >= 8 && countsHand(s, opp(p));
     // With five cards or more besides it, Unfair Stamp doesn't thin a deck about to run out.
     const stamps = (!lowDeck || pl.hand.length > 5) && c.options.some(o => o.label === 'Play Unfair Stamp');
@@ -605,6 +609,7 @@ export const heuristicAgent = (seed: number): Agent => {
       const label = o.label;
       if (a === 0) return 0;
       if (last) { // emptying the hand for Gladion's Final Battle
+        if (last.first.has(o)) return 104;
         if (a === 4 && (card(s, o.v[1]) as { k?: string }).k === 'Supporter' && !ko?.has(o)) return label.startsWith("Play Gladion's") ? 91 : -1;
         if (a === 6 && last.fetch && /Boom Boom Groove/.test(label)) return last.tight ? 103 : 90;
         // A search into the hand (Boom Boom Groove) waits until the card is played.
@@ -634,13 +639,6 @@ export const heuristicAgent = (seed: number): Agent => {
       if (a === 2 && !lowDeck && looks(monAt(pl, o.v[2])!) && c.options.some(x => x.v[0] === 6 && /Recon/.test(x.label))) return 89 + monAt(pl, o.v[2])!.energy.length / 10;
       // The Basic Rare Candy is for waits for the draw Abilities and Trainers, unless one of these shuffles the hand away.
       if (a === 2 && o.v[2] === keeps && !c.options.some(x => /^Play (Lillie's Determination|Judge)/.test(x.label))) return 59.97;
-      // A Metang evolves once every Metal Maker is used, and into a Metagross that can attack: evolving gives up its own.
-      // Real players had 4 Energy or more on it for 75% of 93 evolutions, and left a Metal Maker unused in 13%.
-      if (a === 2 && (monCard(s, monAt(pl, o.v[2])!).ab ?? []).some(x => x.n === 'Metal Maker')) {
-        const m = monAt(pl, o.v[2])!;
-        if (m.energy.length < 4) return -1;
-        return c.options.some(x => /^Use Metal Maker/.test(x.label)) ? 89 : 100;
-      }
       if (a === 2) { const m = monAt(pl, o.v[2]); return 100 + (m ? m.energy.length / 10 : 0) + (o.v[2] < 0 ? 0.05 : 0); }
       if (a === 8) return 85;
       if (a === 6 && /Solar Transfer/.test(label)) {
@@ -950,9 +948,6 @@ function energyScore(s: GameState, p: PlayerId, ref: number, uid: number, canAtt
     // The Active first when that lets it attack this turn.
     if (missing(want, [...has, gives(nameOf(s, uid))]) < missing(want, has)) return 80 + m.energy.length / 10 + m.stack.length / 100 + (ref < 0 && !canAttack && now >= 60 ? 1 : 0);
   }
-  // A Metang on its way to Metagross (Metallic Hammer, 4 Energy), once an attacker of the main line has its attack paid.
-  if (monName(s, m) === 'Metang' && m.energy.length < 4 && plan?.evolve && pl.hand.some(u => nameOf(s, u) === 'Metagross')
-    && inPlayOf(pl).some(x => { const t = topOf(s, x); return x !== m && !!t && ready(s, x, def) >= 200 && missing(fullCost(t), energyNames(s, x)) === 0; })) return 78 + m.energy.length / 10;
   // An Active this lets attack, unless a ready Benched Pokémon can already come in.
   if (ref < 0 && !canAttack && now > 0 && (now >= 60 && (short > 0 || s.flags.retreated) || !pl.bench.some(b => ready(s, b, def) > 0))) return 79;
   // An Ability that works only with Energy of a type attached (Adrena-Brain): its first one.
