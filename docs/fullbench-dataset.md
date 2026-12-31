@@ -97,7 +97,7 @@ them as `usedElsewhere`). Add ids there whenever games newer than the split are 
 
 `scripts/fullbench-handcheck.json` lists games whose turns strong players rate blind on `/handcheck`. Their ratings test
 the engine, so `fullbench-split.ts` never puts them in train (the manifest counts them as `handRatedKeptOutOfTrain`); one
-that falls in val or test stays there. The 25 listed on 2026-12-31 are val games of the 2026-12-19 crawl, so that cut is
+that falls in val or test stays there. The 54 listed on 2026-12-31 are val games of the 2026-12-19 crawl, so that cut is
 unchanged.
 
 ## Engine regression check
