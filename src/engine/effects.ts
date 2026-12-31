@@ -253,11 +253,14 @@ export function energyMoveAbility(name: string): EnergyMoveAbility | null {
   return null;
 }
 
+const FREE_RETREAT = /^Your (Basic )?Pok[eé]mon in play have no Retreat Cost/i;
+/** Has this Pokemon an Ability that takes away the Retreat Cost of your others in play (Latias ex's Skyliner)? */
+export const freesRetreat = (name: string) => !!pokemon(name)?.ab?.some(a => FREE_RETREAT.test(a.t));
 /** "Your (Basic) Pokemon in play have no Retreat Cost" (Latias ex's Skyliner). */
 export function freeRetreat(board: Mon[], active: Mon, stadium: Stadium): boolean {
   for (const m of board) {
     for (const a of abilities(m, stadium)) {
-      const r = a.t.match(/^Your (Basic )?Pok[eé]mon in play have no Retreat Cost/i);
+      const r = a.t.match(FREE_RETREAT);
       if (r && (!r[1] || pokemon(active.name)?.st === 0)) return true;
     }
   }
