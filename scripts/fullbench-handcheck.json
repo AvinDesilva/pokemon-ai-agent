@@ -1,0 +1,30 @@
+{
+ "why": "fullbench games whose turns strong players rate blind on /handcheck (set standard-2026-12, picked 2026-12-31 from the 2026-12-19 crawl's val games). Their ratings are a test of the engine, so these games never go in the train set. A cut that puts them in val or test keeps them there.",
+ "ids": [
+  "0c5w3uHMjgo5X8Az",
+  "13-x09Ag3j4BbN4W",
+  "2-iZIpLbmytpk558",
+  "6Zs_45Sg_Vp7VxLK",
+  "AXcxH8ra10ihWBQ9",
+  "AfYzOGk9xzDrdfJa",
+  "Aj3GaxgcaFZZnnFZ",
+  "Df02rRpjdrUspClg",
+  "EP6J1P6-tX3hkby0",
+  "F_kvbhn12z9i01Ii",
+  "GGbVUGZAzNZUNk4x",
+  "Ghyc-EnXDHyuIB5M",
+  "SVjJpAVXXiSgt2tE",
+  "VtqpLc1jlkQoBu7S",
+  "_olEkx5Dk04XOvTp",
+  "a2h2Zs-AJsDGI_l5",
+  "cFRhi3P3U-v9rzyB",
+  "cryB9tzw1YKl0lqE",
+  "fWEmM_de2pD8RHdh",
+  "iwj_uhvB7Ic_839v",
+  "jSS2zil-t79RYTzu",
+  "nT7IcycHGc7kwPQQ",
+  "nl_VRkWt6IaC7DtJ",
+  "vgbExIJnzJ6WB_Db",
+  "xZ4JmBLh5pV7Wrwl"
+ ]
+}

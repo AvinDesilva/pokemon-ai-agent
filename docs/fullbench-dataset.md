@@ -95,6 +95,11 @@ The Kangaskhan/Ogerpon games fullbench had for 2026-12-20 to 12-24 are used in t
 were looked at, and `fullbench-split.ts` leaves them out of train, val, test and `sim-records.json` (the manifest counts
 them as `usedElsewhere`). Add ids there whenever games newer than the split are used.
 
+`scripts/fullbench-handcheck.json` lists games whose turns strong players rate blind on `/handcheck`. Their ratings test
+the engine, so `fullbench-split.ts` never puts them in train (the manifest counts them as `handRatedKeptOutOfTrain`); one
+that falls in val or test stays there. The 25 listed on 2026-12-31 are val games of the 2026-12-19 crawl, so that cut is
+unchanged.
+
 ## Engine regression check
 `npx tsx scripts/fullbench-eval.ts <prepared dir> --baseline <prepared dir>/splits/engine-baseline.json` runs the
 engine on the 177 test games (about 2 minutes) and compares with the saved run: errors, wrong winners, unread lines,
