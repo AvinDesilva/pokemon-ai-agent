@@ -1,4 +1,4 @@
-// The last open Bench spot: 10 points while Fezandipiti ex or Meowth ex is still to come (docs/bench-room-value.md). From
+// A full Bench costs 10 points while Fezandipiti ex or Meowth ex is still to come (docs/bench-room-value.md). From
 // Itchy's Mega Greninja ex game (2026-12-30): on turn 3 the engine's line benched Budew as a fifth Pokémon.
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
@@ -51,8 +51,7 @@ describe('turn 3 of the Mega Greninja ex game', () => {
     const r = turn('1 Fezandipiti ex\n1 Meowth ex');
     expect(steps('1 Fezandipiti ex\n1 Meowth ex')).not.toContain('Bench Budew');
     expect(steps('1 Fezandipiti ex\n1 Meowth ex').filter(x => x === "Bench N's Zorua")).toHaveLength(2);
-    expect([r.engineRaw.benchRoom, r.actualRaw.benchRoom]).toEqual([1, 1]);
-    expect(termLabel('added', r)).toBe('Open Bench spot');
+    expect([r.engineRaw.benchRoom, r.actualRaw.benchRoom]).toEqual([0, 0]);
   });
 
   it('still fills the Bench when the deck has nothing to keep a spot for', () => {
@@ -64,21 +63,39 @@ describe('turn 3 of the Mega Greninja ex game', () => {
 
 describe('the term', () => {
   const five = ['Froakie', 'Froakie', 'Froakie', 'Froakie', 'Froakie'].map(n => mon(n));
-  const room = (bench: ReturnType<typeof mon>[], callers?: Record<string, number>) =>
-    __test.evalBoard({ me: __test.cloneSide(side('me', mon('Munkidori'), bench)), opp: __test.cloneSide(side('opp', mon('Munkidori'))), prizesTaken: 0 },
-      { k, pGust: 0, pAttach: 0, stadium: undefined, oppSeen: {}, myEnergy: [], callers }).raw.benchRoom;
+  const room = (bench: ReturnType<typeof mon>[], callers?: Record<string, number>, stadium?: string, active = 'Munkidori') =>
+    __test.evalBoard({ me: __test.cloneSide(side('me', mon(active), bench)), opp: __test.cloneSide(side('opp', mon('Munkidori'))), prizesTaken: 0 },
+      { k, pGust: 0, pAttach: 0, stadium: stadium ? { name: stadium } as never : undefined, oppSeen: {}, myEnergy: [], callers }).raw.benchRoom;
 
-  it('counts an open spot only while a copy is still to come', () => {
+  it('charges a full Bench only while a copy is still to come', () => {
     expect(ADDED.benchRoom.w).toBe(10);
-    expect(room(five.slice(1), { 'Fezandipiti ex': 1 })).toBe(1);
-    expect(room(five, { 'Fezandipiti ex': 1 })).toBe(0);
-    expect(room(five.slice(1), {})).toBe(0);
-    expect(room(five.slice(1))).toBe(0);
-    expect(room([mon('Fezandipiti ex')], { 'Fezandipiti ex': 1 })).toBe(0);
+    expect(room(five.slice(1), { 'Fezandipiti ex': 1 })).toBe(0);
+    expect(room(five, { 'Fezandipiti ex': 1 })).toBe(-1);
+    expect(room(five, {})).toBe(0);
+    expect(room(five)).toBe(0);
+    expect(termLabel('added', { engineRaw: { benchRoom: 0 }, actualRaw: { benchRoom: -1 } } as never)).toBe('Open Bench spot');
+  });
+
+  it.each(['Fezandipiti ex', 'Meowth ex'])('lets the spot be used for %s, on a near-empty Bench or as the fifth', name => {
+    const callers = { [name]: 1 };
+    expect(room(five.slice(2), callers)).toBe(0);
+    expect(room([...five.slice(2), mon(name)], callers)).toBe(0);
+    expect(room([...five.slice(1), mon(name)], callers)).toBe(0);
+  });
+
+  it('charges a fifth Pokémon that shuts out another one to come', () => {
+    expect(room([...five.slice(1), mon('Meowth ex')], { 'Meowth ex': 1, 'Fezandipiti ex': 1 })).toBe(-1);
   });
 
   it('wants one Fezandipiti ex, but a second Meowth ex still searches', () => {
-    expect(room([mon('Fezandipiti ex')], { 'Fezandipiti ex': 2 })).toBe(0);
-    expect(room([mon('Meowth ex')], { 'Meowth ex': 2 })).toBe(1);
+    expect(room([...five.slice(1), mon('Fezandipiti ex')], { 'Fezandipiti ex': 2 })).toBe(0);
+    expect(room([...five.slice(1), mon('Meowth ex')], { 'Meowth ex': 2 })).toBe(-1);
+  });
+
+  it('counts 8 spots under Area Zero Underdepths only for a player with a Tera Pokémon in play', () => {
+    const callers = { 'Fezandipiti ex': 1 };
+    expect(room(five, callers, 'Area Zero Underdepths')).toBe(-1);
+    expect(room(five, callers, 'Area Zero Underdepths', 'Teal Mask Ogerpon ex')).toBe(0);
+    expect(room([...five, ...five.slice(2)], callers, 'Area Zero Underdepths', 'Teal Mask Ogerpon ex')).toBe(-1);
   });
 });

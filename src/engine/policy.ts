@@ -482,7 +482,7 @@ import {
   type OppCards, type DeckPrior, oppCards, deckTypeOf, gustChance, pAny, energyChance, energyKinds, refreshHand, discardFromHand, wantedEnergy, oddsKey, isEnergyCard,
 } from './decks';
 import {
-  type Stadium, type Disruption, type DamageBoost, abilitiesOn, accelAbility, eachKindAbility, eachKindFits, deckAttach, expectedDeckAttach, moveEnergy, energyMoveAbility, freeRetreat, boostedTypes,
+  type Stadium, type Disruption, type DamageBoost, isTera, abilitiesOn, accelAbility, eachKindAbility, eachKindFits, deckAttach, expectedDeckAttach, moveEnergy, energyMoveAbility, freeRetreat, boostedTypes,
   counterMove, exactCounterKO, abilitySwitch, healItem, handDisruption, attackDiscardsFromHand, energyUnits,
   isRetreatTool, energyBackBonus, toolHelps, turnBoost, boostDamage, energySearchSupporter, returnsToHand, attacksTwice,
   accelFits, onEvolveAttach, attackLock, attackShield, snipeAttack, tutor, benchItem, benchTutor, benchCaller, handOnly, energyAccel, accelTargets, type Accel,
@@ -702,13 +702,13 @@ const ADDED_TERMS: (AddedTerm & { key: string; value: (b: SimBoard, c: EvalCtx) 
   // (docs/item-lock-value.md) and adopted by Avin on 2026-12-24: 0.4 of a Prize card through the opponent's 4th turn,
   // nothing from their 5th on.
   { key: 'itemLock', label: 'Item lock', w: 100, unit: 100, sign: 1, value: (b, c) => (c.seq !== undefined && Math.ceil((c.seq + 1) / 2) <= ITEM_LOCK_TURNS ? b.itemLock ?? 0 : 0) },
-  // A Bench spot still open while a Pokémon players keep one for (benchCaller: Fezandipiti ex, Meowth ex) is to come. Measured
-  // with the simulator (docs/bench-room-value.md): filling the last spot then cost about 8 points, and Avin asked for the
+  // A full Bench while a Pokémon players keep a spot for (benchCaller: Fezandipiti ex, Meowth ex) is still to come, so
+  // benching that Pokémon itself costs nothing. Measured with the simulator (docs/bench-room-value.md): filling the last spot then cost about 8 points, and Avin asked for the
   // simulator's size on 2026-12-30.
-  { key: 'benchRoom', label: 'Open Bench spot', w: 10, unit: 10, sign: 1, value: (b, c) => +(b.me.bench.length < BENCH_SIZE && callersToCome(b.me, c)) },
+  { key: 'benchRoom', label: 'Open Bench spot', w: 10, unit: 10, sign: 1, value: (b, c) => (b.me.bench.length >= benchSize(b.me, c.stadium) && callersToCome(b.me, c) ? -1 : 0) },
 ];
-/** Bench spots, without Area Zero Underdepths. */
-const BENCH_SIZE = 5;
+/** Bench spots: 8 under Area Zero Underdepths for a player with a Tera Pokémon in play, else 5. */
+const benchSize = (me: SimSide, stadium: Stadium) => (stadium?.name === 'Area Zero Underdepths' && mons(me).some(m => isTera(m.name)) ? 8 : 5);
 /** Is a Pokémon worth keeping a Bench spot for still to come, with this side in play? One Fezandipiti ex is enough. */
 const callersToCome = (me: SimSide, c: EvalCtx) => Object.entries(c.callers ?? {}).some(([name, n]) => {
   const inPlay = mons(me).filter(m => m.line.includes(name)).length;
@@ -3166,8 +3166,7 @@ export function reviewGame(parsed: ParsedLog, snaps: Snapshot[], k0: Knowledge, 
     const oppStart = oppView(startEvent + 1);
     // Their deck type, from the Pokemon they had shown by the start of the turn: it sets their card counts (decks.ts).
     const deckType = deckTypeOf(oppStart.seen);
-    // Area Zero Underdepths makes the Bench 8, so a fifth Pokémon fills nothing.
-    const callers = stadium?.name === 'Area Zero Underdepths' ? undefined : callersOf(deck, userSeen, start.sides[user].discard);
+    const callers = callersOf(deck, userSeen, start.sides[user].discard);
     const ctxFor = (ds: Disruption[], claw: boolean, take?: string) =>
       oppCtx({ k, stadium, oppSeen: oppView(endEvent + 1).seen, myEnergy, seq: h.seq, callers }, oppStart, ds, claw, deckType, take);
     const prevH = headers[hi - 1];

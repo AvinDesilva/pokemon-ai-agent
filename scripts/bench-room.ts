@@ -17,6 +17,34 @@ const arg = (name: string, d: string) => { const i = args.indexOf(`--${name}`); 
 const names = Object.keys(DECKS), games = +arg('games', '1000'), jobs = +arg('jobs', '4'), seed0 = +arg('seed', '80000000');
 type Tagged = RoomEvent & { deck: string; against: string };
 
+/** What filling the spot adds with a Pokémon still to come less with none, in points of win chance: compared within each
+ *  deck and turn, weighed by how many of both kinds it has, with the standard error from resampling whole games. */
+function sameDeckAndTurn(events: Tagged[], rounds = 500): { diff: number; se: number } {
+  const byGame = new Map<number, { cell: string; some: boolean; add: number }[]>();
+  for (const e of events) {
+    if (e.fill === undefined) continue;
+    const row = { cell: `${e.deck} ${e.turn}`, some: e.hidden.length + e.held.length > 0, add: e.fill - e.open };
+    byGame.set(e.game, [...(byGame.get(e.game) ?? []), row]);
+  }
+  const all = [...byGame.values()];
+  const diff = (sample: typeof all) => {
+    const cells = new Map<string, number[]>(); // sum and count with some to come, then with none
+    for (const g of sample) for (const r of g) {
+      const c = cells.get(r.cell) ?? [0, 0, 0, 0], i = r.some ? 0 : 2;
+      c[i] += r.add; c[i + 1]++;
+      cells.set(r.cell, c);
+    }
+    let sum = 0, weight = 0;
+    for (const [a, na, b, nb] of cells.values()) if (na && nb) { const w = (na * nb) / (na + nb); sum += w * (a / na - b / nb); weight += w; }
+    return (100 * sum) / weight;
+  };
+  let seed = 1;
+  const rand = () => { seed = (Math.imul(seed, 1103515245) + 12345) >>> 0; return seed / 2 ** 32; };
+  const draws = Array.from({ length: rounds }, () => diff(all.map(() => all[Math.floor(rand() * all.length)])));
+  const mean = draws.reduce((x, y) => x + y, 0) / rounds;
+  return { diff: diff(all), se: Math.sqrt(draws.reduce((x, y) => x + (y - mean) ** 2, 0) / (rounds - 1)) };
+}
+
 if (arg('worker', '')) {
   const k = +arg('worker', '') - 1, out: Tagged[] = [];
   for (const [i, deck] of names.entries()) for (const [j, against] of names.entries()) {
@@ -49,6 +77,8 @@ if (arg('worker', '')) {
   const n = (e: RoomEvent) => e.hidden.length + e.held.length, has = (e: RoomEvent, c: string) => [...e.hidden, ...e.held].includes(c);
   line('All', events);
   line('None still to come', events.filter(e => !n(e)));
+  const some = events.filter(e => n(e) > 0);
+  line('Some still to come', some); // the engine's question, and the weight
   line('One still to come', events.filter(e => n(e) === 1));
   line('Two or more', events.filter(e => n(e) > 1));
   line('In hand', events.filter(e => e.held.length > 0));
@@ -56,10 +86,12 @@ if (arg('worker', '')) {
   line('Only Fezandipiti ex', events.filter(e => has(e, 'Fezandipiti ex') && !has(e, 'Meowth ex')));
   line('Only Meowth ex', events.filter(e => !has(e, 'Fezandipiti ex') && has(e, 'Meowth ex')));
   line('Both', events.filter(e => has(e, 'Fezandipiti ex') && has(e, 'Meowth ex')));
-  const some = events.filter(e => n(e) > 0);
   for (const t of [1, 2, 3, 4, 5]) line(`Some, turn ${t}`, some.filter(e => e.turn === t));
   line('Some, turn 6 or later', some.filter(e => e.turn > 5));
   line('Some, no other Basic to come', some.filter(e => !e.basics));
+  line('None, without festival', events.filter(e => !n(e) && e.deck !== 'festival'));
   line('None, other Basics to come', events.filter(e => !n(e) && e.basics > 0));
   for (const d of names) line(`Some, ${d}`, some.filter(e => e.deck === d));
+  const gap = sameDeckAndTurn(events);
+  console.log(`\nFilling the spot, turns with some to come less turns with none, within the same deck and turn: ${gap.diff.toFixed(1)} points of win chance (standard error ${gap.se.toFixed(1)}).`);
 }

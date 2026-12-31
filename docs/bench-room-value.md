@@ -9,17 +9,17 @@ and nothing for a fifth, but took nothing away for filling the last spot. This m
 
 ## Result
 
-**10 points for a line that leaves a spot open while such a Pokémon is still to come.** It is small, and the simulator
-can't tell it from nothing.
+**A full Bench costs 10 points while such a Pokémon is still to come.** It is small, and the simulator can't tell it from
+nothing.
 
 - Filling the last spot with an ordinary Pokémon, while one worth keeping it for was still to come, changed the chance to
   win by -0.3 percentage points (95% interval -0.7 to 0.2; 24,615 turns). On the engine's scale that is -8 points
   (-23 to 6), rounded to 10.
 - With two or more still to come it cost 25 points (5 to 48). With one it cost nothing that can be measured (+11, -9 to 31).
   That split was one of several looked at after the run, so the engine doesn't use it.
-- With none to come, filling the spot gained 49 points (28 to 71), much of it from one deck: without Festival Lead it is
+- With none to come, filling the spot gained 49 points (28 to 71), much of it from one deck: without Festival Lead (`festival`) it is
   18 (-16 to 51). The engine still gives a fifth Pokémon nothing for that.
-- Within the same deck and turn of the game, turns with such a Pokémon to come and turns without differ by -0.5 points of
+- Within the same deck and turn of the game, turns with such a Pokémon to come and turns without differ by -0.3 points of
   win chance (standard error 0.7): the right direction, but not proof.
 
 ## How it was measured
@@ -48,6 +48,7 @@ Not every turn had a Pokémon to fill the spot with, so the last two columns cov
 | --- | --- | --- | --- | --- | --- |
 | All | 35021 | 1.9 (1.6 to 2.2) | 55 (44 to 66) | 0.2 (-0.2 to 0.7) | 6 (-6 to 18) |
 | None still to come | 8482 | 3.0 (2.4 to 3.6) | 79 (59 to 101) | 1.9 (1.1 to 2.8) | 49 (28 to 71) |
+| Some still to come | 26539 | 1.6 (1.2 to 2.0) | 46 (34 to 60) | -0.3 (-0.7 to 0.2) | -8 (-23 to 6) |
 | One still to come | 12723 | 1.4 (0.9 to 2.0) | 40 (24 to 58) | 0.4 (-0.3 to 1.1) | 11 (-9 to 31) |
 | Two or more | 13816 | 1.7 (1.1 to 2.2) | 51 (32 to 71) | -0.8 (-1.5 to -0.2) | -25 (-48 to -5) |
 | In hand | 8444 | 0.6 (0.0 to 1.2) | 18 (1 to 35) | -0.3 (-1.1 to 0.5) | -8 (-31 to 13) |
@@ -55,6 +56,8 @@ Not every turn had a Pokémon to fill the spot with, so the last two columns cov
 | Only Fezandipiti ex | 9894 | 1.2 (0.6 to 1.9) | 34 (16 to 55) | 0.1 (-0.6 to 0.9) | 4 (-18 to 26) |
 | Only Meowth ex | 4719 | 1.5 (0.7 to 2.3) | 46 (19 to 76) | 0.8 (-0.4 to 2.0) | 23 (-11 to 55) |
 | Both | 11926 | 1.8 (1.2 to 2.5) | 57 (35 to 79) | -1.0 (-1.7 to -0.2) | -29 (-54 to -7) |
+| None, without festival | 4498 | 0.9 (0.2 to 1.7) | 26 (4 to 51) | 0.6 (-0.5 to 1.8) | 18 (-16 to 51) |
+| None, other Basics to come | 8324 | 3.0 (2.3 to 3.7) | 80 (60 to 103) | 1.9 (1.1 to 2.8) | 49 (28 to 71) |
 | Some, turn 1 | 3538 | 4.2 (2.8 to 5.7) | 123 (73 to 191) | -0.1 (-1.7 to 1.6) | -2 (-56 to 44) |
 | Some, turn 2 | 4447 | 2.9 (1.6 to 4.1) | 71 (38 to 109) | -0.1 (-1.5 to 1.3) | -2 (-40 to 30) |
 | Some, turn 3 | 3825 | 1.9 (0.8 to 3.0) | 54 (21 to 92) | -0.8 (-2.2 to 0.4) | -25 (-67 to 11) |
@@ -77,13 +80,19 @@ the rule that new terms start at weight 0. The fit can still move it.
 
 - What is still to come is read from the player's deck list. Without a saved list only Pokémon already shown count.
 - One Fezandipiti ex in play is enough, so a second isn't waited for. A second Meowth ex still searches.
-- It is off under Area Zero Underdepths, where the Bench holds 8, and in the simulator's planner (`planTurn`).
+- Benching such a Pokémon is what the spot is for, so it costs nothing, even as the fifth. If another one is still to
+  come after it, a full Bench does cost.
+- Discarding the last copy doesn't remove the cost, since what is to come is counted from the discard pile at the turn's
+  start. The loss of the card itself is `retention`, still at weight 0.
+- Under Area Zero Underdepths the Bench holds 8 for a player with a Tera Pokémon in play (`isTera`, a list of names that
+  leaves out some Tera Pokémon, such as Dragapult ex) and 5 for one without.
+- It is off in the simulator's planner (`planTurn`).
 
 In Itchy's Mega Greninja ex game the engine's turn 3 line benched Budew as a fifth Pokémon for 7.5 points. With a list that
 plays Fezandipiti ex and Meowth ex, it now keeps Budew in hand.
 
 On 275 training games outside the engine regression set, given stand-in lists of the uploader's deck type (1,380 turns),
-14 labels moved against engine 58: 10 milder, 4 harsher. The suggested line changed on 96 turns, and on 92 of them it
+12 labels moved against engine 61: 7 milder, 5 harsher. The suggested line changed on 90 turns, and on 85 of them it
 benches fewer Pokémon.
 
 ## Limits

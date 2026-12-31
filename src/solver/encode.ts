@@ -17,7 +17,7 @@ import { winFeatures, WIN_KEYS } from '../engine/summary';
  *    on an Evolution Pokémon.
  * 6: the same terms count what every Special Energy's text says it provides (Neo Upper Energy: 2 of any type on a Stage 2).
  * 7: "attackers ready" counts a Special Energy the line keeps in hand, as next turn's attachment.
- * 8: the added terms count a Bench spot left open for Fezandipiti ex or Meowth ex (docs/bench-room-value.md).
+ * 8: the added terms count a full Bench while Fezandipiti ex or Meowth ex is still to come (docs/bench-room-value.md).
  */
 export const SOLVER_SCHEMA = 8;
 

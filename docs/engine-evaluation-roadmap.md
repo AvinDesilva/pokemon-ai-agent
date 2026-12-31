@@ -133,7 +133,7 @@ Add new `evalBoard`/`Terms` terms, each fitted by Phase B's tuner. This is #7.
 | `retention` | Last copies of needed cards discarded (engine 24 adds it at weight 0) |
 | `engineOnline` | Draw or search Abilities in play, for both sides. Discount those on Colorless Pokémon by the chance the opponent plays Team Rocket's Watchtower |
 | `benchLiability` | Benched Pokémon that can be gusted and KO'd (Prize value × chance of gust), plus those in spread-damage range |
-| `benchRoom` | A Bench spot still open while a Pokémon like Fezandipiti ex or Meowth ex is to come (`ENGINE_NEXT:open-bench-spot`: 10 points, `docs/bench-room-value.md`). Lines that hold a Basic back came in engine 53 |
+| `benchRoom` | A full Bench while a Pokémon like Fezandipiti ex or Meowth ex is still to come (`ENGINE_NEXT:open-bench-spot`: -10 points, `docs/bench-room-value.md`). Lines that hold a Basic back came in engine 53 |
 | `deckOutMargin` | Cards left in deck: a three-card guard |
 
 Two more items:
