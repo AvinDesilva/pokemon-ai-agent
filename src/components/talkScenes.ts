@@ -59,9 +59,10 @@ export function talkReplies(s: Scene, c: TalkCtx): Reply[] {
       break;
     case 'line': {
       const r = c.rows.find(x => x.key === s.key);
-      // An engine line next to yours on a split screen, or yours next to the engine's best.
+      // An engine line next to yours on a split screen, or yours next to the engine's best, opening on the step where
+      // they part (splitAt).
       const against = r?.yours ? alts[0] : yours && r;
-      if (against) out.push({ id: `compare:${against.key}`, text: r?.yours ? 'Put it next to yours.' : 'Put it next to mine.' });
+      if (against) out.push({ id: `compare:${against.key}`, text: 'Show me where things are different.' });
       if (r?.plan) out.push({ id: 'replay', text: 'Play it again.' });
       if (c.rows.length > 1) out.push({ id: 'lines', text: 'Show me another line.' });
       if (r && !r.yours) out.push({ id: 'why', text: 'Why is it better?' });
