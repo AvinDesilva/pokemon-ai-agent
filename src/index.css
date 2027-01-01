@@ -1128,6 +1128,17 @@ html.comparing { overflow: hidden; }
 .compare-bar { flex: none; display: flex; align-items: center; gap: 8px; padding: 4px 10px; background: var(--surface); border-top: 2px solid var(--b3); }
 .compare-bar select { flex: 1 1 0; min-width: 0; max-width: 420px; }
 .compare-steps { display: flex; margin: 0 auto; }
+/* A phone held upright has no room for it all on one row: the line and Close go above, the buttons that move the boards below. */
+@media (max-width: 640px) {
+  .compare-bar { flex-wrap: wrap; row-gap: 6px; }
+  .compare-bar select { flex-basis: 60%; max-width: none; }
+  .compare-close { order: 1; }
+  .compare-restart, .compare-steps { order: 2; }
+  .compare-bar:not(:has(select)) .compare-close { order: 3; }
+  .compare-steps { margin: 0 0 0 auto; }
+  /* On the narrowest phones its words take two lines, so the row still holds the arrows. */
+  .compare-restart { flex: 1 1 150px; max-width: max-content; white-space: normal; }
+}
 /* The board fills what its half has left: cards give up height (never width or type size), down to what their stage, name
    and Energy need, and up to their own 5:7 shape. */
 .compare-board { min-width: 0; min-height: 0; padding: 4px; }

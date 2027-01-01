@@ -119,6 +119,9 @@ describe('the split screen', () => {
     expect(yours.match(/class="strip-step past"/g)).toHaveLength(1);
     expect(yours.match(/class="strip-step next"/g)).toHaveLength(own.length - 1);
   });
+  it('offers the start of the turn, as it opens on the first step that differs', () => {
+    expect(draw(own)).toMatch(/<button class="btn small compare-restart">Start from beginning of turn/);
+  });
   it('shows the board as you left it when you played nothing', () => {
     expect(draw([])).toContain('You didn&#x27;t play anything');
   });

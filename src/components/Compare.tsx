@@ -175,6 +175,7 @@ export function CompareView({ a, t, rows, own, engineKey, onClose, costs }: {
   const running = playing && !done;
   const together = (by: number) => setAt(stepBoth(now, by, lengths, split));
   const byHand = (p: Pair) => { setPlaying(false); setAt(p); };
+  const fromStart = () => { setAt({ mine: -1, engine: -1 }); setPlaying(!reducedMotion()); };
   const started = now.mine >= 0 || now.engine >= 0;
   useEffect(() => {
     if (!running) return;
@@ -207,6 +208,8 @@ export function CompareView({ a, t, rows, own, engineKey, onClose, costs }: {
             {alts.map(r => <option key={r.key} value={r.key}>{r.accuracy ?? '–'} · {r.name}</option>)}
           </select>
         )}
+        {/* It opens where the lines part, often well into the turn: this goes back over what came before. */}
+        <button className="btn small compare-restart" onClick={fromStart} disabled={!started}>Start from beginning of turn</button>
         <div className="compare-steps">
           <button className="icon-btn" onClick={() => { setPlaying(false); together(-1); }} disabled={!started} aria-label="Both: previous step"><PixelIcon name="prev" /></button>
           <button className="icon-btn" onClick={() => { if (done) setAt({ mine: -1, engine: -1 }); setPlaying(done || !running); }} aria-label={running ? 'Pause both' : done ? 'Play both again' : 'Play both'}>
@@ -214,7 +217,7 @@ export function CompareView({ a, t, rows, own, engineKey, onClose, costs }: {
           </button>
           <button className="icon-btn" onClick={() => { setPlaying(false); together(1); }} disabled={done} aria-label="Both: next step"><PixelIcon name="next" /></button>
         </div>
-        <button className="btn small" onClick={() => dialog.current?.close()}>Close</button>
+        <button className="btn small compare-close" onClick={() => dialog.current?.close()}>Close</button>
       </div>
     </dialog>
   );
