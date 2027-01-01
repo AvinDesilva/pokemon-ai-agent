@@ -2,9 +2,12 @@
 // scripts/fullbench-prep.ts. The full dataset stays out of the repo; scripts/fullbench-eval.ts checks all of it.
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { analyze } from '../analyze';
 import { endingOf } from '../winfit';
+
+// Whole games: seconds each on a busy CI runner, over the 5 s default (2026-12-30).
+vi.setConfig({ testTimeout: 30_000 });
 
 const dir = join(__dirname, 'fixtures', 'fullbench');
 const games = JSON.parse(readFileSync(join(dir, 'games.json'), 'utf8')) as

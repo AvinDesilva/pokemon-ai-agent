@@ -37,7 +37,8 @@ export interface LogEvent {
   turn: number;        // the turn player's own turn number (0 = setup)
   seq: number;         // global half-turn counter (1 = first turn of the game)
   turnPlayer?: string;
-  ids?: string[];      // set ids seen on the line, e.g. "sv6_25"
+  /** nameKey(name) -> the set ids the line prints for it, in order ("sv6_25"): which printing of a card the line means. */
+  prints?: Record<string, string[]>;
 }
 
 const decode = (s: string) =>
@@ -240,6 +241,8 @@ export function parseLog(text: string, reader: Reader = isFullbenchLog(text) ? '
       }
     }
     rememberIds(original, [ev.card, ev.target, ev.from, ...(ev.cards ?? [])]);
+    const prints = printsOn(original, [ev.card, ev.target, ev.from]);
+    if (prints) ev.prints = prints;
     if (ev.kind === 'turn' && ev.player) {
       seq++;
       ownTurns[ev.player] = (ownTurns[ev.player] ?? 0) + 1;
@@ -312,6 +315,17 @@ function idsOn(original: string, names: (string | undefined)[]): [string, string
     const esc = n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     const m = original.match(new RegExp(`\\(([a-z0-9-]+_[a-z0-9-]+(?:_[a-z0-9]+)*)\\)\\s*${esc}`, 'i'));
     if (m) out.push([m[1], n]);
+  }
+  return out;
+}
+
+function printsOn(original: string, names: (string | undefined)[]): Record<string, string[]> | undefined {
+  let out: Record<string, string[]> | undefined;
+  for (const n of names) {
+    if (!n || out?.[nameKey(n)]) continue;
+    const esc = n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const ids = [...original.matchAll(new RegExp(`\\(([a-z0-9-]+_[a-z0-9-]+(?:_[a-z0-9]+)*)\\)\\s*${esc}(?![\\w-])`, 'gi'))].map(m => m[1].toLowerCase());
+    if (ids.length) (out ??= {})[nameKey(n)] = ids;
   }
   return out;
 }

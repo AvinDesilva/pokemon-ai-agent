@@ -442,8 +442,24 @@
  *    and attacked with another. Each step now follows the Pokémon it means and names it where it stands when the step
  *    is played. A retreat paid with Energy the line attaches first also waits for that Energy. The boards the lines are
  *    scored on were right already, so this changes the text and order of a line's steps, not its score.
+ * 59 (2026-12-30, PR #186): Lines in the log name the printing they mean, such as (me4_100) Mega Greninja ex. Of
+ *    same-named Pokémon of different printings, the replay now picks the one the line names instead of guessing by
+ *    name, so those turns are no longer marked uncertain for that.
+ * 60 (2026-12-30, PR #183): A line that played Wally's Compassion named the Pokémon without saying which copy when two
+ *    shared its name. If the line healed a copy with no Energy, it was also given the Energy the player's own Wally's
+ *    Compassion had returned from the other copy, and could attach it. The step now names the copy, and the line gets
+ *    back only the Energy that copy had. A line also no longer attaches Energy that the player's own play took off a
+ *    Pokémon in play while that Energy is still on it on the line's board. Lines that needed such Energy are no longer
+ *    offered. The usual way to play the card, heal and then attach an Energy again, is now a line of the engine's own,
+ *    scored on the healed board.
+ * 61 (2026-12-30, PR #184): When a line waits for a drawn card, its retreat could be written ahead of the step that
+ *    pays for it: an Ability or a card that puts the Energy on the Pokémon, an Air Balloon, or the Latias ex that makes
+ *    it free. The retreat now waits for those steps, as it already did for an Energy attached from the hand. A Tool put
+ *    on the Active before the attack also names the copy it goes on, so it stays with the attacker when a switch comes
+ *    later. The boards the lines are scored on were right already, so this changes the text and order of a line's
+ *    steps, not its score.
  */
-export const ENGINE_VERSION = 58;
+export const ENGINE_VERSION = 61;
 import evolutionCounts from './evolution-counts.json';
 import { deepCopy } from './copy';
 import { copyName, plainStep } from './copies';
@@ -1712,7 +1728,7 @@ function chainSwitch(me: SimSide, newA: Mon, stadium: Stadium, spent?: GenArgs['
   return null;
 }
 
-interface CounterVariant { me: SimSide; op: SimSide; steps: PlanStep[]; taken: number; target?: string }
+interface CounterVariant { me: SimSide; op: SimSide; steps: PlanStep[]; taken: number; target?: string; attachTo?: string }
 
 /**
  * Damage-counter moves before the attack (Munkidori's Adrena-Brain: up to 3 counters from your most damaged Pokemon to
@@ -2389,14 +2405,25 @@ function generate({ start, user, opp, res, k, seq, ownTurn, canAttack, canSuppor
             for (const m of mons(cv.me).filter(x => /^Mega .+ ex$/.test(x.name) && x.damage > 0)) {
               const me5 = cloneSide(cv.me); const t = mons(me5).find(x => x.uid === m.uid)!;
               t.damage = 0; t.energy = [];
-              const v: CounterVariant = { ...cv, me: me5, steps: [...cv.steps, { text: `${wally}: heal all damage from ${m.name}; its Energy goes to your hand`, returns: { to: 'hand', cards: [...m.energy] } }] };
+              const v: CounterVariant = { ...cv, me: me5, steps: [...cv.steps, { text: `${wally}: heal all damage from ${copyName(cv.me, m)}; its Energy goes to your hand`, returns: { to: 'hand', cards: [...m.energy] } }] };
               healed.add(v); cvs.push(v);
+              // Then the turn's attachment, if the line hasn't made it: an Energy that came back, onto anyone, or one from the
+              // hand onto the healed Pokemon (attached before the heal, it would have come back too).
+              if (at || attachDone) continue;
+              const fromHand = energies.filter(e => (hand[e] ?? 0) > 0);
+              for (const to of mons(me5)) for (const e of new Set([...m.energy, ...(to === t ? fromHand : [])])) {
+                const me6 = cloneSide(me5); const r = mons(me6).find(x => x.uid === to.uid)!;
+                r.energy.push(e);
+                const w: CounterVariant = { ...v, me: me6, steps: [...v.steps, { text: `Attach ${e} to ${copyName(me6, r)}` }], attachTo: r.name };
+                healed.add(w); cvs.push(w);
+              }
             }
           }
         }
         for (const cv of cvs) {
           const me3 = cv.me; const op2 = cv.op; const hl2 = { ...hl }; const plan3 = [...plan2, ...cv.steps]; const uses3 = [...uses2];
           if (healed.has(cv)) uses3.push(wally!);
+          if (cv.attachTo) hl2.attachTo = cv.attachTo;
           // Their Active Knocked Out by damage counters: they put a new one up before the attack (and before any boost is chosen).
           if (!op2.active && me3.prizesLeft - cv.taken > 0.01) oppPromote(k, me3, op2, stadium, []);
           if (cv.target) hl2.target = cv.target;
@@ -2414,7 +2441,7 @@ function generate({ start, user, opp, res, k, seq, ownTurn, canAttack, canSuppor
           for (const tb of [null, ...boostCards.filter(helps)]) {
             if (tb && (koWithout || (isSupporter(tb) && uses3.some(isSupporter)))) continue;
             const me4 = cloneSide(me3); const op4 = cloneSide(op2); const hl4 = { ...hl2 }; const plan4 = [...plan3]; const uses4 = [...uses3];
-            if (tool) { me4.active!.tools.push(tool); uses4.push(tool); plan4.push({ text: `Attach ${tool} to ${me4.active!.name}` }); }
+            if (tool) { me4.active!.tools.push(tool); uses4.push(tool); plan4.push({ text: `Attach ${tool} to ${copyName(me4, me4.active!)}` }); }
             const turn = [...boosts, ...(tb ? [turnBoost(tb)!] : [])];
             if (handAfter) me4.hand = Math.max(0, handAfter([...uses4, ...fromHand, ...(tb ? [tb] : []), ...(hl4.benched ?? []), ...(hl4.evolved ?? []), ...(at ? [at[1]] : [])]) + drew);
             if (tb) { uses4.push(tb); plan4.push({ text: `${tb}: attacks do ${turnBoost(tb)!.amount} more damage this turn${BOOST_VS[turnBoost(tb)!.vs]}` }); }

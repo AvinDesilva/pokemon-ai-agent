@@ -1,7 +1,7 @@
 // Engine lines (ENGINE_VERSION 21): Abilities that move Energy between your own Pokemon as often as you like (Mega
 // Venusaur ex's Solar Transfer). Before 21 a turn that used one was left unrated; the regression game is Avin's
 // Mega Meganium ex / Mega Venusaur ex game (review 2f3f707b), whose last two turns used Solar Transfer.
-import { it, expect } from 'vitest';
+import { it, expect, vi } from 'vitest';
 import { readFileSync } from 'fs';
 import { fileURLToPath } from 'url';
 import { __test } from '../policy';
@@ -11,6 +11,9 @@ import { energyMoveAbility } from '../effects';
 import { logHealth } from '../health';
 import { applyStep } from '../../components/lineSteps';
 import type { Mon, Side, Snapshot } from '../game';
+
+// Whole games: seconds each on a busy CI runner, over the 5 s default (2026-12-30).
+vi.setConfig({ testTimeout: 30_000 });
 
 const k: Knowledge = { mons: {} };
 let uid = 1;

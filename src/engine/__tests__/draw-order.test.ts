@@ -4,7 +4,7 @@
 // start. The line now plays them after those draws, and says what each draw brought.
 import { readFileSync } from 'node:fs';
 import { it, expect, describe } from 'vitest';
-import { lineHand, orderLine, splitFound, turnFinds, type Find } from '../drawOrder';
+import { lineHand, orderLine, splitFound, turnFinds, type Find, type Step } from '../drawOrder';
 import { applyStep, playLine } from '../../components/lineSteps';
 import { withCardIds } from '../cards';
 import type { Snapshot } from '../game';
@@ -96,6 +96,26 @@ describe('orderLine', () => {
     expect(texts(orderLine(steps(retreat), ['Hilda'], ['Froakie', 'Froakie', "N's Zorua"], [hilda], true)))
       .toEqual([retreat[1], 'Hilda; you get Basic Water Energy', 'Attach Basic Water Energy to 2nd Benched Froakie']);
   });
+  // Scratchy's review of PR 181: the card Hilda finds held the first step back, and the retreat went ahead of it.
+  it('retreats after an Ability, a moved Energy or an Air Balloon that pays for it', () => {
+    const found = (card: string): Find => ({ by: 'Hilda', ability: false, gains: [card], lost: [] });
+    const grass = 'Basic Grass Energy', oger = 'Teal Mask Ogerpon ex';
+    const order = (plan: Step[], card: string, board: string[]) => texts(orderLine(plan, ['Hilda'], board, [found(card)], true));
+    const dance = [{ text: `${oger}: Teal Dance (${grass} to ${oger})` }, { text: `Retreat ${oger} for N's Zorua`, discards: [grass] }];
+    expect(order(dance, grass, [oger, "N's Zorua"])).toEqual([`Hilda; you get ${grass}`, ...dance.map(p => p.text)]);
+    const move = [{ text: `Energy Switch: move ${grass} from N's Zorua to ${oger}` }, dance[1]];
+    expect(order(move, 'Energy Switch', [oger, "N's Zorua"])).toEqual(['Hilda; you get Energy Switch', ...move.map(p => p.text)]);
+    const balloon = steps(['Attach Air Balloon to Fezandipiti ex', 'Retreat Fezandipiti ex for Budew']);
+    expect(order(balloon, 'Air Balloon', ['Fezandipiti ex', 'Budew'])).toEqual(['Hilda; you get Air Balloon', ...balloon.map(p => p.text)]);
+    const latias = steps(['Bench Latias ex', 'Retreat Fezandipiti ex for Budew (no Retreat Cost)']);
+    expect(order(latias, 'Latias ex', ['Fezandipiti ex', 'Budew'])).toEqual(['Hilda; you get Latias ex', ...latias.map(p => p.text)]);
+  });
+  it('keeps a Tool on the copy a later switch brings up', () => {
+    const plan = steps(["Switch: bring up 2nd Benched N's Zorua", "Attach Binding Mochi to Active N's Zorua"]);
+    const hilda: Find = { by: 'Hilda', ability: false, gains: ['Switch'], lost: [] };
+    expect(texts(orderLine(plan, ['Hilda', 'Binding Mochi'], ['Budew', "N's Zorua", "N's Zorua"], [hilda], true)))
+      .toEqual(["Attach Binding Mochi to 2nd Benched N's Zorua", 'Hilda; you get Switch', plan[0].text]);
+  });
   it('leaves a plain name as it is when it could mean either copy', () => {
     const plan = ['Munkidori: Adrena-Brain moves 3 damage counters from Budew to Duskull', 'Attach Basic Water Energy to Benched Munkidori'];
     const board = ['Budew', 'Munkidori', 'Munkidori'];
@@ -173,6 +193,27 @@ describe('lineHand', () => {
   it("holds the line's Prize cards, less one it attached after taking it", () => {
     const plan = steps(['Attach Mist Energy (from the Prize card just taken) to Dunsparce']);
     expect(held(plan, ['Switch'], [], { prizes: ['Mist Energy', 'Iono'] }).hand).toEqual(['Switch', 'Iono']);
+  });
+
+  // a6dd1fce, the other side's turn 8: the player healed the Mega Froslass ex with the Energy, the line the one without.
+  it("gets no Energy from Wally's Compassion on a copy that has none, whatever the player's own got", () => {
+    const own: Find = { by: "Wally's Compassion", ability: false, gains: ['Basic Water Energy'], lost: [], recovered: ['Basic Water Energy'] };
+    const heal = { text: "Wally's Compassion: heal all damage from Benched Mega Froslass ex; its Energy goes to your hand", returns: { to: 'hand' as const, cards: [] as string[] } };
+    const board = ['Mega Froslass ex', 'Mega Froslass ex', 'Shaymin'];
+    expect(held([heal], ["Wally's Compassion"], [own], {}, board).hand).toEqual([]);
+    const plan = [heal, ...steps(['Attach Basic Water Energy to Shaymin'])];
+    expect(orderLine(plan, ["Wally's Compassion"], board, [own], true)).toBeNull();
+    // Nor by playing it off the page: the Energy is still on the Pokémon on the line's board.
+    expect(orderLine([plan[1]], ["Wally's Compassion"], board, [own], true)).toBeNull();
+    expect(held([], ["Wally's Compassion"], [own], {}, board).hand).toEqual(["Wally's Compassion"]);
+    const active = { text: heal.text.replace('Benched', 'Active'), returns: { to: 'hand' as const, cards: ['Basic Water Energy'] } };
+    expect(texts(orderLine([active, plan[1]], ["Wally's Compassion"], board, [own], true))).toEqual([active.text, plan[1].text]);
+  });
+
+  it("attaches to a Pokémon Wally's Compassion heals only after the heal", () => {
+    const plan = [{ text: "Wally's Compassion: heal all damage from Mega Froslass ex; its Energy goes to your hand", returns: { to: 'hand' as const, cards: [] as string[] } }, ...steps(['Attach Basic Water Energy to Mega Froslass ex'])];
+    const errand: Find = { by: 'Run Errand', user: 'Mega Kangaskhan ex', ability: true, gains: ["Wally's Compassion"], lost: [] };
+    expect(texts(orderLine(plan, ['Basic Water Energy'], ['Mega Kangaskhan ex', 'Mega Froslass ex'], [errand], true))!.slice(-2)).toEqual(plan.map(p => p.text));
   });
 
   it('counts a card returned to the hand, and a discard paid with a card found later', () => {
