@@ -328,6 +328,60 @@ The two Dragapult pairs still miss (by 7 and 4 points past their ±18 margin) an
 here touches, misses as before. Only the two decks under calibration searched; a searching pilot is a stronger pilot, so
 the open check is every deck searching (about 4 times the cost), to see whether Dragapult then pulls ahead again.
 
+## Strong bot (2027-01-01)
+
+Itchy's goal of 2026-12-30 is a bot that plays at the level of a strong player. Itchy chose on 2027-01-01 to add it beside the
+others: `heuristicAgent` and its target, the average Regionals player, stay as they are (the realistic opponents), and the
+strong bot is judged on Day 2 results and by strong players reviewing its turns. It is a measuring tool like the rest of the
+simulator and isn't in the app.
+
+`strongAgent` (`src/sim/strongAgent.ts`) starts from the search bot's idea: play each candidate move out to the end on copies of
+the game with the hidden cards dealt again, heuristic bots on both sides. Three things differ:
+
+- **Every move is a candidate.** `searchAgent` tries the first 12 options, and the menu lists attacks and End turn last, so on a
+  turn with many cards to play it never tries the attacks unless the heuristic bot picked one.
+- **The questions inside cards and attacks are searched too**: what to search for, discard, gust, promote, where damage counters
+  go. `redealAt` deals the hidden cards again in the middle of a turn, and keeps the cards the question shows the player.
+- **Playouts go where they matter.** The weaker half of the candidates is dropped after 6 deals, and again after 12. The best one
+  left must then beat the heuristic bot's move by a standard error on 24 fresh deals, or that move is played.
+
+What it still assumes: the opponent's real 60-card list is known (not their hand, deck order or Prize cards), and both players
+go on like heuristic bots after the move. It leaves the coin flip and the opening set-up to the heuristic bot.
+
+`npx tsx scripts/strong-ladder.ts --a strong --b heuristic --seed <fresh>` measures it: every pair of decks, mirrors included, with
+each bot on each side, so two equal bots score 50% whatever the decks. A round is 98 games.
+
+First results, 98 games each, fresh seeds, ± is a 95% margin. They were measured on the commit that adds this section:
+
+| Strong bot against | It wins | Seed |
+|---|---|---|
+| Heuristic bot | 82% ±8 | 141000001 |
+| Search bot, 8 worlds | 83% ±8 | 143000001 |
+| Itself, without the questions inside cards (`inside: false`) | 51% ±10 | 145000001 |
+
+So it is well ahead of both older bots, and the gain comes from the menu: searching inside cards shows no gain at this size, which
+rules out a large one. Which of the other two changes matters more wasn't separated. It changes the heuristic bot's move at 8 to 9%
+of menu decisions, and takes 30 to 50 s a game on one core for one side.
+
+**What this doesn't show.** Beating our own bots is not playing like a strong person: every playout is heuristic bots, so what they
+never do (hold a card for two turns, play around a card) is undervalued. In N's Zoroark v Kangaskhan/Rayquaza, strong bots on both
+sides gave 51% ±8 where Regionals gives 76% (160 games on 2026-12-31, the draft of this bot on b86900a). Strong players haven't
+looked at its turns yet.
+
+### Day 2 results
+
+Labs' matchup pages have a Day 2 filter (`?d2`). Stuttgart (0082) and Las Vegas (0083) together have 647 matches between our seven
+decks, so most of the 21 matchups have too few to judge alone: only Dragapult's with N's Zoroark, Excadrill and Kangaskhan/Ogerpon
+have 60 or more decided matches. Where there are enough, they are close to the full field's.
+
+| Matchup (first deck's match wins, ties left out) | Day 2 | Everyone |
+|---|---|---|
+| Dragapult v Kangaskhan/Ogerpon | 36% of 115 | 42% of 527 |
+| Dragapult v N's Zoroark | 45% of 80 | 44% of 381 |
+| Dragapult v Excadrill | 43% of 60 | 47% of 382 |
+| Excadrill v Kangaskhan/Ogerpon | 53% of 45 | 58% of 189 |
+| N's Zoroark v Kangaskhan/Ogerpon | 58% of 36 | 61% of 206 |
+
 ## Opening plans (2026-12-20)
 
 Real players spend their first turns putting their deck's engine and win-condition Pokémon into play; the heuristic bot

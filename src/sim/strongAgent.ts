@@ -7,7 +7,7 @@
 //  - playouts go where they matter: weak candidates are dropped round by round (sequential halving), and the best one left
 //    must beat the heuristic bot's move on fresh deals before it is played.
 import { counterScore, countersLeft, counterSplits, counterTarget, heuristicAgent, seeded, type Agent } from './agents';
-import { knownBottom, knownTop, opp, shuffle, step } from './engine';
+import { copyGame, knownBottom, knownTop, opp, shuffle, step } from './engine';
 import { determinise } from './sampler';
 import { benchUids, place, playout } from './searchAgent';
 import type { Choice, GameState, PlayerId } from './types';
@@ -55,8 +55,7 @@ export function redealAt(s: GameState, p: PlayerId, seed: number): GameState | n
   if (c.kind === 'main') return determinise(s, p, seed);
   const theirs = s.p[opp(p)];
   if (c.kind === 'discard' && c.options.some(o => o.v.some(u => theirs.hand.includes(u)))) return null;
-  const d = structuredClone(s);
-  delete d.log;
+  const d = copyGame(s);
   d.rng = (Math.imul(seed | 0, 0x9e3779b1) ^ s.turn) | 0;
   const me = d.p[p];
   const keep = new Set<number>();
@@ -117,7 +116,7 @@ export const strongAgent = (seed: number, o: StrongOptions = {}): Agent => {
   const search = (s: GameState, p: PlayerId, n: number, play: (d: GameState, k: number) => void): { best: number; playouts: number } => {
     let playouts = 0;
     const result = (world: GameState, k: number, ws: number) => {
-      const d = structuredClone(world);
+      const d = copyGame(world);
       play(d, k);
       playouts++;
       return playout(d, p, ws);

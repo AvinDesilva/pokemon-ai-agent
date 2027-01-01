@@ -93,7 +93,13 @@ export const scriptedAgent = (seed: number): Agent => {
  * An attack's damage from its card alone ("does N damage to 1 of" from the text). "20×" and "30+" attacks are guessed
  * (×3 and +60): their real damage depends on the board, which `damageNow` works out for Pokémon in play.
  */
+const printedCache = new WeakMap<Attack, number>();
 const printedOf = (atk: Attack) => {
+  let n = printedCache.get(atk);
+  if (n === undefined) printedCache.set(atk, n = readPrinted(atk));
+  return n;
+};
+const readPrinted = (atk: Attack) => {
   // Powerful Hand counts the hand: 7 cards, the average of its 250 uses in the training games.
   const hand = /Place (\d+) damage counters on your opponent's Active Pokémon for each card in your hand/.exec(atk.t ?? '');
   if (hand) return +hand[1] * 10 * 7;
@@ -319,17 +325,22 @@ export const counterTarget = (s: GameState, m: Mon): CounterTarget => ({ hp: hpL
 /** How many counters a `counter` question still has to place, this one included. */
 export const countersLeft = (c: Choice) => +(/\((\d+) left\)/.exec(c.prompt)?.[1] ?? 1);
 /** Every way to split `n` counters over `k` Pokémon. */
-export function counterSplits(n: number, k: number): number[][] {
+export function counterSplits(n: number, k: number): readonly (readonly number[])[] {
   if (k <= 1) return k ? [[n]] : [];
-  return Array.from({ length: n + 1 }, (_, i) => counterSplits(n - i, k - 1).map(r => [i, ...r])).flat();
+  const key = n * 100 + k;
+  let all = splitCache.get(key);
+  if (!all) splitCache.set(key, all = Array.from({ length: n + 1 }, (_, i) => counterSplits(n - i, k - 1).map(r => [i, ...r])).flat());
+  return all;
 }
+/** Every Phantom Dive asks for the same few lists. */
+const splitCache = new Map<number, readonly (readonly number[])[]>();
 /**
  * How good a split of counters is for a "200 and 6 counters" attacker (Phantom Dive): Knock Outs now first, by Prizes;
  * then the Knock Outs it sets up. A Pokémon left on 60 HP or less falls to the next attack's counters, one left on 200
  * or less to its damage. Real Dragapult players left one in such a range on 252 of 325 Phantom Dives that could Knock
  * Out nothing on the Bench (docs/simulator.md, "Phantom Dive's counters").
  */
-export const counterScore = (on: CounterTarget[], put: number[]) => on.reduce((sum, m, i) => {
+export const counterScore = (on: CounterTarget[], put: readonly number[]) => on.reduce((sum, m, i) => {
   const hp = m.hp - 10 * put[i];
   if (m.hp <= 0) return sum - put[i]; // already Knocked Out once the attack is done
   if (hp <= 0) return sum + 100 * m.prizes + hp / 1000; // no more counters than it takes
@@ -337,9 +348,9 @@ export const counterScore = (on: CounterTarget[], put: number[]) => on.reduce((s
 }, 0);
 /** The best split of `n` counters over `on` by `counterScore` (the first on a tie). */
 export function placeCounters(on: CounterTarget[], n: number): number[] {
-  let out: number[] = [], top = -Infinity;
+  let out: readonly number[] = [], top = -Infinity;
   for (const put of counterSplits(n, on.length)) { const k = counterScore(on, put); if (k > top) { top = k; out = put; } }
-  return out;
+  return [...out];
 }
 /** Whether `p` could draw with Flip the Script this turn if it had Fezandipiti ex in play. */
 const wantsFlip = (s: GameState, p: PlayerId) => s.cur === p && s.p[p].koTurn === s.turn - 1 && s.p[p].deck.length >= 12
