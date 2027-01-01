@@ -119,16 +119,22 @@ export const strongAgent = (seed: number, o: StrongOptions = {}): Agent => {
       const d = copyGame(world);
       play(d, k);
       playouts++;
+      if (d.result !== null && (p === 0 ? d.result : 1 - d.result) === 1) wonNow[k]++;
       return playout(d, p, ws);
     };
     const deal = () => { const ws = Math.floor(rand() * 2 ** 31), world = redealAt(s, p, ws); if (!world) throw new Error('No deal'); return { ws, world }; };
     const score = Array<number>(n).fill(0);
+    // Deals on which the move itself won the game, with nothing left to play.
+    const wonNow = Array<number>(n).fill(0);
     let left = Array.from({ length: n }, (_, k) => k);
-    for (const worlds of rounds) {
+    for (const [round, worlds] of rounds.entries()) {
       for (let w = 0; w < worlds; w++) {
         const { ws, world } = deal();
         for (const k of left) score[k] += result(world, k, ws);
       }
+      // A move that wins the game now is played now: when the other moves win their playouts too, their scores tie.
+      const win = round || !worlds ? -1 : wonNow.indexOf(worlds);
+      if (win >= 0) return { best: win, playouts };
       left.sort((a, b) => score[b] - score[a] || a - b);
       if (score[left[0]] === score[left[left.length - 1]]) return { best: 0, playouts }; // nothing to choose between
       left = left.slice(0, Math.max(2, Math.ceil(left.length / 2)));

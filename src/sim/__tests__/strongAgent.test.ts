@@ -5,7 +5,7 @@ import { copyGame, step } from '../engine';
 import { DECKS, newGame } from '../index';
 import { candidates, noStrongStats, redealAt, strongAgent } from '../strongAgent';
 import type { Choice, PlayerId } from '../types';
-import { board } from './board';
+import { board, pick } from './board';
 
 const choice = (labels: string[], min: number, max: number): Choice => ({ player: 0, kind: 'search', prompt: '', options: labels.map((label, i) => ({ label, v: [i] })), min, max, cont: { fn: '' } });
 
@@ -80,6 +80,16 @@ describe('strongAgent', () => {
     const s = board({ a: ['sv06-128', 'sv06-129', 'sv06-130'], energyA: ['mee-10', 'mee-13'], b: ['me01-54'] });
     play(s, strongAgent(3, { rounds: [2], confirm: 2 }));
     expect(s.result).toBe(1);
+  });
+
+  it('says yes to the extra damage that wins the game, even when its playouts win either way', () => {
+    for (let seed = 1; seed <= 8; seed++) {
+      const s = board({ a: ['me04-59', 'sv05-114', 'me04-61'], energyA: ['mee-16', 'mee-16', 'mee-16', 'mee-16'], b: ['sv09-97', 'sv09-98'] });
+      pick(s, 'Attack: Metallic Hammer');
+      expect(s.pending!.prompt).toMatch(/^Metallic Hammer/);
+      play(s, strongAgent(seed, { rounds: [1], confirm: 0 }));
+      expect(s.result).toBe(1);
+    }
   });
 
   it('searches the questions inside a card, and where counters go', () => {

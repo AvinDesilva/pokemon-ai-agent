@@ -336,7 +336,7 @@ strong bot is judged on Day 2 results and by strong players reviewing its turns.
 simulator and isn't in the app.
 
 `strongAgent` (`src/sim/strongAgent.ts`) starts from the search bot's idea: play each candidate move out to the end on copies of
-the game with the hidden cards dealt again, heuristic bots on both sides. Three things differ:
+the game with the hidden cards dealt again, heuristic bots on both sides. Four things differ:
 
 - **Every move is a candidate.** `searchAgent` tries the first 12 options, and the menu lists attacks and End turn last, so on a
   turn with many cards to play it never tries the attacks unless the heuristic bot picked one.
@@ -344,6 +344,9 @@ the game with the hidden cards dealt again, heuristic bots on both sides. Three 
   go. `redealAt` deals the hidden cards again in the middle of a turn, and keeps the cards the question shows the player.
 - **Playouts go where they matter.** The weaker half of the candidates is dropped after 6 deals, and again after 12. The best one
   left must then beat the heuristic bot's move by a standard error on 24 fresh deals, or that move is played.
+- **A win on the spot is taken.** When every other answer also wins its playouts, the scores tie and the heuristic bot's answer
+  stands, and it answers some yes or no questions at random. So it once turned down the extra damage that won the game. A move
+  that ends the game in a win on every deal of the first round is now played at once. Added after the results below.
 
 What it still assumes: the opponent's real 60-card list is known (not their hand, deck order or Prize cards), and both players
 go on like heuristic bots after the move. It leaves the coin flip and the opening set-up to the heuristic bot.
@@ -351,7 +354,8 @@ go on like heuristic bots after the move. It leaves the coin flip and the openin
 `npx tsx scripts/strong-ladder.ts --a strong --b heuristic --seed <fresh>` measures it: every pair of decks, mirrors included, with
 each bot on each side, so two equal bots score 50% whatever the decks. A round is 98 games.
 
-First results, 98 games each, fresh seeds, ± is a 95% margin. They were measured on the commit that adds this section:
+First results, 98 games each, fresh seeds, ± is a 95% margin. They were measured on the commit that adds this section (ebbe300), before the win on the
+spot rule:
 
 | Strong bot against | It wins | Seed |
 |---|---|---|
