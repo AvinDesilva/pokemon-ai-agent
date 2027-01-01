@@ -28,7 +28,7 @@ export interface SearchStats {
 }
 
 /** Plays a copy out to the end with heuristic bots; the result from `p`'s side (1 win, 0 loss, 0.5 draw). */
-function playout(d: GameState, p: PlayerId, seed: number): number {
+export function playout(d: GameState, p: PlayerId, seed: number): number {
   const agents = [heuristicAgent(seed * 2 + 1), heuristicAgent(seed * 2 + 2)];
   let n = 0;
   while (d.result === null && d.pending && ++n < 20_000) step(d, agents[d.pending.player](d, d.pending));
@@ -50,9 +50,9 @@ function toCounters(d: GameState, p: PlayerId, i: number, seed: number): boolean
   return false;
 }
 /** The Benched Pokémon a counter question offers, by the uid of their bottom card. */
-const benchUids = (s: GameState, p: PlayerId) => s.pending!.options.map(o => s.p[opp(p)].bench[o.v[0]].stack[0]);
+export const benchUids = (s: GameState, p: PlayerId) => s.pending!.options.map(o => s.p[opp(p)].bench[o.v[0]].stack[0]);
 /** Places the counters of the pending questions as `split` says (counters per bottom-card uid). */
-function place(d: GameState, p: PlayerId, split: Map<number, number>): void {
+export function place(d: GameState, p: PlayerId, split: Map<number, number>): void {
   const left = new Map(split);
   while (d.result === null && d.pending?.kind === 'counter' && d.pending.player === p) {
     const uids = benchUids(d, p), i = Math.max(0, uids.findIndex(u => (left.get(u) ?? 0) > 0));

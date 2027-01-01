@@ -49,15 +49,17 @@ export const isBasicEnergy = (c: Card) => c.s === 'E' && c.k === 'Basic';
 export const PROVIDES: Record<string, string> = { 'Growing Grass Energy': 'Grass Energy', 'Telepathic Psychic Energy': 'Psychic Energy' };
 /** The attached Energy as the names `canPay` reads: Special Energy as what it provides. */
 export const energyNames = (s: GameState, m: Mon) => {
-  // Meganium's Wild Growth: each Basic Grass Energy on its owner's Pokémon provides GrassGrass (listed twice).
-  const doubled = m.energy.length > 0 && grassDoubled(s, ownerOf(s, m));
-  return m.energy.flatMap(u => {
+  const out: string[] = [];
+  let doubled: boolean | undefined;
+  for (const u of m.energy) {
     const n = nameOf(s, u);
     // Prism Energy: every type (1 at a time) on a Basic Pokémon, else Colorless.
-    if (n === 'Prism Energy') return [monCard(s, m).st === 0 ? ANY_TYPE : n];
-    if (doubled && n === 'Basic Grass Energy') return [n, n];
-    return [PROVIDES[n] ?? n];
-  });
+    if (n === 'Prism Energy') out.push(monCard(s, m).st === 0 ? ANY_TYPE : n);
+    else out.push(PROVIDES[n] ?? n);
+    // Meganium's Wild Growth: each Basic Grass Energy on its owner's Pokémon provides GrassGrass (listed twice).
+    if (n === 'Basic Grass Energy' && (doubled ??= grassDoubled(s, ownerOf(s, m)))) out.push(n);
+  }
+  return out;
 };
 /** Meganium's Wild Growth works for player `p` (it doesn't stack, so one is enough). */
 export const grassDoubled = (s: GameState, p: PlayerId) => abilityInPlay(s, p, 'Wild Growth');
@@ -72,10 +74,18 @@ export const ANY_TYPE = 'Prism Energy (any type)';
 const TYPE_ENERGY: Record<string, string> = { G: 'Grass Energy', R: 'Fire Energy', W: 'Water Energy', L: 'Lightning Energy', P: 'Psychic Energy', F: 'Fighting Energy', D: 'Darkness Energy', M: 'Metal Energy', C: 'Colorless' };
 /** `canPay`, with each any-type Energy tried as each type the cost names. */
 function payable(cost: string, names: string[]): boolean {
+  if (!cost) return true; // a free attack
+  // The same few hands of Energy are asked about thousands of times a game.
+  const key = `${cost}|${names.join('|')}`;
+  let can = paid.get(key);
+  if (can === undefined) paid.set(key, can = pays(cost, names));
+  return can;
+}
+const paid = new Map<string, boolean>();
+function pays(cost: string, names: string[]): boolean {
   const i = names.indexOf(ANY_TYPE);
   if (i < 0) return canPay(cost, names);
   const rest = names.filter((_, j) => j !== i);
-  if (!cost) return true; // a free attack
   return [...new Set(cost.split(''))].some(t => payable(cost, [...rest, TYPE_ENERGY[t] ?? 'Colorless']));
 }
 export const opp = (p: PlayerId): PlayerId => (1 - p) as PlayerId;
@@ -528,6 +538,26 @@ export function run(s: GameState) {
 }
 /** During an attack, Knock Outs and promotion wait until it has finished. */
 const busy = (s: GameState) => s.stack.some(c => c.fn === 'afterAttack');
+
+/**
+ * A copy of a game to play on, for search: like structuredClone and several times faster. The card keys are shared, since a
+ * game never changes them (so what the bots remember about a deck carries over to the copies); the log isn't copied.
+ */
+export function copyGame(s: GameState): GameState {
+  const mon = (m: Mon): Mon => ({ ...m, stack: [...m.stack], energy: [...m.energy], cond: { ...m.cond } });
+  const player = (x: Player): Player => ({
+    ...x, deck: [...x.deck], hand: [...x.hand], discard: [...x.discard], prizes: [...x.prizes], active: x.active && mon(x.active), bench: x.bench.map(mon),
+    shown: [...x.shown], bottom: [...x.bottom], top: [...x.top], seenMax: { ...x.seenMax },
+  });
+  const cont = (c: Cont): Cont => ({ fn: c.fn, d: typeof c.d === 'object' && c.d !== null ? structuredClone(c.d) : c.d });
+  const d: GameState = {
+    ...s, p: [player(s.p[0]), player(s.p[1])], stadium: s.stadium && { ...s.stadium }, flags: { ...s.flags, used: [...s.flags.used] },
+    itemLock: [...s.itemLock], stack: s.stack.map(cont), pending: s.pending && { ...s.pending, cont: cont(s.pending.cont) },
+  };
+  if (s.coins) d.coins = [...s.coins];
+  delete d.log;
+  return d;
+}
 
 /** Answers the pending choice with option indices, then runs to the next decision. */
 export function step(s: GameState, picks: number[]) {
