@@ -1,0 +1,3 @@
+# Let Buddy-Buddy Poffin take just one Pokémon
+
+when a search put two Pokémon straight onto the Bench (Buddy-Buddy Poffin), the engine's line could bench both or leave out every copy of one name, but never one of two same-named Pokémon, and never the whole search. Now, once its best line is found, it also tries that line with one less of what the search found, which stays in the deck, and keeps it if it scores more. So it can leave the last Bench spot open for Fezandipiti ex or Meowth ex. A search for a Pokémon that attacks at once (Budew) may take that one alone too, where the Bench has no room for two. The step names only the Pokémon the line benches.
