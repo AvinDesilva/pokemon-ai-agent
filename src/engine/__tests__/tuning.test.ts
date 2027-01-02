@@ -134,8 +134,8 @@ it('counts other labelers only once they agree with you, and never lets them out
 it('splits every line\'s score exactly over W\'s weights, look-ahead included', () => {
   expect([...TERM_KEYS].sort()).toEqual(Object.keys(W).sort());
   for (const { r } of turns) {
-    const lines = [[r.actualTerms, r.actualLook], [r.engineTerms, r.engineLook], ...r.alternatives.map(x => [x.terms, x.look] as const)] as const;
-    for (const [t, look] of lines) expect(features(t, look).reduce((a, x) => a + x, 0)).toBeCloseTo(scoreOf(t), 6);
+    const lines = [[r.actualTerms, r.actualLook, r.actualRaw], [r.engineTerms, r.engineLook, r.engineRaw], ...r.alternatives.map(x => [x.terms, x.look, x.raw] as const)] as const;
+    for (const [t, look, raw] of lines) expect(features(t, look, raw).reduce((a, x) => a + x, 0)).toBeCloseTo(scoreOf(t), 6);
   }
   // Somewhere in these games the look-ahead counts, so Prizes and Winning carry more than this turn's part.
   expect(turns.some(({ r }) => r.actualLook.replyPrizes > 0 || r.actualLook.followPrizes > 0)).toBe(true);

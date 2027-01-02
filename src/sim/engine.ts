@@ -99,7 +99,7 @@ export const isTera = (s: GameState, m: Mon) => !!monCard(s, m).tera;
 export const FUTURE = new Set(['Iron Thorns ex', 'Iron Leaves ex']);
 /** How many Pokémon a player's Bench holds: 8 with Area Zero Underdepths and a Tera Pokémon in play, else 5. */
 export const benchMax = (s: GameState, p: PlayerId) =>
-  stadiumIs(s, 'Area Zero Underdepths') && inPlay(s.p[p]).some(m => isTera(s, m)) ? 8 : 5;
+  (stadiumIs(s, 'Area Zero Underdepths') && inPlay(s.p[p]).some(m => isTera(s, m)) ? 8 : 5) - (s.benchCut?.[p] ?? 0);
 
 // ---------- Randomness (seeded, stored in the state so a copied game replays the same) ----------
 
