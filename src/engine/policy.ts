@@ -577,13 +577,13 @@ export function uncertainNote(r: Pick<TurnReview, 'uncertain' | 'sameEitherWay' 
 }
 
 /**
- * The review's line for effects in play that the engine can't read (TurnReview.unread): names them, and says the rating
+ * The review's line for effects in play that the engine doesn't read, or reads only in part (TurnReview.unread): names them, and says the rating
  * leaves them out.
  */
 export function unreadNote(list: UnreadEffect[]): string {
   const names = list.map(u => `${u.theirs ? "your opponent's" : 'your'} ${u.name} (${u.part === 'ability' ? u.effect : `${u.effect}'s ${u.part === 'extra' ? 'extra ' : ''}damage`})`);
   const all = names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}` : names[0];
-  return `Not counted in this rating: ${all}. The engine can't read ${list.length > 1 ? 'these effects' : 'this effect'} yet, so weigh ${list.length > 1 ? 'them' : 'it'} yourself.`;
+  return `Not fully counted in this rating: ${all}. Weigh ${list.length > 1 ? 'them' : 'it'} yourself.`;
 }
 
 export interface TurnReview {

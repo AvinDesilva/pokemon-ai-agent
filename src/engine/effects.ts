@@ -253,7 +253,7 @@ export function energyMoveAbility(name: string): EnergyMoveAbility | null {
   return null;
 }
 
-// The always-on Abilities the engine reads. One copy each: readsPassive (the review's "not counted" note, unread.ts) must
+// The always-on Abilities the engine reads. One copy each: readsPassive (the review's "not fully counted" note, unread.ts) must
 // say "read" exactly where the code below reads them.
 const ITEM_LOCK = /As long as this Pok[eé]mon is in the Active Spot, your opponent can['’]t play any Item cards/i;
 const ENERGY_BOOST = /Each Basic (\w+) Energy attached to all of your Pok[eé]mon provides/i;
@@ -264,12 +264,14 @@ const STURDY = /^If this Pok[eé]mon has full HP and would be Knocked Out by dam
 const NEW_WEAKNESS = /The Weakness of each of your opponent['’]s (\w+) Pok[eé]mon in play is now (\w+)/i;
 export const LENDS_ATTACKS = /can use the attacks of any of your Benched Pok[eé]mon/i;
 
-/** Does the engine count this always-on Ability? `theirs`: it is on the opponent's side (only their Item lock is counted). */
-export function readsPassive(text: string, theirs: boolean): boolean {
+/**
+ * Does the engine count this always-on Ability? Not an Item lock (ITEM_LOCK): only the lines that fill the Bench from the
+ * deck stop for it, and others still play Items such as Switch.
+ */
+export function readsPassive(text: string): boolean {
   const t = text.replace(/\s+/g, ' ').trim();
   const b = t.match(BLOCKS);
   if (b) return b[1].split(/ and /i).every(knownBlockedClass);
-  if (ITEM_LOCK.test(t)) return theirs && !/Pok[eé]mon Tool/i.test(t);
   return [FREE_RETREAT, ENERGY_BOOST, TWICE, TAKES_LESS, STURDY, NEW_WEAKNESS, LENDS_ATTACKS].some(re => re.test(t));
 }
 

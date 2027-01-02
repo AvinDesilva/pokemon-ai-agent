@@ -31,8 +31,12 @@ const KNOCKS_ITSELF_OUT = /(?:^|[.,] )(?:this Pok[eé]mon is Knocked Out|Knock O
 interface Spot { side: Side; other: Side; stadium: Stadium; plan: string; theirs: boolean;
   /** One of this side's Pokemon was Knocked Out on the other player's last turn, when known. */
   lost?: boolean }
-/** The Pokemon that fight this turn: the Active ones, and any the engine's line names. */
-const fights = (m: Mon, s: Spot) => m.uid === s.side.active?.uid || (s.plan !== '' && s.plan.includes(m.name));
+/** Can this Pokemon pay for an attack of `cost` Energy, or is it one short? */
+const pays = (m: Mon, cost: number, s: Spot) => energyUnits(energyOn(m), boostedTypes(inPlay(s.side), s.stadium)) + 1 >= cost;
+/** A Benched Pokemon the score counts as an attacker to come: it has Energy, and is at most one short of an attack. */
+const ready = (m: Mon, s: Spot) => m.energy.length > 0 && !!pokemon(m.name)?.at.some(a => pays(m, a.c.length, s));
+/** The Pokemon that fight: the Active one, any the engine's line names, and the Benched ones ready to (replies and next turns). */
+const fights = (m: Mon, s: Spot) => m.uid === s.side.active?.uid || (s.plan !== '' && s.plan.includes(m.name)) || ready(m, s);
 
 /** Could this always-on Ability have mattered on this board? When in doubt, yes. */
 function matters(text: string, m: Mon, s: Spot): boolean {
@@ -80,7 +84,7 @@ function attacksOf(m: Mon, s: Spot, k: Knowledge): { effect: string; part: 'extr
   const boost = boostedTypes(inPlay(side), s.stadium);
   const lent = borrowsBenchAttacks(c) ? side.bench.filter(b => b.uid !== m.uid).flatMap(b => pokemon(b.name)?.at ?? []) : [];
   return [...c.at, ...lent].flatMap(a => {
-    if (energyUnits(energyOn(m), boost) + 1 < a.c.length) return [];
+    if (!pays(m, a.c.length, s)) return [];
     const part = unreadDamage(a, m, {
       defender: other.active ?? undefined, own: side.active ?? undefined, lenders: side.bench, myBench: side.bench.length, oppBench: other.bench.length, myBoost: boost,
       attackerTaken: 6 - side.prizesLeft, defenderTaken: 6 - other.prizesLeft, theirs: inPlay(other), stadium: s.stadium, discard: side.discard, lost: s.lost,
@@ -107,7 +111,7 @@ export function unreadEffects(boards: (Snapshot | undefined)[], user: string, op
       const s: Spot = { side, other, stadium: b.stadium, plan, theirs: me === opp, ...(me === user ? { lost } : {}) };
       for (const m of inPlay(side)) {
         for (const a of abilities(m, b.stadium)) {
-          if (USED.test(a.t) || !SCORED.test(plain(a.t)) || readsPassive(a.t, s.theirs) || !matters(a.t, m, s)) continue;
+          if (USED.test(a.t) || !SCORED.test(plain(a.t)) || readsPassive(a.t) || !matters(a.t, m, s)) continue;
           add({ theirs: s.theirs, name: m.name, effect: a.n, part: 'ability' });
         }
         for (const x of attacksOf(m, s, k)) add({ theirs: s.theirs, name: m.name, ...x });
