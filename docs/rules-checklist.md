@@ -34,6 +34,7 @@ rulebook, whose Mega Evolution section only covers the older XY-era Pokémon-EX.
 | Confused: flip before attacking; on tails the attack fails and the Pokémon takes 3 counters. | 16 | `statusOdds` gives 0.5 | The 3 self-counters aren't modelled |
 | Mega Evolution Pokémon ex give up 3 Prize cards. They can be Basic, Stage 1 or Stage 2, with no special rules. | 24 | `prizeValue` uses the card data's `pv` (fallback: names `Mega … ex` count 3) | Tested |
 | Pokémon ex give up 2 Prize cards, including Tera Pokémon ex. | 28 | `pv` | Tested |
+| A Tera Pokémon takes no damage from attacks, either player's, while it is on the Bench. Damage counters and other effects still reach it. | card text | `snipeDamage` in `src/engine/knowledge.ts`, by the card's `tera` mark (`isTera`). The simulator has it in `hit` (`src/sim/engine.ts`) | Tested (`tera-bench.test.ts`) |
 | Prize cards stay face down, so a player knows theirs only after searching their whole deck. A look at part of the deck or a draw doesn't show them, and a new set of Prizes (Redeemable Ticket, Team Rocket's Bother-Bot, a card put into them, Sudden Death) needs a new search. | — | `deckSearchEvents` and `newPrizeSets` in `prizes.ts`; `knownPrizes` in `policy.ts` (2026-12-23) | Tested (`prize-check.test.tsx`, `pro-scenarios.test.ts`) |
 | A deck holds at most 1 ACE SPEC card in total. | 26 | Not used by the engine (deck building) | — |
 | Legendary Stadiums are two halves that are played together and count as one card in play. | 23 | `abilitiesOn` reads e.g. Legendary Pyroduct's text | Covered |

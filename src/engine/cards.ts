@@ -4,7 +4,9 @@ import data from '../data/cards.json';
 
 export type TypeLetter = 'G' | 'R' | 'W' | 'L' | 'P' | 'F' | 'D' | 'M' | 'Y' | 'N' | 'C';
 export interface Attack { n: string; c: string; d: string; t?: string }
-export interface PokemonCard { n: string; s: 'P'; hp: number; ty: string; st: number; ef?: string; pv: number; w?: string; r?: [string, number]; rc: number; ab?: { n: string; t: string }[]; at: Attack[]; x?: string }
+export interface PokemonCard { n: string; s: 'P'; hp: number; ty: string; st: number; ef?: string; pv: number; w?: string; r?: [string, number]; rc: number; ab?: { n: string; t: string }[]; at: Attack[]; x?: string;
+  /** A Tera Pokémon: attacks do no damage to it on the Bench. Per card, as some names have both versions (scripts/fill-tera-ptcg.mjs). */
+  tera?: boolean }
 export interface TrainerCard { n: string; s: 'T'; k: string; ace?: boolean; t: string }
 export interface EnergyCard { n: string; s: 'E'; k: 'Basic' | 'Special'; t?: string }
 export type Card = PokemonCard | TrainerCard | EnergyCard;

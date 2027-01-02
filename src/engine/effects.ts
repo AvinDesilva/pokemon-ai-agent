@@ -975,12 +975,8 @@ export function evolvesSameTurn(stadium: Stadium, from: string, into: string): b
   return !!a && !!b && !!pokemon(from)?.ty.includes(a) && !!pokemon(into)?.ty.includes(b);
 }
 
-/**
- * Tera Pokémon. The card data doesn't mark them, so the list is by name; src/sim/engine.ts TERA holds the same names
- * (the simulator keeps its own copy).
- */
-const TERA = new Set(['Teal Mask Ogerpon ex', 'Wellspring Mask Ogerpon ex', 'Hearthflame Mask Ogerpon ex', 'Cornerstone Mask Ogerpon ex', 'Terapagos ex']);
-export const isTera = (name: string | undefined) => !!name && TERA.has(name);
+/** Whether the card in this game by this name is a Tera Pokémon (some names have a plain version too). */
+export const isTera = (name: string | undefined) => !!name && !!pokemon(name)?.tera;
 
 /** "If your opponent's Active Pokémon is a Tera Pokémon, this attack does 230 more damage" (Jewel Breaker): the bonus. */
 export function teraBonus(text: string | undefined): number {

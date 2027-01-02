@@ -52,7 +52,9 @@ Final Battle, Kieran), damage reduction (Protect Charge), Retreat Cost changes (
 (Genesect), and cards put on the top or bottom of the deck. `npx tsx scripts/sim-bench.ts --a festival --b alakazam`
 pits any two of them.
 
-The card data doesn't mark Tera or Future Pokémon, so `TERA` and `FUTURE` in `engine.ts` list the ones in these decks.
+A Tera Pokémon takes no attack damage on the Bench (`hit`); damage counters still land there. The card data marks Tera
+Pokémon card by card (`tera`, from `scripts/fill-tera-ptcg.mjs`). It doesn't mark Future Pokémon, so `FUTURE` in `engine.ts`
+lists the ones in these decks.
 
 ## Sampling hidden cards
 

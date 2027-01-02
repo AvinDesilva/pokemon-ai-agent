@@ -166,3 +166,14 @@ it('finds 30th Celebration cards by card number while their set code is unknown'
   expect(idMatch('mebsp_99', 'Greninja ex')).toEqual({ how: 'id' });
   expect(lookup('Greninja ex', { 'greninja ex': 'mebsp_99' })).toEqual(lookup('Greninja ex', { 'greninja ex': 'xx5-5_21' }));
 });
+
+it('keeps the Tera marks TCGdex lacks when the data is rebuilt, on the Tera card only', () => {
+  const ex = (localId: string, damage: number) => ({ category: 'Pokemon', localId, name: 'Charizard ex', hp: 330, stage: 'Stage2', evolveFrom: 'Charmeleon', types: ['Fire'], attacks: [{ name: 'Burn', cost: ['Fire'], damage }] });
+  const sets = [['sv03', [ex('1', 180), ex('2', 180), ex('3', 90)]]];
+  const first = buildDb(sets).db;
+  const old = { ...first, cards: first.cards.map((c: { at: { d: string }[] }) => (c.at[0].d === '180' ? { ...c, tera: true } : c)) };
+  const { db, report } = buildDb(sets, { fallback: old });
+  const tera = (key: string) => db.cards[db.ids[key]].tera;
+  expect([tera('sv03-1'), tera('sv03-2'), tera('sv03-3')]).toEqual([true, true, undefined]);
+  expect(report.filled.sv03).toEqual({ tera: 2 });
+});

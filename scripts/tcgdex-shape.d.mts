@@ -9,3 +9,5 @@ export declare function toCompact(c: any): any;
 export declare function legacyKey(id: string): any;
 export declare function gaps(o: any): any;
 export declare function buildDb(sets: any[], opts?: { fixes?: Record<string, any>; fallback?: any; source?: string }): any;
+export declare const contentKey: (c: any) => string;
+export declare const ordered: (o: any) => any;
