@@ -3,7 +3,7 @@
 import type { ParsedLog } from './parser';
 import type { Snapshot, Mon } from './game';
 import { pokemon, canPay, energyOn, energyOfType, energyType, type CardIds, type PokemonCard, type Attack, type TypeLetter } from './cards';
-import { energyUnits, exactCounterKO, hpBonus, retreatTools, attachedBoosts, boostDamage, snipeAttack, effectAttack, copiesAttack, isTera, teraBonus, benchBonus, conditionalBonus, bonusDiscardsEnergy, energyBackBonus, energyBackCost, discardAttack, discardable, boardCount, copiesTopDeckAttack, knocksOutBoth, attackDefence, type DamageBoost, type Snipe, type Stadium } from './effects';
+import { energyUnits, exactCounterKO, hpBonus, retreatTools, attachedBoosts, boostDamage, snipeAttack, effectAttack, copiesAttack, isTera, teraBonus, benchBonus, conditionalBonus, bonusDiscardsEnergy, energyBackBonus, energyBackCost, discardAttack, discardable, boardCount, copiesTopDeckAttack, knocksOutBoth, attackDefence, weaknessOf, type DamageBoost, type Snipe, type Stadium } from './effects';
 
 /** `ats`: where in the log each damage was seen (the event index), so a turn is judged only on the ones before it. */
 export interface AttackInfo { name: string; damages: number[]; energyAtUse: number[]; ats?: number[] }
@@ -150,6 +150,10 @@ function weakened(me: Mon, ctx: AttackCtx, dmg: number): number {
   return me.weak && ctx.attackSeq === me.weak.seq + 1 && dmg > 0 ? Math.max(0, dmg - me.weak.less) : dmg;
 }
 
+/** The defender's Weakness against this attacker, after the Abilities on the attacker's side (Fairy Zone). */
+const weaknessFor = (me: Mon, ctx: AttackCtx): TypeLetter | undefined =>
+  ctx.defender && weaknessOf(ctx.defender.name, [me, ...(ctx.own ? [ctx.own] : []), ...(ctx.lenders ?? [])], ctx.stadium);
+
 /** Damage of a snipe (any one of the opponent's Pokemon) on the defender, or null when it can't hit it. */
 function snipeDamage(card: PokemonCard, s: Snipe, me: Mon, ctx: AttackCtx): number | null {
   if (s.benchOnly && !ctx.benched) return null;
@@ -166,7 +170,8 @@ function snipeDamage(card: PokemonCard, s: Snipe, me: Mon, ctx: AttackCtx): numb
   dmg += boostDamage([...attachedBoosts(me), ...(ctx.turn ?? [])], me, ctx.defender, behind);
   dmg = weakened(me, ctx, dmg);
   const def = ctx.defender ? pokemon(ctx.defender.name) : undefined;
-  if (def?.w && card.ty.includes(def.w)) dmg *= 2;
+  const weak = weaknessFor(me, ctx);
+  if (weak && card.ty.includes(weak)) dmg *= 2;
   if (def?.r && card.ty.includes(def.r[0])) dmg = Math.max(0, dmg - Math.abs(def.r[1]));
   return dmg;
 }
@@ -234,6 +239,8 @@ function dbDamage(card: PokemonCard, a: Attack, me: Mon, ctx: AttackCtx, extra =
     }
     else if (/damage counter on your opponent's active/.test(t)) count = (ctx.defender?.damage ?? 0) / 10;
     else if (/damage counter on this pok/.test(t)) count = me.damage / 10;
+    // "for each Benched Pokémon (both yours and your opponent's)" (Full Moon Rondo).
+    else if (/for each benched pok[eé]mon \(both yours and your opponent['’]s\)/.test(t)) count = (ctx.myBench ?? 0) + (ctx.oppBench ?? 0);
     else if (/your benched pok/.test(t)) count = ctx.myBench ?? 0;
     else if (/your opponent's benched pok/.test(t)) count = ctx.oppBench ?? 0;
     else if (/prize cards? your opponent has taken/.test(t)) count = ctx.defenderTaken ?? null;
@@ -260,7 +267,8 @@ function dbDamage(card: PokemonCard, a: Attack, me: Mon, ctx: AttackCtx, extra =
   dmg = weakened(me, ctx, dmg);
   // Weakness / resistance on the defender
   const def = ctx.defender ? pokemon(ctx.defender.name) : undefined;
-  if (def?.w && card.ty.includes(def.w) && !/isn['’]t affected by Weakness/i.test(t)) dmg *= 2;
+  const weak = weaknessFor(me, ctx);
+  if (weak && card.ty.includes(weak) && !/isn['’]t affected by Weakness/i.test(t)) dmg *= 2;
   if (def?.r && card.ty.includes(def.r[0])) dmg = Math.max(0, dmg - Math.abs(def.r[1])); // stored as -30
   return dmg;
 }

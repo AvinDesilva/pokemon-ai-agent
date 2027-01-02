@@ -896,6 +896,22 @@ export function attackDefence(defender: Mon, attacker: string, stadium: Stadium)
   return out;
 }
 
+/**
+ * The type a defender is weak to: the printed one, unless an Ability on the attacker's side (`foes`) changes it: "The
+ * Weakness of each of your opponent's Dragon Pokémon in play is now Psychic" (Lillie's Clefairy ex's Fairy Zone).
+ */
+export function weaknessOf(defender: string, foes: Mon[], stadium: Stadium): TypeLetter | undefined {
+  const c = pokemon(defender);
+  for (const m of foes) {
+    for (const a of abilities(m, stadium)) {
+      const r = a.t.match(/The Weakness of each of your opponent['’]s (\w+) Pok[eé]mon in play is now (\w+)/i);
+      const of = r && (r[1].toLowerCase() === 'dragon' ? 'N' : TYPE_LETTER[r[1].toLowerCase()]);
+      if (of && c?.ty.includes(of)) return TYPE_LETTER[r[2].toLowerCase()] ?? c.w as TypeLetter | undefined;
+    }
+  }
+  return c?.w as TypeLetter | undefined;
+}
+
 /** "Pokémon ex", "Basic Pokémon ex", "Pokémon ex and Pokémon V", "Fire Pokémon": does the attacker belong? */
 function blockedClass(cls: string, name: string, c: PokemonCard): boolean {
   return cls.split(/ and /i).some(part => {
