@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { DrawReports } from './Report';
 import type { Analysis } from '../engine/analyze';
 import type { TurnReview, Label, Terms } from '../engine/policy';
-import { TERM_LABEL, ENGINE_VERSION, uncertainNote, liveBugNote } from '../engine/policy';
+import { termLabel, ENGINE_VERSION, uncertainNote, liveBugNote } from '../engine/policy';
 import { distance } from '../engine/agreement';
 import { HUMAN_LABELS, type HumanLabel, type LabelInput, type LabelRecord } from '../library';
 import type { Side, Snapshot } from '../engine/game';
@@ -163,7 +163,7 @@ export function ReviewCard({ r, before = [], showEngine, onToggle, onJumpEnd }: 
           <tbody>
             {keys.map(k => (r.engineTerms[k] || r.actualTerms[k]) ? (
               <tr key={k} className={Math.round(r.engineTerms[k] - r.actualTerms[k]) > 0 ? 'worse' : ''}>
-                <td>{TERM_LABEL[k]}</td><td>{Math.round(r.actualTerms[k])}</td><td>{Math.round(r.engineTerms[k])}</td>
+                <td>{termLabel(k, r)}</td><td>{Math.round(r.actualTerms[k])}</td><td>{Math.round(r.engineTerms[k])}</td>
               </tr>
             ) : null)}
           </tbody>
