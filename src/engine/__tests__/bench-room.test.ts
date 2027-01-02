@@ -61,6 +61,24 @@ describe('turn 3 of the Mega Greninja ex game', () => {
   });
 });
 
+describe('Buddy-Buddy Poffin with two spots left', () => {
+  // The same game with one more Froakie on the Bench since turn 2, and no Budew: the two N's Zorua Poffin took fill the Bench.
+  const crowded = log.replace('Me played (me1_125) Rare Candy.', 'Me played (me4_20) Froakie to the Bench.\nMe played (me1_125) Rare Candy.')
+    .replace('(sv8-5_4) Budew, (me4_22)', '(me1_129) Surfing Beach, (me4_22)');
+  const review = (last: string) => reviewOk(crowded, deck(last).replace('1 Budew\n1 Bruxish', '2 Bruxish')).reviews.find(r => r.turn === 3)!;
+  const poffin = (last: string) => review(last).plan.map(p => p.text).filter(t => /^(Buddy-Buddy Poffin|Bench )/.test(t));
+
+  it('takes one Pokémon, and leaves the other in the deck, to keep a spot for Fezandipiti ex or Meowth ex', () => {
+    expect(poffin('1 Fezandipiti ex\n1 Meowth ex')).toEqual(["Buddy-Buddy Poffin; you get N's Zorua", "Bench N's Zorua"]);
+    const r = review('1 Fezandipiti ex\n1 Meowth ex');
+    expect([r.engineRaw.benchRoom, r.actualRaw.benchRoom]).toEqual([0, -1]);
+  });
+
+  it('takes both when the deck has nothing to keep a spot for', () => {
+    expect(poffin('2 Tatsugiri').slice(0, 1)).toEqual(["Buddy-Buddy Poffin; you get N's Zorua, N's Zorua"]);
+  });
+});
+
 describe('the term', () => {
   const five = ['Froakie', 'Froakie', 'Froakie', 'Froakie', 'Froakie'].map(n => mon(n));
   const room = (bench: ReturnType<typeof mon>[], callers?: Record<string, number>, stadium?: string, active = 'Munkidori') =>

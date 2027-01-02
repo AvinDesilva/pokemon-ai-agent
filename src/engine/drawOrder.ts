@@ -465,8 +465,20 @@ function orderWith(plan: Step[], startHand: string[], startMons: string[], finds
   }
   while (!tail.every(s => ready(s))) if (!runFind(tail)) return null;
   for (const s of tail) apply(s);
-  return { plan: out, played };
+  return { plan: out.map((s, i) => onlyBenched(s, out.slice(i + 1), finds)), played };
 }
+
+/** A search that puts what it finds straight onto the Bench (Buddy-Buddy Poffin) takes only what the line benches after it:
+ *  the step leaves out the rest, which stay in the deck. */
+function onlyBenched(s: Step, later: Step[], finds: Find[]): Step {
+  const f = finds.find(x => x.benched?.length && s.text === findStep(x));
+  if (!f) return s;
+  const gains = without(f.gains, notBenched(f, later.map(x => x.text)));
+  return gains.length ? { ...s, text: findStep({ ...f, gains }) } : s;
+}
+/** What `f` put straight onto the Bench in the user's turn that these later steps don't bench. */
+const notBenched = (f: Find, later: string[]) => Object.entries(countOf(f.benched ?? []))
+  .flatMap(([c, n]) => Array<string>(Math.max(0, n - later.filter(t => t === `Bench ${c}`).length)).fill(c));
 
 /** What a line leaves its player holding, and how its deck differs from the one the user's own turn left. */
 export interface LineHand {
@@ -542,7 +554,9 @@ export function lineHand(plan: Step[], startHand: string[], startMons: string[],
     const by = (f: Find, j: number) => !done[j] && f.by === s.by && (!f.ability || !f.user || f.user === s.p.requires[0]);
     // The user's draw the step makes: the one its text names, or (a line that needed nothing it found, so its text doesn't
     // say) the next one by the same card or Ability. A step that names what it searched out itself made no draw of theirs.
-    const fi = s.found.length ? finds.findIndex((f, j) => by(f, j) && sameCards(f.gains, s.found))
+    // (One that fills the Bench names only what the line benched.)
+    const named = (f: Find) => sameCards(f.gains, s.found) || (!!f.benched?.length && sameCards(without(f.gains, notBenched(f, plan.slice(i + 1).map(x => x.text))), s.found));
+    const fi = s.found.length ? finds.findIndex((f, j) => by(f, j) && named(f))
       : s.p.toHand.length || s.own || !s.by ? -1 : finds.findIndex((f, j) => by(f, j) && allowed(f));
     const f = fi >= 0 ? finds[fi] : undefined;
     if (f) done[fi] = true;
@@ -560,11 +574,8 @@ export function lineHand(plan: Step[], startHand: string[], startMons: string[],
     (s.lost.length ? s.lost : f?.lost ?? []).forEach(lose);
     // A Pokémon the search puts straight onto the Bench (Buddy-Buddy Poffin) is never in the hand: one the line doesn't
     // bench afterwards stays in the deck.
-    const direct = countOf(f?.benched ?? []);
-    const unused = Object.entries(direct).flatMap(([c, n]) => {
-      const benched = steps.slice(i + 1).filter(t => t.p.gives === c && !t.p.replaces).length;
-      return Array<string>(Math.max(0, n - benched)).fill(c);
-    });
+    // (A step that names only what the line benches has left it out already.)
+    const unused = f && !(s.found.length && !sameCards(f.gains, s.found)) ? notBenched(f, plan.slice(i + 1).map(x => x.text)) : [];
     gain(without([...s.p.toHand, ...(s.found.length ? s.found : f ? brings(f) : [])], unused), f?.recovered);
     fromPile(f?.fromDiscard ?? []);
     gain(s.back, s.back);

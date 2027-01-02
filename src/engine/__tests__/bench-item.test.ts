@@ -68,7 +68,7 @@ describe('benchVariants', () => {
   it('swaps one of the two Pokémon the user found for one that can attack at once', () => {
     const found = new Map([['Buddy-Buddy Poffin', ['Froakie', "N's Zorua"]]]);
     const vs = __test.benchVariants(['Buddy-Buddy Poffin', 'Froakie', "N's Zorua", 'Poké Pad'], pool, found);
-    expect(vs.map(v => v.targets)).toEqual([['Budew', "N's Zorua"], ['Budew', 'Froakie']]);
+    expect(vs.map(v => v.targets)).toEqual([['Budew', "N's Zorua"], ['Budew', 'Froakie'], ['Budew']]); // (or just the one, leaving a spot open)
     expect(vs[0].res).toEqual(['Budew', "N's Zorua", 'Poké Pad']);
     expect(vs[0].step.text).toBe("Buddy-Buddy Poffin: search your deck for Budew, N's Zorua");
   });
@@ -190,4 +190,12 @@ it("without a deck list, does not know a Pokémon first shown by this turn's att
     .replaceAll('Meowth ex', 'Ralts').replace('PlayerOne ended their turn.', "PlayerOne's Ralts used Collect.\n- PlayerOne drew Budew.");
   expect(poffinOn(log, 1, '').flat().join()).not.toContain('Budew');
   expect(poffinOn(log, 1).flat().join()).toContain('Budew');
+});
+
+it('names only the Pokémon the line benches, and leaves the other in the deck', () => {
+  const two = [{ by: 'Buddy-Buddy Poffin', ability: false, gains: ["N's Zorua", "N's Zorua"], benched: ["N's Zorua", "N's Zorua"], lost: [] }];
+  const ordered = orderLine([{ text: "Bench N's Zorua" }], ['Buddy-Buddy Poffin'], ['Froakie'], two, true)!.plan;
+  expect(ordered.map(s => s.text)).toEqual(["Buddy-Buddy Poffin; you get N's Zorua", "Bench N's Zorua"]);
+  const h = lineHand(ordered, ['Buddy-Buddy Poffin'], ['Froakie'], two, { supporter: true });
+  expect([h.hand, h.deckBack, h.deckOut]).toEqual([[], ["N's Zorua"], []]);
 });
