@@ -458,8 +458,15 @@
  *    on the Active before the attack also names the copy it goes on, so it stays with the attacker when a switch comes
  *    later. The boards the lines are scored on were right already, so this changes the text and order of a line's
  *    steps, not its score.
+ * 62 (2027-01-02, PR #188): a line that filled the last Bench spot gave nothing up, so the engine could bench a fifth
+ *    Pokémon for a few points and leave no room for Fezandipiti ex or Meowth ex later. Now a full Bench costs 10 points
+ *    while such a Pokémon (one whose Ability searches the deck as it is benched, or draws after a Knock Out) is still
+ *    to come by the player's deck list or, without one, the cards they had shown. The size was measured with the
+ *    simulator (docs/bench-room-value.md). Benching that Pokémon itself costs nothing. The Bench counts as 8 under Area
+ *    Zero Underdepths for a player with a Tera Pokémon in play. The simulator's planner doesn't use it. The score
+ *    breakdown names each added term.
  */
-export const ENGINE_VERSION = 61;
+export const ENGINE_VERSION = 62;
 import evolutionCounts from './evolution-counts.json';
 import { deepCopy } from './copy';
 import { copyName, plainStep } from './copies';

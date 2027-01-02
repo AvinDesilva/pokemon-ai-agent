@@ -75,7 +75,7 @@ An earlier run without the fill copy (750 games a pair, other settings the same)
 
 ## In the engine
 
-Avin asked for a value sized by the simulator on 2026-12-30, so `ENGINE_NEXT:open-bench-spot` scores it. It is the second exception to
+Avin asked for a value sized by the simulator on 2026-12-30, so `62` scores it. It is the second exception to
 the rule that new terms start at weight 0. The fit can still move it.
 
 - What is still to come is read from the player's deck list. Without a saved list only Pokémon already shown count.
