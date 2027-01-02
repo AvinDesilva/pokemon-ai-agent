@@ -166,6 +166,7 @@ describe('AzulGG R7: the discard from a revealed hand, by the drop in their best
 describe('Bad matchup: pushed Zoroark ex Active instead of Munkidori (exposure by the cards they still need)', () => {
   // With Munkidori Active, the damaged Zoroark ex on the Bench is at risk only through a gust. Once their deck type has
   // no gust left, it is safe there; Active, it is not.
+  // (Meowth ex attacks, for 60: Hydrapple ex's Syrup Storm would Knock Out Munkidori itself.)
   const G = 'Basic Grass Energy';
   const BOSS = "Boss's Orders";
   const hydrapple = DECKS.find(d => d.key === 'hydrapple')!;
@@ -173,7 +174,7 @@ describe('Bad matchup: pushed Zoroark ex Active instead of Munkidori (exposure b
   const zoro = mon("N's Zoroark ex", [D, D], 260);
   const base = { k, stadium: undefined, oppSeen: {}, myEnergy: [D], seq: 9 };
   const risk = (bossSeen: number, up: 'munk' | 'zoro') => {
-    const opp = side('opp', mon('Hydrapple ex', [G, G]), [], { discard: Array(bossSeen).fill(BOSS), seen: { [BOSS]: bossSeen, Applin: 1 } });
+    const opp = side('opp', mon('Meowth ex', [G, G, G]), [], { discard: Array(bossSeen).fill(BOSS), seen: { [BOSS]: bossSeen, Applin: 1 } });
     const me = up === 'munk' ? { active: munk, bench: [zoro], prizesLeft: 4 } : { active: zoro, bench: [munk], prizesLeft: 4 };
     return __test.lossFrom({ active: opp.active, bench: [], prizesLeft: 6 }, me, __test.oppCtx(base, opp, [], false, hydrapple)).loss;
   };

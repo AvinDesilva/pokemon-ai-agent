@@ -211,7 +211,7 @@ function discardsOf(a: Attack, me: Mon, ctx: AttackCtx): { uid: number; card: st
 
 /**
  * How many of what an attack's "for each ..." counts the board shows, for the patterns about the Active Pokemon, the Bench
- * and the Prize cards. Null for the rest: boardCount (effects.ts) reads more, for × attacks.
+ * and the Prize cards. Null for the rest: boardCount (effects.ts) reads more.
  */
 function perCount(a: Attack, me: Mon, ctx: AttackCtx): number | null {
   const t = (a.t ?? '').toLowerCase();
@@ -254,10 +254,10 @@ function dbDamage(card: PokemonCard, a: Attack, me: Mon, ctx: AttackCtx, extra =
   else if ((a.d.endsWith('+') && per) || a.d.endsWith('×') || a.d.endsWith('x')) {
     const n = per ? +per[1] : base;
     let count = perCount(a, me, ctx);
-    if (count === null && !a.d.endsWith('+')) {
+    if (count === null) {
       const bench = benchOf(me, ctx);
       count = boardCount(a.t, { ...ctx, mine: [me, ...bench], myBench: bench });
-      if (count === null) return null;
+      if (count === null && !a.d.endsWith('+')) return null;
     }
     // An unknown count on a "+" attack: assume the base damage (still apply Weakness below).
     dmg = count === null ? base : a.d.endsWith('+') ? base + n * count : n * count;
@@ -291,11 +291,12 @@ export function unreadDamage(a: Attack, me: Mon, ctx: AttackCtx): 'extra' | 'all
   if (!a.d || discardAttack(t)) return null;
   const board = { ...ctx, attackerTaken: ctx.attackerTaken ?? 0, defenderTaken: ctx.defenderTaken ?? 0 };
   const bench = benchOf(me, ctx);
-  if (/[×x]$/.test(a.d)) return perCount(a, me, board) === null && boardCount(t, { ...board, mine: [me, ...bench], myBench: bench }) === null ? 'all' : null;
+  const counted = () => perCount(a, me, board) !== null || boardCount(t, { ...board, mine: [me, ...bench], myBench: bench }) !== null;
+  if (/[×x]$/.test(a.d)) return counted() ? null : 'all';
   // A coin flip on top of the printed damage is left at the printed damage on purpose.
   if (a.d.endsWith('+') && /\bheads\b/i.test(t)) return null;
   if (/\d+ less damage for each/i.test(t)) return 'extra';
-  if (a.d.endsWith('+') && /\d+ more damage for each/i.test(t)) return perCount(a, me, board) === null ? 'extra' : null;
+  if (a.d.endsWith('+') && /\d+ more damage for each/i.test(t)) return counted() ? null : 'extra';
   const cond = t.match(/(?:^|\. )If ([^.]+?), this attack does (?:\d+|that much) more damage/i)?.[1];
   if (!cond || teraBonus(t) || energyBackBonus(t) || readsBenchBonus(t)) return null;
   return holds(cond, { ...board, me, bench, cost: a.c.length, defender: ctx.defender, benched: false }) === undefined ? 'extra' : null;
