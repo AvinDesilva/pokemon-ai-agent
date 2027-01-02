@@ -18,8 +18,9 @@ import { winFeatures, WIN_KEYS } from '../engine/summary';
  * 6: the same terms count what every Special Energy's text says it provides (Neo Upper Energy: 2 of any type on a Stage 2).
  * 7: "attackers ready" counts a Special Energy the line keeps in hand, as next turn's attachment.
  * 8: the added terms count a full Bench while Fezandipiti ex or Meowth ex is still to come (docs/bench-room-value.md).
+ * 9: a line's terms count both Benches for Full Moon Rondo, and the Weakness Fairy Zone gives Dragon Pokémon.
  */
-export const SOLVER_SCHEMA = 8;
+export const SOLVER_SCHEMA = 9;
 
 const BOARD = WIN_KEYS.filter(k => k !== 'intercept');
 const TERMS: (keyof Terms)[] = ['prizes', 'win', 'reply', 'followUp', 'exposure', 'readyNext', 'pressure', 'evolution', 'bench', 'energy', 'added'];

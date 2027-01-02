@@ -465,8 +465,15 @@
  *    simulator (docs/bench-room-value.md). Benching that Pokémon itself costs nothing. The Bench counts as 8 under Area
  *    Zero Underdepths for a player with a Tera Pokémon in play. The simulator's planner doesn't use it. The score
  *    breakdown names each added term.
+ * 63 (2027-01-02, PR #192): two effects of Lillie's Clefairy ex the engine missed without a note. An attack that does
+ *    more damage "for each Benched Pokémon (both yours and your opponent's)" (Full Moon Rondo, Toucannon's Feather
+ *    Rondo) counted only its base damage; it now counts both Benches. And Fairy Zone, which makes the Weakness of the
+ *    opponent's Dragon Pokémon Psychic, was ignored; an attacker's side with it in play now hits Dragon Pokémon such as
+ *    Dragapult ex for Weakness, unless a Stadium switches the Ability off. Also a new note, which changes no label: the
+ *    review names the always-on Abilities, and the attack damage that hangs on a count or a condition, that are in
+ *    play, could matter this turn and that the engine doesn't read (`unread.ts`).
  */
-export const ENGINE_VERSION = 62;
+export const ENGINE_VERSION = 63;
 import evolutionCounts from './evolution-counts.json';
 import { deepCopy } from './copy';
 import { copyName, plainStep } from './copies';
@@ -481,6 +488,7 @@ import {
   type Knowledge, type AttackCtx, prizeValue, koChance, koOf, koSelfOf, hasRuleBox, bestAttack, attackCost, hpEstimate, maxHp,
   isBasicPokemon, evolvesFrom, basicOf, retreatFor, locked, knowledgeBefore, type PlannedAttack,
 } from './knowledge';
+import { unreadEffects, type UnreadEffect } from './unread';
 import { returned, turnFinds, orderLine, lineHand, searchedFor, monNames, FOUND, type TurnFind, type Step, type LineHand } from './drawOrder';
 import { STEP, type StepCost } from './stepCheck';
 import { DRAW, chance, drawCost, drawPlan, drawText, leastWorth, meanDiff, type DrawCheck, type DrawOption, type StageDraw } from './drawCheck';
@@ -575,6 +583,16 @@ export function uncertainNote(r: Pick<TurnReview, 'uncertain' | 'sameEitherWay' 
   return `Board uncertain: ${why}. This turn isn't used for training.`;
 }
 
+/**
+ * The review's line for effects in play that the engine doesn't read, or reads only in part (TurnReview.unread): names them, and says the rating
+ * leaves them out.
+ */
+export function unreadNote(list: UnreadEffect[]): string {
+  const names = list.map(u => `${u.theirs ? "your opponent's" : 'your'} ${u.name} (${u.part === 'ability' ? u.effect : `${u.effect}'s ${u.part === 'extra' ? 'extra ' : ''}damage`})`);
+  const all = names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}` : names[0];
+  return `Not fully counted in this rating: ${all}. Weigh ${list.length > 1 ? 'them' : 'it'} yourself.`;
+}
+
 export interface TurnReview {
   turn: number;            // the user's own turn number
   seq: number;
@@ -632,6 +650,11 @@ export interface TurnReview {
    * turn is still rated by the real rules, flagged in the review, and never trained on.
    */
   liveBug?: string[];
+  /**
+   * Effects in play this turn that could matter and that the engine doesn't count (unread.ts). Shown as a note only
+   * (unreadNote): the label, the score and training don't use it.
+   */
+  unread?: UnreadEffect[];
   /**
    * The order check (order.ts): would the same cards in another order have done better over sampled draws? Set only
    * when the review ran with ReviewOptions.order and the turn has a draw with a commitment that could go on its other
@@ -4720,13 +4743,15 @@ export function reviewGame(parsed: ParsedLog, snaps: Snapshot[], k0: Knowledge, 
         accuracy: accuracyFor(g), label: labelFor(g), terms: x.terms, look: x.look, raw: x.raw,
       });
     }
+    const plan = drawPlanSteps ?? (drawCheck && finalGap <= LABEL_GAPS.best ? [{ text: 'Your line' }] : best.c ? (best.c.plan.length ? best.c.plan : [{ text: 'Pass' }]) : [{ text: 'Your line' }]);
+    const unread = unreadEffects([start, end], user, opp, k, plan.map(p => p.text).join(' > '), koByAttack);
     out.push({
       turn: h.count ?? 0, seq: h.seq, startEvent: h.idx, endEvent, label, gap: Math.round(finalGap),
       accuracy: unrated ? null : accuracyFor(finalGap),
       engineScore: Math.round(drawCheck ? actual.total + finalGap : best.e.total), actualScore: Math.round(actual.total),
       engineTerms: shownE.terms, actualTerms: actual.terms, engineLook: lookParts(shownE.detail), actualLook: lookParts(actual.detail),
       engineRaw: shownE.raw, actualRaw: actual.raw,
-      plan: drawPlanSteps ?? (drawCheck && finalGap <= LABEL_GAPS.best ? [{ text: 'Your line' }] : best.c ? (best.c.plan.length ? best.c.plan : [{ text: 'Pass' }]) : [{ text: 'Your line' }]),
+      plan,
       highlight: (shown ?? best.c)?.hl ?? {},
       reason: drawCheck && drawPlanSteps && drawCheck.text ? drawCheck.text
         : drawCheck && !shownBetter && !unrated ? 'Your turn matches or beats the engine once the draw is judged before you saw it.'
@@ -4737,6 +4762,7 @@ export function reviewGame(parsed: ParsedLog, snaps: Snapshot[], k0: Knowledge, 
       notes, engineBetter: shownBetter, resources: res, inferred, alternatives,
       ...(start?.unsure?.length ? { uncertain: [...start.unsure] } : {}),
       ...(start?.liveBug?.length ? { liveBug: [...start.liveBug] } : {}),
+      ...(unread.length ? { unread } : {}),
       ...(order ? { order } : {}), ...(orderSkipped ? { orderSkipped } : {}),
       ...(drawCheck ? { draw: drawCheck } : {}), ...(drawSkipped ? { drawSkipped } : {}), ...(stepCosts?.length ? { steps: stepCosts } : {}),
       // (scored is sorted best first above.)

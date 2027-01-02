@@ -2,7 +2,7 @@
 // line, and the reader answers by picking one of a few replies under it, as with someone to talk to in a game. A reply
 // can show a line on the board, ask why the turn got its rating, or rate the turn (blind, before Rotom says anything).
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { ENGINE_VERSION, termLabel, uncertainNote, liveBugNote, type TurnReview, type Terms } from '../engine/policy';
+import { ENGINE_VERSION, termLabel, uncertainNote, liveBugNote, unreadNote, type TurnReview, type Terms } from '../engine/policy';
 import { distance, type CallRecord } from '../engine/agreement';
 import { ExpToast } from './ExpBar';
 import type { HumanLabel, LabelInput, LabelRecord } from '../library';
@@ -263,14 +263,14 @@ export function TurnTalk({ review, head, rows, own, say, mood, labelMode, mine, 
   } else if (shown.k === 'why') {
     // The draw check's sentence can be both the reason and a note: said once.
     const notes = review.notes.filter(n => n !== review.reason);
-    const hasNotes = notes.length > 0 || review.uncertain || review.order?.show === 'note' || review.liveBug;
+    const hasNotes = notes.length > 0 || review.uncertain || review.order?.show === 'note' || review.liveBug || review.unread;
     face = review.engineBetter ? 'sigh' : 'grin';
     words = <>
       <p>{review.accuracy === null ? 'I could not score this turn.' : <>Your line scored <b>{review.actualScore}</b>; the best I found scored <b>{review.engineScore}</b>.</>}{!review.engineBetter && <> {review.reason}</>}</p>
       {review.engineBetter && <WhyBetter review={review} diff={diff} />}
       {!!review.steps?.length && <div className="why"><StepCosts costs={review.steps} own={own} turn={review} /></div>}
       <DrawReports review={review} />
-      {hasNotes && <ul className="notes talk-notes">{notes.map((n, i) => <li key={i}>{n}</li>)}<OrderNote r={review} />{review.uncertain && <li className="muted">{uncertainNote(review)}</li>}{review.liveBug && <li className="muted">{liveBugNote(review.liveBug)}</li>}</ul>}
+      {hasNotes && <ul className="notes talk-notes">{notes.map((n, i) => <li key={i}>{n}</li>)}<OrderNote r={review} />{review.uncertain && <li className="muted">{uncertainNote(review)}</li>}{review.liveBug && <li className="muted">{liveBugNote(review.liveBug)}</li>}{review.unread && <li className="muted">{unreadNote(review.unread)}</li>}</ul>}
       <OrderDetail r={review} />
     </>;
   } else {

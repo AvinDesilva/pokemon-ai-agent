@@ -3,7 +3,7 @@
 import type { Mon } from './game';
 import { pokemon, trainer, lookup, canPay, energyOn, energyOfType, givesType, isOfType, unitsOf, energyType, remembered, type TypeLetter, type PokemonCard } from './cards';
 
-const TYPE_LETTER: Record<string, TypeLetter> = {
+export const TYPE_LETTER: Record<string, TypeLetter> = {
   grass: 'G', fire: 'R', water: 'W', lightning: 'L', psychic: 'P', fighting: 'F', darkness: 'D', metal: 'M', fairy: 'Y', colorless: 'C',
 };
 
@@ -253,6 +253,28 @@ export function energyMoveAbility(name: string): EnergyMoveAbility | null {
   return null;
 }
 
+// The always-on Abilities the engine reads. One copy each: readsPassive (the review's "not fully counted" note, unread.ts) must
+// say "read" exactly where the code below reads them.
+const ITEM_LOCK = /As long as this Pok[eé]mon is in the Active Spot, your opponent can['’]t play any Item cards/i;
+const ENERGY_BOOST = /Each Basic (\w+) Energy attached to all of your Pok[eé]mon provides/i;
+const TWICE = /If (.+?) is in play, this Pok[eé]mon may use an attack it has twice/i;
+const BLOCKS = /^Prevent all damage done to this Pok[eé]mon by attacks from your opponent's (.+?)\.$/i;
+const TAKES_LESS = /^(If this Pok[eé]mon has full HP, it|This Pok[eé]mon) takes (\d+) less damage from attacks(?: from your opponent's Pok[eé]mon)? \(after applying Weakness and Resistance\)\.$/i;
+const STURDY = /^If this Pok[eé]mon has full HP and would be Knocked Out by damage from an attack, it is not Knocked Out, and its remaining HP becomes 10\.$/i;
+const NEW_WEAKNESS = /The Weakness of each of your opponent['’]s (\w+) Pok[eé]mon in play is now (\w+)/i;
+export const LENDS_ATTACKS = /can use the attacks of any of your Benched Pok[eé]mon/i;
+
+/**
+ * Does the engine count this always-on Ability? Not an Item lock (ITEM_LOCK): only the lines that fill the Bench from the
+ * deck stop for it, and others still play Items such as Switch.
+ */
+export function readsPassive(text: string): boolean {
+  const t = text.replace(/\s+/g, ' ').trim();
+  const b = t.match(BLOCKS);
+  if (b) return b[1].split(/ and /i).every(knownBlockedClass);
+  return [FREE_RETREAT, ENERGY_BOOST, TWICE, TAKES_LESS, STURDY, NEW_WEAKNESS, LENDS_ATTACKS].some(re => re.test(t));
+}
+
 const FREE_RETREAT = /^Your (Basic )?Pok[eé]mon in play have no Retreat Cost/i;
 /** Has this Pokemon an Ability that takes away the Retreat Cost of your others in play (Latias ex's Skyliner)? */
 export const freesRetreat = (name: string) => !!pokemon(name)?.ab?.some(a => FREE_RETREAT.test(a.t));
@@ -272,7 +294,7 @@ export function boostedTypes(board: Mon[], stadium: Stadium): TypeLetter[] {
   const out: TypeLetter[] = [];
   for (const m of board) {
     for (const a of abilities(m, stadium)) {
-      const r = a.t.match(/Each Basic (\w+) Energy attached to all of your Pok[eé]mon provides/i);
+      const r = a.t.match(ENERGY_BOOST);
       const t = r && TYPE_LETTER[r[1].toLowerCase()];
       if (t && !out.includes(t)) out.push(t);
     }
@@ -484,7 +506,7 @@ export function itemLockOdds(text: string | undefined): number {
 
 /** An Ability that keeps the other player from playing Items while its Pokémon is Active (Jellicent ex's Oceanic Curse, Tyranitar's Daunting Gaze). */
 export function activeItemLock(name: string): boolean {
-  return !!pokemon(name)?.ab?.some(a => /As long as this Pok[eé]mon is in the Active Spot, your opponent can['’]t play any Item cards/i.test(a.t ?? ''));
+  return !!pokemon(name)?.ab?.some(a => ITEM_LOCK.test(a.t ?? ''));
 }
 
 /** Energy this Pokemon provides, counting boosted Basic Energy twice. */
@@ -514,7 +536,7 @@ const PARADOX: Record<'ancient' | 'future', RegExp> = {
 
 /** Does this Pokemon belong to the class a card names ("the Grass Pokemon", "the Basic Pokemon", "the Hop's Pokemon",
  *  "the Pikachu ex", "Ancient")? Other classes the card data doesn't record never match. */
-function inClass(q: string, m: Mon): boolean {
+export function inClass(q: string, m: Mon): boolean {
   q = q.trim();
   if (!q) return true;
   const px = PARADOX[q.toLowerCase() as 'ancient' | 'future'];
@@ -640,7 +662,7 @@ export function returnsToHand(text: string | undefined): 'must' | 'may' | null {
 export function attacksTwice(name: string, stadium: Stadium): boolean {
   if (!stadium || !abilitiesOn(name, stadium)) return false;
   for (const a of pokemon(name)?.ab ?? []) {
-    const m = a.t.match(/If (.+?) is in play, this Pok[eé]mon may use an attack it has twice/i);
+    const m = a.t.match(TWICE);
     if (m && m[1].toLowerCase() === stadium.name.toLowerCase()) return true;
   }
   return false;
@@ -891,16 +913,38 @@ export function attackDefence(defender: Mon, attacker: string, stadium: Stadium)
   const att = pokemon(attacker);
   for (const a of abilities(defender, stadium)) {
     const t = a.t.replace(/\s+/g, ' ').trim();
-    const b = t.match(/^Prevent all damage done to this Pok[eé]mon by attacks from your opponent's (.+?)\.$/i);
+    const b = t.match(BLOCKS);
     if (b && att && blockedClass(b[1], attacker, att)) out.blocked = true;
-    const l = t.match(/^(If this Pok[eé]mon has full HP, it|This Pok[eé]mon) takes (\d+) less damage from attacks(?: from your opponent's Pok[eé]mon)? \(after applying Weakness and Resistance\)\.$/i);
+    const l = t.match(TAKES_LESS);
     // The full-HP cut is for the first hit only: after it the Pokemon no longer has full HP.
     if (l && !/full HP/i.test(l[1])) out.less += +l[2];
     else if (l && defender.damage === 0) out.lessFirst += +l[2];
-    if (/^If this Pok[eé]mon has full HP and would be Knocked Out by damage from an attack, it is not Knocked Out, and its remaining HP becomes 10\.$/i.test(t)) out.sturdy = true;
+    if (STURDY.test(t)) out.sturdy = true;
   }
   return out;
 }
+
+/**
+ * The type a defender is weak to: the printed one, unless an Ability on the attacker's side (`foes`) changes it: "The
+ * Weakness of each of your opponent's Dragon Pokémon in play is now Psychic" (Lillie's Clefairy ex's Fairy Zone).
+ */
+export function weaknessOf(defender: string, foes: Mon[], stadium: Stadium): TypeLetter | undefined {
+  const c = pokemon(defender);
+  for (const m of foes) {
+    for (const a of abilities(m, stadium)) {
+      const r = a.t.match(NEW_WEAKNESS);
+      const of = r && (r[1].toLowerCase() === 'dragon' ? 'N' : TYPE_LETTER[r[1].toLowerCase()]);
+      if (of && c?.ty.includes(of)) return TYPE_LETTER[r[2].toLowerCase()] ?? c.w as TypeLetter | undefined;
+    }
+  }
+  return c?.w as TypeLetter | undefined;
+}
+
+/** One part of a blocked class that blockedClass can tell. */
+const knownBlockedClass = (part: string) => {
+  const m = part.trim().match(/^(?:(Basic )?Pok[eé]mon ex|Pok[eé]mon V|(\w+) Pok[eé]mon)$/i);
+  return !!m && (!m[2] || !!TYPE_LETTER[m[2].toLowerCase()]);
+};
 
 /** "Pokémon ex", "Basic Pokémon ex", "Pokémon ex and Pokémon V", "Fire Pokémon": does the attacker belong? */
 function blockedClass(cls: string, name: string, c: PokemonCard): boolean {
@@ -1040,7 +1084,7 @@ export function boardCount(text: string | undefined, b: CountBoard): number | nu
 }
 
 /** A class of Pokemon inClass can check for sure: a type, Basic, Ancient or Future, or an owner ("Team Rocket's"). */
-const isClass = (q: string | undefined) => !q || !!TYPE_LETTER[q.toLowerCase()] || /^(?:basic|ancient|future)$/i.test(q) || /'s$/.test(q);
+export const isClass = (q: string | undefined) => !q || !!TYPE_LETTER[q.toLowerCase()] || /^(?:basic|ancient|future)$/i.test(q) || /'s$/.test(q);
 
 /** What a conditional flat bonus can read about the board. */
 export interface BonusBoard {
@@ -1058,8 +1102,8 @@ export interface BonusBoard {
   attackSeq?: number;
 }
 
-/** Whether the condition of "If <cond>, this attack does N more damage" holds; false for one the board can't tell. */
-function holds(cond: string, b: BonusBoard): boolean {
+/** Whether the condition of "If <cond>, this attack does N more damage" holds; undefined for one the engine can't read. */
+export function holds(cond: string, b: BonusBoard): boolean | undefined {
   const { me, bench, defender } = b;
   let m: RegExpMatchArray | null;
   const type = (w: string) => TYPE_LETTER[w.toLowerCase()];
@@ -1086,7 +1130,7 @@ function holds(cond: string, b: BonusBoard): boolean {
     if (/^has a Pok[eé]mon Tool attached$/i.test(rest)) return defender.tools.length > 0;
     r = rest.match(/^has (\w+) Resistance$/i);
     if (r) return !!t?.r && t.r[0] === type(r[1]);
-    return false;
+    return undefined;
   }
 
   // The attacker itself.
@@ -1140,9 +1184,9 @@ function holds(cond: string, b: BonusBoard): boolean {
   }
   if (/^any of your (?:.+? )?Pok[eé]mon were Knocked Out by damage from an attack during your opponent['’]s last turn$/i.test(cond)) {
     // A named owner ("your Hop's Pokémon") isn't known from the board.
-    return !!b.lost && /^any of your Pok[eé]mon /i.test(cond);
+    return /^any of your Pok[eé]mon /i.test(cond) ? !!b.lost : b.lost === false ? false : undefined;
   }
-  return false;
+  return undefined;
 }
 
 /**
@@ -1156,19 +1200,26 @@ export function conditionalBonus(text: string | undefined, b: BonusBoard): numbe
   return holds(m[1], b) ? +m[2] : 0;
 }
 
+const BENCH_HURT = /If your Benched Pok[eé]mon have any damage counters on them, this attack does (\d+) more damage/i;
+const BENCH_ALL_HURT = /If all of your Benched Pok[eé]mon have at least 1 damage counter on them, this attack does (\d+) more damage/i;
+const BENCH_ENERGY = /If your Benched Pok[eé]mon have any ([\w' ]+ Energy) attached, this attack does (\d+) more damage/i;
+
 /**
  * A flat bonus that hangs on the attacker's Bench: "If your Benched Pokémon have any damage counters on them, this attack
  * does 110 more damage" (Dusk Raid), all of them (Raging Cannon), or a named Energy on any of them (Shadowy Whip).
  */
 export function benchBonus(text: string | undefined, bench: Mon[]): number {
   const t = text ?? '';
-  let m = t.match(/If your Benched Pok[eé]mon have any damage counters on them, this attack does (\d+) more damage/i);
+  let m = t.match(BENCH_HURT);
   if (m) return bench.some(b => b.damage > 0) ? +m[1] : 0;
-  m = t.match(/If all of your Benched Pok[eé]mon have at least 1 damage counter on them, this attack does (\d+) more damage/i);
+  m = t.match(BENCH_ALL_HURT);
   if (m) return bench.length && bench.every(b => b.damage > 0) ? +m[1] : 0;
-  m = t.match(/If your Benched Pok[eé]mon have any ([\w' ]+ Energy) attached, this attack does (\d+) more damage/i);
+  m = t.match(BENCH_ENERGY);
   return m && bench.some(b => b.energy.includes(m![1])) ? +m[2] : 0;
 }
+
+/** Is the attack's flat bonus one that benchBonus reads? */
+export const readsBenchBonus = (text: string) => [BENCH_HURT, BENCH_ALL_HURT, BENCH_ENERGY].some(re => re.test(text));
 
 /**
  * What an attack does to its own user after the damage: "Heal 30 damage from this Pokémon" (Jungle Dump) and "This

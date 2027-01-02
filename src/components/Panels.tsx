@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { DrawReports } from './Report';
 import type { Analysis } from '../engine/analyze';
 import type { TurnReview, Label, Terms } from '../engine/policy';
-import { termLabel, ENGINE_VERSION, uncertainNote, liveBugNote } from '../engine/policy';
+import { termLabel, ENGINE_VERSION, uncertainNote, liveBugNote, unreadNote } from '../engine/policy';
 import { distance } from '../engine/agreement';
 import { HUMAN_LABELS, type HumanLabel, type LabelInput, type LabelRecord } from '../library';
 import type { Side, Snapshot } from '../engine/game';
@@ -153,7 +153,7 @@ export function ReviewCard({ r, before = [], showEngine, onToggle, onJumpEnd }: 
           </div>
         </>
       ) : <p className="reason">{r.reason}</p>}
-      {(notes.length > 0 || r.uncertain || r.order?.show === 'note' || r.liveBug) && <ul className="notes">{notes.map((n, i) => <li key={i}>{n}</li>)}<OrderNote r={r} />{r.uncertain && <li className="muted">{uncertainNote(r)}</li>}{r.liveBug && <li className="muted">{liveBugNote(r.liveBug)}</li>}</ul>}
+      {(notes.length > 0 || r.uncertain || r.order?.show === 'note' || r.liveBug || r.unread) && <ul className="notes">{notes.map((n, i) => <li key={i}>{n}</li>)}<OrderNote r={r} />{r.uncertain && <li className="muted">{uncertainNote(r)}</li>}{r.liveBug && <li className="muted">{liveBugNote(r.liveBug)}</li>}{r.unread && <li className="muted">{unreadNote(r.unread)}</li>}</ul>}
       <DrawReports review={r} />
       <details className="terms">
         <summary>Why? Score breakdown ({r.actualScore} yours vs {r.engineScore} engine)</summary>
