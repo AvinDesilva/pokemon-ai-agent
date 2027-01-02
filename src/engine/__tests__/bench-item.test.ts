@@ -199,3 +199,130 @@ it('names only the Pokémon the line benches, and leaves the other in the deck',
   const h = lineHand(ordered, ['Buddy-Buddy Poffin'], ['Froakie'], two, { supporter: true });
   expect([h.hand, h.deckBack, h.deckOut]).toEqual([[], ["N's Zorua"], []]);
 });
+
+/** A fullbench training game (WQW4CYMdAsE51GD-) up to the player's second turn: on their first, Buneary comes from Fan Call and from Poffin. */
+const BOTH_WAYS = `Setup
+Player chose tails for the opening coin flip.
+Opponent won the coin toss.
+Opponent decided to go first.
+Player drew 7 cards for the opening hand.
+Opponent drew 7 cards for the opening hand.
+Opponent took a mulligan.
+Player drew 1 more card because opponent took at least 1 mulligan.
+- Player drew Wally's Compassion.
+Player played Fan Rotom to the Active Spot.
+Opponent played Dreepy to the Active Spot.
+Opponent played Dreepy to the Bench.
+
+Opponent's Turn
+Opponent drew a card.
+Opponent played Buddy-Buddy Poffin.
+- Opponent drew 2 cards and played them to the Bench.
+   • Dreepy, Dreepy
+- Opponent shuffled their deck.
+Opponent played Poké Pad.
+- Opponent drew Duskull.
+- Opponent shuffled their deck.
+Opponent played Duskull to the Bench.
+Opponent attached Basic Fire Energy to Dreepy on the Bench.
+Opponent ended their turn.
+
+Player's Turn
+Player drew Buddy-Buddy Poffin.
+Player's Fan Rotom used Fan Call.
+- Player drew 3 cards.
+   • Buneary, Dunsparce, Dunsparce
+- Player shuffled their deck.
+Player played Buneary to the Bench.
+Player played Dunsparce to the Bench.
+Player played Dunsparce to the Bench.
+Player played Buddy-Buddy Poffin.
+- Player drew 2 cards and played them to the Bench.
+   • Buneary, Dunsparce
+- Player shuffled their deck.
+Player attached Mist Energy to Fan Rotom in the Active Spot.
+Player played Battle Cage to the Stadium spot.
+Player played Poké Pad.
+- Player drew Dudunsparce.
+- Player shuffled their deck.
+Player's Fan Rotom used Assault Landing on Opponent's Dreepy for 70 damage.
+Opponent's Dreepy was Knocked Out!
+Player took a Prize card.
+- Wally's Compassion was added to Player's hand.
+Opponent's Dreepy is now in the Active Spot.
+
+Opponent's Turn
+Opponent drew a card.
+Opponent attached Basic Psychic Energy to Dreepy in the Active Spot.
+Opponent played Crushing Hammer.
+- Opponent flipped a coin and it landed on tails.
+Opponent played Lillie's Determination.
+- Opponent shuffled a card into their deck.
+- Opponent drew 8 cards.
+Opponent evolved Duskull to Dusclops on the Bench.
+Opponent evolved Dreepy to Drakloak in the Active Spot.
+Opponent played Buddy-Buddy Poffin.
+- Opponent drew 2 cards and played them to the Bench.
+   • Duskull, Budew
+- Opponent shuffled their deck.
+Opponent's Drakloak used Recon Directive.
+- Opponent drew a card.
+Opponent retreated Drakloak to the Bench.
+- Basic Fire Energy was discarded from Opponent's Drakloak.
+- Opponent's Budew is now in the Active Spot.
+Opponent's Budew used Itchy Pollen on Player's Fan Rotom for 10 damage.
+
+Player's Turn
+Player drew Lillie's Determination.
+Player evolved Dunsparce to Dudunsparce on the Bench.
+Player evolved Buneary to Mega Lopunny ex on the Bench.
+Player played Lillie's Determination.
+- Player shuffled 4 cards into their deck.
+   • Snorunt, Mega Lopunny ex, Wally's Compassion, Wally's Compassion
+- Player drew 6 cards.
+   • Poké Pad, Fan Rotom, Mist Energy, Mega Froslass ex, Lillie's Determination, Dudunsparce ex
+Player attached Mist Energy to Mega Lopunny ex on the Bench.
+Player played Dudunsparce.
+- Player drew 3 cards.
+   • Lillie's Determination, Snorunt, Mega Lopunny ex
+- Player shuffled 2 cards into their deck.
+   • Dudunsparce, Dunsparce
+Player played Snorunt to the Bench.
+Player's Fan Rotom used Assault Landing on Opponent's Budew for 70 damage.
+Opponent's Budew was Knocked Out!
+Player took a Prize card.
+- Battle Cage was added to Player's hand.
+Opponent's Drakloak is now in the Active Spot.
+`;
+const BOTH_WAYS_DECK = `3 Dunsparce
+3 Dudunsparce
+1 Dudunsparce ex
+2 Buneary
+2 Mega Lopunny ex
+2 Snorunt
+2 Mega Froslass ex
+2 Fan Rotom
+1 Mew ex
+1 Meowth ex
+1 Abra
+4 Lillie's Determination
+3 Boss's Orders
+3 Wally's Compassion
+3 Hilda
+1 Lucian
+4 Buddy-Buddy Poffin
+4 Poké Pad
+3 Ultra Ball
+2 Pokégear 3.0
+2 Air Balloon
+1 Hero's Cape
+3 Battle Cage
+4 Mist Energy
+3 Bubbly Water Energy`;
+
+it('may keep every copy of a Pokémon that Poffin also found off the Bench, and bench the rest', () => {
+  const plan = reviewOk(BOTH_WAYS, BOTH_WAYS_DECK).reviews[0].plan.map(p => p.text);
+  expect(plan).toContain('Buddy-Buddy Poffin; you get Dunsparce');
+  expect(plan).not.toContain('Bench Buneary');
+  expect(plan.filter(t => t === 'Bench Dunsparce')).toHaveLength(3);
+});

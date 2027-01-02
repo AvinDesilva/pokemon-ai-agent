@@ -3750,7 +3750,7 @@ export function reviewGame(parsed: ParsedLog, snaps: Snapshot[], k0: Knowledge, 
       }
     }
     // The best line again with each Pokémon it benches, or all of them, kept in hand: a Benched Pokémon can be a target. Then
-    // with one less of those a search would put onto the Bench (Buddy-Buddy Poffin), which stays in the deck. That comes
+    // with one less, or none, of those a search would put onto the Bench (Buddy-Buddy Poffin), which stay in the deck. That comes
     // second, from the line the first pass left, to leave a spot open rather than trade the Pokémon for one in hand: which
     // of the two is better to set up depends on a plan the engine can't see.
     if (bestLine) {
@@ -3777,7 +3777,8 @@ export function reviewGame(parsed: ParsedLog, snaps: Snapshot[], k0: Knowledge, 
       if (all.length > 1) tryHold(() => true);
       for (const n of benched(line).filter(n => found.has(n))) {
         const before = held;
-        if (copies(n) > 1) tryHold(before, n); else tryHold(c => before(c) || c === n);
+        if (copies(n) > 1) tryHold(before, n);
+        tryHold(c => before(c) || c === n);
       }
     }
     const gap = Math.max(0, best.e.total - actual.total);
