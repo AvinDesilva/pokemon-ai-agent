@@ -94,7 +94,7 @@ export function tryAnalyze(log: string, decklist: string, swap = false, opts: An
  * which the first pass in the app leaves out: TurnReview.sameEitherWay, or, when the boards disagree, the label, gap and
  * accuracy from their mean gap and TurnReview.boards (engine 35), which replace the first pass's.
  */
-export type OrderResult = { seq: number } & Partial<Pick<TurnReview, 'order' | 'orderSkipped' | 'draw' | 'drawSkipped' | 'steps' | 'label' | 'gap' | 'accuracy' | 'plan' | 'reason' | 'notes' | 'engineBetter' | 'engineScore' | 'sameEitherWay' | 'boards' | 'boardUnrated'>>;
+export type OrderResult = { seq: number } & Partial<Pick<TurnReview, 'order' | 'orderSkipped' | 'draw' | 'drawSkipped' | 'steps' | 'label' | 'gap' | 'accuracy' | 'plan' | 'reason' | 'notes' | 'unread' | 'engineBetter' | 'engineScore' | 'sameEitherWay' | 'boards' | 'boardUnrated'>>;
 
 /** The review's game accuracy (Analysis.accuracy): the mean over its rated turns. */
 export function gameAccuracy(reviews: TurnReview[]): number | null {
@@ -127,7 +127,7 @@ export function orderCheckGame(log: string, decklist: string, swap: boolean, ord
         seq: r.seq, ...(rv?.order ? { order: rv.order } : {}), ...(rv?.orderSkipped ? { orderSkipped: rv.orderSkipped } : {}),
         ...(rv?.drawSkipped ? { drawSkipped: rv.drawSkipped } : {}), ...(rv?.steps ? { steps: rv.steps } : {}),
         // The draw check's verdict replaces the first pass's label, plan and notes (the worlds check isn't re-run here).
-        ...(rv?.draw ? { draw: rv.draw, label: rv.draw.label, gap: rv.gap, accuracy: rv.accuracy, plan: rv.plan, reason: rv.reason, notes: rv.notes, engineBetter: rv.engineBetter, engineScore: rv.engineScore } : {}),
+        ...(rv?.draw ? { draw: rv.draw, label: rv.draw.label, gap: rv.gap, accuracy: rv.accuracy, plan: rv.plan, reason: rv.reason, notes: rv.notes, unread: rv.unread, engineBetter: rv.engineBetter, engineScore: rv.engineScore } : {}),
       };
       // An uncertain turn the review left open is reviewed on the other boards its doubt allows (worlds.ts), which the
       // first pass skips for time. Not after a draw-check verdict, which the other boards weren't checked against.
