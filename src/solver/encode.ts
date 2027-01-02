@@ -19,8 +19,10 @@ import { winFeatures, WIN_KEYS } from '../engine/summary';
  * 7: "attackers ready" counts a Special Energy the line keeps in hand, as next turn's attachment.
  * 8: the added terms count a full Bench while Fezandipiti ex or Meowth ex is still to come (docs/bench-room-value.md).
  * 9: a line's terms count both Benches for Full Moon Rondo, and the Weakness Fairy Zone gives Dragon Pokémon.
+ * 10: a Benched Tera Pokémon takes no attack damage in the look-ahead, and every Tera Pokémon counts for what asks for one
+ *    (Jewel Breaker's damage, the Bench of 8 under Area Zero Underdepths).
  */
-export const SOLVER_SCHEMA = 9;
+export const SOLVER_SCHEMA = 10;
 
 const BOARD = WIN_KEYS.filter(k => k !== 'intercept');
 const TERMS: (keyof Terms)[] = ['prizes', 'win', 'reply', 'followUp', 'exposure', 'readyNext', 'pressure', 'evolution', 'bench', 'energy', 'added'];
