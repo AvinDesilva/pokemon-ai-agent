@@ -1,6 +1,6 @@
 // Rules for the decks added 2026-12-01, on set-up boards (see sim.test.ts for the first two decks).
 import { describe, expect, it } from 'vitest';
-import { DECKS, determinise, newGame, observe, randomAgent, scriptedAgent, step, unsupported, type GameState } from '../index';
+import { DECKS, determinise, heuristicAgent, newGame, observe, randomAgent, scriptedAgent, step, unsupported, type GameState } from '../index';
 import { board, labels, pick } from './board';
 import { cardsOf } from '../engine';
 import { hpOf, mainOptions, retreatCost, run } from '../engine';
@@ -298,6 +298,33 @@ describe('tech cards from the 2026-12-11 rules check', () => {
     expect(labels(s)).toContain('Attack: Rapid-Fire Combo');
     attack(s);
     expect(s.p[1].active?.dmg ?? 0).toBe(0); // Abra was Knocked Out
+  });
+
+  it('a Tera Pokémon takes no attack damage on the Bench, but takes damage counters there and damage in the Active Spot', () => {
+    const DRAGAPULT = ['sv06-128', 'sv06-129', 'sv06-130'];
+    for (const target of [DRAGAPULT, OGERPON]) {
+      const s = board({ a: ['me02.5-142'], b: ABRA, benchB: [target, KANGA], energyA: [P, P, P] });
+      pick(s, 'Attack: Cruel Arrow');
+      pick(s, /\(Bench 1\)/);
+      expect(s.p[1].bench[0].dmg).toBe(0);
+      const t = board({ a: ['me02.5-142'], b: target, benchB: [KANGA], energyA: [P, P, P] });
+      pick(t, 'Attack: Cruel Arrow');
+      pick(t, /\(Active\)/);
+      expect(t.p[1].active!.dmg).toBe(100);
+    }
+    const u = board({ a: DRAGAPULT, b: KANGA, benchB: [OGERPON], energyA: [R, P] });
+    pick(u, 'Attack: Phantom Dive');
+    while (u.pending?.kind === 'counter') pick(u, /./);
+    expect(u.p[1].bench[0].dmg).toBe(60);
+  });
+
+  it('the heuristic bot aims Cruel Arrow away from a Benched Tera Pokémon', () => {
+    const s = board({ a: ['me02.5-142'], b: KANGA, benchB: [OGERPON], energyA: [P, P, P] });
+    s.p[1].bench[0].dmg = 150; // 100 would Knock it Out if it weren't Tera
+    pick(s, 'Attack: Cruel Arrow');
+    step(s, heuristicAgent(1)(s, s.pending!));
+    expect(s.p[1].bench[0].dmg).toBe(150);
+    expect(s.p[1].active!.dmg).toBe(100);
   });
 
   it('Prism Energy is any type on a Basic Pokémon, Colorless on an Evolution', () => {

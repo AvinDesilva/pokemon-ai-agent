@@ -93,16 +93,13 @@ export const toolIs = (s: GameState, m: Mon, name: string) =>
 /** Whether a player has a Pokémon in play with this Ability, and it works. */
 export const abilityInPlay = (s: GameState, p: PlayerId, ability: string) =>
   inPlay(s.p[p]).some(m => (monCard(s, m).ab ?? []).some(a => a.n === ability) && abilitiesWork(s, m));
-/**
- * Tera Pokémon (the card data doesn't mark them, so the list is by name). Terapagos ex was missing until the rules check
- * caught Glass Trumpet played with Terapagos ex as the only Tera Pokémon.
- */
-export const TERA = new Set(['Teal Mask Ogerpon ex', 'Wellspring Mask Ogerpon ex', 'Hearthflame Mask Ogerpon ex', 'Cornerstone Mask Ogerpon ex', 'Terapagos ex']);
+/** A Tera Pokémon: the card data marks each card, as some names have a plain version too (Charizard ex). */
+export const isTera = (s: GameState, m: Mon) => !!monCard(s, m).tera;
 /** Future Pokémon (Initialization spares them). */
 export const FUTURE = new Set(['Iron Thorns ex', 'Iron Leaves ex']);
 /** How many Pokémon a player's Bench holds: 8 with Area Zero Underdepths and a Tera Pokémon in play, else 5. */
 export const benchMax = (s: GameState, p: PlayerId) =>
-  stadiumIs(s, 'Area Zero Underdepths') && inPlay(s.p[p]).some(m => TERA.has(monName(s, m))) ? 8 : 5;
+  stadiumIs(s, 'Area Zero Underdepths') && inPlay(s.p[p]).some(m => isTera(s, m)) ? 8 : 5;
 
 // ---------- Randomness (seeded, stored in the state so a copied game replays the same) ----------
 
@@ -340,7 +337,7 @@ export function retreatCost(s: GameState, m: Mon): number {
 }
 
 /** Nighttime Mine: Tera Pokémon's attacks cost 1 Colorless more. */
-export const attackCost = (s: GameState, m: Mon, atk: Attack) => atk.c + (stadiumIs(s, 'Nighttime Mine') && TERA.has(monName(s, m)) ? 'C' : '');
+export const attackCost = (s: GameState, m: Mon, atk: Attack) => atk.c + (stadiumIs(s, 'Nighttime Mine') && isTera(s, m) ? 'C' : '');
 export const canPayAttack = (s: GameState, m: Mon, atk: Attack) => payable(attackCost(s, m, atk), energyNames(s, m));
 
 /** The player's turn number counts from 1 for each player; the first player's first turn is game turn 1. */
@@ -359,6 +356,8 @@ export function hit(s: GameState, p: PlayerId, target: Mon, amount: number, o: H
   const benched = target !== def.active;
   // Rabsca's Spherical Shield, and Shaymin's Flower Curtain for Pokémon without a Rule Box: no damage to the Bench.
   if (benched && (abilityInPlay(s, opp(p), 'Spherical Shield') || (!isEx(s, target) && abilityInPlay(s, opp(p), 'Flower Curtain')))) return;
+  // A Tera Pokémon takes no damage from attacks on the Bench. Not an Ability, so nothing that stops Abilities stops it.
+  if (benched && isTera(s, target)) return;
   let dmg = amount;
   // Growl: the attacker's attacks do less damage this turn (before Weakness and Resistance).
   if (atk.weakTurn === s.turn) dmg = Math.max(0, dmg - (atk.weakBy ?? 0));

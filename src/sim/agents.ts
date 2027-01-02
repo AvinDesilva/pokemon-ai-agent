@@ -1,7 +1,7 @@
 // Simple agents for the simulator: a uniform random one, and a scripted one that plays like a beginner (develop the
 // board, then attack with the hardest-hitting attack). They are opponents and baselines for self-play, not the policy.
 import { cardByKey, energyType, type Attack, type PokemonCard, type TypeLetter } from '../engine/cards';
-import { ATTACKS, PROVIDES, abilitiesWork, abilityInPlay, benchMax, card, canPayAttack, energyNames, hpOf, isEx, isFirstTurnOf, retreatCost, monAt, monCard, monName, nameOf, opp, ownerOf, stadiumIs } from './engine';
+import { ATTACKS, PROVIDES, abilitiesWork, abilityInPlay, benchMax, card, canPayAttack, energyNames, hpOf, isEx, isFirstTurnOf, isTera, retreatCost, monAt, monCard, monName, nameOf, opp, ownerOf, stadiumIs } from './engine';
 import { attackPref, attackWindow, isEngine, ownTurn, planFill, planGap, planOf, plannedAttackers, planRank } from './setup';
 import type { Choice, GameState, Mon, Option, PlayerId } from './types';
 
@@ -183,8 +183,8 @@ const topOf = (s: GameState, m: Mon) => {
 };
 /** An attack's extra damage to one of the opponent's Benched Pokémon ("also does 120 damage to 1 of …"), else 0. */
 const snipe = (atk: Attack) => +(/also does (\d+) damage to 1 of your opponent's Benched Pokémon/.exec(atk.t ?? '')?.[1] ?? 0);
-/** Whether `n` damage Knocks Out one of `p`'s opponent's Benched Pokémon. */
-const benchKO = (s: GameState, p: PlayerId, n: number) => n > 0 && s.p[opp(p)].bench.some(m => hpLeft(s, m) <= n);
+/** Whether `n` damage Knocks Out one of `p`'s opponent's Benched Pokémon (a Tera Pokémon takes none there). */
+const benchKO = (s: GameState, p: PlayerId, n: number) => n > 0 && s.p[opp(p)].bench.some(m => !isTera(s, m) && hpLeft(s, m) <= n);
 const printed = (atk: Attack) => (atk.n === 'Night Joker' ? (ctx ? jokerBest(ctx.s, ctx.p) : 0) : printedOf(atk));
 /** Weakness as the engine applies it: printed, or Psychic for a Dragon while the attacker's side has Fairy Zone in play. */
 const weakTo = (s: GameState, by: Mon, m: Mon | null | undefined) => {
@@ -553,6 +553,8 @@ export const heuristicAgent = (seed: number): Agent => {
       const n = /(\d+) damage/.exec(c.prompt)?.[1];
       return [best(c.options, x => {
         const m = monAt(o, x.v[0])!;
+        // Damage does nothing to a Tera Pokémon on the Bench: the last choice.
+        if (n && x.v[0] >= 0 && isTera(s, m)) return -1000 - hpLeft(s, m) / 10;
         const dmg = n ? +n : pl.active ? ready(s, pl.active, m) : 0;
         return (dmg >= hpLeft(s, m) ? (n || !pl.active ? koWorth(s, m) : gustWorth(s, pl.active, m)) : 0) - hpLeft(s, m) / 10;
       })];

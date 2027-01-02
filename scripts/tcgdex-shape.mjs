@@ -116,6 +116,12 @@ function fillEvolution(o, from) {
   return filled;
 }
 
+/**
+ * What makes two Pokémon cards the same card in play: name, HP, type and attacks. TCGdex words a reprint's text a little
+ * differently at times, so the text isn't compared.
+ */
+export const contentKey = c => JSON.stringify([c.n, c.hp, c.ty, c.at.map(a => [a.n, a.c, a.d])]);
+
 /** Fills what TCGdex left empty (it enters a new set's details over weeks) from the previous build of the same card. */
 function fillGaps(o, old) {
   const filled = [];
@@ -137,8 +143,9 @@ export function gaps(o) {
   return null;
 }
 
-const ORDER = ['n', 's', 'hp', 'ty', 'st', 'ef', 'pv', 'w', 'r', 'rc', 'ab', 'at', 'k', 'ace', 't'];
-const ordered = o => Object.fromEntries(ORDER.filter(k => o[k] !== undefined).map(k => [k, o[k]]));
+const ORDER = ['n', 's', 'hp', 'ty', 'st', 'ef', 'pv', 'tera', 'w', 'r', 'rc', 'ab', 'at', 'k', 'ace', 't'];
+/** A card with its fields in the order cards.json keeps them, and no undefined ones. */
+export const ordered = o => Object.fromEntries(ORDER.filter(k => o[k] !== undefined).map(k => [k, o[k]]));
 
 /**
  * Builds the cards.json object from [setId, cards[]] pairs: identical cards are stored once and every id points at one.
@@ -153,6 +160,8 @@ export function buildDb(sets, { fixes = {}, fallback, source = 'TCGdex (github.c
   // A Trainer's or Special Energy's text, and a Pokémon's stage and evolves-from, are the same in every printing, so a
   // reprint TCGdex left blank takes them from another printing first.
   const textByName = new Map();
+  // TCGdex doesn't say which Pokémon are Tera (scripts/fill-tera-ptcg.mjs does): a card the previous build marked stays so.
+  const tera = new Set((fallback?.cards ?? []).filter(c => c.tera).map(contentKey));
   const evoByName = new Map();
   for (const [, list] of sets) for (const c of list) {
     const o = toCompact(c);
@@ -185,6 +194,7 @@ export function buildDb(sets, { fixes = {}, fallback, source = 'TCGdex (github.c
         const r = (report.filled[setId] ??= {});
         r['t (from a reprint)'] = (r['t (from a reprint)'] ?? 0) + 1;
       }
+      if (o.s === 'P' && !o.tera && tera.has(contentKey(o))) { o.tera = true; count(['tera'], ''); }
       const g = gaps(o);
       if (g) (report.missing[setId] ??= []).push(`${key} ${o.n}: no ${g}`);
       o = ordered(o);

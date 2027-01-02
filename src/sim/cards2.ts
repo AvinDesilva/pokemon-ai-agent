@@ -4,7 +4,7 @@
 import { energyType, type Attack, type Card, type PokemonCard } from '../engine/cards';
 import { allRefs, benchRefs, distinct } from './cards';
 import {
-  ABILITIES, ATTACKS, ENERGY_ON_ATTACH, K, TERA, TRAINERS, abilitiesWork, ask, benchMax, card, defineCont, draw,
+  ABILITIES, ATTACKS, ENERGY_ON_ATTACH, K, isTera, TRAINERS, abilitiesWork, ask, benchMax, card, defineCont, draw,
   effectsBlocked, energyNames, energyUnits, evolve, flip, heal, hasRuleBox, hit, inPlay, isBasicEnergy, isBasicPokemon, isFirstTurnOf,
   log, lookAtDeck, notePublic, monAt, monCard, monLabel, monName, nameOf, opp, pickMon, putCounters, putOnBench, refsOf,
   removeFromDeck, removeFromHand, searchDeck, shuffle, switchIn, toHandShown, top, where, yesNo,
@@ -513,7 +513,7 @@ defineCont('cipher3', (s, p: PlayerId, picks) => {
   pl.top = [...order];
 });
 
-const tera = (s: GameState, p: PlayerId) => inPlay(s.p[p]).some(m => TERA.has(monName(s, m)));
+const tera = (s: GameState, p: PlayerId) => inPlay(s.p[p]).some(m => isTera(s, m));
 const colorlessBench = (s: GameState, p: PlayerId) => benchRefs(s, p, m => monCard(s, m).ty === 'C');
 const discardBasics = (s: GameState, p: PlayerId) => s.p[p].discard.filter(u => isBasicEnergy(card(s, u)));
 TRAINERS['Glass Trumpet'] = {
@@ -607,7 +607,7 @@ ENERGY_ON_ATTACH['Telepathic Psychic Energy'] = (s, p, ref) => { // to a Psychic
 
 // ================= Tech cards real decks play (the rules check's stops, 2026-12-08) =================
 
-TRAINERS['Tera Orb'] = { play: (s, p) => searchDeck(s, p, 'Search your deck for a Tera Pokémon', c => c.s === 'P' && TERA.has(c.n), 1, { fn: 'searchToHand', d: p }) };
+TRAINERS['Tera Orb'] = { play: (s, p) => searchDeck(s, p, 'Search your deck for a Tera Pokémon', c => c.s === 'P' && !!c.tera, 1, { fn: 'searchToHand', d: p }) };
 TRAINERS['Dusk Ball'] = { // the bottom 7 cards: a Pokémon into the hand, the rest shuffled back
   play: (s, p) => {
     const pl = s.p[p];

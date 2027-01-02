@@ -3,7 +3,7 @@
 // name, Pokémon by Ability and attack name, numbers from the card data.
 import { allRefs, distinct } from './cards';
 import {
-  ABILITIES, ATTACKS, TERA, TRAINERS, ask, card, defineCont, effectsBlocked, energyNames, heal, hit, inPlay, isBasicEnergy,
+  ABILITIES, ATTACKS, isTera, TRAINERS, ask, card, defineCont, effectsBlocked, energyNames, heal, hit, inPlay, isBasicEnergy,
   leavePlay, monAt, monName, nameOf, opp, pickMon, refsOf, searchDeck, switchIn, toHandShown, where,
 } from './engine';
 import { energyType } from '../engine/cards';
@@ -67,7 +67,7 @@ ATTACKS['Traverse Time'] = { // Celebi: up to 3 Grass Pokémon and Stadiums into
   run: (s, p) => searchDeck(s, p, 'Search your deck for up to 3 Grass Pokémon and Stadium cards', c => (c.s === 'P' && c.ty === 'G') || (c.s === 'T' && c.k === 'Stadium'), 3, { fn: 'searchToHand', d: p }),
 };
 ATTACKS['Wood Hammer'] = { always: true, after: (s, p) => { const m = self(s, p); if (m) m.dmg += 30; } }; // Tapu Bulu
-ATTACKS['Jewel Breaker'] = { base: (s, p) => { const d = def(s, p); return 100 + (d && TERA.has(monName(s, d)) ? 230 : 0); } }; // Regigigas
+ATTACKS['Jewel Breaker'] = { base: (s, p) => { const d = def(s, p); return 100 + (d && isTera(s, d) ? 230 : 0); } }; // Regigigas
 
 // ================= Trainers =================
 

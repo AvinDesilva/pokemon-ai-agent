@@ -161,6 +161,8 @@ function snipeDamage(card: PokemonCard, s: Snipe, me: Mon, ctx: AttackCtx): numb
   else if (s.per === 'own energy') count = energyUnits(s.energyType ? energyOfType(me, s.energyType) : energyOn(me), ctx.myBoost);
   let dmg = s.n * count;
   if (dmg <= 0) return 0;
+  // "As long as this Pokémon is on your Bench, prevent all damage done to this Pokémon by attacks" (Tera Pokémon).
+  if (ctx.benched && isTera(ctx.defender?.name)) return 0;
   if (ctx.benched) return weakened(me, ctx, dmg); // no Weakness or Resistance on the Bench, and boosts count only against the Active
   const behind = (ctx.attackerTaken ?? 0) < (ctx.defenderTaken ?? 0);
   dmg += boostDamage([...attachedBoosts(me), ...(ctx.turn ?? [])], me, ctx.defender, behind);
