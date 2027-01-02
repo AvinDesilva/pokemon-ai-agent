@@ -1,0 +1,27 @@
+{
+ "why": "fullbench training games (2026-12-19 cut, outside the engine regression set) that scripts/review-diff.ts reviews. Picked 2027-01-02 from 316 games for the code they run: together they ran 97% of reviewGame (engine 63), each background check, the promote check, uncertain boards and a TCG Live bug. Slowest first, so side-by-side runs end together.",
+ "ids": [
+  "jYD4dk45hv9witKM",
+  "R5CBuBHYq2gQ7_xd",
+  "Ua2NDNpJ-oMWxoap",
+  "Yuf1usi4sn4kVW4u",
+  "6-XpqTVEAMVC33jp",
+  "YU7CYBjOeIaloiv0",
+  "-8p-Oefpixqy1paI",
+  "WjfWH5iDav8DGXvU",
+  "vSlJHI3oUhqnx_7K",
+  "S7keaCN77l9JEope",
+  "46MOUn0V7dcLMe51",
+  "sYgrNZvXf_rTY51f",
+  "e0cVQyjFXPVS2yr6",
+  "bFQmuam8Hl2y9G2E",
+  "mFbM7dEE6GK0B67k",
+  "m_eKd7HJgi3FWw91",
+  "jm0YLQFDQL56Ri5l",
+  "gKg_0S5WA39js6A1",
+  "4E6jnocynVge4Xun",
+  "7MlxQNINsAB6GTXE",
+  "CZhAk2VDc9jpH3LK",
+  "_ysp5Ig7FnrPyLKp"
+ ]
+}

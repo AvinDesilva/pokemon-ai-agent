@@ -68,6 +68,11 @@ and the pending change:
 - `scripts/draw-check.ts` adds `pending` next to `engine` and prints the same name. Its random sample is still seeded
   by the number alone, so it doesn't change at merge.
 
+A PR that only moves or splits review code adds no change file, so it has to show that no review moved.
+`scripts/review-diff.ts` does that: it records every field of every turn's review on a fixed set of training games
+(`scripts/review-diff-games.json`), background checks included, and its `diff` fails on any difference. Record once on
+the commit the PR branches from and once on the branch, and put the summary lines in the PR.
+
 On `main` there is nothing pending, and the reports carry the plain number as before. A baseline saved on a branch as
 `36+ogerpon-copies` is the same engine as the number that change got at merge; the change's commit on `main` ("Engine
 37: ...") and the changelog say which. A baseline doesn't need to be made again after the merge, unless something else
