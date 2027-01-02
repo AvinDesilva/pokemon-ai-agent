@@ -18,6 +18,9 @@
 // Games already used outside a split (scripts/fullbench-used.json: ids and why) go in none of the three date sets, nor in
 // sim-records.json, whatever their date: they have been looked at, so they can't be held out, and they already count in
 // LATER_RECORDS.
+//
+// Games with turns rated by hand (scripts/fullbench-handcheck.json) are a test of the engine, so they never go in train.
+// One that falls in val or test stays there, so adding it doesn't move the sets the value model is scored on.
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { join } from 'node:path';
@@ -45,7 +48,9 @@ const used = new Set((JSON.parse(readFileSync(new URL('./fullbench-used.json', i
 const byDate = rows.filter(r => !used.has(r.id)).sort((x, y) => x.date.localeCompare(y.date) || x.id.localeCompare(y.id));
 const nTrain = Math.round(0.75 * byDate.length), nVal = Math.round(0.1 * byDate.length);
 const setOf = new Map(byDate.map((r, i) => [r.id, i < nTrain ? 'train' : i < nTrain + nVal ? 'val' : 'test']));
-const set = (r: Row) => setOf.get(r.id);
+const rated = new Set((JSON.parse(readFileSync(new URL('./fullbench-handcheck.json', import.meta.url), 'utf8')) as { ids: string[] }).ids);
+const keptOut = byDate.filter(r => rated.has(r.id) && setOf.get(r.id) === 'train').length;
+const set = (r: Row) => (rated.has(r.id) && setOf.get(r.id) === 'train' ? undefined : setOf.get(r.id));
 
 // Engine regression set: up to 5 games per uploader deck, chosen by a hash of the id so the set never changes. A new
 // crawl adds games and decks, which would change the picks, so a re-cut passes the earlier set (--engine-test): its games
@@ -59,7 +64,7 @@ const engineTest = earlier
   ? earlier.filter(id => kept.has(id)).sort()
   : [...byDeck.values()].flatMap(g => [...g].sort((x, y) => h(x.id).localeCompare(h(y.id))).slice(0, 5)).map(r => r.id).sort();
 
-const manifest: Record<string, unknown> = { usedElsewhere: rows.length - byDate.length, engineTest: engineTest.length, ...(earlier ? { engineTestKeptFrom: earlier.length } : {}) };
+const manifest: Record<string, unknown> = { usedElsewhere: rows.length - byDate.length, handRatedKeptOutOfTrain: keptOut, engineTest: engineTest.length, ...(earlier ? { engineTestKeptFrom: earlier.length } : {}) };
 for (const s of ['train', 'val', 'test'] as const) {
   const mine = byDate.filter(r => set(r) === s);
   const games = mine.map(r => rec.get(r.id)).filter((g): g is GameRecord => !!g);
