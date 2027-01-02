@@ -3,7 +3,7 @@
 import type { ParsedLog } from './parser';
 import type { Snapshot, Mon } from './game';
 import { pokemon, canPay, energyOn, energyOfType, energyType, type CardIds, type PokemonCard, type Attack, type TypeLetter } from './cards';
-import { energyUnits, exactCounterKO, hpBonus, retreatTools, attachedBoosts, boostDamage, snipeAttack, effectAttack, copiesAttack, isTera, teraBonus, benchBonus, conditionalBonus, bonusDiscardsEnergy, energyBackBonus, energyBackCost, discardAttack, discardable, boardCount, copiesTopDeckAttack, knocksOutBoth, attackDefence, weaknessOf, type DamageBoost, type Snipe, type Stadium } from './effects';
+import { energyUnits, exactCounterKO, hpBonus, retreatTools, attachedBoosts, boostDamage, snipeAttack, effectAttack, copiesAttack, isTera, teraBonus, benchBonus, conditionalBonus, holds, readsBenchBonus, LENDS_ATTACKS, bonusDiscardsEnergy, energyBackBonus, energyBackCost, discardAttack, discardable, boardCount, copiesTopDeckAttack, knocksOutBoth, attackDefence, weaknessOf, type DamageBoost, type Snipe, type Stadium } from './effects';
 
 /** `ats`: where in the log each damage was seen (the event index), so a turn is judged only on the ones before it. */
 export interface AttackInfo { name: string; damages: number[]; energyAtUse: number[]; ats?: number[] }
@@ -133,7 +133,7 @@ export interface AttackCtx {
 }
 
 /** "This Pokémon can use the attacks of any of your Benched Pokémon" (Mew ex's Memory Helix). */
-export const borrowsBenchAttacks = (c: PokemonCard) => !!c.ab?.some(x => /can use the attacks of any of your Benched Pok[eé]mon/i.test(x.t));
+export const borrowsBenchAttacks = (c: PokemonCard) => !!c.ab?.some(x => LENDS_ATTACKS.test(x.t));
 
 /** Is this attack locked for the turn in question ("During your next turn, this Pokémon can't use Mega Brave")? */
 export function locked(mon: Mon, attack: string, when: 'now' | 'next' = 'now'): boolean {
@@ -210,6 +210,33 @@ function discardsOf(a: Attack, me: Mon, ctx: AttackCtx): { uid: number; card: st
 }
 
 /**
+ * How many of what an attack's "for each ..." counts the board shows, for the patterns about the Active Pokemon, the Bench
+ * and the Prize cards. Null for the rest: boardCount (effects.ts) reads more, for × attacks.
+ */
+function perCount(a: Attack, me: Mon, ctx: AttackCtx): number | null {
+  const t = (a.t ?? '').toLowerCase();
+  const defE = energyUnits(ctx.defender ? energyOn(ctx.defender) : [], ctx.oppBoost);
+  const myE = energyUnits(energyOn(me), ctx.myBoost);
+  if (/energy attached to both active/.test(t)) return myE + defE;
+  if (/energy attached to your opponent's active/.test(t)) return defE;
+  if (/energy attached to this pok/.test(t)) {
+    // "for each Grass Energy attached to this Pokémon" (Giant Bouquet) counts only that type, boosted Energy twice.
+    const ty = t.match(/for each (\w+) energy attached to this pok/)?.[1];
+    const letter = ty ? energyType(`Basic ${ty} Energy`) : undefined;
+    return letter && letter !== 'C' ? energyUnits(energyOfType(me, letter), ctx.myBoost) : myE;
+  }
+  if (/damage counter on your opponent's active/.test(t)) return (ctx.defender?.damage ?? 0) / 10;
+  if (/damage counter on this pok/.test(t)) return me.damage / 10;
+  // "for each Benched Pokémon (both yours and your opponent's)" (Full Moon Rondo).
+  if (/for each benched pok[eé]mon \(both yours and your opponent['’]s\)/.test(t)) return (ctx.myBench ?? 0) + (ctx.oppBench ?? 0);
+  if (/your benched pok/.test(t)) return ctx.myBench ?? 0;
+  if (/your opponent's benched pok/.test(t)) return ctx.oppBench ?? 0;
+  if (/prize cards? your opponent has taken/.test(t)) return ctx.defenderTaken ?? null;
+  if (/prize cards? you have taken/.test(t)) return ctx.attackerTaken ?? null;
+  return null;
+}
+
+/**
  * Damage of a database attack, handling the common "+N for each ..." patterns. Null if we can't tell. `extra`: a flat bonus
  * the attacker chose to pay for (Ninja Spinner). `discards`: how many Energy cards it discards, for an attack that counts
  * them (Voltaic Hammer); as many as it can unless given.
@@ -226,26 +253,7 @@ function dbDamage(card: PokemonCard, a: Attack, me: Mon, ctx: AttackCtx, extra =
   // A "+" attack without "for each" has a flat bonus, not one to count up (benchBonus, energyBackBonus, teraBonus).
   else if ((a.d.endsWith('+') && per) || a.d.endsWith('×') || a.d.endsWith('x')) {
     const n = per ? +per[1] : base;
-    const defE = energyUnits(ctx.defender ? energyOn(ctx.defender) : [], ctx.oppBoost);
-    const myE = energyUnits(energyOn(me), ctx.myBoost);
-    let count: number | null = null;
-    if (/energy attached to both active/.test(t)) count = myE + defE;
-    else if (/energy attached to your opponent's active/.test(t)) count = defE;
-    else if (/energy attached to this pok/.test(t)) {
-      // "for each Grass Energy attached to this Pokémon" (Giant Bouquet) counts only that type, boosted Energy twice.
-      const ty = t.match(/for each (\w+) energy attached to this pok/)?.[1];
-      const letter = ty ? energyType(`Basic ${ty} Energy`) : undefined;
-      count = letter && letter !== 'C' ? energyUnits(energyOfType(me, letter), ctx.myBoost) : myE;
-    }
-    else if (/damage counter on your opponent's active/.test(t)) count = (ctx.defender?.damage ?? 0) / 10;
-    else if (/damage counter on this pok/.test(t)) count = me.damage / 10;
-    // "for each Benched Pokémon (both yours and your opponent's)" (Full Moon Rondo).
-    else if (/for each benched pok[eé]mon \(both yours and your opponent['’]s\)/.test(t)) count = (ctx.myBench ?? 0) + (ctx.oppBench ?? 0);
-    else if (/your benched pok/.test(t)) count = ctx.myBench ?? 0;
-    else if (/your opponent's benched pok/.test(t)) count = ctx.oppBench ?? 0;
-    else if (/prize cards? your opponent has taken/.test(t)) count = ctx.defenderTaken ?? null;
-    else if (/prize cards? you have taken/.test(t)) count = ctx.attackerTaken ?? null;
-    else if (/prize card/.test(t)) count = null;
+    let count = perCount(a, me, ctx);
     if (count === null && !a.d.endsWith('+')) {
       const bench = benchOf(me, ctx);
       count = boardCount(a.t, { ...ctx, mine: [me, ...bench], myBench: bench });
@@ -271,6 +279,26 @@ function dbDamage(card: PokemonCard, a: Attack, me: Mon, ctx: AttackCtx, extra =
   if (weak && card.ty.includes(weak) && !/isn['’]t affected by Weakness/i.test(t)) dmg *= 2;
   if (def?.r && card.ty.includes(def.r[0])) dmg = Math.max(0, dmg - Math.abs(def.r[1])); // stored as -30
   return dmg;
+}
+
+/**
+ * The part of an attack's damage dbDamage can't work out: 'extra' when it counts only the printed base ("more damage for
+ * each ..." or "If ..., this attack does N more damage", neither of which it can read), 'all' when it has no damage at all
+ * for it ("50× for each ..." with an unknown count). Null when it reads the whole damage. For the review's note.
+ */
+export function unreadDamage(a: Attack, me: Mon, ctx: AttackCtx): 'extra' | 'all' | null {
+  const t = a.t ?? '';
+  if (!a.d || discardAttack(t)) return null;
+  const board = { ...ctx, attackerTaken: ctx.attackerTaken ?? 0, defenderTaken: ctx.defenderTaken ?? 0 };
+  const bench = benchOf(me, ctx);
+  if (/[×x]$/.test(a.d)) return perCount(a, me, board) === null && boardCount(t, { ...board, mine: [me, ...bench], myBench: bench }) === null ? 'all' : null;
+  // A coin flip on top of the printed damage is left at the printed damage on purpose.
+  if (a.d.endsWith('+') && /\bheads\b/i.test(t)) return null;
+  if (/\d+ less damage for each/i.test(t)) return 'extra';
+  if (a.d.endsWith('+') && /\d+ more damage for each/i.test(t)) return perCount(a, me, board) === null ? 'extra' : null;
+  const cond = t.match(/(?:^|\. )If ([^.]+?), this attack does (?:\d+|that much) more damage/i)?.[1];
+  if (!cond || teraBonus(t) || energyBackBonus(t) || readsBenchBonus(t)) return null;
+  return holds(cond, { ...board, me, bench, cost: a.c.length, defender: ctx.defender, benched: false }) === undefined ? 'extra' : null;
 }
 
 /**

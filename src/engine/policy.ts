@@ -474,6 +474,7 @@ import {
   type Knowledge, type AttackCtx, prizeValue, koChance, koOf, koSelfOf, hasRuleBox, bestAttack, attackCost, hpEstimate, maxHp,
   isBasicPokemon, evolvesFrom, basicOf, retreatFor, locked, knowledgeBefore, type PlannedAttack,
 } from './knowledge';
+import { unreadEffects, type UnreadEffect } from './unread';
 import { returned, turnFinds, orderLine, lineHand, searchedFor, monNames, FOUND, type TurnFind, type Step, type LineHand } from './drawOrder';
 import { STEP, type StepCost } from './stepCheck';
 import { DRAW, chance, drawCost, drawPlan, drawText, leastWorth, meanDiff, type DrawCheck, type DrawOption, type StageDraw } from './drawCheck';
@@ -562,6 +563,16 @@ export function uncertainNote(r: Pick<TurnReview, 'uncertain' | 'sameEitherWay' 
   return `Board uncertain: ${why}. This turn isn't used for training.`;
 }
 
+/**
+ * The review's line for effects in play that the engine can't read (TurnReview.unread): names them, and says the rating
+ * leaves them out.
+ */
+export function unreadNote(list: UnreadEffect[]): string {
+  const names = list.map(u => `${u.theirs ? "your opponent's" : 'your'} ${u.name} (${u.part === 'ability' ? u.effect : `${u.effect}'s ${u.part === 'extra' ? 'extra ' : ''}damage`})`);
+  const all = names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}` : names[0];
+  return `Not counted in this rating: ${all}. The engine can't read ${list.length > 1 ? 'these effects' : 'this effect'} yet, so weigh ${list.length > 1 ? 'them' : 'it'} yourself.`;
+}
+
 export interface TurnReview {
   turn: number;            // the user's own turn number
   seq: number;
@@ -619,6 +630,11 @@ export interface TurnReview {
    * turn is still rated by the real rules, flagged in the review, and never trained on.
    */
   liveBug?: string[];
+  /**
+   * Effects in play this turn that could matter and that the engine doesn't count (unread.ts). Shown as a note only
+   * (unreadNote): the label, the score and training don't use it.
+   */
+  unread?: UnreadEffect[];
   /**
    * The order check (order.ts): would the same cards in another order have done better over sampled draws? Set only
    * when the review ran with ReviewOptions.order and the turn has a draw with a commitment that could go on its other
@@ -4682,13 +4698,15 @@ export function reviewGame(parsed: ParsedLog, snaps: Snapshot[], k0: Knowledge, 
         accuracy: accuracyFor(g), label: labelFor(g), terms: x.terms, look: x.look, raw: x.raw,
       });
     }
+    const plan = drawPlanSteps ?? (drawCheck && finalGap <= LABEL_GAPS.best ? [{ text: 'Your line' }] : best.c ? (best.c.plan.length ? best.c.plan : [{ text: 'Pass' }]) : [{ text: 'Your line' }]);
+    const unread = unreadEffects([start, end], user, opp, k, plan.map(p => p.text).join(' > '), koByAttack);
     out.push({
       turn: h.count ?? 0, seq: h.seq, startEvent: h.idx, endEvent, label, gap: Math.round(finalGap),
       accuracy: unrated ? null : accuracyFor(finalGap),
       engineScore: Math.round(drawCheck ? actual.total + finalGap : best.e.total), actualScore: Math.round(actual.total),
       engineTerms: shownE.terms, actualTerms: actual.terms, engineLook: lookParts(shownE.detail), actualLook: lookParts(actual.detail),
       engineRaw: shownE.raw, actualRaw: actual.raw,
-      plan: drawPlanSteps ?? (drawCheck && finalGap <= LABEL_GAPS.best ? [{ text: 'Your line' }] : best.c ? (best.c.plan.length ? best.c.plan : [{ text: 'Pass' }]) : [{ text: 'Your line' }]),
+      plan,
       highlight: (shown ?? best.c)?.hl ?? {},
       reason: drawCheck && drawPlanSteps && drawCheck.text ? drawCheck.text
         : drawCheck && !shownBetter && !unrated ? 'Your turn matches or beats the engine once the draw is judged before you saw it.'
@@ -4699,6 +4717,7 @@ export function reviewGame(parsed: ParsedLog, snaps: Snapshot[], k0: Knowledge, 
       notes, engineBetter: shownBetter, resources: res, inferred, alternatives,
       ...(start?.unsure?.length ? { uncertain: [...start.unsure] } : {}),
       ...(start?.liveBug?.length ? { liveBug: [...start.liveBug] } : {}),
+      ...(unread.length ? { unread } : {}),
       ...(order ? { order } : {}), ...(orderSkipped ? { orderSkipped } : {}),
       ...(drawCheck ? { draw: drawCheck } : {}), ...(drawSkipped ? { drawSkipped } : {}), ...(stepCosts?.length ? { steps: stepCosts } : {}),
       // (scored is sorted best first above.)
