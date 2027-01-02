@@ -465,8 +465,15 @@
  *    simulator (docs/bench-room-value.md). Benching that Pokémon itself costs nothing. The Bench counts as 8 under Area
  *    Zero Underdepths for a player with a Tera Pokémon in play. The simulator's planner doesn't use it. The score
  *    breakdown names each added term.
+ * 63 (2027-01-02, PR #192): two effects of Lillie's Clefairy ex the engine missed without a note. An attack that does
+ *    more damage "for each Benched Pokémon (both yours and your opponent's)" (Full Moon Rondo, Toucannon's Feather
+ *    Rondo) counted only its base damage; it now counts both Benches. And Fairy Zone, which makes the Weakness of the
+ *    opponent's Dragon Pokémon Psychic, was ignored; an attacker's side with it in play now hits Dragon Pokémon such as
+ *    Dragapult ex for Weakness, unless a Stadium switches the Ability off. Also a new note, which changes no label: the
+ *    review names the always-on Abilities, and the attack damage that hangs on a count or a condition, that are in
+ *    play, could matter this turn and that the engine doesn't read (`unread.ts`).
  */
-export const ENGINE_VERSION = 62;
+export const ENGINE_VERSION = 63;
 import evolutionCounts from './evolution-counts.json';
 import { deepCopy } from './copy';
 import { copyName, plainStep } from './copies';
