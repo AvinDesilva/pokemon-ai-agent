@@ -123,6 +123,8 @@ export interface GameState {
   flags: TurnFlags;
   /** The game turn each player can't play Items in (Itchy Pollen), else -1. */
   itemLock: [number, number];
+  /** Bench spots taken away from each player, for measuring what a spot is worth (benchRoom.ts); absent in a real game. */
+  benchCut?: [number, number];
   pending: Choice | null;
   stack: Cont[];
   /** 1 if player 0 won, 0 if player 1 won, 0.5 for a draw; null while the game goes on. */

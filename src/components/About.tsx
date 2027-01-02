@@ -170,6 +170,7 @@ function Weights() {
     { name: 'Evolutions in play', pts: W.evolution, per: 'each stage' },
     { name: TERM_LABEL.energy, pts: W.energy, per: 'each, up to what its Pokémon can use' },
     { name: 'Benched Pokémon', pts: W.bench, per: 'each, up to 4' },
+    { name: 'A Bench with no spot left', pts: -ADDED.benchRoom.w, per: 'while a Pokémon like Fezandipiti ex or Meowth ex is still to come' },
     { name: 'Prize cards they could take back', pts: W.exposure, per: 'each, by the odds they can' },
   ];
   const max = Math.max(...rows.map(r => Math.abs(r.pts)));

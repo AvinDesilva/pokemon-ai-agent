@@ -458,8 +458,15 @@
  *    on the Active before the attack also names the copy it goes on, so it stays with the attacker when a switch comes
  *    later. The boards the lines are scored on were right already, so this changes the text and order of a line's
  *    steps, not its score.
+ * 62 (2027-01-02, PR #188): a line that filled the last Bench spot gave nothing up, so the engine could bench a fifth
+ *    Pokémon for a few points and leave no room for Fezandipiti ex or Meowth ex later. Now a full Bench costs 10 points
+ *    while such a Pokémon (one whose Ability searches the deck as it is benched, or draws after a Knock Out) is still
+ *    to come by the player's deck list or, without one, the cards they had shown. The size was measured with the
+ *    simulator (docs/bench-room-value.md). Benching that Pokémon itself costs nothing. The Bench counts as 8 under Area
+ *    Zero Underdepths for a player with a Tera Pokémon in play. The simulator's planner doesn't use it. The score
+ *    breakdown names each added term.
  */
-export const ENGINE_VERSION = 61;
+export const ENGINE_VERSION = 62;
 import evolutionCounts from './evolution-counts.json';
 import { deepCopy } from './copy';
 import { copyName, plainStep } from './copies';
@@ -483,24 +490,30 @@ import {
   type OppCards, type DeckPrior, oppCards, deckTypeOf, gustChance, pAny, energyChance, energyKinds, refreshHand, discardFromHand, wantedEnergy, oddsKey, isEnergyCard,
 } from './decks';
 import {
-  type Stadium, type Disruption, type DamageBoost, abilitiesOn, accelAbility, eachKindAbility, eachKindFits, deckAttach, expectedDeckAttach, moveEnergy, energyMoveAbility, freeRetreat, boostedTypes,
+  type Stadium, type Disruption, type DamageBoost, isTera, abilitiesOn, accelAbility, eachKindAbility, eachKindFits, deckAttach, expectedDeckAttach, moveEnergy, energyMoveAbility, freeRetreat, boostedTypes,
   counterMove, exactCounterKO, abilitySwitch, healItem, handDisruption, attackDiscardsFromHand, energyUnits,
   isRetreatTool, energyBackBonus, toolHelps, turnBoost, boostDamage, energySearchSupporter, returnsToHand, attacksTwice,
-  accelFits, onEvolveAttach, attackLock, attackShield, snipeAttack, tutor, benchItem, benchTutor, handOnly, energyAccel, accelTargets, type Accel,
+  accelFits, onEvolveAttach, attackLock, attackShield, snipeAttack, tutor, benchItem, benchTutor, benchCaller, handOnly, energyAccel, accelTargets, type Accel,
   drawAbility, energyItem, counterPlace, selfShuffleSwitch, evolveGust, megaFullHeal, effectAttack, evolveHeal, boardAttack, copiesAttack, devolveItem,
   spreadCounters, itemLockOdds, activeItemLock, supporterDraws, evolvesSameTurn, retreatDiscard, attackSelf, defenderEffect, pushesOut, scoopsUp,
 } from './effects';
 
 export type Label = 'Best' | 'Good' | 'Inaccuracy' | 'Mistake' | 'Unrated';
 
-/** added: the terms in ADDED, weighted and summed. Only itemLock has a weight, so it is shown as that (TERM_LABEL). */
+/** added: the terms in ADDED, weighted and summed. termLabel names the ones a turn's lines score. */
 export interface Terms { prizes: number; win: number; reply: number; followUp: number; exposure: number; readyNext: number; pressure: number; evolution: number; bench: number; energy: number; added: number }
 export const TERM_LABEL: Record<keyof Terms, string> = {
   prizes: 'Prizes this turn', win: 'Winning now', reply: 'Their next attack', followUp: 'Your next attack',
   exposure: 'Risk after that', readyNext: 'Attackers ready',
   pressure: 'Damage on board', evolution: 'Evolutions', bench: 'Bench', energy: 'Energy that does something',
-  added: 'Item lock',
+  added: 'Other',
 };
+/** A term's name on a turn: `added` goes by the weighted ADDED terms either line scored. */
+export function termLabel(t: keyof Terms, r: { engineRaw: Raw; actualRaw: Raw }): string {
+  if (t !== 'added') return TERM_LABEL[t];
+  const used = Object.entries(ADDED).filter(([key, a]) => a.w && ((r.engineRaw[key] ?? 0) || (r.actualRaw[key] ?? 0))).map(([, a]) => a.label);
+  return used.length ? used.map((l, i) => (i ? l[0].toLowerCase() + l.slice(1) : l)).join(' and ') : TERM_LABEL.added;
+}
 
 /** `from`: the step opens a line that starts partway through the turn, on the board just before this event (its snapshot). */
 export type PlanStep = Step & {
@@ -712,7 +725,18 @@ const ADDED_TERMS: (AddedTerm & { key: string; value: (b: SimBoard, c: EvalCtx) 
   // (docs/item-lock-value.md) and adopted by Avin on 2026-12-24: 0.4 of a Prize card through the opponent's 4th turn,
   // nothing from their 5th on.
   { key: 'itemLock', label: 'Item lock', w: 100, unit: 100, sign: 1, value: (b, c) => (c.seq !== undefined && Math.ceil((c.seq + 1) / 2) <= ITEM_LOCK_TURNS ? b.itemLock ?? 0 : 0) },
+  // A full Bench while a Pokémon players keep a spot for (benchCaller: Fezandipiti ex, Meowth ex) is still to come, so
+  // benching that Pokémon itself costs nothing. Measured with the simulator (docs/bench-room-value.md): filling the last spot then cost about 8 points, and Avin asked for the
+  // simulator's size on 2026-12-30.
+  { key: 'benchRoom', label: 'Open Bench spot', w: 10, unit: 10, sign: 1, value: (b, c) => (b.me.bench.length >= benchSize(b.me, c.stadium) && callersToCome(b.me, c) ? -1 : 0) },
 ];
+/** Bench spots: 8 under Area Zero Underdepths for a player with a Tera Pokémon in play, else 5. */
+const benchSize = (me: SimSide, stadium: Stadium) => (stadium?.name === 'Area Zero Underdepths' && mons(me).some(m => isTera(m.name)) ? 8 : 5);
+/** Is a Pokémon worth keeping a Bench spot for still to come, with this side in play? One Fezandipiti ex is enough. */
+const callersToCome = (me: SimSide, c: EvalCtx) => Object.entries(c.callers ?? {}).some(([name, n]) => {
+  const inPlay = mons(me).filter(m => m.line.includes(name)).length;
+  return n > inPlay && (!inPlay || !!benchTutor(name));
+});
 export const ADDED: Record<string, AddedTerm> = Object.fromEntries(ADDED_TERMS.map(({ key, label, w, unit, sign }) => [key, { label, w, unit, sign }]));
 
 /** The most a line can trail the engine's best and still get each label (points of score). */
@@ -783,7 +807,9 @@ export function energyOdds(opp: Side, deck: DeckPrior | null = null, stadium?: S
 /** pAttach: odds the opponent can attach an Energy next turn (lower after a hand refresh); `opp`, when given, refines it
  *  to the Energy each attacker of theirs lacks (decks.ts). */
 /** seq: the half-turn under review; a Pokemon whose shield was set on it is safe from attacks on the next one. */
-interface EvalCtx { k: Knowledge; pGust: number; pAttach: number; stadium: Stadium; oppSeen: Record<string, number>; myEnergy: string[]; seq?: number; opp?: OppCards }
+interface EvalCtx { k: Knowledge; pGust: number; pAttach: number; stadium: Stadium; oppSeen: Record<string, number>; myEnergy: string[]; seq?: number; opp?: OppCards;
+  /** Copies the user has of each Pokémon worth keeping a Bench spot for (benchCaller), less those discarded by the turn's start. */
+  callers?: Record<string, number> }
 
 /**
  * Is `t` safe from attacks ("prevent all damage from attacks done to this Pokémon") on the half-turn `seq`? A shield set on
@@ -2592,7 +2618,7 @@ function resources(start: Side, end: Side, used: string[], inferred: string[]): 
   return out;
 }
 
-function reasonFor(best: Terms, actual: Terms, mine?: LookDetail, theirs?: LookDetail): string {
+function reasonFor(best: Terms, actual: Terms, mine?: LookDetail, theirs?: LookDetail, raw?: { best: Raw; actual: Raw }): string {
   const diffs = (Object.keys(best) as (keyof Terms)[]).map(t => [t, best[t] - actual[t]] as const).sort((x, y) => y[1] - x[1]);
   const [top, v] = diffs[0];
   if (v <= 0) return 'Your turn matches or beats the engine on every count.';
@@ -2623,7 +2649,10 @@ function reasonFor(best: Terms, actual: Terms, mine?: LookDetail, theirs?: LookD
     case 'evolution': return 'It develops your evolution lines further.';
     case 'bench': return 'It builds a deeper Bench.';
     case 'energy': return 'It gets more Energy into play.';
-    case 'added': return 'It stops their Item cards next turn.';
+    case 'added': {
+      const gain = (key: string) => ADDED[key].w * ((raw?.best[key] ?? 0) - (raw?.actual[key] ?? 0));
+      return gain('benchRoom') > gain('itemLock') ? 'It keeps a Bench spot open for a Pokémon you may need later.' : 'It stops their Item cards next turn.';
+    }
   }
 }
 
@@ -2765,6 +2794,14 @@ function deckPool(deck: DeckEntry[], seenEnd: Record<string, number>, start: Sid
   const out: Record<string, number> = {};
   for (const [c, n] of Object.entries(total)) if (n - (vis[c] ?? 0) > 0) out[c] = n - (vis[c] ?? 0);
   return out;
+}
+
+/** EvalCtx.callers: from the user's deck list or, without one, the cards of theirs shown so far. */
+function callersOf(deck: DeckEntry[], seen: Record<string, number>, discard: string[]): Record<string, number> {
+  const all: Record<string, number> = deck.length ? {} : { ...seen };
+  for (const d of deck) all[d.name] = (all[d.name] ?? 0) + d.count;
+  const gone = countOf(discard);
+  return Object.fromEntries(Object.entries(all).filter(([c, n]) => benchCaller(c) && n > (gone[c] ?? 0)).map(([c, n]) => [c, n - (gone[c] ?? 0)]));
 }
 
 /**
@@ -3152,8 +3189,9 @@ export function reviewGame(parsed: ParsedLog, snaps: Snapshot[], k0: Knowledge, 
     const oppStart = oppView(startEvent + 1);
     // Their deck type, from the Pokemon they had shown by the start of the turn: it sets their card counts (decks.ts).
     const deckType = deckTypeOf(oppStart.seen);
+    const callers = callersOf(deck, userSeen, start.sides[user].discard);
     const ctxFor = (ds: Disruption[], claw: boolean, take?: string) =>
-      oppCtx({ k, stadium, oppSeen: oppView(endEvent + 1).seen, myEnergy, seq: h.seq }, oppStart, ds, claw, deckType, take);
+      oppCtx({ k, stadium, oppSeen: oppView(endEvent + 1).seen, myEnergy, seq: h.seq, callers }, oppStart, ds, claw, deckType, take);
     const prevH = headers[hi - 1];
     const koLastTurn = !!prevH && (snaps[prevH.idx]?.sides[opp]?.prizesLeft ?? 0) > oppStart.prizesLeft;
     const koByAttack = !!prevH && knockedOutByAttack(parsed.events.slice(prevH.idx, h.idx), user);
@@ -4710,10 +4748,10 @@ export function reviewGame(parsed: ParsedLog, snaps: Snapshot[], k0: Knowledge, 
       highlight: (shown ?? best.c)?.hl ?? {},
       reason: drawCheck && drawPlanSteps && drawCheck.text ? drawCheck.text
         : drawCheck && !shownBetter && !unrated ? 'Your turn matches or beats the engine once the draw is judged before you saw it.'
-        : shownBetter ? reasonFor(best.e.terms, actual.terms, actual.detail, best.e.detail)
+        : shownBetter ? reasonFor(best.e.terms, actual.terms, actual.detail, best.e.detail, { best: best.e.raw, actual: actual.raw })
         : unrated ? "Not rated: you used an effect the engine can't simulate, and it found nothing better, so it can't confirm this was the best line."
         : 'Your turn matches or beats the engine on every count.',
-      ...(engineBetter && !unrated ? { lineReason: reasonFor(shownE.terms, actual.terms, actual.detail, shownE.detail) } : {}),
+      ...(engineBetter && !unrated ? { lineReason: reasonFor(shownE.terms, actual.terms, actual.detail, shownE.detail, { best: shownE.raw, actual: actual.raw }) } : {}),
       notes, engineBetter: shownBetter, resources: res, inferred, alternatives,
       ...(start?.unsure?.length ? { uncertain: [...start.unsure] } : {}),
       ...(start?.liveBug?.length ? { liveBug: [...start.liveBug] } : {}),

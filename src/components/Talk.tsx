@@ -2,7 +2,7 @@
 // line, and the reader answers by picking one of a few replies under it, as with someone to talk to in a game. A reply
 // can show a line on the board, ask why the turn got its rating, or rate the turn (blind, before Rotom says anything).
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { ENGINE_VERSION, TERM_LABEL, uncertainNote, liveBugNote, unreadNote, type TurnReview, type Terms } from '../engine/policy';
+import { ENGINE_VERSION, termLabel, uncertainNote, liveBugNote, unreadNote, type TurnReview, type Terms } from '../engine/policy';
 import { distance, type CallRecord } from '../engine/agreement';
 import { ExpToast } from './ExpBar';
 import type { HumanLabel, LabelInput, LabelRecord } from '../library';
@@ -73,7 +73,7 @@ export function WhyBetter({ review, diff }: { review: TurnReview; diff?: LineDif
         <h3>Points</h3>
         <table className="why-points">
           <thead><tr><td /><th scope="col">You</th><th scope="col">Mine</th></tr></thead>
-          <tbody>{(parts.length ? parts : all).map(x => <tr key={x.k}><th scope="row">{TERM_LABEL[x.k]}</th><td className={x.y > x.e ? 'ahead' : ''}>{x.y}</td><td className={x.e > x.y ? 'ahead' : ''}>{x.e}</td></tr>)}</tbody>
+          <tbody>{(parts.length ? parts : all).map(x => <tr key={x.k}><th scope="row">{termLabel(x.k, review)}</th><td className={x.y > x.e ? 'ahead' : ''}>{x.y}</td><td className={x.e > x.y ? 'ahead' : ''}>{x.e}</td></tr>)}</tbody>
         </table>
       </section>}
       {own && <section><details>
